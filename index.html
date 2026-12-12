@@ -149,6 +149,8 @@ input,select,textarea{font:inherit;color:var(--ivory)}
 #printSheet{display:none}
 @media print{
   @page{margin:14mm 13mm}
+  /* the dark colour scheme would paint the page margins black on paper */
+  :root{color-scheme:light!important}
   html,body{background:#fff!important;color:#111!important}
   body.printing>*:not(#printSheet){display:none!important}
   body.printing #printSheet{display:block!important;font:11pt/1.5 Georgia,"Times New Roman",serif;color:#111}
