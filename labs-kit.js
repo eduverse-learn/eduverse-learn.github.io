@@ -194,7 +194,7 @@ L.Bench = function (def, host, ctx) {
   b.W = function () { return SW; }; b.H = function () { return SH; };
   /* draw(fn): fn(g, t) paints the apparatus; t is seconds since the lab opened. Called on redraw() and on every frame while animating. */
   b.draw = function (fn) { drawFn = fn; ensureStage(); b.redraw(); return b; };
-  function paint(now) { if (!drawFn || !canvas || dead) return; var g = canvas.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, SW, SH); g.lineJoin = 'round'; g.lineCap = 'round'; if (backdropOn) { if (!backdrop || backdrop.width !== SW * 2 || backdrop.height !== SH * 2 || backdropKey !== benchY) makeBackdrop(); g.drawImage(backdrop, 0, 0, SW, SH); } try { drawFn(g, (now || performance.now()) / 1000); } catch (e) { if (window.console) console.error(e); } paintSpots(g); }
+  function paint(now) { if (!drawFn || !canvas || dead) return; var g = canvas.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, SW, SH); g.lineJoin = 'round'; g.lineCap = 'round'; if (backdropOn) { if (!backdrop || backdrop.width !== SW * 2 || backdrop.height !== SH * 2 || backdropKey !== benchY) makeBackdrop(); g.drawImage(backdrop, 0, 0, SW, SH); } try { drawFn(g, (now || performance.now()) / 1000); } catch (e) { if (window.console) console.error(e); /* a failed drawing can leave a clip or transform behind: start the canvas afresh */ canvas.width = canvas.width; g.setTransform(2, 0, 0, 2, 0, 0); } paintSpots(g); }
   /* the lit wall and the bench drawn behind every stage. scene({ bench: y }) moves the back edge of the bench; scene(false) turns it off */
   var backdrop = null, backdropOn = true, benchY = null, backdropKey = null;
   function makeBackdrop() {
