@@ -5,37 +5,37 @@
   var ADD = {
  "olevel/ict0417": [
   {
-   "t": "ICT (Information and Communication Technology) 0417 · Paper 1 — Theory — set A (all syllabus topics) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 1 in one PDF · 27 questions · 84 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "ICT (Information and Communication Technology) 0417 · Paper 1 (Set A) — Theory (Paper 1 style), Set A · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 1 (Set A) in one PDF · 27 questions · 80 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/ICT_IGCSE_0417/0417_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "ICT (Information and Communication Technology) 0417 · Paper 2 — Theory — second set (extended scenario questions) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 2 in one PDF · 5 questions · 79 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "ICT (Information and Communication Technology) 0417 · Paper 1 (Set B) — Theory (Paper 1 style), Set B: scenario-based questions · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 1 (Set B) in one PDF · 5 questions · 80 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/ICT_IGCSE_0417/0417_P2_Complete-Paper_Practice.pdf"
   }
  ],
  "olevel/eng0500": [
   {
-   "t": "English First Language 0500 · Paper 1 — Paper 1 Reading (extended practice version) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 1 in one PDF · 5 questions · 96 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "English First Language 0500 · Paper 1 — Paper 1 Reading · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 1 in one PDF · 4 questions · 80 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/EnglishFirstLanguage_IGCSE_0500/0500_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "English First Language 0500 · Paper 2 — Paper 2 Directed Writing and Composition (extended practice version) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 2 in one PDF · 3 questions · 100 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "English First Language 0500 · Paper 2 — Paper 2 Directed Writing and Composition · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 2 in one PDF · 2 questions · 80 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/EnglishFirstLanguage_IGCSE_0500/0500_P2_Complete-Paper_Practice.pdf"
   }
  ],
  "olevel/eng0510": [
   {
-   "t": "English as a Second Language 0510 · Paper 1 — Reading and Writing (Core) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 1 in one PDF · 7 questions · 70 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "English as a Second Language 0510 · Paper 1 — Reading and Writing · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 1 in one PDF · 6 questions · 60 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/EnglishSecondLanguage_IGCSE_0510/0510_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "English as a Second Language 0510 · Paper 2 — Reading and Writing (Extended) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 2 in one PDF · 6 questions · 90 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "English as a Second Language 0510 · Paper 2 — Listening · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 2 in one PDF · 16 questions · 40 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/EnglishSecondLanguage_IGCSE_0510/0510_P2_Complete-Paper_Practice.pdf"
   }
  ],
@@ -53,12 +53,12 @@
  ],
  "olevel/lit2010": [
   {
-   "t": "Literature in English 2010 · Paper 1 — Unseen poetry and prose commentary · complete practice paper, all topics (mark scheme included)",
+   "t": "Literature in English 2010 · Paper 1 — Unseen poetry and prose commentary (skills practice for the poetry and prose paper) · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 1 in one PDF · 4 questions · 100 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Literature_OLevel_2010/2010_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Literature in English 2010 · Paper 2 — Set-text essay and extract skills · complete practice paper, all topics (mark scheme included)",
+   "t": "Literature in English 2010 · Paper 2 — Set-text extract and essay skills (practice for the drama, poetry and prose papers) · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 2 in one PDF · 5 questions · 100 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Literature_OLevel_2010/2010_P2_Complete-Paper_Practice.pdf"
   }
@@ -89,13 +89,13 @@
  ],
  "olevel/gp2069": [
   {
-   "t": "Global Perspectives 2069 · Paper 1 — Component 1 Written Exam (source-based) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 1 in one PDF · 4 questions · 70 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "Global Perspectives 2069 · Paper 1 (Set A) — Component 1 Written Exam (source-based) · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 1 (Set A) in one PDF · 4 questions · 70 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/GlobalPerspectives_OLevel_2069/2069_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Global Perspectives 2069 · Paper 2 — Component 1 Written Exam (source-based) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 2 in one PDF · 4 questions · 70 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "Global Perspectives 2069 · Paper 1 (Set B) — Component 1 Written Exam (source-based) · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 1 (Set B) in one PDF · 4 questions · 70 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/GlobalPerspectives_OLevel_2069/2069_P2_Complete-Paper_Practice.pdf"
   }
  ],
@@ -172,24 +172,24 @@
  "olevel/math4024": [
   {
    "t": "Mathematics 4024 · Paper 1 — Paper 1 (non-calculator) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 1 in one PDF · 24 questions · 80 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "d": "Whole Paper 1 in one PDF · 30 questions · 100 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Mathematics_OLevel_4024/4024_P1_Complete-Paper_Practice.pdf"
   },
   {
    "t": "Mathematics 4024 · Paper 2 — Paper 2 (calculator) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 2 in one PDF · 16 questions · 100 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "d": "Whole Paper 2 in one PDF · 20 questions · 100 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Mathematics_OLevel_4024/4024_P2_Complete-Paper_Practice.pdf"
   }
  ],
  "olevel/am4037": [
   {
-   "t": "Additional Mathematics 4037 · Paper 1 — Additional Mathematics Paper 1 (80 marks) · complete practice paper, all topics (mark scheme included)",
+   "t": "Additional Mathematics 4037 · Paper 1 — Additional Mathematics Paper 1 (non-calculator, 80 marks) · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 1 in one PDF · 15 questions · 80 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/AdditionalMathematics_OLevel_4037/4037_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Additional Mathematics 4037 · Paper 2 — Additional Mathematics Paper 2 (80 marks) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 2 in one PDF · 16 questions · 80 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "Additional Mathematics 4037 · Paper 2 — Additional Mathematics Paper 2 (calculator, 80 marks) · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 2 in one PDF · 17 questions · 80 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/AdditionalMathematics_OLevel_4037/4037_P2_Complete-Paper_Practice.pdf"
   }
  ],
@@ -255,12 +255,12 @@
  ],
  "olevel/dt6043": [
   {
-   "t": "Design & Technology 6043 · Paper 1 — Product Design (common content) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 1 in one PDF · 17 questions · 145 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "Design & Technology 6043 · Paper 1 — Product Design · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 1 in one PDF · 18 questions · 181 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/DesignTechnology_OLevel_6043/6043_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Design & Technology 6043 · Paper 3 — Materials (Resistant Materials) · complete practice paper, all topics (mark scheme included)",
+   "t": "Design & Technology 6043 · Paper 3 — Resistant Materials · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 3 in one PDF · 15 questions · 142 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/DesignTechnology_OLevel_6043/6043_P3_Complete-Paper_Practice.pdf"
   }
@@ -298,12 +298,12 @@
  ],
  "olevel/bus7115": [
   {
-   "t": "Business 7115 · Paper 1 — Short Answer and Data Response · complete practice paper, all topics (mark scheme included)",
+   "t": "Business Studies 7115 · Paper 1 — Short Answer and Data Response · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 1 in one PDF · 4 questions · 80 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Business_OLevel_7115/7115_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Business 7115 · Paper 2 — Case Study · complete practice paper, all topics (mark scheme included)",
+   "t": "Business Studies 7115 · Paper 2 — Case Study · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 2 in one PDF · 5 questions · 80 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Business_OLevel_7115/7115_P2_Complete-Paper_Practice.pdf"
   }
@@ -364,7 +364,7 @@
  "alevel/fm9231": [
   {
    "t": "Further Mathematics 9231 · Paper 1 — Further Pure Mathematics 1 · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 1 in one PDF · 11 questions · 76 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "d": "Whole Paper 1 in one PDF · 11 questions · 75 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/FurtherMathematics_ALevel_9231/9231_P1_Complete-Paper_Practice.pdf"
   },
   {
@@ -379,7 +379,7 @@
   },
   {
    "t": "Further Mathematics 9231 · Paper 4 — Further Probability & Statistics · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 4 in one PDF · 11 questions · 75 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "d": "Whole Paper 4 in one PDF · 12 questions · 79 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/FurtherMathematics_ALevel_9231/9231_P4_Complete-Paper_Practice.pdf"
   }
  ],
@@ -488,7 +488,7 @@
   },
   {
    "t": "Information Technology 9626 · Paper 3 — Advanced Theory (A Level) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 3 in one PDF · 23 questions · 117 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "d": "Whole Paper 3 in one PDF · 23 questions · 118 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/IT_ALevel_9626/9626_P3_Complete-Paper_Practice.pdf"
   }
  ],
@@ -518,29 +518,29 @@
  ],
  "alevel/lit9695": [
   {
-   "t": "Literature in English 9695 · Paper 1 — Unseen poetry and prose analysis (skills practice) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 1 in one PDF · 6 questions · 145 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "Literature in English 9695 · Paper 1 — Unseen poetry and prose (skills practice for Paper 2 Section B: Unseen) · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 1 in one PDF · 4 questions · 120 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Literature_ALevel_9695/9695_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Literature in English 9695 · Paper 2 — Comparative and extract essay skills (skills practice) · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 2 in one PDF · 6 questions · 146 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "Literature in English 9695 · Paper 2 — Extract and essay skills (practice for the set-text papers) · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 2 in one PDF · 5 questions · 120 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Literature_ALevel_9695/9695_P2_Complete-Paper_Practice.pdf"
   }
  ],
  "alevel/geo9696": [
   {
-   "t": "Geography 9696 · Paper 1 — Core Physical Geography · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 1 in one PDF · 6 questions · 120 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "Geography 9696 · Paper 1 — Paper 1 Physical Geography · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 1 in one PDF · 6 questions · 90 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Geography_ALevel_9696/9696_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Geography 9696 · Paper 2 — Core Human Geography · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 2 in one PDF · 6 questions · 120 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "Geography 9696 · Paper 2 — Paper 2 Human Geography · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 2 in one PDF · 6 questions · 90 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Geography_ALevel_9696/9696_P2_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Geography 9696 · Paper 3 — Advanced Physical Geography Options · complete practice paper, all topics (mark scheme included)",
+   "t": "Geography 9696 · Paper 3 — Paper 3 Global Environments · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 3 in one PDF · 8 questions · 120 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Geography_ALevel_9696/9696_P3_Complete-Paper_Practice.pdf"
   }
@@ -564,7 +564,7 @@
  ],
  "alevel/bio9700": [
   {
-   "t": "Biology 9700 · Paper 1 — AS Level Multiple Choice · complete practice paper, all topics (questions with answers)",
+   "t": "Biology 9700 · Paper 1 — Multiple Choice · complete practice paper, all topics (questions with answers)",
    "d": "Whole Paper 1 in one PDF · 40 questions · 40 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Biology_ALevel_9700/9700_P1_Complete-Paper_Practice.pdf"
   },
@@ -711,12 +711,12 @@
  "alevel_edx/edx_acct_yac11": [
   {
    "t": "Accounting YAC11 · Paper 1 — Unit 1: The Accounting System and Costing · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 1 in one PDF · 10 questions · 123 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "d": "Whole Paper 1 in one PDF · 14 questions · 216 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Accounting_IAL_Edexcel/YAC11_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Accounting YAC11 · Paper 2 — Unit 2: Financial Accounting · complete practice paper, all topics (mark scheme included)",
-   "d": "Whole Paper 2 in one PDF · 7 questions · 125 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "t": "Accounting YAC11 · Paper 2 — Unit 2: Corporate and Management Accounting · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 2 in one PDF · 9 questions · 118 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/Accounting_IAL_Edexcel/YAC11_P2_Complete-Paper_Practice.pdf"
   }
  ],
@@ -782,12 +782,12 @@
  ],
  "alevel_edx/edx_fmaths_yfm01": [
   {
-   "t": "Further Mathematics YFM01 · Paper 1 — Further Pure Mathematics F1 · complete practice paper, all topics (mark scheme included)",
+   "t": "Further Mathematics YFM01 · Paper 1 — Further Pure Mathematics FP1 · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 1 in one PDF · 12 questions · 75 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/FurtherMathematics_IAL_Edexcel/YFM01_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Further Mathematics YFM01 · Paper 2 — Further Pure Mathematics F2 · complete practice paper, all topics (mark scheme included)",
+   "t": "Further Mathematics YFM01 · Paper 2 — Further Pure Mathematics FP2 · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 2 in one PDF · 10 questions · 75 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/FurtherMathematics_IAL_Edexcel/YFM01_P2_Complete-Paper_Practice.pdf"
   }
