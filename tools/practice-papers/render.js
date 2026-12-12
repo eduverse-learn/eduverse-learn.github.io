@@ -10,6 +10,7 @@
    a real Cambridge paper. See SCHEMA.md for the file format. */
 'use strict';
 let EXAMBODY = 'Cambridge';
+let CUSTOM_LEVELS = false;
 const fs = require('fs'), path = require('path');
 
 /* ---------- helpers ---------- */
@@ -40,10 +41,10 @@ const L4 = [
   'Developed analysis in context, with clear chains of reasoning or explanation. Evaluation is limited: a comment or an unsupported conclusion.',
   'Balanced, developed analysis in context followed by a justified judgement. The judgement is supported by evidence, weighs the arguments (for example by size, likelihood, time scale or importance) and answers the exact question set.'
 ];
-function levelTable(total, evaluate) {
+function levelTable(total, evaluate, custom) {
   const n = evaluate ? 4 : 3, b = bands(total, n), D = evaluate ? L4 : L3, ao = evaluate ? ['AO1', 'AO1 + AO2', 'AO2 + AO3', 'AO3 + AO4'] : ['AO1', 'AO1 + AO2', 'AO2 + AO3'];
   let h = '<table class="lv"><thead><tr><th>Level</th><th>Marks</th><th>What the answer shows</th></tr></thead><tbody>';
-  for (let i = n - 1; i >= 0; i--) h += `<tr><td>Level ${i + 1}${SHOW_AO ? `<br><span class="ao">${ao[i]}</span>` : ''}</td><td>${b[i][0] === b[i][1] ? b[i][0] : b[i][0] + '–' + b[i][1]}</td><td>${esc(D[i])}</td></tr>`;
+  for (let i = n - 1; i >= 0; i--) h += `<tr><td>Level ${i + 1}${SHOW_AO ? `<br><span class="ao">${ao[i]}</span>` : ''}</td><td>${b[i][0] === b[i][1] ? b[i][0] : b[i][0] + '–' + b[i][1]}</td><td>${custom ? 'Use the subject-specific level descriptors in the Guidance above.' : esc(D[i])}</td></tr>`;
   return h + '</tbody></table>';
 }
 
@@ -129,7 +130,7 @@ function msHTML(p) {
     const sec = SHOW_AO ? [['k', 'Knowledge (AO1)'], ['app', 'Application (AO2)'], ['an', 'Analysis (AO3)'], ['ev', 'Evaluation (AO4)']] : [['k', 'Knowledge'], ['app', 'Application'], ['an', 'Analysis'], ['ev', 'Evaluation']];
     sec.forEach(([k, lab]) => { if ((ms.ind[k] || []).length) h += `<div class="ik">${lab}</div><ul>` + ms.ind[k].map(x => `<li>${fmt(x)}</li>`).join('') + '</ul>'; });
     h += '</div>';
-    h += '<div class="ms"><b>Levels</b>' + levelTable(p.marks, ev) + '</div>';
+    h += '<div class="ms"><b>Levels</b>' + levelTable(p.marks, ev, CUSTOM_LEVELS) + '</div>';
   }
   if (ms.note) h += `<div class="ms note"><b>Guidance</b> ${fmt(ms.note)}</div>`;
   if (ms.model) h += `<div class="ms model"><b>Model answer</b><p>${fmt(ms.model)}</p></div>`;
@@ -200,10 +201,11 @@ function html(doc, total) {
   SHOW_AO = doc.showAO != null ? !!doc.showAO : /^business$/i.test(doc.subject);
   const ratio = doc.minsPerMark || ({ 1: 1.875, 2: 1.5, 3: 1.75, 4: 1.875 }[doc.paper] || 1.6), mins = Math.max(5, Math.round(total * ratio / 5) * 5);
   const paperName = doc.paperName || ({ 1: 'Business Concepts 1', 2: 'Business Concepts 2', 3: 'Business Decision-Making', 4: 'Business Strategy' }[doc.paper] || '');
+  CUSTOM_LEVELS = !!doc.customLevels;
   EXAMBODY = /edexcel|pearson/i.test(doc.board||'') ? 'Pearson Edexcel' : 'Cambridge';
   const board = doc.board || 'Cambridge International AS & A Level', sylYears = doc.sylYears || '2026–2028', lvl = doc.levelLabel || (doc.level + ' Level');
   let h = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(fileLabel(doc))}</title><style>${CSS}</style></head><body>`;
-  h += `<div class="top"><div class="eb">EduVerse · Original practice paper · ${esc(lvl)} topical</div><h1>${esc(doc.subject)} ${esc(doc.code)} · Paper ${esc(doc.paper)}<br>${esc(doc.topic)}</h1><p class="sub">${esc(paperName)} style questions on syllabus topic ${esc(doc.syl || '')}. Question paper first, mark scheme below.</p><div class="meta"><span><b>Total</b> ${total} marks</span>${doc.merged ? '<span><b>Work through</b> topic by topic</span>' : `<span><b>Suggested time</b> ${mins} minutes</span>`}<span><b>Questions</b> ${doc.sections.reduce((n, s) => n + s.questions.length, 0)}</span></div></div>`;
+  h += `<div class="top"><div class="eb">EduVerse · Original practice paper · ${esc(lvl)} ${doc.merged ? 'complete paper' : 'topical'}</div><h1>${esc(doc.subject)} ${esc(doc.code)} · Paper ${esc(doc.paper)}<br>${esc(doc.topic)}</h1><p class="sub">${esc(paperName)} style questions on ${doc.merged ? '' : 'syllabus topic '}${esc(doc.merged ? String(doc.syl || '').replace(/^([A-Z])([a-z])/, (m, a, b) => a.toLowerCase() + b) : (doc.syl || ''))}. Question paper first, mark scheme below.</p><div class="meta"><span><b>Total</b> ${total} marks</span>${doc.merged && mins > 240 ? '<span><b>Work through</b> topic by topic, over several sessions</span>' : `<span><b>Suggested time</b> ${mins} minutes</span>`}<span><b>Questions</b> ${doc.sections.reduce((n, s) => n + s.questions.length, 0)}</span></div></div>`;
   h += `<div class="box"><b>How to use this paper</b><ul><li>Answer on your own paper under timed conditions. Do not turn to the mark scheme until you have finished.</li><li>These are <b>original EduVerse practice questions</b> written to the ${esc(board)} ${esc(doc.subject)} ${esc(doc.code)} syllabus (${esc(sylYears)}). They are not real ${esc(EXAMBODY)} papers, and the mark schemes follow the style of ${esc(EXAMBODY)} marking rather than copying it.</li><li>Marks are shown in brackets. For levelled answers mark by level first, then choose the mark inside the level.</li></ul></div>`;
   h += '<h2 id="qp">Part A · Question paper</h2>';
   doc.sections.forEach((s, si) => {
@@ -213,7 +215,7 @@ function html(doc, total) {
       const big = q.stimulus && ((q.stimulus.text || []).join(' ').length > 900);
       h += `<div class="q${big ? ' big' : ''}"><div class="qh"><span class="qn">${esc(q.id)}</span>${q.theme ? `<span class="theme">${esc(q.theme)}</span>` : ''}</div>${stimulusHTML(q.stimulus)}`;
       q.parts.forEach(p => {
-        h += `<div class="part"><span class="l">${esc(p.l || '')}</span><span class="t"><span class="cmd">${esc(p.cmd || '')}</span> ${fmt(p.q)}</span><span class="m">[${p.marks}]</span></div>`;
+        h += `<div class="part"><span class="l">${esc(p.l || '')}</span><span class="t">${p.cmd && !/^choose$/i.test(p.cmd) ? `<span class="cmd">${esc(p.cmd)}</span> ` : ''}${fmt(p.q)}</span><span class="m">[${p.marks}]</span></div>`;
       });
       h += '</div>';
     });
@@ -225,7 +227,7 @@ function html(doc, total) {
       const qt = q.parts.reduce((n, p) => n + p.marks, 0);
       h += `<div class="msq"><div class="qh"><span class="qn">${esc(q.id)}</span><span>${q.theme ? esc(q.theme) + ' · ' : ''}syllabus ${esc(q.syl || '')} · ${qt} marks</span></div>`;
       q.parts.forEach(p => {
-        h += `<div class="mp"><div class="mph">${esc(q.id)} ${esc(p.l || '')} · ${esc(p.cmd || '')} [${p.marks}]</div>${msHTML(p)}</div>`;
+        h += `<div class="mp"><div class="mph">${esc(q.id)} ${esc(p.l || '')} · ${/^choose$/i.test(p.cmd || '') ? '' : esc(p.cmd || '') + ' '}[${p.marks}]</div>${msHTML(p)}</div>`;
       });
       h += '</div>';
     });

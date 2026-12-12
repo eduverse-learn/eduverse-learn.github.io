@@ -27,5 +27,5 @@ Text fields allow **bold**, __italic__ and \n line breaks only. Marks are whole 
 table (with a justified judgement at the top); otherwise a three-level table.
 
 Optional header fields for other subjects: `"board"` (default "Cambridge International AS & A Level"), `"sylYears"` (default "2026–2028"),
-`"levelLabel"` (e.g. "O Level"), `"paperName"` (e.g. "Pakistan History and Culture"), `"minsPerMark"`. `level` is optional.
+`"levelLabel"` (e.g. "O Level"), `"paperName"` (e.g. "Pakistan History and Culture"), `"minsPerMark"`, `"merged"` (whole-paper files: repeated question ids allowed), `"customLevels": true` (hide the generic level descriptors and point to the subject-specific ones in `ms.note`; use for English, literature, media, global perspectives), `"showAO"`. `level` is optional.
 `paper` may be a string (e.g. "1 and 2") and `tid` is the file's topic code (T01…).
