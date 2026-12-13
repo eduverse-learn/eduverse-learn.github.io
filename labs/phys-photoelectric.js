@@ -118,14 +118,28 @@ function analysis(b, o) {
 
 
     var lambda = 630, S = makeScene(b, { control: { id: 'voltage', label: 'Potentiometer output', type: 'range', min: 0, max: 3, step: .01, value: 0, unit: 'V', dp: 2 },
-      drag: { x: 70, y: 255, w: 180, h: 85 }, note: 'The knob and potentiometer control are synchronised.',
+      drag: { x: 52, y: 372, w: 126, h: 30 }, note: 'The knob and potentiometer control are synchronised.',
       draw: function (g, t, S, H) {
-        var threshold = 1239.84 / lambda - .35, glow = Math.max(0, Math.min(1, (S.display - threshold) / .45));
-        H.box(g, 52, 260, 186, 70, 10); H.cyl(g, 86, 247, 126, 14, 'knob'); H.sphere(g, 420, 160, 28 + glow * 8, 'silver');
-        if (glow > 0) { var z = g.createRadialGradient(420, 160, 3, 420, 160, 80); z.addColorStop(0, 'rgba(255,220,120,' + glow + ')'); z.addColorStop(1, 'rgba(255,220,120,0)'); g.fillStyle = z; g.fillRect(330, 70, 180, 180); }
-        H.meter(g, 438, 235, 150, 'VOLTMETER', S.value.toFixed(2), 'V'); H.meter(g, 440, 48, 150, 'MICROAMMETER', (Math.max(0, S.value - threshold) * 4).toFixed(2), 'µA');
-        H.wire(g, [[112, 247], [160, 184], [270, 144], [390, 154]], '#b73737', 5); H.wire(g, [[418, 190], [400, 236], [300, 278], [154, 302]], '#20252b', 5);
-        A.leader(g, 'LED', 350, 116, 403, 149, { size: 12, color: C.gold }); A.leader(g, 'Potentiometer', 112, 356, 109, 306, { size: 12, color: C.ink });
+        function scr(g, x, y, w, text, col) { A.rect(g, x, y, w, 24, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 15px "JetBrains Mono", monospace'; g.fillStyle = col || '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 7; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 12.5); g.restore(); }
+        var threshold = 1239.84 / lambda - .35, glow = Math.max(0, Math.min(1, (S.display - threshold) / .45)), kx = 52 + 126 * S.display / 3;
+        var COLS = { 630: '255,60,48', 605: '255,138,31', 525: '51,209,122', 470: '61,139,255', 405: '155,92,255' }, rgb = COLS[lambda] || '255,220,120', cx = 318, cy = 322;
+        /* supply with a potentiometer slider */
+        A.shadow(g, 120, 414, 90, 7, .35); A.box3(g, 38, 336, 156, 72, { d: 10, color: '#2f3a44' }); scr(g, 50, 346, 132, S.value.toFixed(2) + ' V'); A.label(g, 'POTENTIOMETER', 116, 396, { align: 'center', size: 8.5, color: '#c3ccd3' });
+        A.rect(g, 52, 380, 126, 6, '#12161a', 'rgba(255,255,255,.2)', 3); A.ball(g, kx, 383, 8 + (S.dragging ? 1.5 : 0), C.gold);
+        /* meters */
+        A.shadow(g, 520, 330, 76, 6, .35); A.box3(g, 452, 262, 136, 60, { d: 9, color: '#2f3a44' }); scr(g, 462, 272, 116, S.value.toFixed(2) + ' V'); A.label(g, 'VOLTMETER', 520, 310, { align: 'center', size: 9, color: '#c3ccd3' });
+        A.shadow(g, 520, 414, 76, 6, .35); A.box3(g, 452, 346, 136, 60, { d: 9, color: '#2f3a44' }); scr(g, 462, 356, 116, (Math.max(0, S.value - threshold) * 4).toFixed(2) + ' µA'); A.label(g, 'MICROAMMETER', 520, 394, { align: 'center', size: 9, color: '#c3ccd3' });
+        /* LED on a board, viewed down a black tube so the first glow can be judged */
+        A.wire(g, [[194, 360], [240, 352], [286, 340]], '#c0392b', 3.2, true); A.wire(g, [[350, 340], [400, 352], [452, 376]], '#c0392b', 3.2, true);
+        A.wire(g, [[330, 340], [390, 312], [452, 300]], '#20252b', 2.2, true); A.wire(g, [[306, 340], [380, 296], [452, 284]], '#c0392b', 2.2, true);
+        A.wire(g, [[588, 376], [612, 398], [330, 424], [150, 418], [140, 408]], '#20252b', 3.2, true);
+        A.board(g, 276, 344, 84, 10, '#27402f'); A.post(g, 286, 346, '#b9882a'); A.post(g, 350, 346, '#b9882a');
+        if (glow > 0) { var z = g.createRadialGradient(cx, cy, 3, cx, cy, 30 + 70 * glow); z.addColorStop(0, 'rgba(' + rgb + ',' + (.35 + .6 * glow).toFixed(2) + ')'); z.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = z; g.fillRect(cx - 110, cy - 110, 220, 220); }
+        A.rect(g, cx - 3, cy + 6, 2, 16, '#c9d2d9'); A.rect(g, cx + 2, cy + 6, 2, 16, '#c9d2d9');
+        var bg = g.createRadialGradient(cx - 4, cy - 6, 1, cx, cy, 14); bg.addColorStop(0, glow > 0 ? '#ffffff' : 'rgba(' + rgb + ',.55)'); bg.addColorStop(1, 'rgba(' + rgb + ',' + (.3 + .6 * glow).toFixed(2) + ')'); A.circle(g, cx, cy, 12, bg, 'rgba(255,255,255,.35)');
+        A.label(g, 'LED, ' + lambda + ' nm', cx, 286, { align: 'center', size: 12, color: C.ink });
+        A.label(g, glow <= 0 ? 'not lit' : glow < .14 ? 'just glowing: this is the threshold' : 'clearly bright: you have gone past the threshold', cx, 268, { align: 'center', size: 11, color: glow > 0 && glow < .14 ? C.ok : glow > 0 ? C.gold : C.dim });
+        A.label(g, 'Raise the p.d. slowly until the LED just starts to glow.', 320, 26, { align: 'center', size: 13, color: C.ink });
       } });
     var cL = b.control({ id: 'led', label: 'LED wavelength', type: 'select', value: 630, options: [[630, 'Red: 630 nm'], [605, 'Orange: 605 nm'], [525, 'Green: 525 nm'], [470, 'Blue: 470 nm'], [405, 'Violet: 405 nm']], onChange: function (v) { lambda = v; } });
     b.action('Record the threshold', function () {

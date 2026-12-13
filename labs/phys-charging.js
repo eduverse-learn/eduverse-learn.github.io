@@ -118,13 +118,30 @@ function analysis(b, o) {
 
 
     var switchOptions = { control: { id: 'switch', label: 'Switch: 0 = open, 1 = closed (charging)', type: 'range', min: 0, max: 1, step: 1, value: 0, dp: 0,
-      drag: { x: 74, y: 220, w: 155, h: 82 }, note: 'The switch and charging circuit are synchronised.',
+      drag: { x: 228, y: 280, w: 110, h: 60 }, note: 'The switch and charging circuit are synchronised.',
       draw: function (g, t, S, H) {
-        H.box(g, 60, 225, 170, 66, 10); H.cyl(g, 88, 213, 110, 14, 'switch');
-        H.cyl(g, 280, 105, 12, 130, 'resistor'); H.cyl(g, 395, 105, 18, 130, 'capacitor');
-        H.meter(g, 444, 66, 150, 'MICROAMMETER', currentAt(S.display).toFixed(1), 'µA'); H.meter(g, 443, 243, 150, 'VOLTMETER', (6 * (1 - Math.exp(-S.display / 10.34))).toFixed(2), 'V');
-        H.wire(g, [[286, 105], [250, 72], [160, 98], [118, 213]], '#b73737', 5); H.wire(g, [[395, 105], [370, 62], [260, 92], [144, 228]], '#20252b', 5);
-        A.leader(g, 'Capacitor', 340, 261, 397, 171, { size: 12, color: C.ink }); A.leader(g, 'Resistor', 206, 167, 282, 133, { size: 12, color: C.ink }); A.leader(g, 'Switch', 68, 323, 105, 256, { size: 12, color: C.gold });
+        function scr(g, x, y, w, text, col) { A.rect(g, x, y, w, 24, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 15px "JetBrains Mono", monospace'; g.fillStyle = col || '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 7; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 12.5); g.restore(); }
+        var on = S.value >= 1, tt = on ? S.display : 0, V = 6 * (1 - Math.exp(-tt / 10.34)), I = on ? currentAt(tt) : 0, q = V / 6, sp, i, ph, SL = [246, 322], SR = [320, 322], path = [[320, 322], [370, 330], [404, 356]], dots = [[132, 316], [170, 300], [214, 312], [246, 322]];
+        sp = A.supply(g, 30, 266, 112, 56, { value: '6.0 V', label: 'd.c. supply', on: on });
+        A.wire(g, [sp.plus, [170, 300], [214, 312], SL], '#c0392b', 3.6, true);
+        /* switch: touch it to close or open it */
+        A.shadow(g, 284, 344, 50, 5, .35); A.box3(g, 232, 324, 104, 12, { d: 10, color: '#3a2d22' }); A.post(g, SL[0], SL[1] + 4, '#b9882a'); A.post(g, SR[0], SR[1] + 4, '#b9882a');
+        A.wire(g, [[SL[0], SL[1] - 3], on ? [SR[0], SR[1] - 3] : [SR[0] - 10, SR[1] - 30]], '#dfe6ea', 5); A.ball(g, on ? SR[0] - 14 : SR[0] - 16, on ? SR[1] - 8 : SR[1] - 32, 5.5, '#c0392b');
+        A.label(g, 'switch (' + (on ? 'closed' : 'open') + '): touch it', 284, 282, { align: 'center', size: 11, color: C.gold });
+        /* resistor, microammeter and capacitor in series */
+        A.wire(g, path, '#c0392b', 3.6, true); A.board(g, 396, 362, 96, 10, '#27402f'); A.resistor(g, 444, 350, 56); A.post(g, 404, 364, '#b9882a'); A.post(g, 484, 364, '#b9882a');
+        A.label(g, 'resistor, 22 kΩ', 444, 326, { align: 'center', size: 11, color: C.ink });
+        A.wire(g, [[484, 360], [520, 330], [536, 300]], '#c0392b', 3.6, true);
+        A.shadow(g, 548, 300, 66, 6, .35); A.box3(g, 486, 232, 124, 60, { d: 9, color: '#2f3a44' }); scr(g, 496, 242, 104, I.toFixed(1) + ' µA'); A.label(g, 'MICROAMMETER', 548, 280, { align: 'center', size: 8.5, color: '#c3ccd3' });
+        A.wire(g, [[490, 262], [440, 250], [388, 262]], '#c0392b', 3.6, true);
+        A.board(g, 330, 266, 80, 10, '#27402f'); A.can(g, 370, 206, 34, 58, { charge: q }); A.post(g, 340, 268, '#c0392b'); A.post(g, 400, 268, '#20252b');
+        A.label(g, 'capacitor, 470 µF', 370, 190, { align: 'center', size: 11, color: C.ink });
+        A.wire(g, [[340, 264], [250, 236], [160, 250], sp.minus], '#20252b', 3.6, true);
+        /* voltmeter across the capacitor */
+        A.shadow(g, 250, 214, 66, 6, .35); A.box3(g, 188, 148, 124, 58, { d: 9, color: '#2f3a44' }); scr(g, 198, 158, 104, V.toFixed(2) + ' V'); A.label(g, 'VOLTMETER', 250, 196, { align: 'center', size: 8.5, color: '#c3ccd3' });
+        A.wire(g, [[312, 176], [330, 220], [340, 262]], '#c0392b', 2.2, true); A.wire(g, [[312, 190], [400, 200], [400, 262]], '#20252b', 2.2, true);
+        if (on && I > 2) for (i = 0; i < 4; i++) { ph = ((t * (.3 + I / 300) + i / 4) % 1); A.circle(g, 132 + (246 - 132) * ph, 300 + 22 * Math.sin(ph * 3.14) * .5 + 12 * ph, 2.4, '#ffe08a'); }
+        A.label(g, on ? 'Charging: the current falls as the p.d. across the capacitor rises. t = ' + tt.toFixed(0) + ' s' : 'Switch open. Close it to start charging, and record the current every 5 s.', 320, 26, { align: 'center', size: 13, color: C.ink });
       } } };
     switchOptions.drag = switchOptions.control.drag; switchOptions.note = 'Switch closed: the capacitor charges and the clock runs.';
     var clock = null;

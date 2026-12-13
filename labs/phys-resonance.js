@@ -118,14 +118,25 @@ function analysis(b, o) {
 
 
     var damping = 'none', S = makeScene(b, { control: { id: 'frequency', label: 'Driver frequency', type: 'range', min: .5, max: 3, step: .05, value: 1.6, unit: 'Hz', dp: 2 },
-      drag: { x: 50, y: 82, w: 180, h: 82 }, note: 'The driver dial and frequency control are synchronised.',
+      drag: { x: 44, y: 372, w: 126, h: 30 }, note: 'The driver dial and frequency control are synchronised.',
       draw: function (g, t, S, H) {
-        H.box(g, 42, 86, 188, 64, 10); H.meter(g, 66, 105, 135, 'DRIVER', S.value.toFixed(2), 'Hz');
-        H.cyl(g, 329, 53, 14, 65, 'support'); A.spring(g, 336, 112, 245, 12, 13);
-        var amp = amplitude(S.display) / 5, y = 250 + Math.sin(t * Math.sqrt(15 + S.display * 4)) * amp;
-        H.box(g, 306, y, 60, 38, 8); if (damping !== 'none') A.rect(g, 296, y + 41, 80, 5, damping === 'large' ? C.violet : C.teal, null, 2);
-        H.cyl(g, 445, 69, 16, 287, 'rule');
-        A.leader(g, 'Spring', 265, 139, 327, 162, { size: 12, color: C.ink }); A.leader(g, 'Mass', 380, y + 18, 363, y + 17, { size: 12, color: C.gold }); A.leader(g, 'Amplitude rule', 483, 182, 450, 183, { size: 12, color: C.ink });
+        function scr(g, x, y, w, text, col) { A.rect(g, x, y, w, 24, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 15px "JetBrains Mono", monospace'; g.fillStyle = col || '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 7; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 12.5); g.restore(); }
+        var kx = 44 + 126 * (S.display - .5) / 2.5, ampMm = amplitude(S.display), amp = ampMm * 0.867, ph = Math.sin(t * 2 * Math.PI * Math.min(3, S.display)), y = 250 + ph * amp, drv = Math.sin(t * 2 * Math.PI * Math.min(3, S.display) + 1.2) * 4;
+        /* signal generator driving the vibration generator at the top */
+        A.shadow(g, 112, 414, 90, 7, .35); A.box3(g, 30, 336, 156, 72, { d: 10, color: '#2f3a44' }); scr(g, 42, 346, 132, S.value.toFixed(2) + ' Hz'); A.label(g, 'SIGNAL GENERATOR', 108, 396, { align: 'center', size: 8.5, color: '#c3ccd3' });
+        A.rect(g, 44, 380, 126, 6, '#12161a', 'rgba(255,255,255,.2)', 3); A.ball(g, kx, 383, 8 + (S.dragging ? 1.5 : 0), C.gold);
+        A.stand(g, 250, 60, 286, 78, 90); A.box3(g, 310, 60, 60, 40, { d: 8, color: '#3b4650' }); A.rect(g, 336, 100, 8, 14 + drv, A.metal(g, 336, 0, 344, 0), null, 2);
+        A.wire(g, [[186, 356], [220, 300], [240, 120], [310, 84]], '#20252b', 2.6, true); A.label(g, 'vibration generator', 392, 70, { size: 11 });
+        A.spring(g, 340, 114 + drv, y, 14, 13);
+        /* the mass, its pointer and the damping card */
+        A.mass(g, 340, y, 56, 34, '100 g'); if (damping !== 'none') A.rect(g, 340 - (damping === 'large' ? 52 : 34), y + 36, damping === 'large' ? 104 : 68, 5, damping === 'large' ? C.violet : C.teal, 'rgba(255,255,255,.3)', 2);
+        A.line(g, [[368, y + 17], [430, y + 17]], C.gold, 2);
+        /* rule to read the amplitude */
+        A.ruler(g, 430, 120, 260, { vertical: true, max: 300, major: 50, minor: 5 }); A.label(g, 'rule / mm', 462, 392, { size: 10.5 });
+        A.line(g, [[400, 250 + 17 - amp], [428, 250 + 17 - amp]], 'rgba(47,224,205,.7)', 1, [3, 3]); A.line(g, [[400, 250 + 17 + amp], [428, 250 + 17 + amp]], 'rgba(47,224,205,.7)', 1, [3, 3]);
+        A.rect(g, 486, 150, 130, 86, 'rgba(8,12,16,.76)', C.rim, 10); A.label(g, 'Steady amplitude', 551, 168, { align: 'center', size: 11, color: C.ink });
+        g.save(); g.font = '600 22px "JetBrains Mono", monospace'; g.fillStyle = '#65f7df'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ampMm.toFixed(1) + ' mm', 551, 198); g.restore(); A.label(g, damping === 'none' ? 'no card' : damping + ' card', 551, 222, { align: 'center', size: 10.5, color: damping === 'large' ? C.violet : damping === 'small' ? C.teal : C.dim });
+        A.label(g, 'Drag the dial. The amplitude is largest when the driver matches the natural frequency.', 320, 26, { align: 'center', size: 13, color: C.ink });
       } });
     var cD = b.control({ id: 'damping', label: 'Damping card', type: 'select', value: 'none', options: [['none', 'No card'], ['small', 'Small card'], ['large', 'Large card']], onChange: function (v) { damping = v; } });
     function amplitude(f) { var z = damping === 'large' ? .18 : damping === 'small' ? .08 : .03, f0 = 1.6 - (damping === 'large' ? .08 : damping === 'small' ? .03 : 0); return 5 / Math.sqrt(Math.pow(1 - Math.pow(f / f0, 2), 2) + Math.pow(2 * z * f / f0, 2)); }

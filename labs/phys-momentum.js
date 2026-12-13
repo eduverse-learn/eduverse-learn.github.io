@@ -117,26 +117,50 @@ function analysis(b, o) {
 }
 
 
-    var m1 = .3, m2 = .3, sticky = false, S = makeScene(b, { control: { id: 'launch', label: 'Initial glider speed', type: 'range', min: .2, max: 1.5, step: .05, value: .8, unit: 'm s⁻¹', dp: 2 },
-      drag: { x: 55, y: 235, w: 175, h: 85 }, note: 'The launcher and speed control are synchronised.',
+    var m1 = .3, m2 = .3, sticky = false, an = null, S = makeScene(b, { control: { id: 'launch', label: 'Initial glider speed', type: 'range', min: .2, max: 1.5, step: .05, value: .8, unit: 'm s⁻¹', dp: 2 },
+      drag: { x: 40, y: 372, w: 86, h: 30 }, note: 'The launcher and speed control are synchronised.',
+      changed: function () { an = null; },
       draw: function (g, t, S, H) {
-        H.box(g, 80, 312, 465, 42, 10); H.cyl(g, 105, 301, 400, 9, 'track');
-        var x1 = 170 + 90 * S.display / 1.5, x2 = 390;
-        H.box(g, x1, 259, 68, 43, 8); H.box(g, x2, 259, 68, 43, 8);
-        H.cyl(g, x1 + 28, 225, 7, 34, 'card'); H.cyl(g, x2 + 28, 225, 7, 34, 'card');
-        H.box(g, 280, 228, 12, 64, 5); H.box(g, 448, 228, 12, 64, 5);
-        A.leader(g, 'Glider 1', x1 + 5, 211, x1 + 28, 259, { size: 12, color: C.gold }); A.leader(g, 'Glider 2', x2 + 5, 211, x2 + 28, 259, { size: 12, color: C.ink });
-        A.leader(g, 'Light gates', 280, 191, 288, 237, { size: 12, color: C.teal }); A.leader(g, 'Air track', 235, 394, 295, 328, { size: 12, color: C.ink });
+        function scr(g, x, y, w, text, col) { A.rect(g, x, y, w, 24, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 15px "JetBrains Mono", monospace'; g.fillStyle = col || '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 7; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 12.5); g.restore(); }
+        var kx = 40 + 86 * (S.display - .2) / 1.3, k = an ? an.k : 0, x1 = 196, x2 = 372, yT = 330, i, done = an && an.k >= 1;
+        if (an) { if (k < .4) x1 = 196 + 112 * k / .4; else { x1 = 308 + (an.v1 / an.u) * 150 * (k - .4) / .6; x2 = 372 + (an.v2 / an.u) * 150 * (k - .4) / .6; } }
+        x1 = Math.max(150, Math.min(520, x1)); x2 = Math.max(x1 + 64, Math.min(560, x2));
+        /* launcher control */
+        A.shadow(g, 86, 414, 66, 7, .35); A.box3(g, 28, 336, 110, 72, { d: 9, color: '#2f3a44' }); scr(g, 36, 346, 94, S.value.toFixed(2) + ' m/s'); A.label(g, 'LAUNCH SPEED', 83, 396, { align: 'center', size: 8.5, color: '#c3ccd3' });
+        A.rect(g, 40, 380, 86, 6, '#12161a', 'rgba(255,255,255,.2)', 3); A.ball(g, kx, 383, 8 + (S.dragging ? 1.5 : 0), C.gold);
+        /* air track */
+        A.shadow(g, 372, 372, 230, 7, .35);
+        g.save(); g.fillStyle = A.grad(g, 0, yT + 2, 0, yT + 16, [[0, '#eef2f5'], [1, '#aab5be']]); g.beginPath(); g.moveTo(150, yT + 16); g.lineTo(166, yT + 2); g.lineTo(606, yT + 2); g.lineTo(590, yT + 16); g.closePath(); g.fill();
+        g.fillStyle = A.grad(g, 0, yT + 16, 0, yT + 34, [[0, '#cfd8de'], [.3, '#8b97a1'], [1, '#3a444d']]); g.fillRect(150, yT + 16, 440, 18); g.restore();
+        for (i = 0; i < 36; i++) A.circle(g, 168 + i * 12, yT + 10, .9, 'rgba(40,50,60,.55)');
+        A.rect(g, 170, yT + 34, 12, 16, A.metal(g, 170, 0, 182, 0)); A.rect(g, 558, yT + 34, 12, 16, A.metal(g, 558, 0, 570, 0));
+        /* light gates */
+        [[300, 'A'], [470, 'B']].forEach(function (q) { A.rect(g, q[0] - 3, yT - 64, 6, 70, A.metal(g, q[0] - 3, 0, q[0] + 3, 0)); A.rect(g, q[0] - 12, yT - 72, 24, 14, '#20272e', 'rgba(255,255,255,.2)', 3); A.circle(g, q[0], yT - 65, 2.6, '#5ee39a'); A.line(g, [[q[0], yT - 58], [q[0], yT + 2]], 'rgba(255,90,90,.5)', 1, [3, 3]); A.label(g, 'gate ' + q[1], q[0], yT - 84, { align: 'center', size: 11, color: C.ink }); });
+        /* the two gliders, with their cards and extra masses */
+        [[x1, m1, '#d09a2a', 'glider 1'], [x2, m2, '#4f8fd6', 'glider 2']].forEach(function (q) {
+          var x = q[0]; g.save(); g.fillStyle = q[2]; g.beginPath(); g.moveTo(x, yT + 4); g.lineTo(x + 8, yT - 12); g.lineTo(x + 56, yT - 12); g.lineTo(x + 64, yT + 4); g.closePath(); g.fill(); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x + 9, yT - 12, 46, 2); g.restore();
+          A.rect(g, x + 22, yT - 46, 20, 34, A.grad(g, x + 22, 0, x + 42, 0, [[0, '#2a323a'], [1, '#05080a']]), 'rgba(255,255,255,.25)', 2);
+          for (i = 0; i < Math.round(q[1] * 10) - 2; i++) A.rect(g, x + 46, yT - 16 - i * 5, 12, 4.2, A.grad(g, x + 46, 0, x + 58, 0, [[0, '#e6ecef'], [1, '#5c6873']]), null, 1);
+          A.label(g, q[3] + ', ' + q[1].toFixed(2) + ' kg', x + 32, yT - 56, { align: 'center', size: 10.5, color: C.ink });
+        });
+        A.rect(g, x1 + 62, yT - 8, 4, 8, sticky ? '#8a6a45' : '#c0392b'); A.rect(g, x2 - 2, yT - 8, 4, 8, sticky ? '#8a6a45' : '#c0392b');
+        /* data logger */
+        A.shadow(g, 500, 196, 90, 7, .35); A.box3(g, 410, 96, 196, 92, { d: 10, color: '#2f3a44' }); A.rect(g, 420, 106, 176, 72, '#06110f', 'rgba(0,0,0,.6)', 4);
+        A.label(g, 'DATA LOGGER', 508, 116, { align: 'center', size: 9, color: '#9fb9b2' });
+        [['u before', done ? an.u : null], ['v1 after', done ? an.v1 : null], ['v2 after', done ? an.v2 : null]].forEach(function (r, j) { A.label(g, r[0], 430, 134 + j * 15, { size: 10.5, color: '#9fb9b2' }); A.label(g, r[1] == null ? '–' : r[1].toFixed(3) + ' m/s', 586, 134 + j * 15, { size: 10.5, color: '#65f7df', align: 'right' }); });
+        A.label(g, sticky ? 'Velcro pads: the gliders stick together' : 'repelling magnets: the gliders bounce apart', 372, 406, { align: 'center', size: 11 });
+        A.label(g, an && !done ? 'Collision in progress…' : done ? 'Speeds measured by the light gates. Compare the momentum before and after.' : 'Set the launch speed, the masses and the collision type, then launch glider 1.', 320, 26, { align: 'center', size: 13, color: C.ink });
       } });
-    var cM1 = b.control({ id: 'mass1', label: 'Mass of glider 1', type: 'select', value: .3, options: [[.2, '0.20 kg'], [.3, '0.30 kg'], [.4, '0.40 kg'], [.6, '0.60 kg']], onChange: function (v) { m1 = v; } });
-    var cM2 = b.control({ id: 'mass2', label: 'Mass of glider 2', type: 'select', value: .3, options: [[.2, '0.20 kg'], [.3, '0.30 kg'], [.4, '0.40 kg'], [.6, '0.60 kg']], onChange: function (v) { m2 = v; } });
-    var cType = b.control({ id: 'collision', label: 'Collision type', type: 'select', value: 'elastic', options: [['elastic', 'Elastic: magnets'], ['sticky', 'Sticky: Velcro']], onChange: function (v) { sticky = v === 'sticky'; } });
-    b.action('Record collision speeds', function () {
+    var cM1 = b.control({ id: 'mass1', label: 'Mass of glider 1', type: 'select', value: .3, options: [[.2, '0.20 kg'], [.3, '0.30 kg'], [.4, '0.40 kg'], [.6, '0.60 kg']], onChange: function (v) { m1 = v; an = null; } });
+    var cM2 = b.control({ id: 'mass2', label: 'Mass of glider 2', type: 'select', value: .3, options: [[.2, '0.20 kg'], [.3, '0.30 kg'], [.4, '0.40 kg'], [.6, '0.60 kg']], onChange: function (v) { m2 = v; an = null; } });
+    var cType = b.control({ id: 'collision', label: 'Collision type', type: 'select', value: 'elastic', options: [['elastic', 'Elastic: magnets'], ['sticky', 'Sticky: Velcro']], onChange: function (v) { sticky = v === 'sticky'; an = null; } });
+    b.action('Launch glider 1 and record the speeds', function () {
       var u = S.value * (1 + b.noise(.004)), v1, v2;
       if (sticky) { v1 = v2 = m1 * u / (m1 + m2); } else { v1 = (m1 - m2) / (m1 + m2) * u; v2 = 2 * m1 / (m1 + m2) * u; }
       v1 *= 1 + b.noise(.006); v2 *= 1 + b.noise(.006);
       var pb = m1 * u, pa = m1 * v1 + m2 * v2, kb = .5 * m1 * u * u, ka = .5 * m1 * v1 * v1 + .5 * m2 * v2 * v2;
       b.record({ type: sticky ? 'sticky' : 'elastic', u: u, v1: v1, v2: v2, m1: m1, m2: m2, pb: pb, pa: pa, kb: kb, ka: ka });
+      an = { u: u, v1: v1, v2: v2, k: 0 }; var mine = an; b.tween(2400, function (q) { if (an === mine) an.k = q; });
       b.note('Speeds recorded. Compare total momentum and kinetic energy before and after.', 'ok');
     }, { gold: true, id: 'record' });
     b.table({ columns: [{ id: 'type', head: 'Collision', text: true }, { id: 'u', head: 'Initial u / m s⁻¹', dp: 2 }, { id: 'v1', head: 'Final v1 / m s⁻¹', dp: 2 }, { id: 'v2', head: 'Final v2 / m s⁻¹', dp: 2 }, { id: 'pb', head: 'Momentum before / kg m s⁻¹', dp: 3 }, { id: 'pa', head: 'Momentum after / kg m s⁻¹', dp: 3 }, { id: 'kb', head: 'KE before / J', dp: 3 }, { id: 'ka', head: 'KE after / J', dp: 3 }, { id: 'lost', head: 'KE lost / J', dp: 3, calc: function (r) { return r.kb - r.ka; } }], empty: 'No collisions yet. Set masses and launch speed, then record before and after.' });

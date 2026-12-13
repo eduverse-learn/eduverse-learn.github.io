@@ -118,14 +118,26 @@ function analysis(b, o) {
 
 
     var F = 2, S = makeScene(b, { control: { id: 'radius', label: 'Radius of circular motion', type: 'range', min: .4, max: .8, step: .05, value: .6, unit: 'm', dp: 2 },
-      drag: { x: 96, y: 270, w: 320, h: 70 }, note: 'The radius marker and control are synchronised.',
+      drag: { x: 395, y: 122, w: 85, h: 76 }, note: 'The radius marker and control are synchronised.',
       draw: function (g, t, S, H) {
-        H.cyl(g, 298, 76, 22, 176, 'tube'); H.box(g, 465, 302, 80, 48, 9);
-        g.save(); g.strokeStyle = C.dim; g.lineWidth = 1.5; g.beginPath(); g.ellipse(310, 225, 160 * S.display / .8, 57 * S.display / .8, 0, 0, Math.PI * 2); g.stroke(); g.restore();
-        var a = t * Math.sqrt(F / (.02 * S.value)), x = 310 + 160 * S.display / .8 * Math.cos(a), y = 225 + 57 * S.display / .8 * Math.sin(a);
-        A.line(g, [[309, 225], [x, y]], '#d6c9ac', 1.5); H.sphere(g, x, y, 16, 'silver');
-        H.cyl(g, 315, 249, 3, 69, 'string'); H.box(g, 290, 316, 45, 25, 7);
-        A.leader(g, 'Rubber bung', x + 25, y - 22, x + 8, y - 8, { size: 12, color: C.gold }); A.leader(g, 'Glass tube', 224, 97, 300, 121, { size: 12, color: C.ink }); A.leader(g, 'Hanging mass', 460, 383, 486, 329, { size: 12, color: C.ink });
+        var rx = 170 * S.display / .8, ry = 44 * S.display / .8, a = t * Math.sqrt(F / (.02 * S.value)), x = 310 + rx * Math.cos(a), y = 160 + ry * Math.sin(a), i, back = Math.sin(a) < 0;
+        /* stand and clamp holding the glass tube */
+        A.stand(g, 196, 110, 236, 236, 104);
+        g.save(); g.strokeStyle = 'rgba(200,228,255,.25)'; g.lineWidth = 1.2; g.setLineDash([5, 6]); g.beginPath(); g.ellipse(310, 160, rx, ry, 0, 0, 6.2832); g.stroke(); g.restore();
+        if (back) { A.line(g, [[310, 160], [x, y]], '#e9e2cf', 1.4); A.ball(g, x, y, 12, '#3a3f45'); }
+        A.rect(g, 304, 150, 12, 110, 'rgba(200,228,255,.16)', C.glass, 4); A.glint(g, 306, 154, 3, 100);
+        if (!back) { A.line(g, [[310, 160], [x, y]], '#e9e2cf', 1.4); A.ball(g, x, y, 14, '#3a3f45'); }
+        A.shadow(g, x + 8, 344, 16, 4, .25);
+        /* string down the tube to the masses, with a marker to keep the radius the same */
+        A.line(g, [[310, 160], [310, 296]], '#e9e2cf', 1.4); A.rect(g, 305, 270, 10, 4, C.gold); A.mass(g, 310, 296, 22, 4, ''); for (i = 0; i < F; i++) A.mass(g, 310, 301 + i * 7, 30, 6, '');
+        A.label(g, 'masses: F = ' + F + ' N', 352, 312, { size: 11, color: C.gold }); A.leader(g, 'marker on the string', 372, 262, 316, 272, { size: 11 });
+        /* radius scale */
+        A.line(g, [[310, 204], [480, 204]], C.dim, 1); [.4, .5, .6, .7, .8].forEach(function (r) { var px = 310 + 170 * r / .8; A.line(g, [[px, 200], [px, 208]], C.dim, 1); A.label(g, r.toFixed(1), px, 218, { align: 'center', size: 9.5 }); });
+        A.label(g, 'radius r / m', 440, 232, { align: 'center', size: 10.5 });
+        g.save(); g.fillStyle = C.gold; g.beginPath(); g.moveTo(310 + rx, 198); g.lineTo(310 + rx - 6, 186); g.lineTo(310 + rx + 6, 186); g.closePath(); g.fill(); g.restore();
+        A.label(g, 'drag to set r', 310 + rx, 176, { align: 'center', size: 10.5, color: C.gold });
+        A.leader(g, 'rubber bung, 20 g', 150, 96, x - 10, y - 8, { size: 11, color: C.ink }); A.leader(g, 'glass tube', 250, 254, 304, 240, { size: 11 });
+        A.label(g, 'Whirl the bung so the marker stays just below the tube. Time 10 revolutions.', 320, 26, { align: 'center', size: 13, color: C.ink });
       } });
     var cF = b.control({ id: 'force', label: 'Tension from hanging masses', type: 'select', value: 2, options: [[1, '1 N'], [2, '2 N'], [4, '4 N'], [6, '6 N']], onChange: function (v) { F = v; } });
     var sw = b.stopwatch({ hint: 'Time 10 revolutions, then repeat immediately and record both times.' });

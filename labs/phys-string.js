@@ -118,23 +118,27 @@ function analysis(b, o) {
 
 
     var T = 4, S = makeScene(b, { control: { id: 'frequency', label: 'Signal-generator frequency', type: 'range', min: 30, max: 200, step: 1, value: 52, unit: 'Hz', dp: 0 },
-      drag: { x: 58, y: 90, w: 160, h: 90 }, note: 'The dial and frequency control are synchronised.',
+      drag: { x: 56, y: 372, w: 128, h: 30 }, note: 'The dial and frequency control are synchronised.',
       draw: function (g, t, S, H) {
-        var f1 = Math.sqrt(T / .0008) / 2.4, n = Math.max(1, Math.round(S.display / f1), 1), amp = 1 / (1 + Math.pow((S.display - n * f1) / (.04 * f1), 2));
-        H.box(g, 44, 94, 170, 72, 10); H.meter(g, 66, 112, 126, 'FREQUENCY', S.value.toFixed(0), 'Hz');
-        H.cyl(g, 480, 94, 16, 190, 'pulley'); H.cyl(g, 245, 155, 245, 5, 'string');
-        H.sphere(g, 510, 355, 20, 'silver'); H.box(g, 492, 335, 38, 35, 7);
-        A.line(g, [[490, 163], [510, 330]], C.dim, 2);
-        var x0 = 244, x1 = 488, xx, yy;
-        for (var k = 0; k < 2; k++) {
-          g.save(); g.strokeStyle = k ? 'rgba(47,224,205,.45)' : C.teal; g.lineWidth = 1.5 + amp * 2; g.beginPath();
-          for (xx = x0; xx <= x1; xx += 2) { yy = 158 + (k ? -1 : 1) * 24 * amp * Math.sin(n * Math.PI * (xx - x0) / (x1 - x0)); if (xx === x0) g.moveTo(xx, yy); else g.lineTo(xx, yy); } g.stroke(); g.restore();
-        }
-        for (var i = 0; i <= n; i++) { xx = x0 + (x1 - x0) * i / n; A.circle(g, xx, 158, 3, C.gold); }
-        A.leader(g, 'String', 280, 114, 300, 157, { size: 12, color: C.ink });
-        A.leader(g, 'Pulley', 532, 130, 491, 119, { size: 12, color: C.ink });
-        A.leader(g, 'Hanging mass', 555, 370, 520, 355, { size: 12, color: C.ink });
-        A.leader(g, n + ' loop' + (n === 1 ? '' : 's'), 330, 223, 365, 181, { size: 12, color: C.teal });
+        function scr(g, x, y, w, text, col) { A.rect(g, x, y, w, 24, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 15px "JetBrains Mono", monospace'; g.fillStyle = col || '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 7; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 12.5); g.restore(); }
+        var f1 = Math.sqrt(T / .0008) / 2.4, n = Math.max(1, Math.round(S.display / f1)), amp = 1 / (1 + Math.pow((S.display - n * f1) / (.04 * f1), 2)), x0 = 196, x1 = 506, ys = 250, xx, yy, k, i, kx = 56 + 128 * (S.display - 30) / 170;
+        /* signal generator with a frequency dial */
+        A.shadow(g, 122, 414, 90, 7, .35); A.box3(g, 40, 336, 160, 72, { d: 10, color: '#2f3a44' }); scr(g, 52, 346, 136, S.value.toFixed(0) + ' Hz'); A.label(g, 'SIGNAL GENERATOR', 120, 396, { align: 'center', size: 8.5, color: '#c3ccd3' });
+        A.rect(g, 56, 380, 128, 6, '#12161a', 'rgba(255,255,255,.2)', 3); A.ball(g, kx, 383, 8 + (S.dragging ? 1.5 : 0), C.gold);
+        /* vibration generator driving the string */
+        A.shadow(g, 176, 344, 40, 5, .35); A.box3(g, 150, 290, 52, 46, { d: 8, color: '#3b4650' }); A.rect(g, 172, 250 + Math.sin(t * 40) * 2 * amp, 8, 42, A.metal(g, 172, 0, 180, 0), null, 2);
+        A.wire(g, [[150, 320], [120, 320], [104, 336]], '#20252b', 2.6, true); A.label(g, 'vibration generator', 176, 276, { align: 'center', size: 11 });
+        /* pulley on a clamp at the end of the bench, and the hanging masses that set the tension */
+        A.stand(g, 540, 150, 190, 250, -26); A.ball(g, 510, 250, 11, '#6d7a85'); A.circle(g, 510, 250, 2.4, '#e3e9ee');
+        A.line(g, [[521, 250], [521, 296]], '#e9e2cf', 1.4); A.mass(g, 521, 296, 22, 4, ''); for (i = 0; i < T / 2; i++) A.mass(g, 521, 301 + i * 8, 30, 7, '');
+        A.label(g, 'T = ' + T + ' N', 470, 312, { size: 11, color: C.gold, align: 'right' });
+        /* the string and its stationary wave */
+        for (k = 0; k < 2; k++) { g.save(); g.strokeStyle = k ? 'rgba(233,226,207,.45)' : '#e9e2cf'; g.lineWidth = 1.4 + amp * 1.6; g.beginPath(); for (xx = x0; xx <= x1; xx += 2) { yy = ys + (k ? -1 : 1) * 30 * amp * Math.sin(n * Math.PI * (xx - x0) / (x1 - x0)) * (amp > .5 ? Math.abs(Math.cos(t * 9)) * .25 + .75 : 1); if (xx === x0) g.moveTo(xx, yy); else g.lineTo(xx, yy); } g.stroke(); g.restore(); }
+        if (amp > .5) for (i = 0; i <= n; i++) A.circle(g, x0 + (x1 - x0) * i / n, ys, 3, C.gold);
+        A.line(g, [[176, 250], [x0, ys]], '#e9e2cf', 1.4);
+        A.ruler(g, x0, 352, x1 - x0, { max: 120, major: 20, minor: 2 }); A.label(g, 'L = 1.20 m between the generator and the pulley', 351, 388, { align: 'center', size: 11 });
+        A.label(g, amp > .5 ? n + ' loop' + (n === 1 ? '' : 's') + ': resonance (gold dots are nodes)' : 'small, blurred vibration: not at resonance', 351, 196, { align: 'center', size: 12, color: amp > .5 ? C.teal : C.dim });
+        A.label(g, 'Drag the dial to change the frequency. Loops are largest at resonance.', 320, 26, { align: 'center', size: 13, color: C.ink });
       } });
     var cT = b.control({ id: 'tension', label: 'Tension in the string', type: 'select', value: 4, options: [[2, '2 N'], [4, '4 N'], [6, '6 N'], [8, '8 N']], onChange: function (v) { T = v; } });
     function fundamental() { return Math.sqrt(T / .0008) / 2.4; }

@@ -118,18 +118,37 @@ function analysis(b, o) {
 
 
     var mode = 'output', S = makeScene(b, { control: { id: 'length', label: 'Jockey position along wire', type: 'range', min: .05, max: 1, step: .01, value: .5, unit: 'm', dp: 2 },
-      drag: { x: 82, y: 245, w: 420, h: 54 }, note: 'Jockey and length control are synchronised.',
+      drag: { x: 121, y: 296, w: 399, h: 90 }, note: 'Jockey and length control are synchronised.',
       draw: function (g, t, S, H) {
-        H.shadow(g, 310, 376, 240, 17, .42); H.box(g, 85, 345, 120, 48, 10); H.box(g, 440, 65, 160, 70, 10);
-        H.cyl(g, 102, 235, 10, 120, 'rod'); H.cyl(g, 110, 245, 390, 8, 'wire');
-        var x = 82 + 420 * S.display;
-        H.box(g, x - 16, 219, 32, 31, 6); H.cyl(g, x - 3, 239, 6, 27, 'jockey');
-        A.label(g, '1.000 m', 302, 272, { align: 'center', size: 12, color: C.ink });
-        A.leader(g, 'Resistance wire', 215, 207, 220, 245, { size: 12, color: C.ink });
-        A.leader(g, 'Jockey', x + 24, 207, x + 5, 229, { size: 12, color: C.gold });
-        H.meter(g, 454, 88, 132, mode === 'output' ? 'VOLTMETER' : 'GALVANOMETER', mode === 'output' ? (3 * S.value).toFixed(2) : (3 * S.value - testE()).toFixed(2), 'V');
-        H.wire(g, [[112, 235], [130, 180], [190, 150], [454, 142]], '#b73737', 5); H.wire(g, [[500, 245], [420, 270], [250, 310], [150, 345]], '#20252b', 5);
-        A.leader(g, 'Driver cell', 95, 424, 137, 365, { size: 12, color: C.ink });
+        function scr(g, x, y, w, text, col) { A.rect(g, x, y, w, 24, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 15px "JetBrains Mono", monospace'; g.fillStyle = col || '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 7; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 12.5); g.restore(); }
+        var x = 100 + 420 * S.display, gal = 3 * S.value - testE(), out = mode === 'output', sp;
+        /* driver cell at the back of the bench, with the wire stretched along a metre rule in front */
+        sp = A.supply(g, 36, 266, 112, 56, { value: '3.0 V', label: 'driver cell' });
+        A.wire(g, [sp.plus, [150, 300], [118, 330], [100, 344]], '#c0392b', 3.6); A.wire(g, [sp.minus, [120, 336], [300, 330], [500, 332], [520, 344]], '#20252b', 3.6);
+        A.shadow(g, 310, 384, 230, 7, .32); A.ruler(g, 100, 352, 420, { max: 100, major: 10, minor: 1 });
+        A.block(g, 84, 336, 16, 40, '#8a6a45'); A.block(g, 520, 336, 16, 40, '#8a6a45');
+        A.line(g, [[100, 347.5], [520, 347.5]], 'rgba(0,0,0,.5)', 3); A.line(g, [[100, 346], [520, 346]], '#d9e0e5', 2.2);
+        A.label(g, 'resistance wire on a metre rule / cm', 310, 388, { align: 'center', size: 11 });
+        /* meter: a voltmeter for part 1, a centre-zero galvanometer and a test cell for the balance */
+        A.shadow(g, 520, 330, 76, 6, .35); A.box3(g, 452, 250, 136, 72, { d: 10, color: '#2f3a44' });
+        if (out) { scr(g, 462, 262, 116, (3 * S.value).toFixed(2) + ' V'); A.label(g, 'VOLTMETER', 520, 304, { align: 'center', size: 9, color: '#c3ccd3' }); }
+        else {
+          A.rect(g, 462, 258, 116, 46, '#f1f1e6', 'rgba(0,0,0,.5)', 4);
+          g.save(); g.strokeStyle = '#333'; g.lineWidth = 1; g.beginPath(); g.arc(520, 306, 40, Math.PI * 1.2, Math.PI * 1.8); g.stroke(); g.restore();
+          A.label(g, '0', 520, 262, { align: 'center', size: 9, color: '#111' }); A.label(g, '−', 486, 276, { align: 'center', size: 10, color: '#111' }); A.label(g, '+', 554, 276, { align: 'center', size: 10, color: '#111' });
+          var ang = -Math.PI / 2 + Math.max(-1, Math.min(1, gal / 1.2)) * 0.9; A.line(g, [[520, 306], [520 + 38 * Math.cos(ang), 306 + 38 * Math.sin(ang)]], Math.abs(gal) < .03 ? '#1c8a4a' : '#c0392b', 2);
+          A.label(g, 'GALVANOMETER', 520, 314, { align: 'center', size: 8.5, color: '#c3ccd3' });
+          A.shadow(g, 300, 330, 44, 5, .35); A.board(g, 262, 314, 76, 10, '#2b333b'); g.save(); g.translate(300, 300); A.cell(g, 0, 0, 2); g.restore();
+          A.label(g, mode === 'standard' ? 'standard cell, 1.50 V' : 'unknown cell', 300, 256, { align: 'center', size: 11, color: C.ink });
+          A.wire(g, [[278, 300], [200, 310], [120, 330], [102, 344]], '#c0392b', 2.4); A.wire(g, [[322, 300], [400, 296], [452, 290]], '#20252b', 2.4);
+        }
+        if (out) A.wire(g, [[452, 300], [300, 316], [130, 334], [104, 344]], '#20252b', 2.4);
+        /* the jockey: a knife edge on a handle, joined to the meter by a flying lead */
+        A.wire(g, [[x, 300], [x + (520 - x) * .5, 270 + Math.abs(520 - x) * .04], [588, 300]], '#c79a2b', 2.6, true);
+        A.rect(g, x - 7, 296 - (S.dragging ? 3 : 0), 14, 34, A.grad(g, x - 7, 0, x + 7, 0, [[0, '#8a1f17'], [.35, '#e2574a'], [1, '#5c120d']]), 'rgba(255,255,255,.25)', 4);
+        g.save(); g.fillStyle = A.metal(g, x - 4, 0, x + 4, 0); g.beginPath(); g.moveTo(x - 4, 330); g.lineTo(x + 4, 330); g.lineTo(x, 346); g.closePath(); g.fill(); g.restore();
+        A.label(g, 'jockey: drag it along the wire', x, 284, { align: 'center', size: 11, color: C.gold });
+        A.label(g, out ? 'Part 1: output p.d. against length. l = ' + S.value.toFixed(2) + ' m' : (Math.abs(gal) < .03 ? 'Balanced: the galvanometer reads zero at l = ' : 'Not balanced yet. Move the jockey until the needle is at zero. l = ') + S.value.toFixed(2) + ' m', 320, 26, { align: 'center', size: 13, color: !out && Math.abs(gal) < .03 ? C.ok : C.ink });
       } });
     var cMode = b.control({ id: 'mode', label: 'Measurement', type: 'select', value: 'output', options: [['output', 'Output against length'], ['standard', 'Standard cell balance'], ['unknown', 'Unknown cell balance']], onChange: function (v) { mode = v; } });
     function testE() { return mode === 'standard' ? 1.5 : 1.08; }
