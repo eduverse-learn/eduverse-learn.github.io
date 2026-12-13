@@ -217,6 +217,33 @@ L.add({
       if (few) h += '<br><br>Some conditions have fewer than three runs. Three runs let you spot an anomalous result and give a more reliable mean.';
       return h;
     });
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 474, y: 250, w: 56, h: 40, tip: 'Touch the tap to reset the bubble', onTap: function () { tapBtn('tap'); } });
+    b.hotspot({ x: 520, y: 40, w: 100, h: 190, tip: 'Touch the shoot to start timing', onTap: function () { tapBtn('go'); } });
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'dist', q: 'Distance moved by the bubble in the first row of your table', unit: 'mm', dp: 0, tol: 0.03, abs: 1, need: 'Record a run first.', answer: function (rows) { var r = rows[0]; return r ? r.e - r.s : null; }, how: 'Distance = end reading − start reading.' },
+      { id: 'rate', q: 'Rate of movement of the bubble for that row', unit: 'mm min⁻¹', dp: 1, tol: 0.05, abs: 0.2, need: 'Record a run first.', answer: function (rows) { var r = rows[0]; return r ? rateOf(r) : null; }, how: 'Rate = distance moved ÷ time taken.' },
+      { id: 'unc', q: 'Percentage uncertainty in that distance, taking each scale reading as ±1 mm', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Record a run first.', answer: function (rows) { var r = rows[0]; return r && r.e - r.s > 0 ? 2 / (r.e - r.s) * 100 : null; }, how: 'The distance is the difference of two readings, each ±1 mm, so it is uncertain by ±2 mm. Percentage = (2 ÷ distance) × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'A potometer measures water uptake, not water loss.', ok: 1, why: 'A little of the water taken up is used by the plant.' },
+        { t: 'Air leaks or air in the xylem stop the bubble moving properly.', ok: 1, why: 'The shoot must be cut and fitted under water.' },
+        { t: 'The shoot is not the same after it is cut, and conditions in the room change.', ok: 1, why: 'Its stomata may close during the experiment.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The capillary tube is narrow.', ok: 0, why: 'A narrow tube makes the bubble move further, which is easier to measure.' },
+        { t: 'A leafy shoot was used.', ok: 0, why: 'Leaves are where most transpiration happens.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Cut the shoot under water and seal the joints with petroleum jelly.', ok: 1, why: 'No air enters the xylem or the apparatus.' },
+        { t: 'Let the shoot adjust to each new condition before taking readings.', ok: 1, why: 'The rate has become steady.' },
+        { t: 'Repeat each condition and take the mean, and measure the leaf area.', ok: 1, why: 'Results can be compared fairly between shoots.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a wider capillary tube.', ok: 0, why: 'The bubble would move a shorter distance, with a larger percentage uncertainty.' },
+        { t: 'Take the reading as soon as the fan is switched on.', ok: 0, why: 'The shoot needs time to adjust.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'A potometer measures the rate of water uptake. Explain why this is not exactly the rate of transpiration, and why it is still a good estimate.', a: 'Not all the water taken up is lost as vapour: a little is used in photosynthesis and some stays in the cells to keep them turgid. The volume of water in the shoot may also change during the experiment. It is a good estimate because almost all of the water taken up (well over 90%) is lost by transpiration.', marks: 3 },
       { q: 'Explain why the shoot is cut and fitted under water, and why every joint is sealed with petroleum jelly.', a: 'Cutting in air would let air into the xylem vessels. An air bubble (air lock) breaks the continuous column of water, which is held together by cohesion and pulled up under tension, so water uptake would slow or stop. The joints must be airtight so that the shoot can only draw water from the capillary tube. If air leaks in, or water leaks out, the movement of the bubble no longer measures the water taken up.', marks: 4 },

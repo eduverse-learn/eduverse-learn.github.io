@@ -360,6 +360,27 @@ L.add({
     b.onReset(function () { seq++; busy = false; cur = null; view = null; b.animate(false); b.note(''); });
     sync();
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 222, y: 70, w: 56, h: 210, tip: 'Touch the tube to carry out the test', onTap: function () { tapBtn('go'); } });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Colour changes are judged by eye.', ok: 1, why: 'Orange to green, or a faint precipitate, can be missed.' },
+        { t: 'Some tests are slow in the cold.', ok: 1, why: 'A negative result may be recorded too early.' },
+        { t: 'One test alone does not identify a functional group.', ok: 1, why: 'Several groups can give the same result.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The compounds are organic.', ok: 0, why: 'That is the subject of the tests, not a limitation.' },
+        { t: 'A water bath was used.', ok: 0, why: 'A water bath is the safe way to warm flammable liquids.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Warm the mixture in a water bath and wait a few minutes.', ok: 1, why: 'Slow reactions have time to show a change.' },
+        { t: 'Carry out a second, confirming test for the suspected group.', ok: 1, why: 'Two positive tests together are convincing.' },
+        { t: 'Run a control with a known compound.', ok: 1, why: 'It shows what a positive result looks like.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Heat the test-tube directly in a flame.', ok: 0, why: 'Organic liquids are flammable.' },
+        { t: 'Record only the tests that give a change.', ok: 0, why: 'Negative results are evidence too.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Compound X gives a yellow-orange precipitate with 2,4-DNPH but no silver mirror with Tollens’ reagent. It gives a yellow precipitate with alkaline aqueous iodine. What can you deduce about X?', a: 'The precipitate with 2,4-DNPH shows a carbonyl compound. No silver mirror shows that it is not an aldehyde, so it is a ketone. The yellow precipitate is tri-iodomethane, CHI₃, which shows a CH₃CO– group. X is a ketone of the type CH₃COR, for example propanone.', marks: 3 },
       { q: 'Describe a test to tell propan-1-ol from 2-methylpropan-2-ol. Give the observation for each alcohol.', a: 'Warm each alcohol with acidified potassium dichromate(VI). With propan-1-ol, a primary alcohol, the colour changes from orange to green because the alcohol is oxidised. With 2-methylpropan-2-ol, a tertiary alcohol, there is no change and the mixture stays orange.', marks: 3 },

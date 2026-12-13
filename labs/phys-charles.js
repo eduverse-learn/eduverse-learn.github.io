@@ -118,15 +118,25 @@ function analysis(b, o) {
 
 
     var S = makeScene(b, { control: { id: 'temperature', label: 'Water-bath temperature', type: 'range', min: 0, max: 100, step: 2, value: 20, unit: '°C', dp: 0 },
-      drag: { x: 64, y: 280, w: 170, h: 82 }, note: 'The heater and temperature control are synchronised.',
+      drag: { x: 256, y: 384, w: 168, h: 26 }, note: 'The heater and temperature control are synchronised.',
       draw: function (g, t, S, H) {
-        H.box(g, 50, 286, 182, 60, 10); H.cyl(g, 86, 269, 112, 16, 'heater');
-        A.beaker(g, 222, 176, 230, 190, { level: .74, liquid: 'rgba(90,170,255,.26)' });
-        H.sphere(g, 337, 206, 57, 'silver'); A.circle(g, 337, 206, 57, 'rgba(180,220,245,.12)', C.glass);
-        A.thermometer(g, 397, 79, 242, { min: -10, max: 110, t: S.display, color: C.bad });
-        H.meter(g, 457, 51, 145, 'PRESSURE', pressure(S.value).toFixed(1), 'kPa');
-        H.wire(g, [[378, 199], [410, 152], [448, 120], [457, 101]], '#7b8791', 5);
-        A.leader(g, 'Air flask', 255, 128, 306, 186, { size: 12, color: C.ink }); A.leader(g, 'Water bath', 221, 389, 273, 338, { size: 12, color: C.ink }); A.leader(g, 'Heater', 67, 373, 112, 310, { size: 12, color: C.gold });
+        function scr(g, x, y, w, text, col) { A.rect(g, x, y, w, 24, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 15px "JetBrains Mono", monospace'; g.fillStyle = col || '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 7; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 12.5); g.restore(); }
+        var T = S.display, kx = 256 + 168 * T / 100, i, hot = T / 100;
+        /* hot plate with its control */
+        A.shadow(g, 340, 420, 130, 8, .38); A.box3(g, 236, 372, 208, 40, { d: 10, color: '#3b4650' }); A.rect(g, 246, 366, 188, 6, 'rgb(' + Math.round(70 + 170 * hot) + ',' + Math.round(70 + 20 * hot) + ',' + Math.round(70 - 30 * hot) + ')', null, 2);
+        A.rect(g, 256, 392, 168, 6, '#12161a', 'rgba(255,255,255,.2)', 3); A.ball(g, kx, 395, 8 + (S.dragging ? 1.5 : 0), C.gold); A.label(g, 'heater control', 340, 428, { align: 'center', size: 10.5 });
+        /* water bath with the flask of trapped air */
+        A.beaker(g, 256, 212, 168, 154, { level: .8, liquid: 'rgba(' + Math.round(90 + 120 * hot) + ',170,' + Math.round(255 - 120 * hot) + ',.28)' });
+        if (T < 8) [[274, 262], [300, 252], [380, 258], [396, 270]].forEach(function (q) { A.rect(g, q[0], q[1], 14, 12, 'rgba(225,240,255,.55)', 'rgba(255,255,255,.6)', 2); });
+        if (T > 70) A.bubbles(g, 262, 250, 156, 110, 10, t);
+        var fz = g.createRadialGradient(326, 286, 4, 340, 300, 50); fz.addColorStop(0, 'rgba(255,255,255,.35)'); fz.addColorStop(1, 'rgba(180,220,245,.10)'); A.circle(g, 340, 300, 46, fz, C.glass); A.rect(g, 332, 226, 16, 34, 'rgba(180,220,245,.14)', C.glass, 2);
+        A.label(g, 'trapped air', 340, 302, { align: 'center', size: 11, color: C.ink });
+        A.thermometer(g, 404, 150, 200, { min: -10, max: 110, t: T, color: C.bad });
+        /* pressure sensor */
+        A.wire(g, [[340, 226], [350, 190], [450, 180], [500, 236], [512, 262]], '#9aa6b1', 3, true);
+        A.shadow(g, 548, 330, 66, 6, .35); A.box3(g, 486, 262, 124, 60, { d: 9, color: '#2f3a44' }); scr(g, 496, 272, 104, pressure(S.value).toFixed(1) + ' kPa'); A.label(g, 'PRESSURE SENSOR', 548, 310, { align: 'center', size: 8.5, color: '#c3ccd3' });
+        A.zoom(g, 60, 150, { value: T, minor: 1, major: 10, unit: '°C', title: 'Thermometer', w: 110, h: 170, divs: 24, color: C.bad });
+        A.label(g, 'Bath at ' + S.value.toFixed(0) + ' °C. Stir, wait for the air to reach this temperature, then record.', 320, 26, { align: 'center', size: 13, color: C.ink });
       } });
     function pressure(tc) { return 100 * (tc + 273.15) / 293.15; }
     b.action('Record pressure and temperature', function () { b.record({ th: S.value, p: pressure(S.value) * (1 + b.noise(.003)) }); b.note('Pressure recorded after the gas and bath reached the same temperature.', 'ok'); }, { gold: true, id: 'record' });

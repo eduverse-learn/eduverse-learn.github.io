@@ -60,41 +60,89 @@ L.add({
       par[ck].pol = 0; ck = CELLS[v] ? v : 'fresh'; openSw(); sample();
       b.note(CELLS[ck].mA ? 'A lemon cell gives a very small current, so the ammeter is now on its mA range and the variable resistor is a 10 kΩ one. The table converts the current to amperes: 0.250 mA = 0.000250 A.' : '', 'gold');
     } });
-    b.control({ id: 'res', label: 'Variable resistor: resistance in the circuit', type: 'range', min: 0, max: 100, step: 1, value: 100, unit: '% of maximum', onChange: function (v) { pos = v; sample(); } });
+    var cRes = b.control({ id: 'res', label: 'Variable resistor: resistance in the circuit', type: 'range', min: 0, max: 100, step: 1, value: 100, unit: '% of maximum', onChange: function (v) { pos = v; sample(); } });
 
+    /* bench layout. Each wire is a list of points so the moving charge can follow it. */
+    var CP = [176, 222], CM = [66, 222], SL = [104, 300], SR = [170, 300], AL = [250, 316], AR = [368, 316], RT = [436, 292], RH = [600, 240];
+    var W1 = [CP, [196, 196], [240, 160], [470, 160], [580, 196], RH], W2 = [RT, [412, 316], AR], W3 = [AL, [214, 316], [186, 302], SR], W4 = [SL, [62, 300], [40, 258], CM];
+    var phase = 0, pT = 0, hov = '', dragR = false;
+    function sliderX() { return 444 + pos * 1.44; }
+    function dots(g, path, ph) {
+      var segs = [], len = 0, i, d, q, r, k;
+      for (i = 1; i < path.length; i++) { d = Math.sqrt(Math.pow(path[i][0] - path[i - 1][0], 2) + Math.pow(path[i][1] - path[i - 1][1], 2)); segs.push(d); len += d; }
+      for (q = ((ph % 26) + 26) % 26; q < len; q += 26) { r = q; for (i = 0; i < segs.length - 1 && r > segs[i]; i++) r -= segs[i]; k = r / segs[i]; A.circle(g, path[i][0] + (path[i + 1][0] - path[i][0]) * k, path[i][1] + (path[i + 1][1] - path[i][1]) * k, 2.4, '#ffe08a'); }
+    }
+    function screen(g, x, y, w, text) { A.rect(g, x, y, w, 26, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 16px "JetBrains Mono", monospace'; g.fillStyle = '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 8; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 13.5); g.restore(); }
+    b.scene({ bench: 150 });
     b.draw(function (g, t) {
       step(t);
-      var c = CELLS[ck], w = closed ? C.teal : C.ink, x0 = 120, x1 = 560, yT = 124, yB = 268;
+      var c = CELLS[ck], dt = pT ? Math.min(0.1, Math.max(0, t - pT)) : 0, sx = sliderX(), i; pT = t;
+      if (closed) phase += dt * Math.min(240, 30 + 900 * (c.mA ? shown.I * 2000 : shown.I));
+      /* inside the cell: the idea the whole experiment rests on */
+      A.rect(g, 414, 14, 212, 104, 'rgba(8,12,16,.72)', C.rim, 10);
+      A.label(g, 'Inside the cell', 428, 30, { size: 11, color: C.ink });
+      g.save(); g.setLineDash([4, 4]); A.rect(g, 446, 46, 148, 44, null, C.dim, 6); g.restore();
+      A.line(g, [[430, 68], [474, 68]], C.ink); A.line(g, [[474, 56], [474, 80]], C.ink, 1.6); A.line(g, [[481, 62], [481, 74]], C.ink, 3.2); A.line(g, [[481, 68], [520, 68]], C.ink);
+      A.rect(g, 520, 61, 44, 14, '#0b0f14', C.ink); A.line(g, [[564, 68], [610, 68]], C.ink);
+      A.label(g, 'E', 478, 100, { align: 'center', color: C.gold, bold: true }); A.label(g, 'r', 542, 100, { align: 'center', color: C.gold, bold: true });
+      A.label(g, 'V = E − Ir', 612, 30, { align: 'right', size: 12, color: C.teal, bold: true });
+      /* circuit wires, drawn first so the apparatus sits on top of them */
+      A.wire(g, W1, '#c0392b', 4); A.wire(g, W4, '#20252b', 4); A.wire(g, W2, '#c0392b', 4); A.wire(g, W3, '#c0392b', 4);
       /* voltmeter across the terminals of the cell */
-      A.line(g, [[210, yT], [210, 62], [317, 62]], C.ink); A.gauge(g, 330, 62, 'V'); A.line(g, [[343, 62], [450, 62], [450, yT]], C.ink);
-      A.meter(g, 462, 22, { label: 'VOLTMETER', value: shown.V.toFixed(3), unit: 'V' });
-      /* the cell: an e.m.f. E in series with its internal resistance r */
-      g.save(); g.setLineDash([5, 4]); A.rect(g, 240, 96, 180, 58, null, C.dim, 6); g.restore();
-      A.line(g, [[x0, yT], [277, yT]], w); A.cell(g, 280, yT, 1); A.line(g, [[283, yT], [340, yT]], w); A.resistor(g, 362, yT, 44); A.line(g, [[384, yT], [x1, yT]], w);
-      A.circle(g, 210, yT, 2.5, w); A.circle(g, 450, yT, 2.5, w);
-      A.label(g, '+', 266, 108, { align: 'center', color: C.ink, size: 11 }); A.label(g, '−', 294, 108, { align: 'center', color: C.ink, size: 11 });
-      A.label(g, 'E', 280, 145, { align: 'center', color: C.gold, bold: true }); A.label(g, 'r', 362, 143, { align: 'center', color: C.gold, bold: true });
-      A.label(g, c.name + ': e.m.f. E, internal resistance r', 330, 168, { align: 'center', size: 11 });
-      /* external circuit: switch, ammeter and variable resistor in series */
-      A.line(g, [[x0, yT], [x0, yB], [208, yB]], w); A.swtch(g, 220, yB, closed); A.line(g, [[232, yB], [317, yB]], w); A.gauge(g, 330, yB, 'A');
-      A.line(g, [[343, yB], [432, yB]], w); A.rheostat(g, 460, yB, 56); A.line(g, [[488, yB], [x1, yB], [x1, yT]], w);
-      A.label(g, 'switch (' + (closed ? 'closed' : 'open') + ')', 220, 246, { align: 'center', size: 11 });
-      A.meter(g, 282, 292, { label: 'AMMETER', value: c.mA ? (shown.I * 1000).toFixed(3) : shown.I.toFixed(3), unit: c.mA ? 'mA' : 'A' });
-      A.label(g, 'variable resistor, ' + c.rl, 472, 298, { align: 'center', size: 11 });
-      A.rect(g, 422, 314, 100, 6, C.dark, C.rim, 3); A.rect(g, 422, 314, pos, 6, C.metal, null, 3); A.circle(g, 422 + pos, 317, 5, C.gold);
-      A.label(g, '0', 414, 317, { align: 'right', size: 10 }); A.label(g, 'max', 530, 317, { size: 10 });
-      A.label(g, pos + '% of its resistance in the circuit', 472, 336, { align: 'center', size: 11 });
-      if (closed) { A.arrow(g, x0 + 12, 180, x0 + 12, 212, C.teal); A.label(g, 'I', x0 + 21, 196, { color: C.teal, bold: true }); }
-      /* a picture of the cell in use */
+      A.wire(g, [[268, 232], [240, 252], [100, 250], CM], '#20252b', 2.4, true); A.wire(g, [[330, 232], [300, 246], [200, 240], CP], '#c0392b', 2.4, true);
+      A.shadow(g, 300, 238, 72, 6, .35); A.box3(g, 236, 176, 124, 54, { d: 9, color: '#2f3a44' }); screen(g, 245, 184, 106, shown.V.toFixed(3) + ' V'); A.label(g, 'VOLTMETER', 298, 220, { align: 'center', size: 9, color: '#c3ccd3' });
+      /* the cell in its holder */
+      A.board(g, 54, 224, 134, 12, '#2b333b');
       if (c.mA) {
-        g.save(); g.fillStyle = '#e3cf4a'; g.beginPath(); g.ellipse(56, 196, 32, 23, 0, 0, 6.2832); g.fill(); g.restore();
-        A.rect(g, 42, 158, 6, 42, '#c8834f'); A.rect(g, 64, 158, 6, 42, C.metal);
-        A.label(g, 'Cu', 45, 149, { align: 'center', size: 10 }); A.label(g, 'Zn', 67, 149, { align: 'center', size: 10 });
+        A.shadow(g, 126, 226, 46, 6, .4);
+        var lg = g.createRadialGradient(108, 190, 4, 120, 200, 44); lg.addColorStop(0, '#fff3a0'); lg.addColorStop(.5, '#e3cf4a'); lg.addColorStop(1, '#8a7a1c');
+        g.save(); g.fillStyle = lg; g.beginPath(); g.ellipse(120, 200, 42, 26, 0, 0, 6.2832); g.fill(); g.restore();
+        A.rect(g, 100, 150, 8, 48, A.grad(g, 100, 0, 108, 0, [[0, '#e9a877'], [1, '#8d4f25']])); A.rect(g, 132, 150, 8, 48, A.grad(g, 132, 0, 140, 0, [[0, '#e3e9ee'], [1, '#5c6873']]));
+        A.label(g, 'Cu', 104, 141, { align: 'center', size: 11, color: C.ink }); A.label(g, 'Zn', 136, 141, { align: 'center', size: 11, color: C.ink });
+        A.wire(g, [[104, 152], [150, 176], CP], '#c0392b', 2.2, true); A.wire(g, [[136, 152], [84, 180], CM], '#20252b', 2.2, true);
       } else {
-        A.rect(g, 50, 152, 12, 7, C.metal, null, 2); A.rect(g, 38, 158, 36, 62, ck === 'used' ? '#7b6a3a' : C.gold, 'rgba(255,255,255,.3)', 4);
-        A.label(g, '1.5 V', 56, 189, { align: 'center', color: '#0b0e12', bold: true, size: 11 });
+        A.shadow(g, 126, 226, 56, 5, .4);
+        g.save(); g.fillStyle = A.grad(g, 0, 186, 0, 218, ck === 'used' ? [[0, '#b9a467'], [.3, '#8a7742'], [1, '#3d3418']] : [[0, '#f6d77a'], [.3, '#e0a52a'], [.8, '#9a6a12'], [1, '#5a3d0a']]);
+        g.beginPath(); if (g.roundRect) g.roundRect(76, 186, 90, 32, 6); else g.rect(76, 186, 90, 32); g.fill();
+        g.fillStyle = A.grad(g, 0, 186, 0, 218, [[0, '#59636c'], [.3, '#2c343b'], [1, '#12161a']]); g.fillRect(76, 186, 16, 32);
+        g.fillStyle = A.grad(g, 0, 196, 0, 208, [[0, '#f0f3f5'], [1, '#77828b']]); g.fillRect(166, 196, 6, 12); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(80, 189, 82, 1.6); g.restore();
+        A.label(g, '1.5 V', 128, 203, { align: 'center', color: '#0b0e12', bold: true, size: 12 });
+        A.line(g, [[172, 202], CP], '#c9d2d9', 2); A.line(g, [[76, 202], CM], '#c9d2d9', 2);
       }
-      A.label(g, c.name, 56, 236, { align: 'center', size: 11 });
+      A.post(g, CP[0], CP[1] + 4, '#c0392b'); A.post(g, CM[0], CM[1] + 4, '#20252b');
+      A.label(g, '+', CP[0] + 13, CP[1] - 4, { align: 'center', color: C.pink, bold: true }); A.label(g, '−', CM[0] - 13, CM[1] - 4, { align: 'center', color: C.blue, bold: true });
+      A.label(g, c.name, 120, 252, { align: 'center', size: 12, color: C.ink });
+      /* switch: touch it to open or close it */
+      A.shadow(g, 142, 322, 50, 5, .35); A.box3(g, 92, 302, 92, 12, { d: 10, color: '#3a2d22' });
+      if (hov === 'sw') { g.save(); g.shadowColor = C.gold; g.shadowBlur = 14; A.rect(g, 86, 268, 106, 52, 'rgba(240,180,41,.05)', C.gold, 8); g.restore(); }
+      A.post(g, SL[0], SL[1] + 4, '#b9882a'); A.post(g, SR[0], SR[1] + 4, '#b9882a');
+      A.wire(g, [[SL[0], SL[1] - 3], closed ? [SR[0], SR[1] - 3] : [SR[0] - 8, SR[1] - 28]], '#dfe6ea', 5); A.ball(g, closed ? SR[0] - 12 : SR[0] - 14, closed ? SR[1] - 8 : SR[1] - 30, 5.5, '#c0392b');
+      A.label(g, 'switch (' + (closed ? 'closed' : 'open') + ')', 138, 340, { align: 'center', size: 12, color: hov === 'sw' ? C.gold : C.ink });
+      /* ammeter */
+      A.shadow(g, 314, 346, 72, 6, .35); A.box3(g, 250, 286, 118, 54, { d: 9, color: '#2f3a44' }); screen(g, 258, 294, 102, c.mA ? (shown.I * 1000).toFixed(3) + ' mA' : shown.I.toFixed(3) + ' A'); A.label(g, 'AMMETER', 309, 330, { align: 'center', size: 9, color: '#c3ccd3' });
+      /* variable resistor: a coil on a ceramic tube with a sliding contact the student drags */
+      A.shadow(g, 524, 300, 96, 7, .38);
+      A.rect(g, 430, 252, 12, 44, A.grad(g, 430, 0, 442, 0, [[0, '#4a555f'], [.4, '#20272e'], [1, '#12161a']]), null, 2); A.rect(g, 592, 232, 12, 64, A.grad(g, 592, 0, 604, 0, [[0, '#4a555f'], [.4, '#20272e'], [1, '#12161a']]), null, 2); A.rect(g, 430, 232, 12, 24, A.grad(g, 430, 0, 442, 0, [[0, '#4a555f'], [.4, '#20272e'], [1, '#12161a']]), null, 2);
+      A.rect(g, 442, 262, 150, 26, A.grad(g, 0, 262, 0, 288, [[0, '#e8dcc6'], [.35, '#b9a987'], [1, '#5d5136']]), null, 4);
+      for (i = 0; i < 50; i++) A.line(g, [[445 + i * 2.95, 263], [445 + i * 2.95, 287]], i * 2.95 < pos * 1.44 ? 'rgba(190,120,60,.95)' : 'rgba(120,96,70,.55)', 1.5);
+      A.rect(g, 438, 238, 160, 5, A.grad(g, 0, 238, 0, 243, [[0, '#eef2f4'], [1, '#6b7781']]), null, 2);
+      if (hov === 'rh' || dragR) { g.save(); g.shadowColor = C.gold; g.shadowBlur = 16; A.rect(g, sx - 15, 224, 30, 44, 'rgba(240,180,41,.08)', C.gold, 6); g.restore(); }
+      A.rect(g, sx - 9, 230 - (dragR ? 3 : 0), 18, 34, A.grad(g, sx - 9, 0, sx + 9, 0, [[0, '#2d353d'], [.3, '#6e7a85'], [1, '#161b20']]), 'rgba(255,255,255,.25)', 4); A.rect(g, sx - 3, 262, 6, 6, '#c9d2d9');
+      A.ball(g, sx, 226 - (dragR ? 3 : 0), 6, C.gold);
+      A.post(g, RT[0], RT[1] + 4, '#b9882a');
+      A.label(g, 'variable resistor, ' + c.rl, 518, 318, { align: 'center', size: 12, color: hov === 'rh' || dragR ? C.gold : C.ink });
+      A.label(g, pos + '% in the circuit: drag the slider', 518, 334, { align: 'center', size: 11 });
+      /* moving charge and the direction of the current */
+      if (closed && shown.I > 0) { dots(g, W1, phase); dots(g, [RH, [sx, 240]], phase); dots(g, W2, phase); dots(g, W3, phase); dots(g, W4, phase); A.arrow(g, 300, 146, 350, 146, C.gold, 2); A.label(g, 'current I', 356, 146, { color: C.gold, size: 11 }); }
+      if (g.canvas) g.canvas.style.cursor = dragR ? 'grabbing' : hov ? 'pointer' : 'default';
+    });
+    function setPos(v) { v = Math.max(0, Math.min(100, Math.round(v))); if (v === pos) return; pos = v; cRes.set(v); sample(); }
+    b.onPointer(function (x, y, kind) {
+      var onSw = x >= 84 && x <= 194 && y >= 262 && y <= 326, onRh = x >= 428 && x <= 608 && y >= 216 && y <= 296;
+      if (kind === 'move') { var h = onSw ? 'sw' : onRh ? 'rh' : ''; if (h !== hov) { hov = h; b.redraw(); } return; }
+      if (kind === 'down') { if (onSw) { swBtn.click(); return; } if (onRh) { dragR = true; setPos((x - 444) / 1.44); } return; }
+      if (kind === 'drag' && dragR) { setPos((x - 444) / 1.44); return; }
+      if (kind === 'up' && dragR) { dragR = false; b.note('Variable resistor set to ' + pos + '% of its resistance. Close the switch, record V and I, then open it again.'); }
     });
 
     var swBtn = b.action('Close the switch', function () {
@@ -142,7 +190,7 @@ L.add({
       });
       if (!out.length) return '<span class="muted">Record V and I for at least three different settings of the variable resistor. The e.m.f. and the internal resistance from your own line appear here.</span>';
       return out.join('<br>');
-    });
+    }, { hide: true, when: function (rows) { return !!fitCell(rows); } });
 
     b.questions([
       { q: 'Explain what is meant by lost volts, and why the voltmeter reading falls as the current increases.', a: 'The cell has internal resistance r. When there is a current I, energy is transferred to thermal energy inside the cell, and the p.d. across the internal resistance is Ir: the lost volts. The terminal p.d. is V = E − Ir. E and r are constant, so as I increases the lost volts increase and V decreases.', marks: 3 },
@@ -150,7 +198,36 @@ L.add({
       { q: 'A cell of e.m.f. 1.5 V and internal resistance 0.50 Ω is connected to a variable resistor R. State the value of R for which the power in R is a maximum, and calculate this power.', a: 'Maximum power is transferred when R = r = 0.50 Ω. Then I = E ÷ (R + r) = 1.5 ÷ 1.0 = 1.5 A, and P = I²R = 1.5² × 0.50 = 1.1 W. (This equals E² ÷ 4r. Half of the power is then dissipated inside the cell.)', marks: 3 },
       { q: 'The best-fit line has gradient −0.52 V A⁻¹ and the worst acceptable line has gradient −0.56 V A⁻¹. Describe how the worst acceptable line is drawn, and give r with its absolute and percentage uncertainty.', a: 'The worst acceptable line is the steepest or the shallowest straight line that still passes through all the error bars. r = 0.52 Ω. Absolute uncertainty = 0.56 − 0.52 = 0.04 Ω, so r = 0.52 ± 0.04 Ω. Percentage uncertainty = 0.04 ÷ 0.52 × 100 = 8%. The uncertainty in E is found in the same way from the two intercepts.', marks: 4 }
     ]);
-    b.onReset(function () { Object.keys(CELLS).forEach(make); closed = false; held = 0; warn = ''; swBtn.textContent = 'Close the switch'; b.animate(false); lastT = 0; b.note(''); sample(); });
+    /* the line for the cell used in the latest reading: what the student's own working is checked against */
+    function fitCell(rows) {
+      if (!rows.length) return null; var k = rows[rows.length - 1].k, pts = [], kinds = {};
+      rows.forEach(function (r) { var x = parseFloat(r.I), y = parseFloat(r.V); if (r.k === k && isFinite(x) && isFinite(y)) { pts.push({ x: x, y: y }); kinds[x.toFixed(6)] = 1; } });
+      var f = Object.keys(kinds).length >= 3 ? b.linfit(pts) : null; return f && f.m < 0 && f.c > 0 ? { f: f, pts: pts, k: k } : null;
+    }
+    b.work({ intro: 'Use the V against I graph for the cell you tested last. Work each one out on paper first, as you would in the exam.', items: [
+      { id: 'E', q: 'E.m.f. E of the cell, from the intercept on the V-axis', unit: 'V', dp: 2, tol: 0.03, need: 'Record V and I at three or more different currents for one cell first.', answer: function (rows) { var q = fitCell(rows); return q ? q.f.c : null; }, how: 'V = E − Ir. When I = 0, V = E, so E is where your best-fit line meets the V-axis.' },
+      { id: 'r', q: 'Internal resistance r of the cell, from the gradient', unit: 'Ω', dp: 2, tol: 0.08, need: 'Record V and I at three or more different currents for one cell first.', answer: function (rows) { var q = fitCell(rows); return q ? -q.f.m : null; }, how: 'The gradient of V against I is −r, so r = −gradient. Use two points far apart on the line, with the current in amperes.' },
+      { id: 'lost', q: 'Lost volts at the largest current you recorded for this cell (use your own E)', unit: 'V', dp: 3, tol: 0.1, abs: 0.01, need: 'Record V and I at three or more different currents for one cell first.', answer: function (rows) { var q = fitCell(rows), top = null; if (!q) return null; rows.forEach(function (r) { var x = parseFloat(r.I); if (r.k === q.k && (!top || x > parseFloat(top.I))) top = r; }); return top ? q.f.c - parseFloat(top.V) : null; }, how: 'Lost volts = E − V = Ir, the p.d. across the internal resistance.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The cell runs down while the switch is closed, so E and r change during the experiment.', ok: 1, why: 'The points then do not lie on one straight line.' },
+        { t: 'The currents cover a small range, so the gradient is uncertain.', ok: 1, why: 'Points bunched together fix the line poorly.' },
+        { t: 'There is contact resistance at the connections and the slider.', ok: 1, why: 'It changes from reading to reading and adds scatter.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was affected and how.' },
+        { t: 'The voltmeter has a very high resistance.', ok: 0, why: 'That is what you want: it takes almost no current from the cell.' },
+        { t: 'The connecting wires are too long.', ok: 0, why: 'Their resistance is part of the external circuit and does not change E or r.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Close the switch only while taking each reading.', ok: 1, why: 'The cell has no time to run down or warm up.' },
+        { t: 'Take more readings over a wider range of current.', ok: 1, why: 'A longer line gives a more reliable gradient and intercept.' },
+        { t: 'Clean the contacts and use a new cell of the same type for repeats.', ok: 1, why: 'It reduces contact resistance and keeps E and r constant.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Leave the switch closed so the readings settle.', ok: 0, why: 'The cell runs down and the readings drift lower.' },
+        { t: 'Set the variable resistor to zero for the largest current.', ok: 0, why: 'That short-circuits the cell: it heats up and runs down quickly.' }
+      ] }
+    ] });
+    b.onReset(function () { Object.keys(CELLS).forEach(make); closed = false; held = 0; warn = ''; dragR = false; swBtn.textContent = 'Close the switch'; b.animate(false); lastT = 0; b.note(''); sample(); });
   }
 });
 })();

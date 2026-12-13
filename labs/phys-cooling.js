@@ -301,6 +301,32 @@ L.add({
       return h;
     });
 
+    /* touch the stop clock to start it */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); }
+    b.hotspot({ x: 250, y: 6, w: 144, h: 56, tip: 'Touch to start the clock', onTap: function () { tapBtn('start'); } });
+    b.work({ intro: 'Use your latest run. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'fall', q: 'Fall in temperature of the first beaker in your latest run', unit: '°C', dp: 1, tol: 0.03, abs: 0.1, need: 'Record the temperatures at the start and again later first.', answer: function (rows) { var R = analyse(rows); R = R[R.length - 1]; return R && R.list && R.list[0] ? R.list[0].fall : null; }, how: 'Fall = first reading − last reading for that beaker.' },
+      { id: 'rate', q: 'Average rate of cooling of that beaker', unit: UR, dp: 2, tol: 0.05, abs: 0.02, need: 'Record the temperatures at the start and again later first.', answer: function (rows) { var R = analyse(rows); R = R[R.length - 1]; return R && R.list && R.list[0] ? R.list[0].rate : null; }, how: 'Average rate of cooling = fall in temperature ÷ time taken.' },
+      { id: 'unc', q: 'Percentage uncertainty in that fall, taking each thermometer reading as ±0.5 °C', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Record the temperatures at the start and again later first.', answer: function (rows) { var R = analyse(rows); R = R[R.length - 1]; return R && R.list && R.list[0] && R.list[0].fall > 0 ? 1 / R.list[0].fall * 100 : null; }, how: 'The fall is the difference of two readings, each ±0.5 °C, so it is uncertain by ±1 °C. Percentage = (1 ÷ fall) × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The beakers did not all start at exactly the same temperature.', ok: 1, why: 'A hotter beaker cools faster, so the comparison is not fair.' },
+        { t: 'The room temperature or draughts may change during the run.', ok: 1, why: 'The rate of cooling depends on the surroundings.' },
+        { t: 'A fall of a few degrees is small compared with the ±0.5 °C reading uncertainty.', ok: 1, why: 'The percentage uncertainty in the fall is large.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Water was used.', ok: 0, why: 'Water is a sensible choice and not a source of uncertainty.' },
+        { t: 'Three beakers were used at once.', ok: 0, why: 'Running them together keeps the surroundings the same.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Change one variable at a time and keep the others the same.', ok: 1, why: 'Only then can a difference be put down to that variable.' },
+        { t: 'Use temperature sensors and a data logger.', ok: 1, why: 'Readings are more precise and taken at the same instant.' },
+        { t: 'Carry on for longer so the falls are larger.', ok: 1, why: 'The percentage uncertainty in each fall is smaller.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Stir one beaker only.', ok: 0, why: 'Stirring changes the rate of cooling, so the test is no longer fair.' },
+        { t: 'Use less water in the insulated beaker.', ok: 0, why: 'The volume must be kept the same for a fair comparison.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'The cooling of the water obeys dθ/dt = −k(θ − θR). Explain how a graph is used to test this and to find k.', a: 'The solution is θ − θR = (θ0 − θR)e^(−kt). Taking logs gives ln(θ − θR) = ln(θ0 − θR) − kt. Plot ln(θ − θR) on the y-axis against t on the x-axis. If the relation is correct the points lie on a straight line. The gradient is −k and the intercept is ln(θ0 − θR).', marks: 3 },
       { q: 'A thermometer is read to ±0.5 °C. Room temperature is 20.0 °C. Calculate the percentage uncertainty in (θ − θR) when θ = 25.0 °C, and explain what this means for the readings taken late in a long run.', a: 'θ − θR = 5.0 °C. Both temperatures have an uncertainty of ±0.5 °C, so the difference has an uncertainty of ±1.0 °C, which is 1.0 ÷ 5.0 × 100 = 20%. Near room temperature the percentage uncertainty in (θ − θR) is very large, so the late points on the ln graph are unreliable and scatter widely.', marks: 3 },

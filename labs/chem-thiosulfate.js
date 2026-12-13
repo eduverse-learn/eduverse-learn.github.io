@@ -237,6 +237,32 @@ L.add({
       return h;
     });
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 118, y: 240, w: 40, h: 112, tip: 'Touch the acid to pour and start', onTap: function () { tapBtn('go'); } });
+    b.work({ intro: 'Use your room-temperature runs. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'rate', q: 'Rate (1000 ÷ t) for the first row of your table', unit: UR, dp: 1, tol: 0.03, need: 'Record a run first.', answer: function (rows) { var r = rows[0]; return r && r.t > 0 ? 1000 / r.t : null; }, how: 'The same amount of sulfur hides the cross each time, so rate is proportional to 1 ÷ t. Here it is given as 1000 ÷ t.' },
+      { id: 'grad', q: 'Gradient of your 1000/t against concentration line', unit: '', dp: 0, tol: 0.07, need: 'Record runs at two or more concentrations at room temperature first.', answer: function () { var f = b.fit('c', 'rate', { origin: true, filter: fairA }); return f && f.m > 0 ? f.m : null; }, how: 'The line passes through the origin: gradient = (1000/t) ÷ concentration, from a point far along the line.' },
+      { id: 'unc', q: 'Percentage uncertainty in the first time in your table, taking the uncertainty in judging when the cross disappears as ±1 s', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Record a run first.', answer: function (rows) { var r = rows[0]; return r && r.t > 0 ? 1 / r.t * 100 : null; }, how: 'Percentage uncertainty = (1 ÷ t) × 100. It is largest for the fastest runs.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Judging the moment the cross disappears is subjective.', ok: 1, why: 'Different people stop the clock at different moments.' },
+        { t: 'The temperature falls during a warm run.', ok: 1, why: 'The rate then changes while it is being measured.' },
+        { t: 'Short times have a large percentage uncertainty.', ok: 1, why: '±1 s matters most for the fastest runs.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Sulfur is yellow.', ok: 0, why: 'The colour is not a source of uncertainty.' },
+        { t: 'The total volume was kept at 50 cm³.', ok: 0, why: 'Keeping the depth the same is correct method.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use a light sensor and data logger to detect a fixed level of cloudiness.', ok: 1, why: 'The end-point no longer depends on the eye.' },
+        { t: 'Use the same person, the same cross and the same flask every time.', ok: 1, why: 'The judgement is then consistent.' },
+        { t: 'Record the temperature at the start and the end and use the mean.', ok: 1, why: 'It allows for cooling during the run.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a deeper layer of solution for the dilute runs.', ok: 0, why: 'The depth must be the same or the cross is hidden sooner.' },
+        { t: 'Stir some runs and not others.', ok: 0, why: 'Stirring must be the same every time.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Explain why water is added so that the total volume is 50 cm³ in every run.', a: 'The depth of liquid above the cross is then the same, so the same amount of sulfur hides the cross each time and 1/t is a fair measure of the rate. The concentration of H⁺ is also the same in every run, and the concentration of thiosulfate is proportional to the volume of thiosulfate solution used.', marks: 2 },
       { q: 'A graph of 1/t against the concentration of thiosulfate is a straight line through the origin. What does this show about the order of reaction? How would the graph differ for a second-order reaction?', a: 'The rate is directly proportional to the concentration, so the reaction is first order with respect to thiosulfate. For second order the rate is proportional to the concentration squared, so the graph would be a curve that gets steeper. A graph of 1/t against concentration² would then be a straight line through the origin.', marks: 3 },

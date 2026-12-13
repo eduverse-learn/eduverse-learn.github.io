@@ -118,16 +118,28 @@ function analysis(b, o) {
 
 
     var S = makeScene(b, { control: { id: 'distance', label: 'Distance from source', type: 'range', min: 5, max: 40, step: 1, value: 20, unit: 'cm', dp: 0 },
-      drag: { x: 105, y: 252, w: 430, h: 72 }, note: 'The GM tube and distance control are synchronised.',
+      drag: { x: 188, y: 262, w: 266, h: 120 }, note: 'The GM tube and distance control are synchronised.',
+      changed: function () { ready = false; count = 0; },
       draw: function (g, t, S, H) {
-        H.box(g, 72, 270, 105, 56, 9); H.box(g, 470, 40, 135, 66, 10);
-        H.cyl(g, 115, 208, 24, 58, 'source'); H.sphere(g, 127, 198, 10, 'silver');
-        var x = 155 + 350 * (S.display - 5) / 35; H.cyl(g, x - 5, 181, 10, 93, 'gm'); H.sphere(g, x, 174, 11, 'silver');
-        H.wire(g, [[x, 181], [430, 126], [467, 107], [498, 91]], '#20252b', 5);
-        A.leader(g, 'Sealed source', 96, 176, 119, 207, { size: 12, color: C.gold }); A.leader(g, 'GM tube', x + 24, 286, x + 3, 205, { size: 12, color: C.ink }); A.leader(g, 'Counter', 482, 130, 526, 82, { size: 12, color: C.teal });
-        A.ruler(g, 142, 301, 360, { max: 40, major: 10, minor: 1 });
+        function scr(g, x, y, w, text, col) { A.rect(g, x, y, w, 24, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 15px "JetBrains Mono", monospace'; g.fillStyle = col || '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 7; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 12.5); g.restore(); }
+        var x = 150 + 7.6 * S.display, i, inten = Math.min(1, 60 / (S.display * S.display) + .08), shown = ready ? target : Math.round((target || 0) * (count || 0) / 10);
+        /* counter */
+        A.shadow(g, 576, 338, 60, 6, .35); A.box3(g, 524, 270, 104, 60, { d: 9, color: '#2f3a44' }); scr(g, 532, 280, 88, String(clock && (clock.running() || ready) ? shown : 0)); A.label(g, clock && clock.running() ? 'COUNTING' : 'COUNTER', 576, 318, { align: 'center', size: 9, color: clock && clock.running() ? C.gold : '#c3ccd3' });
+        /* sealed source in its holder */
+        A.shadow(g, 104, 350, 60, 7, .4); A.box3(g, 56, 276, 86, 68, { d: 12, color: '#4a525a' }); A.rect(g, 70, 290, 58, 40, '#f0b429', 'rgba(0,0,0,.5)', 4);
+        g.save(); g.translate(99, 310); g.fillStyle = '#1a1a1a'; for (i = 0; i < 3; i++) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 14, i * 2.094 - .52, i * 2.094 + .52); g.closePath(); g.fill(); } g.fillStyle = '#f0b429'; g.beginPath(); g.arc(0, 0, 5, 0, 6.2832); g.fill(); g.restore();
+        A.rect(g, 142, 304, 8, 12, A.metal(g, 0, 304, 0, 316)); A.label(g, 'sealed gamma source', 99, 262, { align: 'center', size: 11, color: C.ink });
+        /* rule from the source, and the GM tube on its stand */
+        A.ruler(g, 150, 356, 304, { max: 40, major: 10, minor: 1 }); A.label(g, 'distance from the source / cm', 302, 392, { align: 'center', size: 11 });
+        for (i = -2; i <= 2; i++) A.line(g, [[152, 310], [x, 310 + i * (3 + S.display * .25)]], 'rgba(240,180,41,' + (inten * .7).toFixed(2) + ')', 1.2, [5, 5]);
+        A.rect(g, x + 26, 322, 8, 30, A.metal(g, x + 26, 0, x + 34, 0)); A.rect(g, x + 10, 350, 40, 6, '#3a444d', null, 2);
+        A.rect(g, x, 296 - (S.dragging ? 2 : 0), 62, 28, A.grad(g, 0, 296, 0, 324, [[0, '#e3e9ee'], [.3, '#9aa6b1'], [.8, '#56626c'], [1, '#2a323a']]), S.hover || S.dragging ? C.gold : 'rgba(255,255,255,.2)', 8);
+        g.save(); g.fillStyle = 'rgba(40,46,52,.9)'; g.beginPath(); g.ellipse(x + 2, 310, 4, 13, 0, 0, 6.2832); g.fill(); g.restore();
+        A.label(g, 'GM tube: drag it', x + 32, 282, { align: 'center', size: 11, color: C.gold });
+        A.wire(g, [[x + 62, 310], [x + 84, 300], [524, 304]], '#20252b', 2.6, true);
+        A.label(g, bg == null ? 'Measure the background first, then count for 10 s at each distance.' : 'Window of the GM tube at ' + S.value.toFixed(0) + ' cm. Background: ' + bg.toFixed(2) + ' counts per second.', 320, 26, { align: 'center', size: 13, color: C.ink });
       } });
-    var bg = null, count = 0, clock = b.timer({ label: 'Count clock', speed: 10, max: 10, onTick: function (t) { count = t; } });
+    var bg = null, count = 0, target = 0, ready = false, clock = b.timer({ label: 'Count clock', speed: 10, max: 10, onTick: function (t) { count = t; }, onEnd: function () { ready = true; b.animate(false); b.note('Count finished: ' + target + ' counts in 10 s. Record the corrected rate.', 'ok'); } });
     function expected(d) { return 18000 / (d * d); }
     function pois(m) {
       if (!(m > 0)) return 0;
@@ -137,10 +149,11 @@ function analysis(b, o) {
       return k - 1;
     }
     b.action('Measure background for 10 s', function () { bg = Math.max(.05, .4 + b.noise(.04)); b.note('Background count rate recorded: ' + bg.toFixed(2) + ' s⁻¹. Keep it for every corrected reading.', 'ok'); }, { id: 'background' });
-    b.action('Start a 10 s count', function () { clock.reset(); clock.start(); b.animate(true); b.note('Counting for 10 s. Keep the source and tube fixed.'); }, { gold: true, id: 'count' });
+    b.action('Start a 10 s count', function () { target = pois((expected(S.value) + (bg == null ? .4 : bg)) * 10); ready = false; count = 0; clock.reset(); clock.start(); b.animate(true); b.note('Counting for 10 s. Keep the source and tube fixed.'); }, { gold: true, id: 'count' });
     b.action('Record corrected rate', function () {
       if (bg == null) { b.note('Measure the background count rate first.', 'bad'); return; }
-      var counts = pois((expected(S.value) + bg) * 10), raw = counts / 10, corrected = Math.max(0, raw - bg);
+      if (!ready) { b.note('Start a 10 s count at this distance first, and wait for it to finish.', 'bad'); return; }
+      var counts = target, raw = counts / 10, corrected = Math.max(0, raw - bg); ready = false;
       b.record({ d: S.value, raw: raw, C: corrected, inv: 1 / (S.value * S.value) });
       b.note('Corrected count rate recorded with background subtracted.', 'ok');
     }, { id: 'record' });

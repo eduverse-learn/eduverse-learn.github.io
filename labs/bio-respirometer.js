@@ -369,6 +369,32 @@ L.add({
       return h;
     });
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 446, y: 44, w: 48, h: 44, tip: 'Touch to close the taps and start', onTap: function () { tapBtn('tap'); } });
+    b.hotspot({ x: 344, y: 100, w: 46, h: 66, tip: 'Touch to push the drops back', onTap: function () { tapBtn('syringe'); } });
+    b.hotspot({ x: 360, y: 400, w: 230, h: 36, tip: 'Touch to raise the water bath', onTap: function () { tapBtn('raise'); } });
+    b.work({ intro: 'Use the condition you tested last. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'grad', q: 'Gradient of your corrected distance against time line for the condition you tested last', unit: 'mm min⁻¹', dp: 2, tol: 0.06, abs: 0.05, need: 'Record three or more times for one run first.', answer: function (rows) { var last = rows[rows.length - 1]; if (!last) return null; var f = b.fit('t', 'd', { filter: function (r) { return r.cond === last.cond; } }); return f ? f.m : null; }, how: 'Gradient = change in corrected distance ÷ change in time, from two points far apart on the line.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'A change in temperature or air pressure moves the drop as well.', ok: 1, why: 'This is why a control tube is used.' },
+        { t: 'The apparatus may leak.', ok: 1, why: 'Air leaking in or out moves the drop.' },
+        { t: 'The organisms may be more or less active at different times.', ok: 1, why: 'Their rate of respiration is not constant.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Soda lime was used.', ok: 0, why: 'It absorbs the carbon dioxide so that only oxygen uptake moves the drop.' },
+        { t: 'A control tube was used.', ok: 0, why: 'The control is essential, not a limitation.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use a control tube with glass beads of the same volume and subtract its movement.', ok: 1, why: 'Changes due to temperature and pressure are allowed for.' },
+        { t: 'Keep both tubes in a water bath and wait before starting.', ok: 1, why: 'The temperature is constant and equal in both.' },
+        { t: 'Use the same mass of organisms and repeat each temperature.', ok: 1, why: 'Rates can be compared fairly.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Leave out the soda lime.', ok: 0, why: 'Carbon dioxide released would replace the oxygen used and the drop would not move.' },
+        { t: 'Hold the tube in your hand while reading.', ok: 0, why: 'The warmth of the hand expands the air and moves the drop.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'With soda lime, the drop in a respirometer moves 57 mm in 10 minutes. Without soda lime it moves 1 mm in 10 minutes, in the same direction. The capillary has a radius of 0.5 mm. Calculate the rate of oxygen uptake and the RQ.', a: 'Volume of oxygen = πr²d = π × 0.5² × 57 = 44.8 mm³, so the rate = 44.8 ÷ 10 = 4.5 mm³ min⁻¹. Without soda lime the 1 mm is oxygen in minus carbon dioxide out, so carbon dioxide out is equivalent to 57 − 1 = 56 mm. RQ = 56 ÷ 57 = 0.98, which is close to 1.0, so the substrate is carbohydrate.', marks: 4 },
       { q: 'Explain the purpose of the soda lime, the control tube, the water bath and leaving the taps open at the start.', a: 'Soda lime absorbs the carbon dioxide given out, so the change in gas volume is due to oxygen uptake alone. The control tube has no living organisms but the same volume of material: any movement of its drop is caused by changes in temperature or pressure and is subtracted. The water bath keeps the temperature constant, because temperature changes both the rate of respiration and the volume of the gas. The taps are left open while the tubes reach the temperature of the water, so the air can expand or contract freely and the pressure inside starts equal to atmospheric pressure.', marks: 4 },

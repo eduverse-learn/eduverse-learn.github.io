@@ -330,6 +330,28 @@ L.add({
     b.onChange = function () { marked = false; renderCheck(); };
     renderCheck();
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 246, y: 140, w: 58, h: 208, tip: 'Touch to put the sample in the tube', onTap: function () { tapBtn('sample'); } });
+    b.hotspot({ x: 420, y: 210, w: 170, h: 150, tip: 'Touch to put the tube in the water bath', onTap: function () { tapBtn('heat'); } });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Colours are judged by eye.', ok: 1, why: 'Green, yellow and orange in the Benedict’s test are easy to confuse.' },
+        { t: 'The tests only show that a substance is present, or roughly how much.', ok: 1, why: 'They are qualitative or semi-quantitative.' },
+        { t: 'A coloured food can hide the colour change.', ok: 1, why: 'The result is hard to see.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Benedict’s solution is blue.', ok: 0, why: 'Its colour is what changes in a positive test.' },
+        { t: 'A water bath was used.', ok: 0, why: 'A water bath is the safe way to heat the tubes.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Compare with colour standards made from solutions of known concentration.', ok: 1, why: 'The amount can then be estimated.' },
+        { t: 'Use a colorimeter on the filtered solution.', ok: 1, why: 'The colour is measured objectively.' },
+        { t: 'Use the same volumes and the same heating time for every sample.', ok: 1, why: 'The results can be compared fairly.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Heat each tube for a different time.', ok: 0, why: 'Heating time must be the same for a fair comparison.' },
+        { t: 'Use more Benedict’s solution for the samples that stay blue.', ok: 0, why: 'The volume must be the same for every sample.' }
+      ] }
+    ] });
     b.questions(isA ? [
       { q: 'Explain why sucrose gives a positive Benedict’s test only after it has been boiled with dilute hydrochloric acid.', a: 'Sucrose is a non-reducing sugar, so it cannot reduce the copper(II) ions in Benedict’s solution. Boiling with acid hydrolyses the glycosidic bond, giving glucose and fructose. Both are reducing sugars, so after neutralising they reduce Benedict’s solution and a brick-red precipitate of copper(I) oxide forms.', marks: 3 },
       { q: 'Why is sodium hydrogencarbonate added before the Benedict’s solution in the non-reducing sugar test?', a: 'To neutralise the hydrochloric acid. Benedict’s solution works only in alkaline conditions, so it would stay blue if the mixture were still acidic.', marks: 2 },

@@ -27,7 +27,7 @@ L.add({
     function minus(s) { return String(s).replace('-', '−'); }
     /* a value to n significant figures, keeping trailing zeros (22.0, 950) */
     function sf(x, n) { if (!isFinite(x) || x === 0) return String(x); var d = n - 1 - Math.floor(Math.log(Math.abs(x)) / Math.LN10 + 1e-9); return d > 0 ? x.toFixed(d) : String(Math.round(x / Math.pow(10, -d)) * Math.pow(10, -d)); }
-    b.stageSize(640, 340);
+    b.stageSize(640, 362);
     var cC = b.control({ id: 'cap', label: 'Capacitor C', type: 'select', options: CAPS.map(function (x) { return [x, x + ' µF']; }), value: 1000, onChange: function (x) { Cn = x; advise(); } });
     var cR = b.control({ id: 'res', label: 'Resistor R', type: 'select', options: RES.map(function (x) { return [x, x + ' kΩ']; }), value: 22, onChange: function (x) { Rk = x; advise(); } });
     function advise() { var rc = Cn * Rk / 1000; if (rc < 12) b.note('With these components the time constant is only about ' + sf(rc, 2) + ' s. The p.d. will fall too quickly for you to take enough readings. Choose a larger R or C.', 'gold'); else b.note('Nominal time constant RC = ' + Cn + ' × 10⁻⁶ F × ' + Rk + ' × 10³ Ω = ' + sf(rc, 3) + ' s.'); }
@@ -42,37 +42,67 @@ L.add({
       for (i = 1; i < path.length; i++) { d = Math.sqrt(Math.pow(path[i][0] - path[i - 1][0], 2) + Math.pow(path[i][1] - path[i - 1][1], 2)); segs.push(d); len += d; }
       for (var s = ((ph % 24) + 24) % 24; s < len; s += 24) { var r = s; for (i = 0; i < segs.length - 1 && r > segs[i]; i++) r -= segs[i]; var k = r / segs[i]; A.circle(g, path[i][0] + (path[i + 1][0] - path[i][0]) * k, path[i][1] + (path[i + 1][1] - path[i][1]) * k, 2.6, C.blue); }
     }
+    /* bench layout: every wire is a list of points, so the moving charge can follow the same path */
+    var PA = [262, 226], PB = [338, 226], PIV = [300, 246], CP = [268, 326], CM = [332, 326], RL = [432, 292], RR = [520, 292], SP = [134, 268], SM = [112, 268];
+    var W_SUP_A = [SP, [150, 236], [205, 204], [246, 208], PA], W_RET = [CM, [340, 372], [70, 372], [52, 300], [84, 262], SM], W_PIV_C = [PIV, [286, 270], [266, 298], CP];
+    var W_B_R = [PB, [382, 232], [410, 270], RL], W_R_C = [RR, [548, 312], [520, 352], [362, 352], CM];
+    function rev(p) { return p.slice().reverse(); }
+    function join() { var out = [], i; for (i = 0; i < arguments.length; i++) out = out.concat(i ? arguments[i].slice(1) : arguments[i]); return out; }
+    var hoverSw = false;
+    b.scene({ bench: 167 });
     b.draw(function (g, t) {
-      var yT = 86, yB = 292, xL = 70, xR = 570, xc = 300, dt = lastT ? Math.min(0.1, Math.max(0, t - lastT)) : 0, dis = pos === 'B' && started, n, i;
+      var dt = lastT ? Math.min(0.1, Math.max(0, t - lastT)) : 0, dis = pos === 'B' && started, n, i, q = Math.min(1, v / V0);
       lastT = t;
       if (charging) phase += dt * 260 * rate; else if (dis && T.running()) phase += dt * 150 * (v / V0) * (10 / Rk);
-      /* wires */
-      A.line(g, [[140, yT], [xL, yT], [xL, yB], [xR, yB], [xR, yT], [480, yT]]); A.line(g, [[160, yT], [262, yT]]); A.line(g, [[338, yT], [420, yT]]);
-      A.line(g, [[xc, 128], [xc, 204]]); A.line(g, [[xc, 218], [xc, yB]]);
-      A.line(g, [[xc, 156], [385, 156], [385, 198]]); A.line(g, [[385, 224], [385, 266], [xc, 266]]);
+      A.label(g, charging ? 'Switch at A: the capacitor is charging from the supply.' : pos === 'A' ? 'Switch at A: the capacitor is charged to the supply p.d.' : !started ? 'Switch at B: the capacitor is not charged.' : v > 0.02 ? 'Switch at B: the capacitor is discharging through R' + (T.running() ? '.' : ' (paused).') : 'Switch at B: the capacitor has discharged.', 320, 22, { align: 'center', color: C.ink, size: 13 });
+      g.save(); g.translate(0, -38);
+      /* power supply */
+      A.supply(g, 40, 216, 112, 58, { value: '9.0 V', label: 'd.c. supply' });
+      A.label(g, '+', SP[0] + 12, SP[1] + 2, { align: 'center', color: C.pink, bold: true }); A.label(g, '−', SM[0] - 12, SM[1] + 2, { align: 'center', color: C.blue, bold: true });
+      /* voltmeter, connected across the capacitor */
+      A.shadow(g, 176, 362, 70, 6, .35); A.box3(g, 108, 300, 118, 54, { d: 8, color: '#2f3a44' });
+      A.rect(g, 116, 307, 102, 26, '#06110f', 'rgba(0,0,0,.6)', 4);
+      g.save(); g.font = '600 17px "JetBrains Mono", monospace'; g.fillStyle = '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 8; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(shownV.toFixed(2) + ' V', 167, 320.5); g.restore();
+      A.label(g, 'VOLTMETER', 167, 343, { align: 'center', size: 9, color: '#c3ccd3' });
+      A.wire(g, [[226, 322], [246, 322], CP], '#c0392b', 2.4); A.wire(g, [[226, 340], [262, 348], [318, 346], CM], '#20252b', 2.4);
+      /* circuit wires */
+      A.wire(g, W_RET, '#20252b', 4); A.wire(g, W_SUP_A, '#c0392b', 4); A.wire(g, W_B_R, '#c0392b', 4); A.wire(g, W_R_C, '#20252b', 4);
+      /* resistor on its board */
+      A.board(g, 426, 296, 100, 12, '#27402f'); A.line(g, [RL, [446, 286]], '#c9d2d9', 2); A.line(g, [RR, [506, 286]], '#c9d2d9', 2); A.resistor(g, 476, 284, 60);
+      A.post(g, RL[0], RL[1] + 4, '#b9882a'); A.post(g, RR[0], RR[1] + 4, '#b9882a');
+      A.label(g, 'resistor R = ' + Rk + ' kΩ', 476, 258, { align: 'center', size: 12, color: C.ink });
+      /* capacitor on its board */
+      A.board(g, 254, 330, 92, 12, '#27402f'); A.can(g, 300, 268, 34, 58, { charge: q });
+      A.line(g, [CP, [290, 326]], '#c9d2d9', 2); A.line(g, [CM, [310, 326]], '#c9d2d9', 2);
+      A.post(g, CP[0], CP[1] + 4, '#c0392b'); A.post(g, CM[0], CM[1] + 4, '#20252b');
+      A.wire(g, W_PIV_C, '#c0392b', 4);
+      A.label(g, 'capacitor', 392, 318, { size: 12, color: C.ink }); A.label(g, 'C = ' + Cn + ' µF', 392, 334, { size: 12, color: C.ink });
+      n = Math.round(4 * q);
+      for (i = 0; i < n; i++) { A.label(g, '+', 262 - i * 9, 308, { align: 'center', color: C.pink, bold: true, size: 12 }); A.label(g, '−', 338 + i * 9, 308, { align: 'center', color: C.blue, bold: true, size: 12 }); }
+      /* two-way switch: a base, three brass posts and a blade the student moves */
+      A.shadow(g, 306, 262, 62, 6, .35); A.box3(g, 244, 236, 112, 18, { d: 14, color: '#3a2d22' });
+      if (hoverSw) { g.save(); g.shadowColor = C.gold; g.shadowBlur = 14; A.rect(g, 240, 212, 132, 46, 'rgba(240,180,41,.05)', C.gold, 8); g.restore(); }
+      A.post(g, PA[0], PA[1] + 6, '#b9882a'); A.post(g, PB[0], PB[1] + 6, '#b9882a'); A.post(g, PIV[0], PIV[1] + 4, '#b9882a');
+      var tip = pos === 'A' ? PA : PB;
+      A.wire(g, [[PIV[0], PIV[1] - 3], [tip[0], tip[1] - 3]], '#dfe6ea', 5); A.ball(g, tip[0], tip[1] - 6, 6, '#c0392b');
+      A.label(g, 'A', PA[0], PA[1] - 20, { align: 'center', color: pos === 'A' ? C.gold : C.dim, bold: true, size: 13 }); A.label(g, 'B', PB[0], PB[1] - 20, { align: 'center', color: pos === 'B' ? C.gold : C.dim, bold: true, size: 13 });
+      A.label(g, 'two-way switch', 300, 190, { align: 'center', size: 12, color: hoverSw ? C.gold : C.ink });
       /* moving charge: the dots are electrons */
-      if (charging) { along(g, [[136, yT], [xL, yT], [xL, yB], [xc, yB], [xc, 218]], phase); along(g, [[xc, 204], [xc, 128], [262, yT], [164, yT]], phase); }
-      else if (dis && v > 0.02) along(g, [[xc, 218], [xc, yB], [xR, yB], [xR, yT], [338, yT], [xc, 128], [xc, 204]], phase);
-      /* supply (drawn with its positive terminal on the right) */
-      g.save(); g.translate(150, yT); g.scale(-1, 1); A.cell(g, 0, 0, 2); g.restore();
-      A.label(g, 'd.c. supply, 9 V', 150, yT - 34, { align: 'center', size: 11 }); A.label(g, '+', 168, yT - 15, { align: 'center', color: C.pink, bold: true }); A.label(g, '−', 132, yT - 15, { align: 'center', color: C.blue, bold: true });
-      /* two-way switch */
-      A.circle(g, 262, yT, 3, C.ink); A.circle(g, 338, yT, 3, C.ink); A.circle(g, xc, 128, 3, C.ink);
-      A.line(g, [[xc, 128], pos === 'A' ? [262, yT] : [338, yT]], C.gold, 2.2);
-      A.label(g, 'A', 262, yT - 15, { align: 'center', color: pos === 'A' ? C.gold : C.dim, bold: true }); A.label(g, 'B', 338, yT - 15, { align: 'center', color: pos === 'B' ? C.gold : C.dim, bold: true });
-      A.label(g, 'two-way switch', xc, yT - 34, { align: 'center', size: 11 });
-      /* resistor, capacitor, voltmeter */
-      A.resistor(g, 450, yT, 60); A.label(g, 'resistor R = ' + Rk + ' kΩ', 450, yT - 22, { align: 'center', size: 11 });
-      A.line(g, [[282, 204], [318, 204]], C.ink, 2.4); A.line(g, [[282, 218], [318, 218]], C.ink, 2.4);
-      A.label(g, 'capacitor\nC = ' + Cn + ' µF', 268, 204, { align: 'right', size: 11 });
-      n = Math.round(4 * Math.min(1, v / V0));
-      for (i = 0; i < n; i++) { var sx = [306, 294, 314, 286][i]; A.label(g, '+', sx, 195, { align: 'center', color: C.pink, bold: true, size: 11 }); A.label(g, '−', sx, 227, { align: 'center', color: C.blue, bold: true, size: 11 }); }
-      A.gauge(g, 385, 211, 'V');
-      A.meter(g, 414, 188, { label: 'VOLTMETER', value: shownV.toFixed(2), unit: 'V', w: 104 });
-      /* direction of the current and of the electrons */
-      if (charging) { A.arrow(g, 190, 100, 236, 100, C.gold); A.label(g, 'current I', 213, 114, { align: 'center', color: C.gold, size: 11 }); A.arrow(g, 130, 306, 180, 306, C.blue); A.label(g, 'electrons', 186, 306, { color: C.blue, size: 11 }); }
-      else if (dis && v > 0.02) { A.arrow(g, 356, 100, 402, 100, C.gold); A.label(g, 'current I', 379, 114, { align: 'center', color: C.gold, size: 11 }); A.arrow(g, 420, 306, 470, 306, C.blue); A.label(g, 'electrons', 476, 306, { color: C.blue, size: 11 }); }
-      A.label(g, charging ? 'Switch at A: the capacitor is charging from the supply.' : pos === 'A' ? 'Switch at A: the capacitor is charged to the supply p.d.' : !started ? 'Switch at B: the capacitor is not charged.' : v > 0.02 ? 'Switch at B: the capacitor is discharging through R' + (T.running() ? '.' : ' (paused).') : 'Switch at B: the capacitor has discharged.', 320, 326, { align: 'center', color: C.ink });
+      if (charging) { along(g, join(rev(W_RET)), phase); along(g, join(rev(W_PIV_C), [PIV, PA], rev(W_SUP_A)), phase); }
+      else if (dis && v > 0.02) along(g, join(rev(W_R_C), [RR, RL], rev(W_B_R), [PB, PIV], W_PIV_C), phase);
+      if (charging) { A.arrow(g, 168, 190, 214, 190, C.gold, 2); A.label(g, 'current I', 191, 176, { align: 'center', color: C.gold, size: 11 }); }
+      else if (dis && v > 0.02) { A.arrow(g, 356, 212, 398, 222, C.gold, 2); A.label(g, 'current I', 392, 204, { align: 'center', color: C.gold, size: 11 }); }
+      if (charging || (dis && v > 0.02)) A.label(g, 'blue dots: electrons', 560, 384, { align: 'center', color: C.blue, size: 11 });
+      g.restore();
+      if (g.canvas) g.canvas.style.cursor = hoverSw ? 'pointer' : 'default';
+    });
+    /* the student can move the switch blade itself: touch the A side or the B side of the switch */
+    b.onPointer(function (x, y, kind) {
+      y += 38;
+      var inside = x >= 232 && x <= 380 && y >= 196 && y <= 266;
+      if (kind === 'move') { if (hoverSw !== inside) { hoverSw = inside; b.redraw(); } return; }
+      if (kind !== 'down' || !inside || charging) return;
+      if ((x < 300 ? 'A' : 'B') !== pos) swBtn.click();
     });
 
     var swBtn = b.action('Move the switch to A (charge)', function () {
@@ -132,13 +162,43 @@ L.add({
       });
       if (!out.length) return '<span class="muted">Record the p.d. at three or more different times during one discharge. The best-fit line and your time constant then appear here.</span>';
       return out.join('<br><br>');
-    });
+    }, { hide: true, when: function (rows) { return !!fitLast(rows); } });
     b.questions([
       { q: 'Explain why a graph of ln V against t is a straight line, and how the time constant is found from it.', a: 'V = V₀e^(−t/RC). Taking natural logs gives ln V = ln V₀ − t/RC. This has the form y = mx + c with y = ln V and x = t, so the graph is a straight line with gradient −1/RC and intercept ln V₀. The time constant RC = −1 ÷ gradient.', marks: 3 },
       { q: 'Why must the voltmeter have a very high resistance?', a: 'The voltmeter is in parallel with the capacitor, so the capacitor also discharges through the voltmeter. The total resistance of the discharge path is then less than R and the p.d. falls faster than expected. If the resistance of the voltmeter is much greater than R, almost all the charge flows through R and the effect is negligible.', marks: 2 },
       { q: 'The readings taken when V is very small lie further from the best-fit line. Suggest why.', a: 'The voltmeter reads to 0.01 V. At 0.10 V this is 10% of the reading, so the percentage uncertainty in V, and the uncertainty in ln V, is large. Near the start (about 9 V) the same 0.01 V is only about 0.1%.', marks: 2 },
       { q: 'A capacitor discharges with a time constant of 22 s. Calculate the time for the p.d. to fall from 9.0 V to 1.0 V.', a: 'V = V₀e^(−t/RC), so t = RC ln(V₀/V) = 22 × ln(9.0 ÷ 1.0) = 22 × 2.20 = 48 s.', marks: 2 }
     ]);
+
+    /* the last set of readings with a usable line: what the student's own working is checked against */
+    function fitLast(rows) {
+      var names = [], by = {}; rows.forEach(function (r) { if (!isFinite(r.lnV) || !isFinite(r.t)) return; var k = String(r.set); if (!by[k]) { by[k] = { pts: [], ts: {} }; names.push(k); } by[k].pts.push({ x: +r.t, y: r.lnV }); by[k].ts[r.t] = 1; });
+      for (var i = names.length - 1; i >= 0; i--) { var q = by[names[i]]; if (Object.keys(q.ts).length >= 3) return b.linfit(q.pts); }
+      return null;
+    }
+    b.work({ intro: 'Use your graph of ln V against t for your latest discharge. Work each one out on paper first, as you would in the exam.', items: [
+      { id: 'grad', q: 'Gradient of your ln V against t line (it is negative)', unit: 's⁻¹', dp: 4, tol: 0.05, need: 'Record the p.d. at three or more times during one discharge first.', answer: function (rows) { var f = fitLast(rows); return f ? f.m : null; }, how: 'Gradient = change in ln V ÷ change in t, from two points far apart on the line. ln V falls, so the gradient is negative.' },
+      { id: 'tc', q: 'Time constant RC from your gradient', unit: 's', dp: 1, tol: 0.05, need: 'Record the p.d. at three or more times during one discharge first.', answer: function (rows) { var f = fitLast(rows); return f && f.m < 0 ? -1 / f.m : null; }, how: 'ln V = ln V₀ − t/RC, so the gradient is −1/RC and RC = −1 ÷ gradient.' },
+      { id: 'unc', q: 'Percentage uncertainty in the last p.d. in your table, taking the uncertainty of the voltmeter as ±0.01 V', unit: '%', dp: 2, tol: 0.06, abs: 0.02, answer: function (rows) { var r = rows[rows.length - 1]; return r && r.V > 0 ? 0.01 / r.V * 100 : null; }, how: 'Percentage uncertainty = (0.01 ÷ V) × 100. It grows as V falls.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'It is hard to read the voltmeter and the clock at the same instant.', ok: 1, why: 'The p.d. keeps changing while you look from one to the other.' },
+        { t: 'At small p.d. the 0.01 V resolution is a large percentage of the reading.', ok: 1, why: 'This makes ln V unreliable late in the discharge.' },
+        { t: 'The capacitor also discharges slowly through the voltmeter.', ok: 1, why: 'The voltmeter is in parallel, so the true resistance is a little less than R.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The resistor gets too hot.', ok: 0, why: 'The current is under a milliamp, so the heating is negligible.' },
+        { t: 'The supply p.d. is too small.', ok: 0, why: 'The time constant does not depend on the starting p.d.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use a data logger with a voltage sensor to record V against t.', ok: 1, why: 'It reads p.d. and time together, and far more often.' },
+        { t: 'Video the voltmeter and the clock together and read them frame by frame.', ok: 1, why: 'Both readings are then taken at the same instant.' },
+        { t: 'Use a larger R or C so the p.d. falls more slowly.', ok: 1, why: 'There is more time to take each reading.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a voltmeter with a lower resistance.', ok: 0, why: 'That would discharge the capacitor faster through the voltmeter.' },
+        { t: 'Take readings only when the p.d. is below 0.5 V.', ok: 0, why: 'That is where the percentage uncertainty is largest.' }
+      ] }
+    ] });
 
     /* readings restored from the device: keep the same hidden component values so new readings fit the old line */
     var old = b.rows(), lastRow = old[old.length - 1];

@@ -97,7 +97,7 @@ L.add({
       return sf(R, Math.min(3, digits(V, 2), digits(I, mA ? 2 : 3)));
     }
 
-    b.stageSize(640, 400);
+    b.stageSize(640, 366);
     var cComp = b.control({ id: 'comp', label: 'Component', type: 'select', value: 'res',
       options: [['res', 'Fixed resistor (10 Ω)'], ['lamp', 'Filament lamp (12 V, 24 W)'], ['diode', 'Diode with protective resistor']].concat(AL ? [['therm', 'NTC thermistor']] : []),
       onChange: function (v) {
@@ -110,50 +110,81 @@ L.add({
     var cRev = b.control({ id: 'rev', label: 'Reverse the supply connections', type: 'toggle', value: false, onChange: function (v) { rev = v; measure(); } });
 
     function gauge(g, x, y, mA) { if (!mA) { A.gauge(g, x, y, 'A'); return; } A.circle(g, x, y, 13, BG, C.ink); A.label(g, 'mA', x, y + 1, { align: 'center', color: C.ink, bold: true, size: 10 }); }
+    /* bench layout: a supply, a rheostat wired as a potential divider, an ammeter, the component on a holder and a voltmeter across it */
+    var LO = [196, 196], HI = [478, 196], AL2 = [440, 300], AR2 = [558, 300], CL = [278, 318], CR = [372, 318];
+    var phase = 0, pT = 0, hov = '', dragS = false;
+    function sliderX() { return 210 + pos * 2.54; }
+    function dots(g, path, ph) {
+      var segs = [], total = 0, i, d, q, r, k;
+      for (i = 1; i < path.length; i++) { d = Math.sqrt(Math.pow(path[i][0] - path[i - 1][0], 2) + Math.pow(path[i][1] - path[i - 1][1], 2)); segs.push(d); total += d; }
+      for (q = ((ph % 26) + 26) % 26; q < total; q += 26) { r = q; for (i = 0; i < segs.length - 1 && r > segs[i]; i++) r -= segs[i]; k = segs[i] ? r / segs[i] : 0; A.circle(g, path[i][0] + (path[i + 1][0] - path[i][0]) * k, path[i][1] + (path[i + 1][1] - path[i][1]) * k, 2.4, '#ffe08a'); }
+    }
+    function screen(g, x, y, w, text) { A.rect(g, x, y, w, 26, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 16px "JetBrains Mono", monospace'; g.fillStyle = '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 8; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 13.5); g.restore(); }
+    b.scene({ bench: 118 });
     b.draw(function (g, t) {
       if (settling) advance(t);
-      var K = COMPS[comp], TX0 = 96, TX1 = 364, xs = TX0 + pos / 100 * (TX1 - TX0), w = pos > 0 ? C.teal : C.ink, cx = 330, cy = 300;
-      /* supply: the long thin line of each cell is its positive terminal */
-      A.line(g, [[70, 128], [70, 58], [206, 58]], w); A.line(g, [[254, 58], [390, 58], [390, 128]], w);
-      g.save(); g.translate(230, 58); if (!rev) g.scale(-1, 1); A.cell(g, 0, 0, comp === 'diode' ? 1 : 3); g.restore();
-      (comp === 'diode' ? [[206, 227], [233, 254]] : [[206, 213], [219, 227], [233, 241], [247, 254]]).forEach(function (s) { A.line(g, [[s[0], 58], [s[1], 58]], w); });
-      A.label(g, rev ? '+' : '−', 196, 44, { align: 'center', color: C.ink, bold: true, size: 13 }); A.label(g, rev ? '−' : '+', 264, 44, { align: 'center', color: C.ink, bold: true, size: 13 });
-      A.label(g, comp === 'diode' ? '1.5 V cell' : '12 V d.c. supply', 230, 24, { align: 'center', size: 11 });
-      if (rev) A.label(g, 'connections reversed', 230, 84, { align: 'center', size: 11, color: C.gold });
-      /* rheostat used as a potential divider */
-      A.line(g, [[70, 128], [TX0, 128]], w); A.line(g, [[TX1, 128], [390, 128]], w);
-      A.rect(g, TX0, 121, TX1 - TX0, 14, BG, C.ink);
-      A.label(g, 'rheostat used as a potential divider', 230, 106, { align: 'center', size: 11 });
-      A.label(g, '0 V end', 64, 146, { align: 'right', size: 10 });
-      A.arrow(g, xs, 174, xs, 137, C.gold, 1.8);
-      A.label(g, 'sliding contact', xs + 8, 160, { size: 11, color: C.gold });
-      /* the output loop: ammeter, (protective resistor,) component, back to the 0 V end */
-      A.line(g, [[xs, 174], [xs, 190], [467, 190]], w); gauge(g, 480, 190, K.mA);
-      A.line(g, [[493, 190], [580, 190], [580, cy], [70, cy], [70, 128]], w);
-      A.label(g, K.mA ? 'milliammeter' : 'ammeter', 480, 168, { align: 'center', size: 11 });
-      if (comp === 'diode') { A.resistor(g, 580, 245, 44, true); A.label(g, '47 Ω protective\nresistor', 564, 238, { align: 'right', size: 11 }); }
-      /* voltmeter in parallel with the component */
-      A.line(g, [[250, cy], [250, 356], [317, 356]], w); A.line(g, [[343, 356], [410, 356], [410, cy]], w);
-      A.circle(g, 250, cy, 2.6, w); A.circle(g, 410, cy, 2.6, w); A.gauge(g, cx, 356, 'V');
-      A.label(g, 'voltmeter', 352, 376, { size: 11 });
-      /* the component */
+      var K = COMPS[comp], sx = sliderX(), dt = pT ? Math.min(0.1, Math.max(0, t - pT)) : 0, tr = truth(), amps = Math.abs(tr.I), sp, i, cx = 325, cy = 296, WS, WA, WC, WL, WH;
+      pT = t; if (amps > 0) phase += dt * Math.min(240, 30 + (K.mA ? 4000 : 120) * amps) * (tr.I < 0 ? -1 : 1);
+      /* supply */
+      sp = A.supply(g, 36, 148, 112, 56, { value: comp === 'diode' ? '1.5 V' : '12.0 V', label: comp === 'diode' ? '1.5 V cell' : 'd.c. supply' });
+      A.label(g, rev ? '−' : '+', sp.plus[0] + 13, sp.plus[1] + 6, { align: 'center', color: rev ? C.blue : C.pink, bold: true }); A.label(g, rev ? '+' : '−', sp.minus[0] - 13, sp.minus[1] + 6, { align: 'center', color: rev ? C.pink : C.blue, bold: true });
+      if (rev) A.label(g, 'connections reversed', 92, 134, { align: 'center', size: 11, color: C.gold });
+      WL = [sp.minus, [124, 222], [170, 222], LO]; WH = [sp.plus, [160, 132], [330, 112], [506, 128], HI];
+      A.wire(g, WH, rev ? '#20252b' : '#c0392b', 4); A.wire(g, WL, rev ? '#c0392b' : '#20252b', 4);
+      /* rheostat used as a potential divider: the student drags the sliding contact */
+      A.shadow(g, 340, 204, 160, 7, .38);
+      [190, 472].forEach(function (px) { A.rect(g, px, 136, 12, 64, A.grad(g, px, 0, px + 12, 0, [[0, '#4a555f'], [.4, '#20272e'], [1, '#12161a']]), null, 2); });
+      A.rect(g, 202, 160, 270, 28, A.grad(g, 0, 160, 0, 188, [[0, '#e8dcc6'], [.35, '#b9a987'], [1, '#5d5136']]), null, 4);
+      for (i = 0; i < 88; i++) A.line(g, [[206 + i * 3, 161], [206 + i * 3, 187]], 206 + i * 3 < sx ? 'rgba(190,120,60,.95)' : 'rgba(150,110,70,.6)', 1.5);
+      A.rect(g, 198, 140, 280, 5, A.grad(g, 0, 140, 0, 145, [[0, '#eef2f4'], [1, '#6b7781']]), null, 2);
+      WS = [[sx, 150], [sx + 10, 226], [560, 240], [592, 272], AR2]; A.wire(g, WS, '#c79a2b', 3.4);
+      if (hov === 'rh' || dragS) { g.save(); g.shadowColor = C.gold; g.shadowBlur = 16; A.rect(g, sx - 15, 124, 30, 46, 'rgba(240,180,41,.08)', C.gold, 6); g.restore(); }
+      A.rect(g, sx - 9, 131 - (dragS ? 3 : 0), 18, 34, A.grad(g, sx - 9, 0, sx + 9, 0, [[0, '#2d353d'], [.3, '#6e7a85'], [1, '#161b20']]), 'rgba(255,255,255,.25)', 4); A.rect(g, sx - 3, 162, 6, 6, '#c9d2d9'); A.ball(g, sx, 127 - (dragS ? 3 : 0), 6, C.gold);
+      A.post(g, LO[0], LO[1] + 4, '#b9882a'); A.post(g, HI[0], HI[1] + 4, '#b9882a');
+      A.label(g, '0 V end', 176, 214, { align: 'right', size: 11 });
+      A.label(g, 'rheostat as a potential divider: drag the sliding contact', 338, 96, { align: 'center', size: 12, color: hov === 'rh' || dragS ? C.gold : C.ink });
+      /* output loop */
+      WA = [AL2, [414, 318], CR]; WC = [CL, [236, 300], [204, 252], LO];
+      A.wire(g, WA, '#c0392b', 4); A.wire(g, WC, '#20252b', 4);
+      /* voltmeter across the component */
+      A.wire(g, [[178, 290], [232, 276], [352, 280], CR], '#c0392b', 2.2); A.wire(g, [[178, 312], [236, 330], CL], '#20252b', 2.2);
+      A.shadow(g, 124, 332, 70, 6, .35); A.box3(g, 60, 270, 118, 54, { d: 9, color: '#2f3a44' }); screen(g, 68, 278, 102, shown.V.toFixed(2) + ' V'); A.label(g, 'VOLTMETER', 119, 314, { align: 'center', size: 9, color: '#c3ccd3' });
+      /* ammeter */
+      A.shadow(g, 504, 332, 70, 6, .35); A.box3(g, 440, 270, 118, 54, { d: 9, color: '#2f3a44' }); screen(g, 448, 278, 102, shown.I.toFixed(K.mA ? 2 : 3) + (K.mA ? ' mA' : ' A')); A.label(g, K.mA ? 'MILLIAMMETER' : 'AMMETER', 499, 314, { align: 'center', size: 9, color: '#c3ccd3' });
+      if (settling) A.label(g, 'reading still changing', 499, 258, { align: 'center', size: 11, color: C.gold });
+      if (comp === 'diode') { A.resistor(g, 410, 318, 36); A.label(g, '47 Ω protective resistor', 410, 342, { align: 'center', size: 11 }); }
+      /* the component on its holder */
+      A.board(g, 268, 322, 114, 12, '#27402f');
+      A.line(g, [CL, [cx - 20, cy + 14]], '#c9d2d9', 2); A.line(g, [CR, [cx + 20, cy + 14]], '#c9d2d9', 2);
       if (comp === 'lamp') {
-        var T = lampT(Math.abs(truth().V)), f = Math.max(0, Math.min(1, (T - 900) / 2000)), rgb = '255,' + Math.round(90 + 150 * f) + ',' + Math.round(40 + 170 * f * f);
-        if (f > 0) { var gr = g.createRadialGradient(cx, cy, 4, cx, cy, 16 + 30 * f); gr.addColorStop(0, 'rgba(' + rgb + ',' + (0.3 + 0.55 * f).toFixed(2) + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.save(); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 16 + 30 * f, 0, 6.2832); g.fill(); g.restore(); }
-        A.circle(g, cx, cy, 12, BG, C.ink); if (f > 0) A.circle(g, cx, cy, 12, 'rgba(' + rgb + ',' + (0.2 + 0.7 * f).toFixed(2) + ')');
-        A.line(g, [[cx - 8.5, cy - 8.5], [cx + 8.5, cy + 8.5]], C.ink); A.line(g, [[cx - 8.5, cy + 8.5], [cx + 8.5, cy - 8.5]], C.ink);
-        A.label(g, f <= 0 ? 'filament not glowing' : f < 0.3 ? 'filament glows dull red' : f < 0.7 ? 'filament glows orange' : 'filament glows brightly', cx, 328, { align: 'center', size: 10, color: f > 0 ? C.gold : C.dim });
+        var T = lampT(Math.abs(tr.V)), f = Math.max(0, Math.min(1, (T - 900) / 2000)), rgb = '255,' + Math.round(90 + 150 * f) + ',' + Math.round(40 + 170 * f * f);
+        if (f > 0) { var gr = g.createRadialGradient(cx, cy - 8, 4, cx, cy - 8, 26 + 60 * f); gr.addColorStop(0, 'rgba(' + rgb + ',' + (0.35 + 0.55 * f).toFixed(2) + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.save(); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy - 8, 26 + 60 * f, 0, 6.2832); g.fill(); g.restore(); }
+        A.rect(g, cx - 9, cy + 8, 18, 12, A.grad(g, cx - 9, 0, cx + 9, 0, [[0, '#7a5a16'], [.3, '#f3d27a'], [1, '#6a4a10']]), null, 2);
+        var bg = g.createRadialGradient(cx - 6, cy - 16, 2, cx, cy - 8, 20); bg.addColorStop(0, f > 0 ? '#fff6cf' : 'rgba(235,245,255,.5)'); bg.addColorStop(.6, f > 0 ? 'rgba(' + rgb + ',' + (0.35 + 0.6 * f).toFixed(2) + ')' : 'rgba(170,195,215,.2)'); bg.addColorStop(1, 'rgba(90,110,130,.3)');
+        A.circle(g, cx, cy - 8, 18, bg, 'rgba(230,240,250,.55)');
+        g.save(); g.strokeStyle = f > 0 ? 'rgb(' + rgb + ')' : '#9aa4b0'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx - 8, cy + 6); g.lineTo(cx - 5, cy - 8); g.lineTo(cx - 1.5, cy - 2); g.lineTo(cx + 1.5, cy - 8); g.lineTo(cx + 5, cy - 2); g.lineTo(cx + 8, cy + 6); g.stroke(); g.restore();
+        A.circle(g, cx - 7, cy - 16, 3, 'rgba(255,255,255,.5)');
+        A.label(g, f <= 0 ? 'filament not glowing' : f < 0.3 ? 'filament glows dull red' : f < 0.7 ? 'filament glows orange' : 'filament glows brightly', cx, 350, { align: 'center', size: 11, color: f > 0 ? C.gold : C.dim });
       } else if (comp === 'diode') {
-        g.save(); g.fillStyle = BG; g.strokeStyle = C.ink; g.lineWidth = 1.6; g.beginPath(); g.moveTo(cx + 12, cy - 11); g.lineTo(cx + 12, cy + 11); g.lineTo(cx - 10, cy); g.closePath(); g.fill(); g.stroke(); g.restore();
-        A.line(g, [[cx - 10, cy - 11], [cx - 10, cy + 11]], C.ink, 2);
+        A.rect(g, cx - 18, cy + 4, 36, 16, A.grad(g, 0, cy + 4, 0, cy + 20, [[0, '#4a5560'], [.3, '#1f262d'], [1, '#0a0d10']]), 'rgba(255,255,255,.18)', 4); A.rect(g, cx + 8, cy + 4, 5, 16, '#c9d2d9');
+        A.label(g, 'band: cathode', cx + 12, cy - 8, { align: 'center', size: 10 });
+      } else if (comp === 'therm') {
+        A.ball(g, cx, cy + 6, 11, '#2b4f8a');
       } else {
-        A.resistor(g, cx, cy, 56);
-        if (comp === 'therm') A.line(g, [[cx - 36, cy + 16], [cx - 23, cy + 16], [cx + 21, cy - 17]], C.ink);
+        A.resistor(g, cx, cy + 12, 44);
       }
-      A.label(g, K.label, cx, 272, { align: 'center', size: 11, color: C.ink });
-      A.meter(g, 430, 10, { label: K.mA ? 'MILLIAMMETER' : 'AMMETER', value: shown.I.toFixed(K.mA ? 2 : 3), unit: K.mA ? 'mA' : 'A', w: 104 });
-      A.meter(g, 540, 10, { label: 'VOLTMETER', value: shown.V.toFixed(2), unit: 'V', w: 92 });
-      if (settling) A.label(g, 'milliammeter reading still changing', 632, 72, { align: 'right', size: 11, color: C.gold });
+      A.label(g, K.label, cx, 250, { align: 'center', size: 12, color: C.ink });
+      A.post(g, CL[0], CL[1] + 4, '#b9882a'); A.post(g, CR[0], CR[1] + 4, '#b9882a');
+      if (amps > 1e-7) { dots(g, WS, phase); dots(g, [AR2, AL2], phase); dots(g, WA, phase); dots(g, [CR, CL], phase); dots(g, WC, phase); }
+      if (g.canvas) g.canvas.style.cursor = dragS ? 'grabbing' : hov ? 'pointer' : 'default';
+    });
+    function setPos(v) { v = Math.max(0, Math.min(100, Math.round(v))); if (v === pos) return; pos = v; cPos.set(v); measure(); }
+    b.onPointer(function (x, y, kind) {
+      var onRh = x >= 188 && x <= 486 && y >= 116 && y <= 196;
+      if (kind === 'move') { var h = onRh ? 'rh' : ''; if (h !== hov) { hov = h; b.redraw(); } return; }
+      if (kind === 'down') { if (onRh) { dragS = true; setPos((x - 210) / 2.54); } return; }
+      if (kind === 'drag' && dragS) { setPos((x - 210) / 2.54); return; }
+      if (kind === 'up' && dragS) { dragS = false; b.note('Sliding contact at ' + pos + '%. Record the voltmeter and ammeter readings.'); }
     });
 
     b.action('Record the readings', function () {
@@ -166,7 +197,7 @@ L.add({
       }
       b.note('');
     }, { gold: true, id: 'record' });
-    b.onReset(function () { comp = 'res'; cComp.set('res'); pos = 0; cPos.set(0); rev = false; cRev.set(false); thT = TA; settling = false; lastT = 0; b.animate(false); nz = { v: 1, i: 1 }; read(); b.note(''); });
+    b.onReset(function () { dragS = false; comp = 'res'; cComp.set('res'); pos = 0; cPos.set(0); rev = false; cRev.set(false); thT = TA; settling = false; lastT = 0; b.animate(false); nz = { v: 1, i: 1 }; read(); b.note(''); });
 
     b.table({ columns: [
       { id: 'comp', head: 'Component', text: true },
@@ -243,6 +274,29 @@ L.add({
       return h.length ? h.join('<br><br>') : '<span class="muted">Record six or more readings for a component, then reverse the supply and record some more. What your readings show appears here.</span>';
     });
 
+    b.work({ intro: 'Use your own readings. Work each one out on paper first, as you would in the exam.', items: [
+      { id: 'R', q: 'Resistance of the fixed resistor, from the gradient of its I against V line', unit: 'Ω', dp: 1, tol: 0.05, need: 'Record readings for the resistor at two or more different p.d.s first.', answer: function (rows) { var pts = [], kinds = {}; rows.forEach(function (r) { var V = parseFloat(r.V), I = parseFloat(r.I); if (r.k === 'res' && isFinite(V) && isFinite(I)) { pts.push({ x: V, y: I }); kinds[V.toFixed(2)] = 1; } }); var f = Object.keys(kinds).length >= 2 ? b.linfit(pts, true) : null; return f && f.m > 0 ? 1 / f.m : null; }, how: 'For a straight line through the origin, R = V ÷ I = 1 ÷ gradient of I against V.' },
+      { id: 'Rhot', q: 'Resistance of the filament lamp at the largest p.d. you recorded for it', unit: 'Ω', dp: 2, tol: 0.04, need: 'Record readings for the filament lamp first.', answer: function (rows) { var top = null; rows.forEach(function (r) { var V = parseFloat(r.V), I = parseFloat(r.I); if (r.k === 'lamp' && V > 0 && I > 0 && (!top || V > top.V)) top = { V: V, I: I }; }); return top ? top.V / top.I : null; }, how: 'R = V ÷ I at that point. Do not use the gradient: for a curve the resistance is V ÷ I, not 1 ÷ gradient.' },
+      { id: 'Rcold', q: 'Resistance of the filament lamp at the smallest p.d. above zero you recorded for it', unit: 'Ω', dp: 2, tol: 0.06, need: 'Record readings for the filament lamp at two or more p.d.s first.', answer: function (rows) { var lo = null, n = 0; rows.forEach(function (r) { var V = parseFloat(r.V), I = parseFloat(r.I); if (r.k === 'lamp' && V > 0 && I > 0) { n++; if (!lo || V < lo.V) lo = { V: V, I: I }; } }); return lo && n >= 2 ? lo.V / lo.I : null; }, how: 'R = V ÷ I at that point. It is smaller than at the largest p.d. because the filament is cooler.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The filament and the thermistor take time to reach a steady temperature, so the current drifts.', ok: 1, why: 'A reading taken too soon does not belong to the steady state.' },
+        { t: 'Too few readings near 0.6 V make the bend in the diode curve unclear.', ok: 1, why: 'The current rises very steeply there.' },
+        { t: 'At small currents the resolution of the meter is a large percentage of the reading.', ok: 1, why: 'The percentage uncertainty is large for the first few points.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was affected and how.' },
+        { t: 'The voltmeter is connected in parallel with the component.', ok: 0, why: 'That is the correct way to connect a voltmeter.' },
+        { t: 'A potential divider was used.', ok: 0, why: 'It is the right choice: it lets the p.d. go all the way down to zero.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Wait for the reading to become steady before recording it.', ok: 1, why: 'The component is then at a constant temperature.' },
+        { t: 'Take more readings, close together, where the graph curves.', ok: 1, why: 'The shape of the curve is then well defined.' },
+        { t: 'Use a meter with a more sensitive range for the small currents.', ok: 1, why: 'It lowers the percentage uncertainty in those readings.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Remove the protective resistor from the diode circuit.', ok: 0, why: 'Without it a large forward current could destroy the diode.' },
+        { t: 'Use a variable resistor in series, not a potential divider.', ok: 0, why: 'In series the p.d. across the component cannot be reduced to zero.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Explain why a potential divider is used to vary the p.d. across the component, and not a variable resistor in series with it.', a: 'The potential divider gives any p.d. from zero up to the full p.d. of the supply, so the whole characteristic can be plotted, including the part near the origin. A series variable resistor can only reduce the current to a minimum value that is not zero, because even at its maximum resistance some of the supply p.d. is still across the component.', marks: 2 },
       { q: 'A student finds the resistance of the lamp at 6 V by drawing a tangent to the I–V curve and working out 1 ÷ gradient. Explain why this is wrong and state the correct method.', a: 'Resistance is defined as the ratio V/I, not as the rate of change of V with I. Read the current at 6 V from the curve and calculate R = V ÷ I. This is 1 ÷ gradient of the straight line from the origin to the point, not of the tangent. The two are equal only for an ohmic conductor, whose graph is a straight line through the origin.', marks: 3 },

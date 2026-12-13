@@ -118,14 +118,26 @@ function analysis(b, o) {
 
 
     var S = makeScene(b, { control: { id: 'length', label: 'Projecting length', type: 'range', min: .4, max: .9, step: .05, value: .8, unit: 'm', dp: 2 },
-      drag: { x: 112, y: 180, w: 370, h: 76 }, note: 'The projecting length and control are synchronised.',
+      drag: { x: 264, y: 150, w: 190, h: 150 }, note: 'The projecting length and control are synchronised.',
       draw: function (g, t, S, H) {
-        H.box(g, 38, 196, 100, 75, 10); H.box(g, 148, 210, 342 * S.display / .9, 18, 6);
-        var depression = .02 * load * Math.pow(S.display, 3), yy = 210 + depression * 1600;
-        H.cyl(g, 481, 224, 5, 90, 'string'); H.box(g, 458, 306, 52, 31, 7);
-        H.cyl(g, 510, 91, 16, 274, 'rule'); A.line(g, [[490, yy], [510, yy]], C.gold, 2);
-        A.leader(g, 'Clamped rule', 175, 166, 236, 218, { size: 12, color: C.ink }); A.leader(g, 'Hanging masses', 464, 361, 479, 326, { size: 12, color: C.gold }); A.leader(g, 'Pointer', 535, yy - 14, 512, yy, { size: 12, color: C.teal });
-        A.zoom(g, 536, 111, { value: depression * 100, minor: .1, major: 1, unit: 'cm', title: 'Depression', w: 94, h: 165, color: C.gold });
+        var F = load || 2, Lp = 380 * S.display, xe = 112 + Lp, dep = .02 * F * Math.pow(S.display, 3), dpx = dep * 900, y0 = 222, xx, i, ye = y0 + dpx;
+        /* bench block and G-clamp holding the rule */
+        A.shadow(g, 86, 350, 70, 8, .38); A.box3(g, 30, 232, 96, 110, { d: 12, color: '#6b5236' });
+        A.wire(g, [[60, 206], [60, 196], [26, 196], [26, 262], [60, 262], [60, 250]], '#9aa6b1', 5); A.rect(g, 52, 206, 16, 14, '#3a444d', 'rgba(255,255,255,.2)', 3);
+        /* the beam: a metre rule that bends under the load */
+        g.save(); g.lineCap = 'butt'; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 12; g.beginPath(); g.moveTo(40, y0 + 4); g.lineTo(112, y0 + 4); for (xx = 0; xx <= Lp; xx += 6) g.lineTo(112 + xx, y0 + 4 + dpx * (3 * xx * xx * Lp - xx * xx * xx) / (2 * Lp * Lp * Lp)); g.stroke();
+        g.strokeStyle = A.grad(g, 0, y0 - 6, 0, y0 + 6 + dpx, [[0, '#e2bd83'], [1, '#a57f47']]); g.lineWidth = 10; g.beginPath(); g.moveTo(40, y0); g.lineTo(112, y0); for (xx = 0; xx <= Lp; xx += 6) g.lineTo(112 + xx, y0 + dpx * (3 * xx * xx * Lp - xx * xx * xx) / (2 * Lp * Lp * Lp)); g.lineTo(xe, ye); g.stroke(); g.restore();
+        A.line(g, [[112, 240], [112, 262]], C.dim, 1); A.line(g, [[xe, ye + 46 + F * 7], [xe, ye + 60 + F * 7]], C.dim, 1);
+        A.arrow(g, (112 + xe) / 2, 256, 114, 256, C.dim, 1); A.arrow(g, (112 + xe) / 2, 256, xe - 2, 256, C.dim, 1); A.label(g, 'projecting length L = ' + S.value.toFixed(2) + ' m', (112 + xe) / 2, 270, { align: 'center', size: 11, color: C.ink });
+        /* masses hung from the free end */
+        A.line(g, [[xe - 6, ye + 5], [xe - 6, ye + 30]], '#e9e2cf', 1.4); A.mass(g, xe - 6, ye + 30, 22, 4, ''); for (i = 0; i < Math.round(F * 2); i++) A.mass(g, xe - 6, ye + 35 + i * 6, 30, 5, '');
+        A.label(g, 'load ' + F.toFixed(1) + ' N', xe - 30, ye + 44, { size: 11, color: C.gold, align: 'right' });
+        A.circle(g, xe, ye, 6, S.hover || S.dragging ? C.gold : 'rgba(240,180,41,.5)'); A.label(g, 'free end: drag to change L', xe, y0 - 22, { align: 'center', size: 11, color: C.gold });
+        /* vertical rule with a pointer, and the magnified scale */
+        A.stand(g, 560, 180, 232, 0, 0); A.ruler(g, 524, 222, 180, { vertical: true, max: 20, major: 5, minor: .5 }); A.label(g, 'cm', 534, 212, { align: 'center', size: 10 });
+        A.line(g, [[xe + 6, ye], [522, ye]], C.teal, 1.4, [4, 4]);
+        A.zoom(g, 60, 60, { value: dep * 100, minor: .1, major: 1, unit: 'cm', title: 'Depression of the free end', w: 120, h: 130, color: C.gold });
+        A.label(g, 'Read the depression of the free end. Change the load, then the projecting length.', 330, 26, { align: 'center', size: 13, color: C.ink });
       } });
     var load = 2, cLoad = b.control({ id: 'load', label: 'Load on the beam', type: 'range', min: .5, max: 5, step: .5, value: 2, unit: 'N', dp: 1, onChange: function (v) { load = v; } });
     b.action('Record the depression', function () { var s = .02 * load * Math.pow(S.value, 3) * (1 + b.noise(.008)); b.record({ L: S.value, F: load, s: s * 100, logL: (1 / Math.LN10) * Math.log(S.value), logS: (1 / Math.LN10) * Math.log(s * 100) }); b.note('Depression recorded after the beam stopped moving.', 'ok'); }, { gold: true, id: 'record' });

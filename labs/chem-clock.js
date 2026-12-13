@@ -206,6 +206,32 @@ L.add({
       return h;
     });
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 384, y: 86, w: 220, h: 254, tip: 'Touch the flask for the next step', onTap: function () { tapBtn('go'); } });
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'rate', q: 'Rate (1000 ÷ t) for the first row of your table', unit: 's⁻¹', dp: 1, tol: 0.03, need: 'Record a run first.', answer: function (rows) { var r = rows[0]; return r && r.t > 0 ? 1000 / r.t : null; }, how: 'The same small amount of iodine is formed before the blue colour appears each time, so rate is proportional to 1 ÷ t.' },
+      { id: 'cI', q: 'Concentration of iodide ions in the mixture for that row', unit: 'mol dm⁻³', dp: 4, tol: 0.04, need: 'Record a run first.', answer: function (rows) { var r = rows[0]; return r && isFinite(r.cI) ? r.cI : null; }, how: 'Concentration in the mixture = stock concentration × volume used ÷ total volume.' },
+      { id: 'unc', q: 'Percentage uncertainty in the clock time of that row, taking the uncertainty as ±0.5 s', unit: '%', dp: 1, tol: 0.06, abs: 0.1, need: 'Record a run first.', answer: function (rows) { var r = rows[0]; return r && r.t > 0 ? 0.5 / r.t * 100 : null; }, how: 'Percentage uncertainty = (0.5 ÷ t) × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The rate measured is an average over the clock time, not the true initial rate.', ok: 1, why: 'The concentrations fall slightly while the clock runs.' },
+        { t: 'The temperature of the room may change between runs.', ok: 1, why: 'Rate depends strongly on temperature.' },
+        { t: 'Small volumes measured with a measuring cylinder have a large percentage uncertainty.', ok: 1, why: 'The concentrations are then not exactly as calculated.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The starch turns blue-black.', ok: 0, why: 'The sharp colour change is what makes the clock work.' },
+        { t: 'The total volume was kept constant.', ok: 0, why: 'That is correct method: it makes concentration proportional to volume.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use burettes or pipettes to measure the volumes.', ok: 1, why: 'The concentrations are known more precisely.' },
+        { t: 'Stand the solutions in a water bath at a fixed temperature.', ok: 1, why: 'Temperature is then constant for every run.' },
+        { t: 'Change one concentration at a time and repeat each mixture.', ok: 1, why: 'The order for each reactant can be found reliably.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Add the starch only after the colour appears.', ok: 0, why: 'There would then be no sharp colour change to time.' },
+        { t: 'Change two concentrations at once to save time.', ok: 0, why: 'The effect of each one could not be separated.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Explain why the amount of sodium thiosulfate is small, and the same in every run.', a: 'The same amount of thiosulfate means that the same amount of iodine has been made each time the blue-black colour appears, so the rate is proportional to 1/t. The amount is small so that only a small fraction of the hydrogen peroxide has reacted by then. The concentrations have hardly changed, so the average rate over the clock time is close to the initial rate.', marks: 3 },
       { q: 'Why is water added so that the total volume is 50 cm³ in every run?', a: 'The concentration of each reactant in the mixture is then proportional to the volume of its solution used, and only one concentration changes at a time. The concentration of thiosulfate is also the same in every run, so the same amount of iodine is needed to give the colour.', marks: 2 },

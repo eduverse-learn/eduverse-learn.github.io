@@ -455,6 +455,27 @@ L.add({
       out.innerHTML = h;
     }
     b.conclusion(function (rows) { analyse(rows); return ''; });
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'mi', q: 'Mitotic index for the first row of your table', unit: '%', dp: 1, tol: 0.04, abs: 0.2, need: 'Record the cell counts for a field of view first.', answer: function (rows) { var r = rows[0]; return r && isFinite(r.mi) ? r.mi : null; }, how: 'Mitotic index = number of cells in mitosis ÷ total number of cells × 100. Interphase is not part of mitosis.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'It is hard to decide which stage some cells are in.', ok: 1, why: 'Late prophase and early metaphase look alike.' },
+        { t: 'One field of view may not represent the whole root tip.', ok: 1, why: 'Dividing cells are concentrated near the tip.' },
+        { t: 'Cells overlap in a thick squash.', ok: 1, why: 'Some cells are hidden or counted twice.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'A stain was used.', ok: 0, why: 'The stain is needed to see the chromosomes.' },
+        { t: 'A root tip was used.', ok: 0, why: 'Root tips are used because they contain dividing cells.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Count several fields of view and add them together.', ok: 1, why: 'A larger sample gives a more reliable index.' },
+        { t: 'Squash the tip gently to a single layer of cells.', ok: 1, why: 'Every cell can be seen and counted once.' },
+        { t: 'Always count from the same region of the root.', ok: 1, why: 'The index depends on the distance from the tip.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Count only the cells that are easy to identify.', ok: 0, why: 'Leaving cells out biases the index.' },
+        { t: 'Use the low-power objective for the count.', ok: 0, why: 'The stages cannot be told apart at low power.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Why is the tip of a root used for this practical?', a: 'The tip contains the meristem, a region just behind the root cap where cells divide by mitosis for growth. Many cells there are in mitosis at any one time. Cells further back have stopped dividing.', marks: 2 },
       { q: 'Why is the root tip warmed in hydrochloric acid before it is stained?', a: 'The acid breaks down the middle lamella (the pectin that sticks neighbouring cell walls together). The tissue becomes soft and the cells separate, so that they can be squashed into a single layer.', marks: 2 },

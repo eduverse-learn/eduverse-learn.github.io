@@ -452,6 +452,29 @@ L.add({
       return html;
     });
 
+    b.work({ intro: 'Use your graph of p against 1/V. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'grad', q: 'Gradient of your p against 1/V line', unit: 'kPa cm³', dp: 0, tol: 0.05, need: 'Record readings at two or more pressures first.', answer: function () { var f = b.fit('invV', 'p', { origin: true }); return f && f.m > 0 ? f.m : null; }, how: 'The line passes through the origin: gradient = p ÷ (1/V) = pV, from a point far along the line.' },
+      { id: 'pV', q: 'Mean value of pV from your table', unit: 'kPa cm³', dp: 0, tol: 0.03, need: 'Record a reading first.', answer: function (rows) { var s = 0, n = 0; rows.forEach(function (r) { if (isFinite(r.pV)) { s += r.pV; n++; } }); return n ? s / n : null; }, how: 'Add the values in the pV column and divide by the number of readings.' },
+      { id: 'unc', q: 'Percentage uncertainty in the smallest volume in your table, taking the uncertainty in V as ±0.5 cm³', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Record a reading first.', answer: function (rows) { var lo = null; rows.forEach(function (r) { if (r.V > 0 && (lo == null || r.V < lo)) lo = +r.V; }); return lo ? 0.5 / lo * 100 : null; }, how: 'Percentage uncertainty = (0.5 ÷ V) × 100. It is largest for the smallest volume.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Compressing the air warms it, so the temperature is not constant.', ok: 1, why: 'Boyle’s law only holds at constant temperature.' },
+        { t: 'The pressure gauge is read to the nearest 5 kPa.', ok: 1, why: 'This is a large percentage of the smaller pressures.' },
+        { t: 'Air in the tube to the gauge is not included in the volume read.', ok: 1, why: 'The true volume of gas is a little larger than the scale shows.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Air is a mixture of gases.', ok: 0, why: 'A mixture of gases still obeys Boyle’s law.' },
+        { t: 'Oil is used to trap the air.', ok: 0, why: 'The oil lets the volume be read and keeps the air dry.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Wait after each change for the air to return to room temperature.', ok: 1, why: 'The temperature is then the same for every reading.' },
+        { t: 'Change the pressure slowly.', ok: 1, why: 'The air has time to exchange energy with the surroundings.' },
+        { t: 'Use a pressure sensor and data logger.', ok: 1, why: 'The pressure is read more precisely.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Take the readings as quickly as possible.', ok: 0, why: 'The air has no time to return to room temperature.' },
+        { t: 'Heat the tube to make the changes larger.', ok: 0, why: 'The temperature must be kept constant.' }
+      ] }
+    ] });
     b.questions([
       {
         q: 'Why must the apparatus be left for a short time after the air is compressed?',

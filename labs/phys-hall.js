@@ -118,15 +118,25 @@ function analysis(b, o) {
 
 
     var current = 1, S = makeScene(b, { control: { id: 'position', label: 'Probe position along axis', type: 'range', min: -.3, max: .3, step: .01, value: 0, unit: 'm', dp: 2 },
-      drag: { x: 80, y: 260, w: 460, h: 65 }, note: 'The Hall probe and position control are synchronised.',
+      drag: { x: 200, y: 232, w: 240, h: 150 }, note: 'The Hall probe and position control are synchronised.',
       draw: function (g, t, S, H) {
-        H.box(g, 95, 315, 135, 46, 9); H.cyl(g, 185, 112, 280, 120, 'solenoid');
-        for (var i = 0; i < 16; i++) A.circle(g, 202 + i * 16, 172, 42, null, i % 2 ? '#9a6638' : '#c68b4d');
-        var x = 325 + 380 * S.display; H.cyl(g, x - 4, 177, 8, 108, 'probe'); H.sphere(g, x, 171, 9, 'silver');
-        H.wire(g, [[185, 170], [150, 120], [125, 140], [140, 312]], '#b73737', 5); H.wire(g, [[465, 170], [490, 130], [520, 245], [210, 338]], '#20252b', 5);
-        H.meter(g, 455, 245, 145, 'HALL PROBE', fieldAt(S.value).toFixed(2), 'mT');
-        A.leader(g, 'Solenoid', 220, 80, 235, 133, { size: 12, color: C.ink }); A.leader(g, 'Hall probe', x + 20, 287, x + 3, 205, { size: 12, color: C.gold });
-        A.leader(g, 'd.c. supply', 88, 393, 135, 340, { size: 12, color: C.ink });
+        function scr(g, x, y, w, text, col) { A.rect(g, x, y, w, 24, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 15px "JetBrains Mono", monospace'; g.fillStyle = col || '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 7; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 12.5); g.restore(); }
+        var x = 320 + 400 * S.display, i, sp;
+        sp = A.supply(g, 30, 282, 112, 56, { value: current.toFixed(1) + ' A', label: 'd.c. supply' });
+        /* solenoid on two supports, with a rule under its axis */
+        A.shadow(g, 320, 348, 150, 8, .38); A.rect(g, 214, 316, 10, 26, '#3a444d'); A.rect(g, 416, 316, 10, 26, '#3a444d');
+        A.rect(g, 200, 252, 240, 64, 'rgba(200,228,255,.10)', C.glass, 8);
+        for (i = 0; i < 30; i++) { g.save(); g.strokeStyle = i % 2 ? 'rgba(214,140,78,.95)' : 'rgba(170,104,52,.95)'; g.lineWidth = 2.4; g.beginPath(); g.ellipse(204 + i * 8, 284, 5, 33, 0, -Math.PI / 2, Math.PI / 2); g.stroke(); g.restore(); }
+        A.wire(g, [sp.plus, [150, 300], [176, 268], [200, 262]], '#c0392b', 3.4, true); A.wire(g, [sp.minus, [120, 350], [300, 364], [452, 340], [440, 308]], '#20252b', 3.4, true);
+        A.ruler(g, 200, 372, 240, { max: 60, major: 10, minor: 1 }); A.label(g, 'cm along the axis (the centre of the solenoid is at 30)', 320, 404, { align: 'center', size: 11 });
+        /* Hall probe on its rod, entering from the right */
+        A.wire(g, [[x + 4, 284], [470, 284]], '#9aa6b1', 4); A.rect(g, 470, 276, 34, 16, A.grad(g, 0, 276, 0, 292, [[0, '#4a555f'], [1, '#1c232a']]), 'rgba(255,255,255,.2)', 4);
+        A.rect(g, x - 6, 276 - (S.dragging ? 2 : 0), 12, 16, '#1f262d', C.gold, 2); A.line(g, [[x, 292], [x, 372]], 'rgba(240,180,41,.5)', 1, [3, 3]);
+        A.label(g, 'Hall probe: drag it', x, 238, { align: 'center', size: 11, color: C.gold });
+        A.wire(g, [[504, 284], [530, 300], [540, 322]], '#20252b', 2.6, true);
+        A.shadow(g, 560, 346, 60, 6, .35); A.box3(g, 500, 290, 116, 48, { d: 8, color: '#2f3a44' }); scr(g, 508, 298, 100, fieldAt(S.value).toFixed(2) + ' mT'); A.label(g, 'TESLAMETER', 558, 330, { align: 'center', size: 8.5, color: '#c3ccd3' });
+        A.label(g, 'solenoid: 1200 turns per metre', 320, 222, { align: 'center', size: 11 });
+        A.label(g, 'Probe ' + (Math.abs(S.value) < .005 ? 'at the centre' : (Math.abs(S.value) * 100).toFixed(0) + ' cm from the centre') + (Math.abs(S.value) >= .295 ? ', at the end of the solenoid' : ''), 320, 26, { align: 'center', size: 13, color: C.ink });
       } });
     var cI = b.control({ id: 'current', label: 'Supply current', type: 'range', min: 0, max: 5, step: .1, value: 1, unit: 'A', dp: 1, onChange: function (v) { current = v; } });
     function fieldAt(x) { var z = Math.abs(x) < .2 ? 1 : Math.max(.5, 1 - (Math.abs(x) - .2) * 2); return 4 * Math.PI * 1e-7 * 1200 * current * z * 1000; }

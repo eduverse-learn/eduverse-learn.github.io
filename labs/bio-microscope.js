@@ -450,6 +450,24 @@ L.add({
     drawTask();
     b.onChange = function () { drawBox.removeAttribute('data-k'); drawTask(); };
 
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The image is measured with a ruler to the nearest 0.5 mm.', ok: 1, why: 'This is a large percentage of a small image.' },
+        { t: 'The edge of a cell is not sharp, so its ends are hard to judge.', ok: 1, why: 'The length measured is uncertain.' },
+        { t: 'One cell may not be typical of the tissue.', ok: 1, why: 'Cells of the same type vary in size.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'A light microscope was used.', ok: 0, why: 'It is the right instrument for cells of this size.' },
+        { t: 'The specimen was stained.', ok: 0, why: 'Staining makes the structures visible.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Calibrate the eyepiece graticule with a stage micrometer at each magnification.', ok: 1, why: 'Lengths are measured in real units.' },
+        { t: 'Measure several cells and take the mean.', ok: 1, why: 'Variation between cells is allowed for.' },
+        { t: 'Use the highest magnification at which the whole cell can be seen.', ok: 1, why: 'The image is larger, so its percentage uncertainty is smaller.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Estimate the size by eye.', ok: 0, why: 'An estimate cannot be checked or repeated.' },
+        { t: 'Use the same calibration for every objective lens.', ok: 0, why: 'Each objective needs its own calibration.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Explain why the eyepiece graticule must be calibrated again for each objective lens.', a: 'The graticule is inside the eyepiece, so its scale always looks the same size. The image of the specimen is magnified by a different amount by each objective lens, so one eyepiece division covers a different actual length each time. It has no fixed units until it is compared with the known divisions of a stage micrometer.', marks: 2 },
       { q: 'With a ×40 objective lens, 80 eyepiece units line up with 20 divisions of a stage micrometer. Each stage micrometer division is 0.01 mm. A chloroplast is 2 eyepiece units long. Calculate its length in µm.', a: '20 × 0.01 mm = 0.20 mm = 200 µm. 1 eyepiece unit = 200 ÷ 80 = 2.5 µm. Length of chloroplast = 2 × 2.5 = 5 µm.', marks: 3 },

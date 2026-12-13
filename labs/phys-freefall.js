@@ -188,6 +188,29 @@ L.add({
       return html;
     });
 
+    b.work({ intro: 'Use your graph of 2h against t². Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'g', q: 'Acceleration of free fall g, from the gradient of your line', unit: 'm s⁻²', dp: 2, tol: 0.04, need: 'Record three or more heights first.', answer: function () { var f = b.fit('tSquared', 'twoH'); return f && f.m > 0 ? f.m : null; }, how: 'h = ½gt², so 2h = gt². The gradient of 2h against t² is g.' },
+      { id: 'diff', q: 'Percentage difference between your g and the accepted 9.81 m s⁻²', unit: '%', dp: 1, tol: 0.1, abs: 0.3, need: 'Record three or more heights first.', answer: function () { var f = b.fit('tSquared', 'twoH'); return f && f.m > 0 ? Math.abs(f.m - 9.81) / 9.81 * 100 : null; }, how: 'Percentage difference = (your value − 9.81) ÷ 9.81 × 100. Give the size without the sign.' },
+      { id: 'unc', q: 'Percentage uncertainty in the mean time of your first row, using half the range of the three times', unit: '%', dp: 2, tol: 0.1, abs: 0.05, need: 'Record a set of three times first.', answer: function (rows) { var r = rows[0]; if (!r) return null; var a = [r.t1, r.t2, r.t3], m = (r.t1 + r.t2 + r.t3) / 3; return (Math.max.apply(null, a) - Math.min.apply(null, a)) / 2 / m * 100; }, how: 'Absolute uncertainty = (largest − smallest) ÷ 2. Percentage uncertainty = that ÷ mean × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The electromagnet takes a few milliseconds to release the ball.', ok: 1, why: 'The timer starts before the ball starts to fall, so t is too large.' },
+        { t: 'It is hard to measure the height to the bottom of the ball.', ok: 1, why: 'A small error in h matters most for the short drops.' },
+        { t: 'Air resistance acts on the ball.', ok: 1, why: 'The acceleration is then slightly less than g.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The ball is made of steel.', ok: 0, why: 'A dense ball is the right choice: air resistance matters less.' },
+        { t: 'The timer reads to 0.001 s.', ok: 0, why: 'That precision is good enough and is not a limitation.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use the smallest current that will just hold the ball.', ok: 1, why: 'The magnet then releases the ball with less delay.' },
+        { t: 'Use larger heights.', ok: 1, why: 'The percentage uncertainty in both h and t is smaller.' },
+        { t: 'Use a small, dense ball.', ok: 1, why: 'Air resistance is negligible compared with its weight.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a stopwatch.', ok: 0, why: 'Reaction time would be far bigger than the fall time.' },
+        { t: 'Drop the ball from the same height every time.', ok: 0, why: 'A range of heights is needed to plot a graph.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Why are three times measured at every height?', a: 'Repeats reveal anomalies and reduce the effect of random timing errors when the mean is used. They do not correct a systematic release delay.', marks: 2 },
       { q: 'Why is 2h plotted against t² rather than h against t?', a: 'Since h = ½gt², rearranging gives 2h = gt². The graph should be linear and its gradient is directly equal to g in m s⁻².', marks: 2 },

@@ -220,6 +220,29 @@ L.add({
       if (last) h.push('<b>Double slit.</b> In your last double-slit reading the fringe spacing is x ÷ n = ' + (xCm(last) * 10 / last.n).toFixed(1) + ' mm. The angles are small, so λ = a × (fringe spacing) ÷ D = ' + (last.a * 1e-3 * xCm(last) / 100 / last.n / last.D * 1e9).toFixed(0) + ' nm, the same as from d sin θ = nλ.');
       return h.join('<br><br>');
     });
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'sin', q: 'sin θ for the first row of your table', unit: '', dp: 4, tol: 0.03, need: 'Record the positions of a pair of maxima first.', answer: function (rows) { var r = rows[0]; return r && valid(r) ? sinT(r) : null; }, how: 'x is half the distance between the two maxima. tan θ = x ÷ D, so θ = tan⁻¹(x ÷ D), then take sin θ.' },
+      { id: 'lam', q: 'Wavelength of the light from that row', unit: 'nm', dp: 0, tol: 0.03, need: 'Record the positions of a pair of maxima first.', answer: function (rows) { var r = rows[0]; return r && valid(r) ? lamOf(r) : null; }, how: 'd sin θ = nλ, so λ = d sin θ ÷ n. For a grating d = 1 ÷ (lines per metre).' },
+      { id: 'unc', q: 'Percentage uncertainty in x for that row, taking the uncertainty in x as ±0.1 cm', unit: '%', dp: 2, tol: 0.06, abs: 0.05, need: 'Record the positions of a pair of maxima first.', answer: function (rows) { var r = rows[0]; return r && xCm(r) > 0 ? 0.1 / xCm(r) * 100 : null; }, how: 'Percentage uncertainty = (0.1 ÷ x) × 100. It is smaller for higher orders, which are further apart.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Each maximum is a spot with some width, so its centre is hard to judge.', ok: 1, why: 'The position read depends on where the centre is taken to be.' },
+        { t: 'The screen may not be exactly at right angles to the beam.', ok: 1, why: 'The two sides are then at different distances.' },
+        { t: 'For the double slit the fringes are close together.', ok: 1, why: 'A small error in x is a large percentage of it.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Laser light is monochromatic.', ok: 0, why: 'This is why it gives sharp maxima; it is an advantage.' },
+        { t: 'The grating has many slits.', ok: 0, why: 'More slits give sharper, brighter maxima.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Measure across from one maximum to the matching one on the other side and halve it.', ok: 1, why: 'The percentage uncertainty in x is halved.' },
+        { t: 'Use a larger distance D to the screen.', ok: 1, why: 'The maxima are further apart, so x is measured more precisely.' },
+        { t: 'Use higher orders, or measure across several fringes.', ok: 1, why: 'A larger distance has a smaller percentage uncertainty.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Look into the laser beam to line it up.', ok: 0, why: 'Laser light can damage the eye: never look along the beam.' },
+        { t: 'Move the screen closer.', ok: 0, why: 'The maxima would be closer together and harder to measure.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Explain why the distance between the two first-order maxima is measured and halved, instead of measuring from the central maximum to one first-order maximum.', a: 'The distance measured is twice as large, so the same reading uncertainty is a smaller percentage of it. The centre of the central maximum does not have to be found. If the screen or the grating is not exactly at right angles to the beam, one maximum is a little too far from the centre and the other a little too close, and taking half the total distance cancels most of this error.', marks: 3 },
       { q: 'Light of wavelength 650 nm is incident normally on a grating with 600 lines per mm. Calculate the highest order that can be seen and the total number of maxima.', a: 'd = 1 ÷ (600 × 10³) = 1.67 × 10⁻⁶ m. sin θ cannot be greater than 1, so n < d/λ = 1.67 × 10⁻⁶ ÷ 650 × 10⁻⁹ = 2.56. The highest order is n = 2. There are two maxima on each side and the central maximum, so 5 maxima in total.', marks: 3 },

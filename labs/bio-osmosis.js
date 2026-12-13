@@ -231,6 +231,34 @@ L.add({
       for (var i = 1; i <= half; i++) tb += '<tr><td>' + PSI[i][0].toFixed(2) + '</td><td>−' + (-PSI[i][1]) + '</td><td>' + (PSI[i + half] ? PSI[i + half][0].toFixed(2) : '') + '</td><td>' + (PSI[i + half] ? '−' + (-PSI[i + half][1]) : '') + '</td></tr>';
       b.panel('Conversion table: solute potential of sucrose solutions').innerHTML = tb + '</table></div><p class="small muted" style="margin:0">Approximate values at 20 °C. A solution in an open container has a pressure potential of zero, so its water potential equals its solute potential.</p>';
     }
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 14, y: 280, w: 76, h: 70, tip: 'Touch the potato to cut a cylinder', onTap: function () { tapBtn('cut'); } });
+    b.hotspot({ x: 440, y: 330, w: 160, h: 60, tip: 'Touch the balance to weigh', onTap: function () { tapBtn('weigh'); } });
+    b.hotspot({ x: 526, y: 14, w: 106, h: 44, tip: 'Touch to start the clock', onTap: function () { tapBtn('clock'); } });
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'pct', q: 'Percentage change in mass for the first row of your table (with its sign)', unit: '%', dp: 1, tol: 0.05, abs: 0.2, need: 'Record the initial and final mass of a cylinder first.', answer: function (rows) { var r = rows[0]; return r && isFinite(r.pct) ? r.pct : null; }, how: 'Percentage change = (final mass − initial mass) ÷ initial mass × 100. It is negative if the tissue lost mass.' },
+      { id: 'iso', q: 'Concentration at which there would be no change in mass, from the best-fit line through your points', unit: '', dp: 2, tol: 0.1, abs: 0.03, need: 'Record cylinders at three or more concentrations first.', answer: function () { var f = b.fit('c', 'pct'); return f && f.m < 0 ? -f.c / f.m : null; }, how: 'Read where your line crosses the concentration axis (percentage change = 0). There the water potential of the solution equals that of the tissue.' },
+      { id: 'unc', q: 'Percentage uncertainty in the first initial mass, taking the balance as ±0.01 g', unit: '%', dp: 2, tol: 0.06, abs: 0.02, need: 'Record a cylinder first.', answer: function (rows) { var r = rows[0]; return r && r.m0 > 0 ? 0.01 / r.m0 * 100 : null; }, how: 'Percentage uncertainty = (0.01 ÷ mass) × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The cylinders may not be blotted dry in the same way each time.', ok: 1, why: 'Surface solution adds to the final mass.' },
+        { t: 'The cylinders came from different parts of the potato, or from different potatoes.', ok: 1, why: 'Their water potential may not be the same.' },
+        { t: 'Some cylinders may not have reached equilibrium.', ok: 1, why: 'The change in mass would then be too small.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Percentage change in mass was used.', ok: 0, why: 'It is the correct way to compare cylinders of different starting mass.' },
+        { t: 'Sucrose solution was used.', ok: 0, why: 'Sucrose is used because it does not cross the cell membrane easily.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Blot every cylinder in the same way for the same time before weighing.', ok: 1, why: 'The final masses are then comparable.' },
+        { t: 'Use several cylinders at each concentration and take the mean.', ok: 1, why: 'Variation between cylinders is averaged out.' },
+        { t: 'Use more concentrations close to where the line crosses the axis.', ok: 1, why: 'The point of no change is found more precisely.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Leave the cylinders in the solution for only two minutes.', ok: 0, why: 'There would not be time for osmosis to reach equilibrium.' },
+        { t: 'Use cylinders of different lengths.', ok: 0, why: 'Surface area must be kept the same for a fair test.' }
+      ] }
+    ] });
     b.questions(adv ? [
       { q: 'Explain why there is no change in mass at the concentration where the line crosses the x-axis.', a: 'The water potential of the solution equals the water potential of the potato tissue. There is no water potential gradient, so there is no net movement of water by osmosis. Water molecules still cross the cell surface membranes, but at the same rate in both directions.', marks: 2 },
       { q: 'State what is meant by incipient plasmolysis, and give the value of the pressure potential at this point.', a: 'It is the point at which the protoplast has lost just enough water to stop pushing against the cell wall and is about to pull away from it. The pressure potential is zero, so the water potential of the cell equals its solute potential (ψ = ψs).', marks: 3 },

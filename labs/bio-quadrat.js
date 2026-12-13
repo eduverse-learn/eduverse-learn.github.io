@@ -251,6 +251,24 @@ L.add({
     b.onChange = function () { drawRun(); drawTr(); };
     drawRun(); drawTr();
 
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Too few quadrats were used to represent the whole area.', ok: 1, why: 'The estimate depends on where they happened to fall.' },
+        { t: 'Percentage cover is estimated by eye.', ok: 1, why: 'Different people give different estimates.' },
+        { t: 'Plants on the edge of the quadrat are counted inconsistently.', ok: 1, why: 'A rule is needed for which ones to include.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Random numbers were used to place the quadrats.', ok: 0, why: 'Random placing avoids bias.' },
+        { t: 'The quadrat is square.', ok: 0, why: 'Its shape does not affect the estimate.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use more quadrats, until the running mean stops changing.', ok: 1, why: 'The sample then represents the area.' },
+        { t: 'Place the quadrats using random coordinates on a grid.', ok: 1, why: 'The person sampling cannot choose where to look.' },
+        { t: 'Use a gridded quadrat or a point frame for percentage cover.', ok: 1, why: 'The estimate is less subjective.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Place the quadrats where there are most plants.', ok: 0, why: 'That is biased sampling.' },
+        { t: 'Use a different quadrat size in each habitat.', ok: 0, why: 'The size must be the same to compare habitats.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Explain why the quadrats must be placed using random coordinates.', a: 'Random sampling avoids bias: the person sampling cannot choose areas that look interesting or are easy to reach. Every part of the field has an equal chance of being sampled, so the sample is representative and the results can be used in statistical tests.', marks: 2 },
       { q: 'Describe how you would decide how many quadrats are enough.', a: 'Calculate the running mean of the number of a species per quadrat after each new quadrat (or plot the cumulative number of species found) against the number of quadrats. At first it changes a lot. When the line levels off, extra quadrats no longer change the mean, so that number of quadrats is enough.', marks: 2 },

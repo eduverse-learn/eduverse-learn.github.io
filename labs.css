@@ -36,7 +36,7 @@
 .lbPlan h1,.lbPlan h2,.lbPlan h3{font-size:1rem;margin:10px 0 4px}
 .lbSplit.on .lbBench{grid-template-columns:minmax(0,1fr)}
 @media(max-width:900px){.lbSplit.on{grid-template-columns:minmax(0,1fr)}.lbDoc{position:static;height:56vh}}
-.lbBench{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:14px;align-items:start}
+.lbBench{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start}
 @media(max-width:900px){.lbBench{grid-template-columns:minmax(0,1fr)}}
 .lbCol{display:grid;gap:14px;min-width:0}
 .lbBox{border-radius:16px;background:var(--deck);border:1px solid var(--rim);padding:14px;display:grid;gap:10px;min-width:0}
@@ -115,3 +115,7 @@
 .lbEval .why{font-size:.8rem;margin:-3px 0 2px 24px;color:var(--dim)}
 .lbEval .why.ok{color:var(--ok)}
 .lbEval .why.bad{color:var(--bad)}
+
+.lbKnovo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px;padding:10px 12px;border:1px solid rgba(47,224,205,.28);border-radius:12px;background:linear-gradient(90deg,rgba(47,224,205,.09),rgba(47,224,205,.02))}
+.lbKnovo b{font-size:.9rem;color:var(--teal);margin-right:4px}
+.lbSyl .pill{font-size:.7rem;white-space:normal;text-align:left}

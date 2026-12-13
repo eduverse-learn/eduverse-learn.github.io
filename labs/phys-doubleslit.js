@@ -118,15 +118,30 @@ function analysis(b, o) {
 
 
     var a = .25, S = makeScene(b, { control: { id: 'distance', label: 'Screen distance D', type: 'range', min: 1, max: 3, step: .1, value: 2, unit: 'm', dp: 1 },
-      drag: { x: 452, y: 110, w: 118, h: 220 }, note: 'The screen and distance control are synchronised.',
+      drag: { x: 315, y: 236, w: 230, h: 130 }, note: 'The screen and distance control are synchronised.',
       draw: function (g, t, S, H) {
-        var spacing = .635 * S.display / a, x = 380 + 90 * (S.display - 1) / 2;
-        H.box(g, 32, 188, 98, 52, 9); H.cyl(g, 140, 194, 35, 20, 'laser'); H.cyl(g, 270, 126, 12, 160, 'slits');
-        g.save(); g.strokeStyle = '#e85555'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(130, 207); g.lineTo(x, 207); g.stroke(); g.restore();
-        H.box(g, x, 86, 32, 258, 9);
-        var i, px; for (i = -12; i <= 12; i++) { px = x + 16 + i * Math.max(1.2, spacing * .28); g.fillStyle = 'rgba(240,80,70,' + (.25 + .65 * Math.exp(-i * i / 80)) + ')'; g.fillRect(px - 1, 115, 2, 202); }
-        A.leader(g, 'Laser', 55, 163, 78, 204, { size: 12, color: C.ink }); A.leader(g, 'Double slit', 230, 94, 275, 132, { size: 12, color: C.ink }); A.leader(g, 'Screen', x + 42, 67, x + 14, 95, { size: 12, color: C.gold });
-        A.zoom(g, 484, 112, { value: 10 * spacing, minor: 1, major: 10, unit: 'mm', title: 'Ten spacings', w: 110, h: 172, color: C.gold });
+        var spacing = .635 * S.display / a, x = 200 + 115 * S.display, i, px, sc = Math.max(1.6, spacing * 2.2);
+        /* optical bench with a scale: the zero is at the double slit */
+        A.shadow(g, 330, 384, 300, 8, .35); A.rect(g, 36, 346, 580, 8, A.metal(g, 0, 346, 0, 354), null, 3);
+        A.ruler(g, 200, 356, 345, { max: 3, major: 1, minor: .1 }); A.label(g, 'distance from the slits / m', 372, 392, { align: 'center', size: 11 });
+        /* laser */
+        A.shadow(g, 92, 350, 60, 5, .35); A.box3(g, 44, 300, 98, 44, { d: 8, color: '#3b4650' }); A.rect(g, 142, 314, 14, 14, A.metal(g, 0, 314, 0, 328)); A.label(g, 'LASER', 93, 322, { align: 'center', size: 9, color: '#c3ccd3' });
+        g.save(); g.fillStyle = '#f0b429'; g.beginPath(); g.moveTo(60, 286); g.lineTo(74, 262); g.lineTo(88, 286); g.closePath(); g.fill(); g.restore(); A.label(g, '!', 74, 278, { align: 'center', size: 12, color: '#11161b', bold: true });
+        /* beam, slits and screen */
+        g.save(); g.shadowColor = '#ff4d3d'; g.shadowBlur = 8; A.line(g, [[156, 321], [200, 321]], '#ff5a4a', 2); g.restore();
+        g.save(); g.fillStyle = 'rgba(255,90,74,.10)'; g.beginPath(); g.moveTo(200, 321); g.lineTo(x, 262); g.lineTo(x, 340); g.closePath(); g.fill(); g.restore();
+        A.rect(g, 196, 262, 8, 84, A.grad(g, 196, 0, 204, 0, [[0, '#4a555f'], [.4, '#20272e'], [1, '#12161a']]), 'rgba(255,255,255,.2)', 2); A.rect(g, 190, 340, 20, 8, '#3a444d');
+        A.label(g, 'double slit, a = ' + a.toFixed(2) + ' mm', 200, 248, { align: 'center', size: 11, color: C.ink });
+        A.rect(g, x - 5, 240 - (S.dragging ? 3 : 0), 10, 106, A.grad(g, x - 5, 0, x + 5, 0, [[0, '#ffffff'], [.5, '#dcdcd4'], [1, '#8c8c84']]), 'rgba(255,255,255,.3)', 2); A.rect(g, x - 12, 340, 24, 8, '#3a444d');
+        A.label(g, 'screen: drag it', x, 226, { align: 'center', size: 11, color: C.gold });
+        /* front view of the screen with a millimetre scale */
+        A.rect(g, 250, 58, 250, 110, 'rgba(8,12,16,.78)', C.rim, 10); A.label(g, 'Front view of the screen', 375, 74, { align: 'center', size: 11.5, color: C.ink });
+        g.save(); g.beginPath(); g.rect(262, 86, 226, 50); g.clip(); g.fillStyle = '#f4f4ec'; g.fillRect(262, 86, 226, 50);
+        for (i = -40; i <= 40; i++) { px = 375 + i * sc; g.fillStyle = 'rgba(235,60,50,' + (.25 + .7 * Math.exp(-i * i / 220)).toFixed(2) + ')'; g.fillRect(px - sc * .28, 88, sc * .56, 46); } g.restore();
+        A.line(g, [[375 - 5 * sc, 142], [375 + 5 * sc, 142]], C.gold, 1.6); A.line(g, [[375 - 5 * sc, 138], [375 - 5 * sc, 146]], C.gold, 1.6); A.line(g, [[375 + 5 * sc, 138], [375 + 5 * sc, 146]], C.gold, 1.6);
+        A.label(g, 'ten fringe spacings', 375, 156, { align: 'center', size: 10.5, color: C.gold });
+        A.zoom(g, 520, 66, { value: 10 * spacing, minor: 1, major: 10, unit: 'mm', title: 'Ten spacings', w: 104, h: 150, color: C.gold });
+        A.label(g, 'D = ' + S.value.toFixed(1) + ' m. Read the distance across ten fringe spacings.', 320, 26, { align: 'center', size: 13, color: C.ink });
       } });
     var cA = b.control({ id: 'slits', label: 'Slit separation', type: 'select', value: .25, options: [[.25, '0.25 mm'], [.5, '0.50 mm']], onChange: function (v) { a = v; } });
     b.action('Record across 10 fringes', function () {

@@ -468,6 +468,29 @@ L.add({
       return html;
     });
 
+    b.work({ intro: 'Use your graph of extra mass melted against energy supplied. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'L', q: 'Specific latent heat of fusion of ice, from the gradient of your line', unit: 'J g⁻¹', dp: 0, tol: 0.05, need: 'Record readings at two or more times first.', answer: function () { var f = b.fit('E', 'extra', { origin: true }); return f && f.m > 0 ? 1 / f.m : null; }, how: 'E = LΔm, so Δm = E ÷ L. The gradient of Δm against E is 1 ÷ L, so L = 1 ÷ gradient.' },
+      { id: 'E', q: 'Energy supplied by the heater for the last row of your table', unit: 'J', dp: 0, tol: 0.03, need: 'Record a reading first.', answer: function (rows) { var r = rows[rows.length - 1]; return r && isFinite(r.E) ? +r.E : null; }, how: 'E = VIt.' },
+      { id: 'unc', q: 'Percentage uncertainty in the extra mass melted in that row, taking each balance reading as ±0.01 g', unit: '%', dp: 2, tol: 0.06, abs: 0.02, need: 'Record a reading first.', answer: function (rows) { var r = rows[rows.length - 1]; return r && r.extra > 0 ? 0.02 / r.extra * 100 : null; }, how: 'The extra mass is the difference of two readings, each ±0.01 g, so it is uncertain by ±0.02 g. Percentage = (0.02 ÷ Δm) × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Ice is also melted by energy from the room.', ok: 1, why: 'The control funnel is there to allow for this.' },
+        { t: 'Some energy from the heater warms the melted water and not the ice.', ok: 1, why: 'Less ice melts than the energy supplied would suggest.' },
+        { t: 'The ice may not start at exactly 0 °C.', ok: 1, why: 'Energy is then needed to warm it before it melts.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Ice floats on water.', ok: 0, why: 'This has no effect on the result.' },
+        { t: 'The balance reads to 0.01 g.', ok: 0, why: 'That precision is good and not a limitation.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use a control funnel with no heater and subtract its melted mass.', ok: 1, why: 'It allows for ice melted by the room.' },
+        { t: 'Use crushed ice that has started to melt, so it is at 0 °C.', ok: 1, why: 'No energy is needed to warm the ice.' },
+        { t: 'Insulate the funnel and make sure the heater is fully covered by ice.', ok: 1, why: 'More of the energy supplied melts ice.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a higher room temperature.', ok: 0, why: 'More ice would be melted by the room, making the correction larger.' },
+        { t: 'Collect the water for a shorter time.', ok: 0, why: 'A smaller mass has a larger percentage uncertainty.' }
+      ] }
+    ] });
     b.questions(b.level === 'a' ? [
       {
         q: 'Derive the relationship between the gradient of the Δm against E graph and the specific latent heat.',

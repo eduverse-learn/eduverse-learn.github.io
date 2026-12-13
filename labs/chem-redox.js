@@ -165,6 +165,24 @@ function setup(b, host) {
     },
     reset: function () { newSamples(); paintInfo(); }
   });
+  b.evaluate({ parts: [
+    { head: 'Tick the limitations an examiner would accept', options: [
+      { t: 'It is hard to see the first permanent pale pink colour.', ok: 1, why: 'One drop too many gives a titre that is too large.' },
+      { t: 'Each burette reading is uncertain by ±0.05 cm³, so a titre is uncertain by ±0.10 cm³.', ok: 1, why: 'This is a larger percentage of a small titre.' },
+      { t: 'The pipette and the volumetric flask have their own tolerances.', ok: 1, why: 'The volume delivered is not exactly 25.0 cm³.' },
+      { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+      { t: 'The burette has a tap.', ok: 0, why: 'The tap is what lets the liquid be added drop by drop.' },
+      { t: 'The flask was rinsed with distilled water.', ok: 0, why: 'Water in the flask does not change the number of moles in it.' }
+    ] },
+    { head: 'Tick the improvements an examiner would accept', options: [
+      { t: 'Add the solution drop by drop near the end-point, swirling, over a white tile.', ok: 1, why: 'The colour change is seen at the right moment.' },
+      { t: 'Repeat until two titres agree within 0.10 cm³ and use their mean.', ok: 1, why: 'Concordant titres show the result is reliable.' },
+      { t: 'Use more dilute solution in the burette to give a larger titre.', ok: 1, why: 'The same ±0.10 cm³ is a smaller percentage of a larger titre.' },
+      { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+      { t: 'Add extra indicator to make the colour stronger.', ok: 0, why: 'The indicator itself reacts, so too much changes the titre.' },
+      { t: 'Include the rough titre in the mean.', ok: 0, why: 'The rough titre overshoots the end-point.' }
+    ] }
+  ] });
   return kit;
 }
 })();

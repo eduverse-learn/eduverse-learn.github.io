@@ -288,6 +288,31 @@ L.add({
       barsEl.innerHTML = h + '<p class="small muted" style="margin:0">Concentration of vitamin C / ' + U + '</p>';
     }
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 286, y: 30, w: 46, h: 250, tip: 'Touch the burette to add 0.2 cm³', onTap: function () { tapBtn('add02'); } });
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'mean', q: 'Mean volume for the first row of your table', unit: 'cm³', dp: 2, tol: 0.02, abs: 0.03, need: 'Record a set of volumes first.', answer: function (rows) { var r = rows[0]; return r && isFinite(r.mean) ? r.mean : null; }, how: 'Add the repeat volumes and divide by how many there are.' },
+      { id: 'unc', q: 'Percentage uncertainty in that mean volume, taking each volume as ±0.10 cm³', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Record a set of volumes first.', answer: function (rows) { var r = rows[0]; return r && r.mean > 0 ? 0.1 / r.mean * 100 : null; }, how: 'Percentage uncertainty = (0.10 ÷ mean volume) × 100. Small volumes have a large percentage uncertainty.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The end-point is a colour change judged by eye.', ok: 1, why: 'Coloured juices make the change harder to see.' },
+        { t: 'Vitamin C is oxidised by the air, so the juice changes as it stands.', ok: 1, why: 'Later titrations give a lower vitamin C content.' },
+        { t: 'Shaking the tube too hard lets oxygen turn the DCPIP blue again.', ok: 1, why: 'More juice is then needed.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'DCPIP is blue.', ok: 0, why: 'Its colour is what shows the end-point.' },
+        { t: 'A standard vitamin C solution was used.', ok: 0, why: 'The standard is needed to work out the concentration.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use fresh juice and carry out the titrations straight away.', ok: 1, why: 'Less vitamin C is lost to oxidation.' },
+        { t: 'Add the juice drop by drop near the end-point with gentle mixing.', ok: 1, why: 'The end-point is found more precisely.' },
+        { t: 'Dilute strongly coloured juices, or compare with a colour standard.', ok: 1, why: 'The colour change is easier to judge.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Boil the juice first to sterilise it.', ok: 0, why: 'Heating destroys vitamin C.' },
+        { t: 'Use a different volume of DCPIP for each juice.', ok: 0, why: 'The volume of DCPIP must be kept the same.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Explain why the tube is shaken gently, not vigorously, after each addition.', a: 'Vigorous shaking mixes air into the liquid. Oxygen re-oxidises the reduced, colourless DCPIP back to its blue form (and can oxidise the vitamin C), so more juice is needed and the volume recorded is too high. Gentle shaking mixes the liquids with as little air as possible.', marks: 2 },
       { q: 'The end point is hard to judge with blackcurrant squash. Explain why, and suggest two improvements.', a: 'The squash is strongly coloured, so its colour hides the loss of the blue colour of DCPIP. Acid in the squash also turns DCPIP pink, which is close to the colour of the squash. Improvements: dilute the squash by a known factor and multiply the answer by that factor; compare the tube with a control tube of squash and water without DCPIP; use a colorimeter to detect the end point.', marks: 4 },

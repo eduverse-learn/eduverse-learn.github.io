@@ -201,6 +201,28 @@ L.add({
       return html;
     });
 
+    b.work({ intro: 'Use your own readings. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'diff', q: 'Difference between the measured and the predicted e.m.f. for the first row of your table (measured − predicted)', unit: 'V', dp: 3, tol: 0.1, abs: 0.004, need: 'Record a cell e.m.f. first.', answer: function (rows) { var r = rows[0]; return r && isFinite(r.emf) && isFinite(r.predicted) ? r.emf - r.predicted : null; }, how: 'Subtract the predicted value (from standard electrode potentials) from your measured value.' },
+      { id: 'grad', q: 'Gradient of your e.m.f. against log[Cu²⁺] line for the cell you used last', unit: 'V', dp: 3, tol: 0.15, abs: 0.004, need: 'Record that cell at three or more copper(II) concentrations first.', answer: function (rows) { var last = rows[rows.length - 1]; if (!last) return null; var f = b.fit('logCu', 'emf', { filter: function (r) { return r.cell === last.cell; } }); return f ? f.m : null; }, how: 'Gradient = change in e.m.f. ÷ change in log[Cu²⁺]. The Nernst equation predicts about 0.03 V for a two-electron change.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The solutions are not exactly 1.00 mol dm⁻³ and the temperature is not exactly 298 K.', ok: 1, why: 'The conditions are not standard.' },
+        { t: 'The voltmeter takes a small current.', ok: 1, why: 'The cell e.m.f. is then slightly below its true value.' },
+        { t: 'The metal surfaces may be coated with oxide.', ok: 1, why: 'The electrode potential is not that of the clean metal.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'A salt bridge was used.', ok: 0, why: 'The salt bridge is needed to complete the circuit.' },
+        { t: 'The two metals are different.', ok: 0, why: 'Different metals are what give the cell its e.m.f.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use a high-resistance voltmeter.', ok: 1, why: 'Almost no current flows, so the full e.m.f. is measured.' },
+        { t: 'Clean the electrodes with emery paper before use.', ok: 1, why: 'The surfaces are then the pure metals.' },
+        { t: 'Use a fresh salt bridge for each cell and standard solutions.', ok: 1, why: 'There is no contamination and conditions are closer to standard.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Leave the cell connected to a lamp between readings.', ok: 0, why: 'The cell would run down and its e.m.f. would fall.' },
+        { t: 'Use the same strip of filter paper for every cell.', ok: 0, why: 'Ions carried over would contaminate the next cell.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Why does the voltmeter read zero when the salt bridge is removed?', a: 'The external wire alone does not complete the electrochemical circuit. Without ion migration through a salt bridge, charge builds up and continuous current cannot flow.', marks: 2 },
       { q: 'Why is a high-resistance voltmeter used?', a: 'It draws negligible current, so the cell is not significantly polarised and the measured p.d. is close to the equilibrium e.m.f.', marks: 2 },

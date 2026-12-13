@@ -303,6 +303,32 @@ L.add({
       return h;
     });
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 16, y: 44, w: 104, h: 74, tip: 'Touch the beetroot to cut discs', onTap: function () { tapBtn('cut'); } });
+    b.hotspot({ x: 44, y: 230, w: 330, h: 186, tip: 'Touch to put the discs in and start', onTap: function () { tapBtn('start'); } });
+    b.hotspot({ x: 402, y: 44, w: 130, h: 76, tip: 'Touch to measure a tube', onTap: function () { tapBtn('measure'); } });
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'mean', q: 'Mean absorbance for the first row of your table', unit: '', dp: 2, tol: 0.03, abs: 0.01, need: 'Record a set of three absorbances first.', answer: function (rows) { var r = rows[0]; return r && isFinite(r.mean) ? r.mean : null; }, how: 'Add the three absorbances and divide by three.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The discs are not all the same size or from the same part of the beetroot.', ok: 1, why: 'The amount of pigment available differs.' },
+        { t: 'Pigment from cells cut open on the surface leaks out whatever the treatment.', ok: 1, why: 'It adds to every reading unless the discs are rinsed.' },
+        { t: 'The temperature of the tube is not exactly that of the water bath.', ok: 1, why: 'The membranes are not at the temperature recorded.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'A colorimeter was used.', ok: 0, why: 'It measures the colour objectively, which is an advantage.' },
+        { t: 'Beetroot was used.', ok: 0, why: 'Its red pigment makes the leakage easy to measure.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Cut the discs with a cork borer and a ruler, and rinse them well before use.', ok: 1, why: 'They are the same size and surface pigment is removed.' },
+        { t: 'Leave the tubes in the water bath before adding the discs.', ok: 1, why: 'The water is at the right temperature from the start.' },
+        { t: 'Use three tubes at each temperature and calculate the mean and standard deviation.', ok: 1, why: 'The spread shows how reliable each mean is.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Shake some tubes and not others.', ok: 0, why: 'Shaking releases more pigment, so it must be the same.' },
+        { t: 'Use a different volume of water in each tube.', ok: 0, why: 'The volume must be kept the same.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Explain why the discs are rinsed until the water stays clear before they are used.', a: 'Cutting with the cork borer and scalpel breaks open the cells at the cut surfaces, so their pigment is released. Rinsing removes this pigment. If it were left, it would add to the absorbance of every tube by a different amount, so the readings would be too high and would not show only the pigment that leaked through the membranes.', marks: 2 },
       { q: 'Explain why every tube must have the same number of discs of the same size.', a: 'The amount of pigment that leaks out depends on the number of cells and on the surface area of the tissue in contact with the water. Discs of the same diameter and thickness, and the same number of them, give the same surface area and volume of tissue, so temperature is the only variable that changes. The volume of water and the time must also be the same.', marks: 2 },

@@ -328,6 +328,33 @@ L.add({
       return h;
     });
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 146, y: 210, w: 104, h: 136, tip: 'Touch the flask to start the reaction', onTap: function () { tapBtn('start'); } });
+    b.hotspot({ x: 10, y: 340, w: 100, h: 52, tip: 'Touch the balance to weigh', onTap: function () { tapBtn('weigh'); } });
+    b.work({ intro: 'Use your magnesium readings. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'grad', q: 'Gradient of your volume of hydrogen against mass of magnesium line', unit: 'cm³ g⁻¹', dp: 0, tol: 0.05, need: 'Record the volume for two or more masses of magnesium first.', answer: function (rows) { var G = analyse(rows).filter(function (x) { return x.metal === 'mg' && x.fit; })[0]; return G ? G.fit.m : null; }, how: 'The line passes through the origin: gradient = V ÷ m, from a point far along the line.' },
+      { id: 'Vm', q: 'Molar volume of hydrogen at room conditions, from your gradient (Ar of Mg = 24.3)', unit: 'dm³ mol⁻¹', dp: 1, tol: 0.05, need: 'Record the volume for two or more masses of magnesium first.', answer: function (rows) { var G = analyse(rows).filter(function (x) { return x.metal === 'mg' && x.fit; })[0]; return G ? G.fit.m * 24.3 / 1000 : null; }, how: 'One mole of Mg gives one mole of H₂. Volume per mole = gradient × 24.3 g mol⁻¹, then divide by 1000 to change cm³ to dm³.' },
+      { id: 'unc', q: 'Percentage uncertainty in the first mass in your table, taking the balance as ±0.001 g', unit: '%', dp: 1, tol: 0.06, abs: 0.1, need: 'Record a reading first.', answer: function (rows) { var r = rows[0]; return r && parseFloat(r.m) > 0 ? 0.001 / parseFloat(r.m) * 100 : null; }, how: 'Percentage uncertainty = (0.001 ÷ m) × 100. Small masses have a large percentage uncertainty.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Some hydrogen escapes before the bung is fitted.', ok: 1, why: 'The volume collected is too small.' },
+        { t: 'The magnesium has an oxide layer.', ok: 1, why: 'Part of the mass is not magnesium, so less hydrogen forms.' },
+        { t: 'The gas is warm when it is first collected.', ok: 1, why: 'A warm gas occupies a larger volume.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Hydrogen is less dense than air.', ok: 0, why: 'This has no effect on the volume collected.' },
+        { t: 'The acid is in excess.', ok: 0, why: 'That is intended, so that all the magnesium reacts.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Clean the magnesium with emery paper before weighing it.', ok: 1, why: 'The mass weighed is then all magnesium.' },
+        { t: 'Hold the magnesium in a small tube and tip it into the acid after the bung is in.', ok: 1, why: 'No gas is lost at the start.' },
+        { t: 'Wait for the gas to cool to room temperature before reading the volume.', ok: 1, why: 'The volume is then measured at room conditions.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a larger piece than the syringe can hold.', ok: 0, why: 'Gas would be lost once the syringe is full.' },
+        { t: 'Read the volume before the fizzing stops.', ok: 0, why: 'The reaction must be complete.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Explain why the hydrochloric acid must be in excess, and why the ribbon is cleaned with emery paper before it is weighed.', a: 'With the acid in excess, all the magnesium reacts, so the moles of hydrogen equal the moles of magnesium weighed out. The ribbon is coated with magnesium oxide. The oxide adds to the mass but reacts with the acid to give water, not hydrogen, so the volume of gas would be too small for the mass recorded.', marks: 3 },
       { q: '0.075 g of magnesium reacts completely with excess acid. Use pV = nRT to calculate the volume of hydrogen, in cm³, at 298 K and 101 kPa. (Aᵣ: Mg = 24.3; R = 8.31 J K⁻¹ mol⁻¹)', a: 'n(Mg) = 0.075 ÷ 24.3 = 3.09 × 10⁻³ mol, and n(H₂) is the same. V = nRT ÷ p = 3.09 × 10⁻³ × 8.31 × 298 ÷ 101 000 = 7.57 × 10⁻⁵ m³ = 75.7 cm³.', marks: 3 },

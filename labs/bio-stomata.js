@@ -178,6 +178,29 @@ L.add({
       return html;
     });
 
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'dens', q: 'Stomatal density for the first row of your table', unit: 'mm⁻²', dp: 1, tol: 0.05, need: 'Record a field of view first.', answer: function (rows) { var r = rows[0]; return r && r.radius > 0 ? r.S / (Math.PI * r.radius * r.radius) : null; }, how: 'Density = number of stomata ÷ area of the field of view, and the area is πr².' },
+      { id: 'index', q: 'Stomatal index for that row', unit: '%', dp: 1, tol: 0.04, abs: 0.2, need: 'Record a field of view first.', answer: function (rows) { var r = rows[0]; return r && r.S + r.E > 0 ? 100 * r.S / (r.S + r.E) : null; }, how: 'Stomatal index = stomata ÷ (stomata + epidermal cells) × 100.' },
+      { id: 'unc', q: 'Percentage uncertainty in the area of the field of view, taking the radius as ±0.01 mm', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Record a field of view first.', answer: function (rows) { var r = rows[0]; return r && r.radius > 0 ? 0.01 / r.radius * 200 : null; }, how: 'The area depends on r², so its percentage uncertainty is twice that of the radius.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'One field of view may not represent the whole leaf.', ok: 1, why: 'Stomata are not spread evenly.' },
+        { t: 'Stomata on the edge of the field are hard to count consistently.', ok: 1, why: 'They may be counted in some fields and not in others.' },
+        { t: 'The impression or peel may be stretched or incomplete.', ok: 1, why: 'The area viewed is then not the true leaf area.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Nail varnish was used.', ok: 0, why: 'It is a standard way to take an impression of the surface.' },
+        { t: 'The lower surface has more stomata.', ok: 0, why: 'That is a result, not a limitation.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Count several fields from different parts of the leaf and take the mean.', ok: 1, why: 'The sample represents the leaf better.' },
+        { t: 'Use a rule for stomata on the edge, such as counting only those on two sides.', ok: 1, why: 'The counting is then consistent.' },
+        { t: 'Calibrate the field of view with a stage micrometer.', ok: 1, why: 'The area is known accurately.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Count at the lowest magnification only.', ok: 0, why: 'Individual stomata are hard to see.' },
+        { t: 'Use a different leaf for each surface.', ok: 0, why: 'The comparison should be made on the same leaf.' }
+      ] }
+    ] });
     b.questions([
       { q: 'How is the field-of-view radius calibrated at a particular magnification?', a: 'Use a stage micrometer to measure the field diameter in millimetres, then divide by two. Repeat the calibration after changing magnification because field area depends on radius squared.', marks: 3 },
       { q: 'Why are at least five fields counted rather than relying on one field?', a: 'Stomata are not perfectly uniform. Repeated random fields reduce sampling error and allow a more reliable mean density and stomatal index.', marks: 2 },

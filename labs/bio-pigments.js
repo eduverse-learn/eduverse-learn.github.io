@@ -195,6 +195,28 @@ L.add({
       return html;
     });
 
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'rf', q: 'Rf value for the first row of your table', unit: '', dp: 2, tol: 0.04, abs: 0.01, need: 'Record a band first.', answer: function (rows) { var r = rows[0]; return r && r.front > 0 ? r.distance / r.front : null; }, how: 'Rf = distance moved by the pigment ÷ distance moved by the solvent front, both measured from the origin line.' },
+      { id: 'unc', q: 'Percentage uncertainty in the distance moved by that band, taking the ruler as ±1 mm', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Record a band first.', answer: function (rows) { var r = rows[0]; return r && r.distance > 0 ? 1 / r.distance * 100 : null; }, how: 'Percentage uncertainty = (1 ÷ distance) × 100. It is largest for bands that have moved least.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The bands are spread out, so the centre of each is hard to judge.', ok: 1, why: 'The distance measured is uncertain.' },
+        { t: 'The solvent front keeps moving and evaporates after the paper is removed.', ok: 1, why: 'It must be marked straight away.' },
+        { t: 'Too much or too little pigment was loaded.', ok: 1, why: 'Bands smear together or are too faint to see.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Pencil was used for the origin line.', ok: 0, why: 'Pencil is used because it does not dissolve in the solvent.' },
+        { t: 'The pigments are different colours.', ok: 0, why: 'That is what lets them be told apart.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Mark the solvent front in pencil as soon as the paper is taken out.', ok: 1, why: 'Its position cannot then be lost.' },
+        { t: 'Build up a small, concentrated spot, letting it dry between applications.', ok: 1, why: 'The bands are narrow and well separated.' },
+        { t: 'Repeat the run and take the mean Rf for each pigment.', ok: 1, why: 'Random error in measuring is averaged out.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Draw the origin line in ink.', ok: 0, why: 'Ink would dissolve and run up the paper.' },
+        { t: 'Let the solvent reach the very top of the paper.', ok: 0, why: 'The solvent front could then not be measured.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Why is the origin line drawn in pencil rather than ink?', a: 'Graphite pencil marks do not dissolve and chromatograph with the sample. Ink contains pigments that would move and produce interfering bands.', marks: 2 },
       { q: 'Why must the solvent level be below the origin spot?', a: 'If solvent covers the spot, the extract dissolves directly into the reservoir instead of being carried up the paper, so separate bands do not form correctly.', marks: 2 },

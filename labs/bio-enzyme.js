@@ -320,6 +320,31 @@ L.add({
       drawCat();
     }
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 40, y: 90, w: 150, h: 260, tip: 'Touch to mix and start the clock', onTap: function () { tapBtn('go'); } });
+    b.hotspot({ x: 326, y: 84, w: 300, h: 262, tip: 'Touch the tile to take a sample', onTap: function () { tapBtn('sample'); } });
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'rate', q: 'Rate of reaction (1000 ÷ t) for the first timed row of your table', unit: 's⁻¹', dp: 1, tol: 0.04, abs: 0.1, need: 'Record a run in which the starch disappeared first.', answer: function (rows) { var r = rows.filter(function (q) { return parseFloat(q.t) > 0; })[0]; return r ? 1000 / parseFloat(r.t) : null; }, how: 'Rate is proportional to 1 ÷ time for the starch to disappear. Here it is given as 1000 ÷ t.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The end-point is judged from a colour, and samples are taken only at intervals.', ok: 1, why: 'The true time lies somewhere between two samples.' },
+        { t: 'The temperature of the mixture may differ from that of the water bath.', ok: 1, why: 'The enzyme is not working at the temperature recorded.' },
+        { t: 'The amylase solution may not be the same activity each time.', ok: 1, why: 'Enzyme solutions lose activity as they stand.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Iodine solution was used.', ok: 0, why: 'Iodine is the standard test for starch.' },
+        { t: 'A water bath was used.', ok: 0, why: 'A water bath is the right way to control temperature.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Take samples at shorter intervals.', ok: 1, why: 'The time for the starch to disappear is found more precisely.' },
+        { t: 'Leave the enzyme and the starch in the water bath separately before mixing.', ok: 1, why: 'Both are at the right temperature when the reaction starts.' },
+        { t: 'Use a colorimeter to measure the colour.', ok: 1, why: 'The end-point no longer depends on judgement.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use boiling water for every temperature.', ok: 0, why: 'The enzyme would be denatured.' },
+        { t: 'Mix the enzyme and starch before warming them.', ok: 0, why: 'The reaction would start at the wrong temperature.' }
+      ] }
+    ] });
     b.questions(adv ? [
       { q: 'Explain why the starch and amylase solutions are left separately in the water bath before they are mixed.', a: 'So that both solutions reach the temperature being tested before the reaction starts (they equilibrate). If they were mixed at once, the reaction would begin at a different temperature and the temperature would change during the run, so the time would not be valid for that temperature.', marks: 2 },
       { q: 'A control is set up with amylase that has been boiled and cooled. Explain why.', a: 'Boiling denatures the enzyme. If the starch does not disappear in the control, this shows that the breakdown of starch in the other tubes is caused by the active enzyme and not by the temperature, the buffer or any other substance in the mixture.', marks: 2 },

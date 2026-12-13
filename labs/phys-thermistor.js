@@ -297,6 +297,29 @@ L.add({
       return html;
     });
 
+    b.work({ intro: 'Use your thermistor calibration readings. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'B', q: 'Gradient of your ln R against 1/T line', unit: 'K', dp: 0, tol: 0.06, need: 'Record the thermistor at three or more temperatures first.', answer: function () { var f = b.fit('invT', 'lnR', { filter: function (r) { return r.part === 'Thermistor'; } }); return f ? f.m : null; }, how: 'Gradient = change in ln R ÷ change in 1/T, from two points far apart on the line. T must be in kelvin.' },
+      { id: 'TK', q: 'Thermodynamic temperature of your first thermistor reading', unit: 'K', dp: 1, tol: 0.003, abs: 0.2, need: 'Record a thermistor reading first.', answer: function (rows) { var r = rows.filter(function (q) { return q.part === 'Thermistor'; })[0]; return r ? r.tc + 273.15 : null; }, how: 'T / K = θ / °C + 273.15.' },
+      { id: 'unc', q: 'Percentage uncertainty in the highest Celsius temperature you recorded, taking the thermometer as ±0.5 °C', unit: '%', dp: 2, tol: 0.06, abs: 0.05, need: 'Record a thermistor reading first.', answer: function (rows) { var top = 0; rows.forEach(function (r) { if (r.part === 'Thermistor' && r.tc > top) top = r.tc; }); return top > 0 ? 0.5 / top * 100 : null; }, how: 'Percentage uncertainty = (0.5 ÷ θ) × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The thermistor and the thermometer may not be at the same temperature.', ok: 1, why: 'The water is not all at one temperature unless it is stirred.' },
+        { t: 'The temperature keeps changing while the readings are taken.', ok: 1, why: 'The two readings are not taken at the same instant.' },
+        { t: 'The current heats the thermistor slightly.', ok: 1, why: 'Its temperature is then a little above that of the water.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The thermistor is a semiconductor.', ok: 0, why: 'This is why its resistance falls with temperature; it is not a limitation.' },
+        { t: 'The water bath was heated from below.', ok: 0, why: 'Heating from below is normal practice.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Stir the water and keep the thermistor next to the thermometer bulb.', ok: 1, why: 'Both are then at the same temperature.' },
+        { t: 'Remove the heat and wait for a steady reading before recording.', ok: 1, why: 'The temperature is not changing while you read.' },
+        { t: 'Use a small current, or a digital multimeter on its resistance range.', ok: 1, why: 'The self-heating of the thermistor is negligible.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Take readings only while the water is boiling.', ok: 0, why: 'A range of temperatures is needed for a calibration curve.' },
+        { t: 'Use a larger current to get bigger readings.', ok: 0, why: 'A larger current heats the thermistor and changes its resistance.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Derive the gradient and intercept of the thermistor graph of ln R against 1/T.', a: 'Taking natural logarithms of R = R25 exp[B(1/T − 1/298)] gives ln R = B(1/T) + ln R25 − B/298. The gradient is B and the intercept is ln R25 − B/298.', marks: 3 },
       { q: 'Why must temperature be in kelvin when finding B?', a: 'The thermistor equation contains reciprocal absolute temperature. Using Celsius would give an incorrect gradient and units; convert using T/K = θ/°C + 273.15.', marks: 2 },

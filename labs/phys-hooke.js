@@ -186,6 +186,32 @@ L.add({
     /* the kit calls this after every change to the table; it keeps the graph in step and shows no text of its own */
     b.conclusion(function (rows) { render(rows); return ''; });
 
+    /* touch the spring to hang another mass on it */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); }
+    b.hotspot({ rect: function () { return { x: 158, y: 36 + shown * 7.2 - 6, w: 56, h: 88 }; }, tip: 'Touch to add a 100 g mass', onTap: function () { tapBtn('add'); } });
+    b.work({ intro: 'Use the straight part of your graph for the spring on the clamp. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'k', q: 'Spring constant k, from the gradient of the straight part', unit: 'N m⁻¹', dp: 1, tol: 0.05, need: 'Record the reading with no load and at least two more loads first.', answer: function (rows) { var f = b.fit('x', 'F', { filter: function (r) { return r.spring === cur && r.dir === 'loading' && r.m <= upto; } }); return f && f.m > 0 ? f.m * 100 : null; }, how: 'k = F ÷ x = gradient of F against x. The extension is in cm, so multiply the gradient in N cm⁻¹ by 100.' },
+      { id: 'E', q: 'Elastic potential energy stored at the largest load on your straight part', unit: 'J', dp: 3, tol: 0.08, abs: 0.003, need: 'Record the reading with no load and at least two more loads first.', answer: function (rows) { var top = null; rows.forEach(function (r) { if (r.spring === cur && r.dir === 'loading' && r.m <= upto && r.x > 0 && (!top || r.m > top.m)) top = r; }); return top ? 0.5 * top.F * top.x / 100 : null; }, how: 'E = ½Fx, the area under the straight line. Change x to metres first.' },
+      { id: 'unc', q: 'Percentage uncertainty in that largest extension, taking each extension as uncertain by ±0.2 cm', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Record the reading with no load and at least two more loads first.', answer: function (rows) { var top = null; rows.forEach(function (r) { if (r.spring === cur && r.dir === 'loading' && r.m <= upto && r.x > 0 && (!top || r.m > top.m)) top = r; }); return top ? 0.2 / top.x * 100 : null; }, how: 'Percentage uncertainty = (0.2 ÷ x) × 100. Each extension is the difference of two readings, each ±0.1 cm.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The pointer is read against a rule some distance away, so there is parallax error.', ok: 1, why: 'The reading changes with the position of your eye.' },
+        { t: 'Small extensions have a large percentage uncertainty.', ok: 1, why: '±0.2 cm is a big fraction of a 2 cm extension.' },
+        { t: 'It is hard to tell exactly where the graph stops being straight.', ok: 1, why: 'The limit of proportionality lies between two readings.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The spring is made of steel.', ok: 0, why: 'This is not a source of uncertainty.' },
+        { t: 'The masses are all 100 g.', ok: 0, why: 'Equal steps make the readings easy to compare.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Fix a horizontal pointer to the spring and read it at eye level, with a mirror behind the scale.', ok: 1, why: 'It removes parallax error.' },
+        { t: 'Add smaller masses near the limit of proportionality.', ok: 1, why: 'More points show where the line starts to curve.' },
+        { t: 'Measure the extension with a vernier scale or a travelling microscope.', ok: 1, why: 'It reads to 0.1 mm or better.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a stiffer spring.', ok: 0, why: 'A stiffer spring stretches less, so the extension is harder to measure.' },
+        { t: 'Read the pointer while the masses are still bouncing.', ok: 0, why: 'The reading must be taken when the masses are at rest.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Distinguish between the limit of proportionality and the elastic limit.', a: 'The limit of proportionality is the point beyond which force is no longer proportional to extension (the graph stops being straight). The elastic limit is the point beyond which the spring does not return to its original length when the load is removed. The elastic limit is at, or just beyond, the limit of proportionality.', marks: 2 },
       { q: 'Explain why E = ½Fx cannot be used for the work done once the spring is beyond the limit of proportionality, and say what to do instead.', a: '½Fx is the area of a triangle, which is only correct when F is proportional to x. Beyond the limit the graph curves, so the work done is found from the area under the curve, by counting squares or by splitting the area into trapezia.', marks: 2 },

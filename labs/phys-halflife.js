@@ -497,6 +497,30 @@ L.add({
     }
     b.conclusion(function (rows) { return mode === 'dice' ? diceResult(rows) : gmResult(rows); });
 
+    /* touch the tray to throw the dice */
+    b.hotspot({ rect: function () { return mode === 'dice' ? { x: 12, y: 38, w: 424, h: 348 } : null; }, tip: 'Touch the tray to throw the dice', onTap: function () { if (!bThrow.disabled) bThrow.click(); } });
+    b.work({ intro: 'Use your latest run and its graph of ln N (or ln C) against the number of throws (or the time). Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'lam', q: 'Decay constant λ: the size of the gradient of your ln graph (per throw for the dice, per second for the GM tube)', unit: '', dp: 3, tol: 0.08, need: 'Record four or more points in one run first.', answer: function (rows) { var last = rows[rows.length - 1]; if (!last) return null; var gmRun = last.mode === 'gm', f = b.fit(gmRun ? 't' : 'n', gmRun ? 'lnC' : 'lnN', { filter: function (r) { return r.mode === last.mode && r.rn === last.rn; } }); return f && f.m < 0 ? -f.m : null; }, how: 'N = N₀e^(−λt), so ln N = ln N₀ − λt. The gradient of the ln graph is −λ.' },
+      { id: 'half', q: 'Half-life from your decay constant (in throws for the dice, in seconds for the GM tube)', unit: '', dp: 1, tol: 0.08, need: 'Record four or more points in one run first.', answer: function (rows) { var last = rows[rows.length - 1]; if (!last) return null; var gmRun = last.mode === 'gm', f = b.fit(gmRun ? 't' : 'n', gmRun ? 'lnC' : 'lnN', { filter: function (r) { return r.mode === last.mode && r.rn === last.rn; } }); return f && f.m < 0 ? Math.LN2 / -f.m : null; }, how: 't½ = ln 2 ÷ λ = 0.693 ÷ λ.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Radioactive decay is random, so the points scatter about the curve.', ok: 1, why: 'Small numbers show the largest percentage scatter.' },
+        { t: 'The background count is a large fraction of the count late in the run.', ok: 1, why: 'The corrected count rate then has a large percentage uncertainty.' },
+        { t: 'With few dice or counts left, the last points are unreliable.', ok: 1, why: 'Random fluctuations are a large fraction of a small number.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The dice are not really radioactive.', ok: 0, why: 'The model is used because each die decays by chance, like a nucleus.' },
+        { t: 'The GM tube does not detect every decay.', ok: 0, why: 'The count rate is still proportional to the activity.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use more dice, or a source with a higher count rate.', ok: 1, why: 'Random fluctuations are a smaller percentage of a large number.' },
+        { t: 'Measure the background for a long time and subtract it.', ok: 1, why: 'The correction is then well known.' },
+        { t: 'Repeat the run and take the mean of the results.', ok: 1, why: 'Random scatter is averaged out.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Shake the dice harder.', ok: 0, why: 'How hard they are shaken does not change the chance of decay.' },
+        { t: 'Count for a shorter time each time.', ok: 0, why: 'Smaller counts have a larger percentage uncertainty.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'State what is meant by the decay constant λ, and explain why a graph of ln N against t is a straight line.', a: 'λ is the probability per unit time that a nucleus decays. N = N₀e^(−λt). Taking natural logs gives ln N = ln N₀ − λt, which has the form y = c + mx. So the graph is a straight line with gradient −λ and intercept ln N₀.', marks: 3 },
       { q: 'Radioactive decay is random and spontaneous. Explain each term and state the evidence for randomness in this experiment.', a: 'Random: it is impossible to predict which nucleus will decay next or when a particular nucleus will decay; each nucleus has the same probability of decay per unit time. Spontaneous: the decay is not affected by external factors such as temperature, pressure or chemical combination. Evidence: the counts in equal time intervals fluctuate about the smooth curve, and a repeat run does not give the same readings.', marks: 4 },

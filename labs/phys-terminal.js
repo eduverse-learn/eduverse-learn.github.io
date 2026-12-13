@@ -193,6 +193,34 @@ L.add({
       return h;
     });
 
+    /* the line through the origin for the temperature used in the latest reading */
+    function lastFit(rows) { if (!rows.length) return null; var T = rows[rows.length - 1].T, kinds = {}, pts = []; rows.forEach(function (q) { if (q.T === T && isFinite(q.v) && isFinite(q.r2)) { pts.push({ x: q.r2, y: q.v }); kinds[q.r] = 1; } }); var f = Object.keys(kinds).length >= 2 ? b.linfit(pts, true) : null; return f && f.m > 0 ? f : null; }
+    /* touch the ball at the top of the cylinder to drop it */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); }
+    b.hotspot({ x: 268, y: 22, w: 48, h: 44, tip: 'Touch to drop the ball', onTap: function () { tapBtn('drop'); } });
+    b.work({ intro: 'Use your graph of terminal velocity against r² for the temperature you used last. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'grad', q: 'Gradient of your v against r² line', unit: 'cm s⁻¹ mm⁻²', dp: 3, tol: 0.05, need: 'Record the times for two or more ball sizes at one temperature first.', answer: function (rows) { var f = lastFit(rows); return f ? f.m : null; }, how: 'The line passes through the origin: gradient = v ÷ r², from a point far along the line.' },
+      { id: 'eta', q: 'Viscosity of the glycerol from your gradient (steel 7800 kg m⁻³, glycerol 1260 kg m⁻³)', unit: 'Pa s', dp: 2, tol: 0.06, need: 'Record the times for two or more ball sizes at one temperature first.', answer: function (rows) { var f = lastFit(rows); return f ? 2 * G * (RS - RL) / (9 * f.m * 1e4) : null; }, how: 'v = 2r²g(ρs − ρl) ÷ 9η, so η = 2g(ρs − ρl) ÷ (9 × gradient). Change the gradient to m⁻¹ s⁻¹ first (× 10⁴).' },
+      { id: 'unc', q: 'Percentage uncertainty in the mean time of your first row, using half the range of the three times', unit: '%', dp: 1, tol: 0.1, abs: 0.1, need: 'Record a set of three times first.', answer: function (rows) { var r = rows[0]; if (!r) return null; var a = [r.t1, r.t2, r.t3], m = (r.t1 + r.t2 + r.t3) / 3; return (Math.max.apply(null, a) - Math.min.apply(null, a)) / 2 / m * 100; }, how: 'Absolute uncertainty = (largest − smallest) ÷ 2. Percentage uncertainty = that ÷ mean × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Reaction time when timing the ball between the bands.', ok: 1, why: 'It is large for the big balls, which fall quickly.' },
+        { t: 'The ball may not have reached terminal velocity at band A.', ok: 1, why: 'It would still be accelerating through the timed distance.' },
+        { t: 'The viscosity of glycerol changes a lot with temperature.', ok: 1, why: 'A small rise in temperature lowers η noticeably.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Glycerol is a clear liquid.', ok: 0, why: 'Being able to see the ball is an advantage.' },
+        { t: 'The balls are spheres.', ok: 0, why: 'Stokes’ law needs spheres, so this is correct.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Check the speed is the same between A and B as between B and C.', ok: 1, why: 'It shows terminal velocity has been reached.' },
+        { t: 'Use light gates, or video the fall against a scale.', ok: 1, why: 'It removes reaction time.' },
+        { t: 'Use a wide cylinder and keep the liquid at a constant temperature.', ok: 1, why: 'The walls then have little effect and η stays constant.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a shorter distance between the bands.', ok: 0, why: 'A shorter time has a larger percentage uncertainty.' },
+        { t: 'Drop the ball from high above the surface.', ok: 0, why: 'It would enter faster than terminal velocity and still be slowing down.' }
+      ] }
+    ] });
     b.questions([
       { q: 'State the forces acting on the ball as it falls at terminal velocity, and how they are related.', a: 'The weight of the ball acts downwards. The upthrust (equal to the weight of liquid displaced) and the viscous drag both act upwards. At terminal velocity the resultant force is zero, so weight = upthrust + drag, and the ball has no acceleration.', marks: 3 },
       { q: 'Why must the upper band be well below the surface of the liquid?', a: 'When the ball is released it accelerates. As its speed increases the drag increases, until upthrust + drag equals the weight. Timing must only start after this, when the ball has reached terminal velocity. If the band is too close to the surface the ball is still speeding up, so the measured average speed is less than the terminal velocity.', marks: 2 },

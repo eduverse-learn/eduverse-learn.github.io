@@ -165,6 +165,29 @@ L.add({
       return html;
     });
 
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'ratio', q: 'Surface area to volume ratio of the cube in the first row of your table', unit: 'cm⁻¹', dp: 2, tol: 0.04, need: 'Record a cube first.', answer: function (rows) { var r = rows[0]; return r && r.side > 0 ? 6 / r.side : null; }, how: 'Surface area = 6 × side², volume = side³, so the ratio is 6 ÷ side.' },
+      { id: 'vol', q: 'Volume of that cube', unit: 'cm³', dp: 3, tol: 0.05, need: 'Record a cube first.', answer: function (rows) { var r = rows[0]; return r && r.side > 0 ? r.side * r.side * r.side : null; }, how: 'Volume = side × side × side.' },
+      { id: 'unc', q: 'Percentage uncertainty in the side of that cube, taking the measurement as ±0.05 cm', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Record a cube first.', answer: function (rows) { var r = rows[0]; return r && r.side > 0 ? 0.05 / r.side * 100 : null; }, how: 'Percentage uncertainty = (0.05 ÷ side) × 100. It is three times as large in the volume.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'It is hard to judge when the last trace of colour has gone.', ok: 1, why: 'The end-point is subjective.' },
+        { t: 'The cubes are not cut to exactly the right size or shape.', ok: 1, why: 'The surface area to volume ratio is not the calculated one.' },
+        { t: 'The acid is not stirred, so its concentration near the cube falls.', ok: 1, why: 'Diffusion slows down for a reason other than size.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Agar was used.', ok: 0, why: 'Agar is used as a model for cytoplasm.' },
+        { t: 'An indicator was used.', ok: 0, why: 'The indicator is what lets the diffusion be seen.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Cut the cubes with a ruler and a sharp blade, and measure each one.', ok: 1, why: 'The dimensions are known more precisely.' },
+        { t: 'Stir the acid gently and at the same rate each time.', ok: 1, why: 'The concentration at the surface stays constant.' },
+        { t: 'Repeat each size and take the mean time.', ok: 1, why: 'Random error in judging the end-point is averaged out.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a different acid concentration for each cube.', ok: 0, why: 'Only the size should change in that investigation.' },
+        { t: 'Stop the clock when the cube first touches the acid.', ok: 0, why: 'The time needed is until the colour has gone.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Why does a smaller agar cube decolourise completely in less time even though the penetration rate is the same?', a: 'Its centre is closer to every surface and it has a larger surface area to volume ratio. Less volume must be reached per unit of surface area.', marks: 2 },
       { q: 'State Fick’s law in words for diffusion through a barrier.', a: 'The diffusion rate is directly proportional to surface area and concentration gradient, and inversely proportional to diffusion distance or barrier thickness.', marks: 2 },

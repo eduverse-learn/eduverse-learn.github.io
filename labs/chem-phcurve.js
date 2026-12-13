@@ -186,6 +186,35 @@ L.add({
       return html;
     });
 
+    /* the steepest interval of the selected curve, as the conclusion uses */
+    function equiv(rows) {
+      var sel = rows.filter(function (r) { return r.pair === pair; }).slice().sort(function (p, q) { return p.volume - q.volume; }), best = null, i;
+      if (sel.length < 4 || sel[0].volume > 24 || sel[sel.length - 1].volume < 26) return null;
+      for (i = 0; i < sel.length - 1; i++) { var dv = sel[i + 1].volume - sel[i].volume; if (dv <= 0) continue; var sl = Math.abs(sel[i + 1].pH - sel[i].pH) / dv; if (!best || sl > best.sl) best = { sl: sl, v: (sel[i].volume + sel[i + 1].volume) / 2 }; }
+      return best ? best.v : null;
+    }
+    b.work({ intro: 'Use your pH curve for the titration selected on the bench. Work it out from your graph first, as you would in the exam.', items: [
+      { id: 'eq', q: 'Volume of titrant at the equivalence point (the middle of the steepest part of your curve)', unit: 'cm³', dp: 1, tol: 0.03, abs: 0.6, need: 'Record at least four rows, with volumes below 24 cm³ and above 26 cm³.', answer: function (rows) { return equiv(rows); }, how: 'Find the nearly vertical part of the curve and read the volume half-way up it.' },
+      { id: 'moles', q: 'Amount of titrant added at that point (the titrant is 0.100 mol dm⁻³)', unit: '× 10⁻³ mol', dp: 2, tol: 0.03, abs: 0.06, need: 'Record at least four rows, with volumes below 24 cm³ and above 26 cm³.', answer: function (rows) { var v = equiv(rows); return v == null ? null : v * 0.1; }, how: 'n = c × V = 0.100 × (volume in cm³ ÷ 1000). Give it in units of 10⁻³ mol.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Adding the titrant in large portions misses the steep part of the curve.', ok: 1, why: 'The equivalence point cannot then be located precisely.' },
+        { t: 'The pH meter must be calibrated, and its reading drifts.', ok: 1, why: 'Every pH value could be slightly off.' },
+        { t: 'The solution may not be fully mixed when the pH is read.', ok: 1, why: 'The probe then reads the pH of only part of the solution.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The pH changes sharply near equivalence.', ok: 0, why: 'That is the feature being investigated.' },
+        { t: 'A burette was used.', ok: 0, why: 'A burette is the right instrument for adding the titrant.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Add much smaller portions near the equivalence point.', ok: 1, why: 'The steep part of the curve is then well defined.' },
+        { t: 'Calibrate the pH meter with buffer solutions before use.', ok: 1, why: 'The readings are then accurate.' },
+        { t: 'Stir after each addition and wait for a steady reading.', ok: 1, why: 'The reading is for the whole solution.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use an indicator in the flask as well.', ok: 0, why: 'It is not needed with a pH meter and would use up some titrant.' },
+        { t: 'Take readings only up to pH 7.', ok: 0, why: 'The whole curve is needed, including the part after equivalence.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Why is pH equal to pKa at half-neutralisation of ethanoic acid by sodium hydroxide?', a: 'Half the acid has been converted into ethanoate ions, so [HA] = [A−]. From Ka = [H+][A−]/[HA], the ratio cancels and [H+] = Ka; therefore pH = pKa.', marks: 3 },
       { q: 'Why must the acid and titrant have the same concentration for the equivalence volume to be 25.0 cm³ here?', a: 'Both react in a 1:1 mole ratio. Equal amounts then require equal volumes: 25.0 cm³ of 0.100 mol dm⁻³ titrant contains the same amount as the acid sample.', marks: 2 },

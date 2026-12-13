@@ -257,6 +257,32 @@ L.add({
       return h;
     });
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 20, y: 206, w: 76, h: 44, tip: 'Touch the marble chips to add them', onTap: function () { tapBtn('start'); } });
+    b.work({ intro: 'Use your latest run. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'r0', q: 'Average rate of reaction up to the first timed reading of your latest run', unit: 'cm³ s⁻¹', dp: 2, tol: 0.05, abs: 0.02, need: 'Start a run and record the volume of gas first.', answer: function (rows) { var R = analyse(rows); R = R[R.length - 1]; return R ? R.first.V / R.first.t : null; }, how: 'Rate = volume of gas ÷ time taken, using the first reading after t = 0.' },
+      { id: 'rAll', q: 'Average rate of reaction over the whole of that run, up to your last reading', unit: 'cm³ s⁻¹', dp: 2, tol: 0.05, abs: 0.02, need: 'Start a run and record the volume of gas first.', answer: function (rows) { var R = analyse(rows); R = R[R.length - 1]; return R && R.end.t > 0 ? R.end.V / R.end.t : null; }, how: 'Average rate = final volume ÷ total time. It is smaller than the rate at the start because the acid is used up.' },
+      { id: 'unc', q: 'Percentage uncertainty in the first timed volume of that run, taking the syringe as ±1 cm³', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Start a run and record the volume of gas first.', answer: function (rows) { var R = analyse(rows); R = R[R.length - 1]; return R && R.first.V > 0 ? 1 / R.first.V * 100 : null; }, how: 'Percentage uncertainty = (1 ÷ V) × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Some gas escapes before the bung is pushed in.', ok: 1, why: 'The first volumes are too small.' },
+        { t: 'The marble chips are not all the same size, so the surface area varies.', ok: 1, why: 'Rate depends on surface area.' },
+        { t: 'The reaction warms the mixture slightly.', ok: 1, why: 'Temperature is then not constant.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Carbon dioxide is a gas.', ok: 0, why: 'Collecting the gas is how the rate is followed.' },
+        { t: 'The acid is in excess.', ok: 0, why: 'That is intended, so the marble limits the amount of gas.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Hold the marble in a small tube inside the flask and tip it in after the bung is fitted.', ok: 1, why: 'No gas is lost at the start.' },
+        { t: 'Use a water bath to keep the temperature constant.', ok: 1, why: 'Temperature no longer changes during the run.' },
+        { t: 'Weigh the flask on a balance and record the loss in mass with a data logger.', ok: 1, why: 'Readings are continuous and none are missed.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use larger marble chips to slow it down.', ok: 0, why: 'That changes the surface area, which is one of the variables.' },
+        { t: 'Shake the flask at some times and not others.', ok: 0, why: 'Shaking must be the same throughout, or it becomes another variable.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Describe how the initial rate is found from a graph of volume against time, and explain why initial rates are used to compare the runs.', a: 'Draw a tangent to the curve at t = 0 and find its gradient. At t = 0 the concentration of the acid is known exactly, because it is the value that was made up. Later the concentration has fallen by an unknown amount.', marks: 3 },
       { q: 'The initial rate doubles when the concentration of the acid is doubled. Deduce the order with respect to HCl and write the rate equation.', a: 'First order with respect to HCl, because the rate is directly proportional to the concentration. Rate = k[HCl]. The calcium carbonate is a solid, so it does not appear in the rate equation, but its surface area changes the value of k.', marks: 2 },

@@ -273,6 +273,32 @@ L.add({
     }
     if (!AL) b.onChange = apply;
 
+    /* touch the trolley to let it go */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); }
+    b.hotspot({ x: 84, y: 222, w: 76, h: 62, tip: 'Touch to release the trolley', onTap: function () { tapBtn('release'); } });
+    b.work({ intro: 'Use your graph of acceleration against sin θ. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'grad', q: 'Gradient of your a against sin θ line', unit: 'm s⁻²', dp: 2, tol: 0.05, need: 'Record runs at three or more different heights first.', answer: function () { var f = b.fit('sin', 'a'); return f && f.m > 0 ? f.m : null; }, how: 'Gradient = change in a ÷ change in sin θ, from two points far apart on the line. In theory a = g sin θ − (friction term), so the gradient is close to g.' },
+      { id: 'a1', q: 'Acceleration for the first row of your table, from u, v and t', unit: 'm s⁻²', dp: 2, tol: 0.04, need: 'Record a run first.', answer: function (rows) { var r = rows[0]; return r && isFinite(r.a) ? r.a : null; }, how: 'a = (v − u) ÷ t, where u and v are the speeds at gates A and B and t is the time between them.' },
+      { id: 'unc', q: 'Percentage uncertainty in the height of your first row, taking the uncertainty in h as ±0.1 cm', unit: '%', dp: 1, tol: 0.06, abs: 0.1, need: 'Record a run first.', answer: function (rows) { var r = rows[0]; return r && r.h > 0 ? 0.1 / r.h * 100 : null; }, how: 'Percentage uncertainty = (0.1 ÷ h) × 100. It is largest for the smallest height.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Friction acts on the trolley, so the acceleration is less than g sin θ.', ok: 1, why: 'It gives the line an intercept.' },
+        { t: 'The trolley may not run straight down the ramp.', ok: 1, why: 'The card then crosses the gates at an angle.' },
+        { t: 'At small heights the percentage uncertainty in h is large.', ok: 1, why: '±0.1 cm is a big fraction of 6 cm.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The light gates are too accurate.', ok: 0, why: 'Accurate timing is not a limitation.' },
+        { t: 'The ramp is made of wood.', ok: 0, why: 'The material is not itself a source of uncertainty.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Repeat each height and take the mean acceleration.', ok: 1, why: 'It reduces the effect of random error.' },
+        { t: 'Use an air track, or tilt the ramp to compensate for friction.', ok: 1, why: 'Friction is removed or allowed for.' },
+        { t: 'Use a wider range of heights.', ok: 1, why: 'The line is better defined.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Push the trolley to start it.', ok: 0, why: 'The release must be from rest in the same way every time.' },
+        { t: 'Use a stopwatch in place of the light gates.', ok: 0, why: 'Reaction time would be a large fraction of these short times.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Explain why light gates are used to time the card, and not a stopwatch.', a: 'The card takes only about 0.02 s to 0.10 s to pass a gate. Human reaction time is about 0.2 s, so the uncertainty in a hand timing would be larger than the time itself. A light gate starts and stops the timer electronically as the card cuts the beam, so there is no reaction time error, and the data logger reads to 0.0001 s.', marks: 2 },
       { q: 'The graph of a against sin θ is a straight line with a negative intercept. Explain what this shows about friction.', a: 'The resultant force down the ramp is mg sin θ − F, so a = g sin θ − F/m. If the frictional force F is about the same at every angle, it lowers every value of a by the same amount, F/m. This gives the intercept −F/m but leaves the gradient equal to g. The trolley only accelerates when g sin θ is greater than F/m.', marks: 3 },

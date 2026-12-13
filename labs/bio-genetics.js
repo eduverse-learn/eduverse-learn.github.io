@@ -584,6 +584,27 @@ L.add({
     var wkBox = b.panel('Worked examples', 'right'); wkBox.innerHTML = WORKED;
     b.conclusion(function (rows) { lastAn = analyse(rows); renderGraph(); renderChi(); renderConcl(); return ''; });
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 180, y: 18, w: 290, h: 74, tip: 'Touch to cross the parents', onTap: function () { tapBtn('breed'); } });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The numbers of offspring are small.', ok: 1, why: 'Chance has a large effect on the ratio.' },
+        { t: 'Fertilisation is random, so the ratio is never exact.', ok: 1, why: 'Observed numbers differ from expected ones.' },
+        { t: 'Some phenotypes may be hard to tell apart or may not survive to be counted.', ok: 1, why: 'The counts are then biased.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'A Punnett square was used.', ok: 0, why: 'It is the correct way to predict the ratio.' },
+        { t: 'The alleles are dominant and recessive.', ok: 0, why: 'That is the pattern being investigated.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Count a larger number of offspring.', ok: 1, why: 'The ratio moves closer to the one expected.' },
+        { t: 'Use the chi-squared test to compare observed and expected numbers.', ok: 1, why: 'It shows whether a difference is likely to be due to chance.' },
+        { t: 'Repeat the cross and pool the results.', ok: 1, why: 'A bigger sample is more reliable.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Stop counting once the ratio looks right.', ok: 0, why: 'That biases the result.' },
+        { t: 'Leave out the offspring that do not fit.', ok: 0, why: 'All offspring must be counted.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Explain why the numbers of offspring counted in a cross are rarely exactly equal to the expected numbers.', a: 'The expected ratio gives probabilities only. Which gametes fuse at fertilisation is random, so the actual numbers vary by chance. The effect of chance is greater in a small sample. Some offspring may also fail to survive or be miscounted.', marks: 2 },
       { q: 'Explain why a test cross uses an individual that is homozygous recessive.', a: 'The homozygous recessive parent can only pass on recessive alleles, which do not hide any allele from the other parent. The phenotypes of the offspring therefore show directly which alleles were in the gametes of the parent being tested. If any offspring show the recessive phenotype, the tested parent is heterozygous.', marks: 3 },

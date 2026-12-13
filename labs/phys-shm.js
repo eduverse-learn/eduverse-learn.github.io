@@ -179,6 +179,32 @@ L.add({
       return h;
     });
 
+    /* touch the mass to pull it down and let go */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); }
+    b.hotspot({ x: 118, y: 150, w: 66, h: 130, tip: 'Touch to pull down and release', onTap: function () { tapBtn('release'); } });
+    b.work({ intro: 'Use your graph of T² against mass. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'grad', q: 'Gradient of your T² against m line', unit: 's² kg⁻¹', dp: 3, tol: 0.05, need: 'Record timings for three or more different masses first.', answer: function () { var f = b.fit(function (r) { return r.m / 1000; }, 'T2'); return f && f.m > 0 ? f.m : null; }, how: 'Gradient = change in T² ÷ change in m, with m in kilograms, from two points far apart on the line.' },
+      { id: 'k', q: 'Spring constant k from your gradient', unit: 'N m⁻¹', dp: 1, tol: 0.05, need: 'Record timings for three or more different masses first.', answer: function () { var f = b.fit(function (r) { return r.m / 1000; }, 'T2'); return f && f.m > 0 ? 4 * Math.PI * Math.PI / f.m : null; }, how: 'T² = (4π²/k)m, so the gradient is 4π²/k and k = 4π² ÷ gradient.' },
+      { id: 'unc', q: 'Percentage uncertainty in the first time in your table, taking the uncertainty in a timing as ±0.2 s', unit: '%', dp: 1, tol: 0.06, abs: 0.1, need: 'Time the oscillations first.', answer: function (rows) { var r = rows.filter(function (q) { return q.t > 0; })[0]; return r ? 0.2 / r.t * 100 : null; }, how: 'Percentage uncertainty = (0.2 ÷ t) × 100. The uncertainty comes from reaction time.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Reaction time when starting and stopping the stopwatch.', ok: 1, why: 'It is the main source of uncertainty in the time.' },
+        { t: 'It is hard to judge the exact end of an oscillation.', ok: 1, why: 'The mass moves slowly near the top and bottom.' },
+        { t: 'The mass may swing from side to side as well as up and down.', ok: 1, why: 'The motion is then not a simple vertical oscillation.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The spring has mass.', ok: 0, why: 'This gives a small intercept but is allowed for in the theory.' },
+        { t: 'The stopwatch reads to 0.01 s.', ok: 0, why: 'That precision is tiny compared with reaction time.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Time more oscillations for each mass.', ok: 1, why: 'The same reaction-time uncertainty becomes a smaller percentage.' },
+        { t: 'Use a fiducial marker at the rest position and time as the mass passes it.', ok: 1, why: 'The mass moves fastest there, so the moment is clear.' },
+        { t: 'Use a motion sensor and data logger to record the oscillations.', ok: 1, why: 'It removes reaction time.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Pull the mass down further.', ok: 0, why: 'A large amplitude can make the spring go slack or swing sideways.' },
+        { t: 'Use the card damper for every timing.', ok: 0, why: 'Damping makes the oscillations die away sooner and harder to time.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Why is the time for 20 oscillations measured, and not the time for one?', a: 'The uncertainty in each timing is mostly the reaction time of the person, about 0.1 to 0.2 s, and it is the same whatever is timed. For one oscillation of about 0.7 s that is a very large percentage. Dividing the time for 20 oscillations by 20 makes the uncertainty in T twenty times smaller, so the percentage uncertainty in T is much smaller.', marks: 2 },
       { q: 'Why should the counting start and stop as the mass passes the equilibrium position, and not at the top or bottom of the oscillation?', a: 'At the equilibrium position the mass is moving fastest, so the instant it passes the fiducial marker is sharp and easy to judge. At the top and bottom it is momentarily at rest, so the exact instant is uncertain. The equilibrium position also stays in the same place as the amplitude dies away, but the top and bottom positions move.', marks: 2 },

@@ -49,7 +49,7 @@ L.add({
     function runRows() { return b.rows().filter(function (r) { return r.rn === st.run; }); }
     function isOn(r) { return Number(r.V) * Number(r.I) > 0; }
 
-    b.stageSize(640, 400);
+    b.stageSize(640, 400); b.scene({ bench: 186 });
     var cMetal = b.control({ id: 'metal', label: 'Metal block (1.00 kg)', type: 'select', options: [['al', 'Aluminium'], ['cu', 'Copper'], ['fe', 'Iron'], ['br', 'Brass']], value: 'al', onChange: function (v) { rearrange(function () { st.metal = METALS[v] ? v : 'al'; }); } });
     var cLag = b.control({ id: 'lag', label: 'Lagging (insulation) round the block', type: 'toggle', value: true, onChange: function (v) { rearrange(function () { st.lag = !!v; }); } });
     /* changing the block or the lagging before switch-on starts a new run if this one already has a reading */
@@ -81,17 +81,18 @@ L.add({
       /* thermometer in the second hole */
       A.thermometer(g, tx, 62, by + bh * 0.6 + 8 - 62, { t: st.Tt, min: -10, max: 110 });
       A.label(g, 'thermometer', tx + 9, 68, { size: 11 });
-      /* circuit: supply, switch and ammeter in series with the heater; voltmeter across the heater */
-      A.line(g, [[25, y2], [25, 90], [52, 90]], w); A.circle(g, 55, 90, 3, null, C.ink); A.circle(g, 75, 90, 3, null, C.ink);
-      A.label(g, '+', 55, 76, { align: 'center', color: C.ink }); A.label(g, '−', 75, 76, { align: 'center', color: C.ink });
-      A.label(g, '12 V d.c. supply', 32, 109, { size: 11 });
-      A.line(g, [[78, 90], [113, 90]], w); A.swtch(g, 125, 90, st.on); A.label(g, 'switch (' + (st.on ? 'closed' : 'open') + ')', 125, 69, { align: 'center', size: 11 });
-      A.line(g, [[137, 90], [182, 90]], w); A.gauge(g, 195, 90, 'A'); A.line(g, [[208, 90], [hx, 90], [hx, capY]], w);
-      A.line(g, [[hx - 10, y2], [25, y2]], w);
-      A.line(g, [[270, 90], [270, vy - 13]], w); A.gauge(g, 270, vy, 'V'); A.line(g, [[270, vy + 13], [270, y2]], w);
-      A.circle(g, 270, 90, 2.5, w); A.circle(g, 270, y2, 2.5, w);
-      A.meter(g, 147, 14, { label: 'AMMETER', value: st.I.toFixed(2), unit: 'A' });
-      A.meter(g, 160, vy - 23, { label: 'VOLTMETER', value: st.V.toFixed(2), unit: 'V' });
+      /* circuit laid out on the bench: supply, switch and ammeter in series with the heater; voltmeter across the heater */
+      var sp = A.supply(g, 22, 150, 106, 54, { value: st.on ? '12.0 V' : 'off', label: '12 V d.c. supply', on: st.on }), SL = [152, 134], SR = [204, 134];
+      A.wire(g, [[hx - 10, y2], [300, capY + 34], [170, 222], [108, 214], sp.minus], '#20252b', 3.4);
+      A.wire(g, [sp.plus, [132, 178], [146, 152], SL], '#c0392b', 3.4); A.wire(g, [SR, [222, 130], [238, 124]], '#c0392b', 3.4);
+      A.wire(g, [[332, 124], [346, 132], [hx - 2, capY - 10], [hx, capY + 2]], '#c0392b', 3.4);
+      A.shadow(g, 180, 152, 46, 5, .35); A.box3(g, 140, 136, 76, 12, { d: 9, color: '#3a2d22' });
+      A.post(g, SL[0], SL[1] + 4, '#b9882a'); A.post(g, SR[0], SR[1] + 4, '#b9882a');
+      A.wire(g, [[SL[0], SL[1] - 3], st.on ? [SR[0], SR[1] - 3] : [SR[0] - 8, SR[1] - 26]], '#dfe6ea', 5); A.ball(g, st.on ? SR[0] - 12 : SR[0] - 14, st.on ? SR[1] - 8 : SR[1] - 28, 5.5, '#c0392b');
+      A.label(g, 'switch (' + (st.on ? 'closed' : 'open') + ')', 178, 94, { align: 'center', size: 11, color: C.ink });
+      A.meter(g, 236, 100, { label: 'AMMETER', value: st.I.toFixed(2), unit: 'A' });
+      A.wire(g, [[280, 240], [300, 222], [hx - 6, capY + 6]], '#c0392b', 2); A.wire(g, [[280, 256], [304, 244], [hx - 12, y2 + 4]], '#20252b', 2);
+      A.meter(g, 176, 226, { label: 'VOLTMETER', value: st.V.toFixed(2), unit: 'V', w: 104 });
       /* stop clock and run label */
       A.meter(g, 30, 262, { label: 'STOP CLOCK', value: st.tm.toFixed(0), unit: 's', color: C.gold });
       A.label(g, st.ended ? 'heater off: it was on for ' + st.ton.toFixed(0) + ' s' : st.on ? 'heater on' : 'heater not switched on yet', 30, 326, { size: 11, color: st.on ? C.teal : C.dim });
@@ -220,6 +221,31 @@ L.add({
       return h;
     });
 
+    /* touch the switch to turn the heater on or off */
+    b.hotspot({ x: 138, y: 100, w: 84, h: 50, tip: 'Touch the switch', onTap: function () { if (!heatBtn.disabled) heatBtn.click(); } });
+    b.work({ intro: 'Use your latest run. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'E', q: 'Energy supplied by the heater in your latest run', unit: 'J', dp: 0, tol: 0.03, need: 'Switch on the heater and record readings first.', answer: function (rows) { var runs = analyse(rows).filter(function (o) { return o.c; }); return runs.length ? runs[runs.length - 1].E : null; }, how: 'E = VIt, using the mean p.d., the mean current and the time the heater was on.' },
+      { id: 'c', q: 'Specific heat capacity of the metal (the block has a mass of 1.00 kg)', unit: UNIT, dp: 0, tol: 0.05, need: 'Switch on the heater and record readings first.', answer: function (rows) { var runs = analyse(rows).filter(function (o) { return o.c; }); return runs.length ? runs[runs.length - 1].c : null; }, how: 'c = E ÷ (m × Δθ), where Δθ is the highest reading minus the starting reading.' },
+      { id: 'unc', q: 'Percentage uncertainty in your temperature rise, taking each thermometer reading as ±0.5 °C', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Switch on the heater and record readings first.', answer: function (rows) { var runs = analyse(rows).filter(function (o) { return o.c; }); return runs.length && runs[runs.length - 1].rise > 0 ? 1 / runs[runs.length - 1].rise * 100 : null; }, how: 'The rise is the difference of two readings, each ±0.5 °C, so it is uncertain by ±1 °C. Percentage = (1 ÷ Δθ) × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Some energy is transferred to the surroundings and not to the block.', ok: 1, why: 'The measured temperature rise is too small, so c comes out too high.' },
+        { t: 'The thermometer reads the temperature at one place, not the whole block.', ok: 1, why: 'The block is not all at the same temperature while it is heated.' },
+        { t: 'Some energy heats the heater and the thermometer themselves.', ok: 1, why: 'Not all the energy supplied goes into the block.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The block is made of metal.', ok: 0, why: 'Metals conduct well, which helps the block reach an even temperature.' },
+        { t: 'The ammeter is connected in series with the heater.', ok: 0, why: 'That is the correct way to connect an ammeter.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Lag the block with insulation, including the top and the base.', ok: 1, why: 'Less energy escapes to the surroundings.' },
+        { t: 'Put a few drops of oil in the thermometer hole.', ok: 1, why: 'It gives good thermal contact with the block.' },
+        { t: 'Keep recording after switch-off and use the highest temperature reached.', ok: 1, why: 'Energy is still spreading through the block.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Heat for a shorter time.', ok: 0, why: 'A small temperature rise has a larger percentage uncertainty.' },
+        { t: 'Use a block with a smaller specific heat capacity.', ok: 0, why: 'That changes the quantity being measured.' }
+      ] }
+    ] });
     b.questions(lvA ? [
       { q: 'Explain why using the gradient of the straight part of the temperature–time graph is better than using one temperature rise.', a: 'The gradient uses many readings, so random errors in single readings are averaged by the best-fit line. It leaves out the curved start, where the heater and the block are still warming up. A constant (systematic) error in the thermometer, or in the starting reading, does not change the gradient.', marks: 3 },
       { q: 'For a block with no lagging the graph becomes less steep as the temperature rises. Explain why.', a: 'The rate of energy loss to the surroundings increases as the temperature difference between the block and the room increases. The net power heating the block, VI − rate of loss, therefore falls, and the rate of rise of temperature = net power ÷ (mc) falls with it.', marks: 2 },

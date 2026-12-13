@@ -276,6 +276,28 @@ L.add({
       if (!said && lev.length) h += '<br><br>To find out which factor limits the rate where the curve is level, repeat the experiment with a different hydrogencarbonate concentration or a different temperature and compare the two curves.';
       return h;
     });
+    b.work({ intro: 'Use the first row of your table. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'I', q: 'Light intensity (1000 ÷ d²) for the first row of your table', unit: 'a.u.', dp: 2, tol: 0.04, need: 'Record a reading with the lamp on first.', answer: function (rows) { var r = rows.filter(function (q) { return !q.off && q.d > 0; })[0]; return r ? 1000 / (r.d * r.d) : null; }, how: 'Light intensity is proportional to 1 ÷ d² (inverse-square law), with d in centimetres here.' },
+      { id: 'rate', q: 'Rate of photosynthesis for that row', unit: '', dp: 2, tol: 0.05, abs: 0.05, need: 'Record a reading with the lamp on first.', answer: function (rows) { var r = rows.filter(function (q) { return !q.off && q.d > 0; })[0]; return r && isFinite(r.rate) ? r.rate : null; }, how: 'Use the mean of your repeat readings for that distance, and divide by the time as the column heading shows.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The lamp also warms the water.', ok: 1, why: 'Temperature changes as well as light intensity.' },
+        { t: 'Other light in the room reaches the plant.', ok: 1, why: 'The light intensity is not only from the lamp.' },
+        { t: 'The carbon dioxide in the water is used up during the experiment.', ok: 1, why: 'It can become the limiting factor.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'An aquatic plant was used.', ok: 0, why: 'Its oxygen can be seen and collected, which is why it is chosen.' },
+        { t: 'The lamp was moved to change the light intensity.', ok: 0, why: 'That is the intended independent variable.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Put a glass tank of water between the lamp and the plant, or use an LED lamp.', ok: 1, why: 'It absorbs heat so the temperature stays constant.' },
+        { t: 'Work in a darkened room.', ok: 1, why: 'The lamp is then the only source of light.' },
+        { t: 'Add sodium hydrogencarbonate and let the plant adjust for a few minutes before each reading.', ok: 1, why: 'Carbon dioxide is not limiting and the rate is steady.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Count for a shorter time at each distance.', ok: 0, why: 'Small counts have a large percentage uncertainty.' },
+        { t: 'Use a different piece of plant for each distance.', ok: 0, why: 'The plant must be the same for a fair test.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Explain why measuring the volume of gas gives a more accurate rate than counting bubbles.', a: 'Bubbles are not all the same size, so the same number of bubbles can hold different volumes of gas. Fast bubbles are also easy to miscount. Drawing the gas into a capillary tube of known radius gives the volume (πr²l), which does not depend on bubble size.', marks: 2 },
       { q: 'Explain the shape of your graph in terms of limiting factors.', a: 'At low light intensity the rate rises as light intensity rises: light is the limiting factor, because the light-dependent stage cannot supply ATP and reduced NADP fast enough. At high light intensity the curve levels off. More light gives no increase, so another factor is limiting: carbon dioxide concentration or temperature, which limit the light-independent stage (the Calvin cycle).', marks: 4 },

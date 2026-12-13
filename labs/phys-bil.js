@@ -118,13 +118,26 @@ function analysis(b, o) {
 
 
     var S = makeScene(b, { control: { id: 'current', label: 'Current in the wire', type: 'range', min: -5, max: 5, step: .1, value: 0, unit: 'A', dp: 1 },
-      drag: { x: 52, y: 230, w: 160, h: 90 }, note: 'The supply knob and current control are synchronised.',
+      drag: { x: 44, y: 372, w: 126, h: 30 }, note: 'The supply knob and current control are synchronised.',
       draw: function (g, t, S, H) {
-        H.box(g, 315, 296, 205, 70, 11); H.box(g, 360, 221, 50, 62, 8); H.box(g, 455, 221, 50, 62, 8);
-        H.cyl(g, 432, 160, 8, 160, 'wire'); H.meter(g, 341, 315, 154, 'BALANCE', (S.value * .08 * .05 / 9.81 * 1000).toFixed(2), 'g');
-        H.box(g, 48, 235, 170, 66, 10); H.cyl(g, 74, 225, 112, 13, 'knob');
-        H.wire(g, [[432, 160], [400, 110], [280, 120], [140, 225]], '#b73737', 5); H.wire(g, [[432, 280], [400, 320], [220, 330], [122, 300]], '#20252b', 5);
-        A.leader(g, 'U-magnet', 527, 224, 492, 241, { size: 12, color: C.ink }); A.leader(g, 'Wire', 350, 144, 435, 176, { size: 12, color: C.gold }); A.leader(g, 'Balance', 538, 388, 473, 340, { size: 12, color: C.ink });
+        function scr(g, x, y, w, text, col) { A.rect(g, x, y, w, 24, '#06110f', 'rgba(0,0,0,.6)', 4); g.save(); g.font = '600 15px "JetBrains Mono", monospace'; g.fillStyle = col || '#65f7df'; g.shadowColor = C.teal; g.shadowBlur = 7; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + 12.5); g.restore(); }
+        var I = S.display, dm = S.value * .08 * .05 / 9.81 * 1000, kx = 44 + 126 * (I + 5) / 10, i, ph;
+        /* supply with a current control */
+        A.shadow(g, 112, 414, 90, 7, .35); A.box3(g, 30, 336, 156, 72, { d: 10, color: '#2f3a44' }); scr(g, 42, 346, 132, (I >= 0 ? '+' : '−') + Math.abs(S.value).toFixed(1) + ' A'); A.label(g, 'SUPPLY: current in the wire', 108, 396, { align: 'center', size: 8.5, color: '#c3ccd3' });
+        A.rect(g, 44, 380, 126, 6, '#12161a', 'rgba(255,255,255,.2)', 3); A.line(g, [[107, 376], [107, 390]], 'rgba(255,255,255,.5)', 1); A.ball(g, kx, 383, 8 + (S.dragging ? 1.5 : 0), C.gold);
+        /* top-pan balance with the magnet on it */
+        A.shadow(g, 360, 414, 120, 8, .38); A.box3(g, 262, 356, 196, 50, { d: 10, color: '#2f3a44' }); scr(g, 302, 368, 116, (dm >= 0 ? '+' : '−') + Math.abs(dm).toFixed(2) + ' g'); A.label(g, 'BALANCE (zeroed with no current)', 360, 398, { align: 'center', size: 8.5, color: '#c3ccd3' });
+        A.rect(g, 276, 340, 168, 7, A.metal(g, 0, 340, 0, 347), null, 3);
+        A.rect(g, 296, 316, 128, 24, A.grad(g, 0, 316, 0, 340, [[0, '#7d8993'], [1, '#2c343b']]), 'rgba(255,255,255,.2)', 3);
+        A.block(g, 296, 256, 34, 62, '#c0392b', 'N'); A.block(g, 390, 256, 34, 62, '#2b6fd6', 'S');
+        /* the clamped wire between the poles */
+        A.stand(g, 214, 196, 150, 284, 30); A.stand(g, 506, 196, 150, 284, -30);
+        A.line(g, [[244, 285.5], [476, 285.5]], 'rgba(0,0,0,.5)', 5); A.line(g, [[244, 284], [476, 284]], '#d9925a', 4);
+        A.wire(g, [[186, 356], [200, 320], [230, 296], [244, 284]], '#c0392b', 3.2, true); A.wire(g, [[476, 284], [560, 300], [600, 380], [420, 432], [150, 426], [140, 408]], '#20252b', 3.2, true);
+        if (Math.abs(I) > .05) { for (i = 0; i < 5; i++) { ph = ((t * .5 * (I > 0 ? 1 : -1) + i / 5) % 1 + 1) % 1; A.circle(g, 252 + ph * 216, 284, 2.4, '#ffe08a'); }
+          A.arrow(g, 360, I > 0 ? 300 : 268, 360, I > 0 ? 300 + Math.abs(I) * 8 : 268 - Math.abs(I) * 8, C.teal, 2.4); A.label(g, 'force on the magnet', 372, I > 0 ? 312 : 252, { size: 10.5, color: C.teal }); }
+        A.label(g, 'wire: 5.0 cm of it is in the field', 360, 236, { align: 'center', size: 11, color: C.ink });
+        A.label(g, 'Drag the supply control. The balance shows the change in reading.', 320, 26, { align: 'center', size: 13, color: C.ink });
       } });
     b.action('Record the force', function () {
       var F = .08 * S.value * .05;

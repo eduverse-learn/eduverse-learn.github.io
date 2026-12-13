@@ -308,6 +308,27 @@ L.add({
       if (!n) return '<span class="muted">When you have named a salt, your score appears here. Each salt is worth 2: one for the cation and one for the anion.</span>';
       return 'Score: <b>' + got + ' out of ' + (2 * n) + '</b> ions named correctly, from ' + n + ' unknown salt' + (n === 1 ? '' : 's') + '.';
     });
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 282, y: 92, w: 62, h: 236, tip: 'Touch the tube for the next step', onTap: function () { tapBtn('step'); } });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'A faint precipitate is hard to see in a dilute solution.', ok: 1, why: 'A positive result could be missed.' },
+        { t: 'Colours are judged by eye.', ok: 1, why: 'Pale colours, such as pale blue and white, are easy to confuse.' },
+        { t: 'Contaminated test-tubes or droppers can give a false positive.', ok: 1, why: 'An ion from an earlier test is detected.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The salt is soluble.', ok: 0, why: 'It has to dissolve for these tests to work.' },
+        { t: 'Two reagents were used.', ok: 0, why: 'Using both sodium hydroxide and ammonia is what separates similar ions.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use clean test-tubes and a fresh dropper for each reagent.', ok: 1, why: 'There is no carry-over between tests.' },
+        { t: 'Add the reagent drop by drop, then in excess, and record both observations.', ok: 1, why: 'Many ions are only told apart by what happens in excess.' },
+        { t: 'Compare with a known sample tested in the same way.', ok: 1, why: 'A reference makes the colours easier to judge.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Add a large volume of reagent straight away.', ok: 0, why: 'The first observation, before excess, would be missed.' },
+        { t: 'Taste the solution to confirm.', ok: 0, why: 'Never taste anything in a laboratory.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'A solution gives a pale blue precipitate with aqueous ammonia, which dissolves in excess to give a dark blue solution. Write an ionic equation for the formation of the precipitate and explain the change in excess.', a: 'Cu²⁺(aq) + 2OH⁻(aq) → Cu(OH)₂(s). In excess ammonia, ammonia molecules replace water and hydroxide ligands (ligand exchange) to form the soluble dark blue complex ion [Cu(NH₃)₄(H₂O)₂]²⁺(aq).', marks: 3 },
       { q: 'Explain why the precipitates from Al³⁺ and Zn²⁺ dissolve in excess aqueous sodium hydroxide but the precipitate from Mg²⁺ does not.', a: 'Aluminium hydroxide and zinc hydroxide are amphoteric: they react with excess OH⁻ to form soluble [Al(OH)₄]⁻ and [Zn(OH)₄]²⁻. Magnesium hydroxide is basic only, so it does not react with more alkali.', marks: 2 },

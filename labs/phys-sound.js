@@ -350,6 +350,29 @@ function tube(b) {
     h += '<br><br><b>Uncertainty.</b> Each resonance position can be judged to about ±0.2 cm, so (L₂ − L₁) is uncertain by ±0.4 cm. ' + (ok.length > 1 && hi > lo ? 'That is ' + (40 / lo).toFixed(1) + '% of your smallest difference (' + lo.toFixed(1) + ' cm) and ' + (40 / hi).toFixed(1) + '% of your largest (' + hi.toFixed(1) + ' cm).' : 'That is ' + (40 / lo).toFixed(1) + '% of your difference of ' + lo.toFixed(1) + ' cm.') + ' The frequency of a tuning fork is known very precisely, so λ and v have the same percentage uncertainty as (L₂ − L₁).';
     return h;
   });
+  b.work({ intro: 'Use your graph of wavelength against 1/f. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+    { id: 'v', q: 'Speed of sound in air, from the gradient of your λ against 1/f line', unit: 'm s⁻¹', dp: 0, tol: 0.04, need: 'Record L₁ and L₂ for three or more tuning forks first.', answer: function () { var f = b.fit('inv', 'lam'); return f && f.m > 0 ? f.m : null; }, how: 'v = fλ, so λ = v × (1/f). The gradient of λ against 1/f is v.' },
+    { id: 'lam', q: 'Wavelength for the first row of your table', unit: 'm', dp: 3, tol: 0.03, need: 'Record L₁ and L₂ first.', answer: function (rows) { var r = rows[0]; return r && r.L2 > r.L1 ? 2 * (r.L2 - r.L1) / 100 : null; }, how: 'The two resonances are half a wavelength apart: λ = 2(L₂ − L₁). Change it to metres.' },
+    { id: 'unc', q: 'Percentage uncertainty in (L₂ − L₁) for that row, taking each length as ±0.1 cm', unit: '%', dp: 2, tol: 0.06, abs: 0.05, need: 'Record L₁ and L₂ first.', answer: function (rows) { var r = rows[0]; return r && r.L2 > r.L1 ? 0.2 / (r.L2 - r.L1) * 100 : null; }, how: 'The difference of two readings, each ±0.1 cm, is uncertain by ±0.2 cm. Percentage = (0.2 ÷ (L₂ − L₁)) × 100.' }
+  ] });
+  b.evaluate({ parts: [
+    { head: 'Tick the limitations an examiner would accept', options: [
+      { t: 'It is hard to judge the exact position where the sound is loudest.', ok: 1, why: 'The resonance is spread over a few millimetres.' },
+      { t: 'The antinode is a little above the open end of the tube.', ok: 1, why: 'One length alone would give the wrong wavelength; the difference removes this end correction.' },
+      { t: 'The speed of sound depends on the temperature of the air.', ok: 1, why: 'The result only applies at the room temperature of the day.' },
+      { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+      { t: 'The tuning fork gives a single frequency.', ok: 0, why: 'A single known frequency is what is needed.' },
+      { t: 'Water is used to change the length.', ok: 0, why: 'Water makes the length easy to change and reflects the sound well.' }
+    ] },
+    { head: 'Tick the improvements an examiner would accept', options: [
+      { t: 'Find each resonance several times, approaching it from above and below, and take the mean.', ok: 1, why: 'It averages out the uncertainty in judging the loudest point.' },
+      { t: 'Use a microphone and an oscilloscope to find the position of maximum amplitude.', ok: 1, why: 'It does not depend on judging loudness by ear.' },
+      { t: 'Use the difference L₂ − L₁ and several frequencies, and plot a graph.', ok: 1, why: 'The end correction cancels and random errors are averaged.' },
+      { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+      { t: 'Use only the first resonance.', ok: 0, why: 'The end correction would then not cancel.' },
+      { t: 'Strike the tuning fork harder.', ok: 0, why: 'Loudness does not change the frequency or the resonance length.' }
+    ] }
+  ] });
   b.questions([
     { q: 'Explain how a stationary wave is formed in the air column.', a: 'The sound wave from the fork travels down the tube and is reflected at the water surface. The reflected wave and the incident wave have the same frequency and speed and travel in opposite directions, so they superpose. This gives a stationary wave with a displacement node at the water surface and an antinode near the open end. The sound is loud when the length of the column fits this pattern.', marks: 3 },
     { q: 'Explain why the wavelength is found from λ = 2(L₂ − L₁) and not from λ = 4L₁.', a: 'The antinode is not exactly at the rim of the tube but a small distance e above it (the end correction). So L₁ + e = λ/4 and L₂ + e = 3λ/4. Using 4L₁ ignores e and gives a wavelength that is too small. Subtracting the two equations removes e: L₂ − L₁ = λ/2.', marks: 2 },

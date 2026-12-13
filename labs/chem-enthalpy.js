@@ -244,6 +244,32 @@ L.add({
       return h;
     });
 
+    /* parts of the apparatus the student can touch: each one does the same as a button below the bench */
+    function tapBtn(id) { var el = document.getElementById('lb-' + id); if (el && !el.disabled) el.click(); else b.note('That step is not ready yet. The buttons below the bench show what to do next.'); }
+    b.hotspot({ x: 84, y: 226, w: 50, h: 120, tip: 'Touch to add this to the cup', onTap: function () { tapBtn('add'); } });
+    b.work({ intro: 'Use your latest run. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'dT', q: 'Size of the temperature change in your latest run', unit: '°C', dp: 1, tol: 0.03, abs: 0.15, need: 'Record the temperature before and after adding first.', answer: function (rows) { var R = analyse(rows).filter(function (x) { return x.ok; }).pop(); return R ? Math.abs(R.dT) : null; }, how: 'ΔT = highest (or lowest) temperature reached − temperature just before adding.' },
+      { id: 'q', q: 'Energy transferred to or from the solution, q = mcΔT (c = 4.18 J g⁻¹ K⁻¹)', unit: 'J', dp: 0, tol: 0.04, need: 'Record the temperature before and after adding first.', answer: function (rows) { var R = analyse(rows).filter(function (x) { return x.ok; }).pop(); return R ? R.q : null; }, how: 'q = mcΔT, where m is the mass of solution in grams (1 cm³ of solution is taken as 1 g).' },
+      { id: 'dH', q: 'Enthalpy change of the reaction, with its sign', unit: 'kJ mol⁻¹', dp: 1, tol: 0.05, need: 'Record the temperature before and after adding first.', answer: function (rows) { var R = analyse(rows).filter(function (x) { return x.ok; }).pop(); return R ? R.dH : null; }, how: 'ΔH = −q ÷ n, in kJ per mole of the limiting reagent. It is negative if the temperature rose (exothermic).' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'Energy is transferred to or from the surroundings.', ok: 1, why: 'The temperature change measured is smaller than the true one.' },
+        { t: 'The cup and the thermometer also absorb some energy.', ok: 1, why: 'Their heat capacity is ignored in q = mcΔT.' },
+        { t: 'The solution is assumed to have the density and specific heat capacity of water.', ok: 1, why: 'This is only an approximation.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'Polystyrene is a poor conductor.', ok: 0, why: 'That is why it is used: it reduces heat loss.' },
+        { t: 'The reaction is exothermic.', ok: 0, why: 'This is a property of the reaction, not a limitation.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Record the temperature every 30 s and extrapolate the cooling line back to the time of mixing.', ok: 1, why: 'It corrects for energy lost while the reaction is happening.' },
+        { t: 'Use a lid and a second cup or a beaker round the polystyrene cup.', ok: 1, why: 'Less energy is exchanged with the surroundings.' },
+        { t: 'Use a thermometer reading to 0.1 °C, or a temperature probe.', ok: 1, why: 'The percentage uncertainty in ΔT is smaller.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a glass beaker so the thermometer is easier to see.', ok: 0, why: 'Glass conducts and absorbs more energy than polystyrene.' },
+        { t: 'Use smaller volumes of solution.', ok: 0, why: 'The temperature change is the same but heat loss matters more.' }
+      ] }
+    ] });
     b.questions(AL ? [
       { q: 'Explain why the line through the later readings is extrapolated back to the time of mixing.', a: 'The reaction and the mixing take time, and heat is lost to the surroundings while the temperature is rising, so the highest temperature recorded is lower than the temperature that would be reached if the reaction were instantaneous. Extrapolating the cooling line back to the time of mixing estimates that temperature, so it corrects ΔT for the heat lost.', marks: 3 },
       { q: 'State two assumptions made when q = mcΔT is used in this experiment.', a: 'Any two from: the solution has the same specific heat capacity as water (4.18 J g⁻¹ K⁻¹); its density is 1.00 g cm⁻³, so 50 cm³ has a mass of 50 g; the heat capacity of the cup and thermometer is negligible; no heat is exchanged with the surroundings.', marks: 2 },

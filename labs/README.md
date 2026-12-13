@@ -62,6 +62,14 @@ Results
   the student's own gradient, final value or percentage uncertainty against their readings.
 - `b.evaluate({ parts: [{ head, options: [{ t, ok, why }] }] })`: the student ticks the limitations and improvements an examiner accepts.
 - `b.raw()` gives the rows as recorded; `b.update(i, patch)` changes a row (for a repeat reading).
+- `b.hotspot({ x, y, w, h, tip, onTap })` (or `rect()` returning the box): a part of the apparatus the student can touch.
+  It shows a faint gold outline, glows on hover with its tip, and runs `onTap`. Use it so every button also has a
+  matching place on the apparatus.
+- `b.fit(x, y, { origin, filter })`: the best-fit line through the student's rows, for `b.work` answers.
+- `b.scene({ bench: y })` moves the back edge of the bench drawn behind the stage; `b.scene({ bench: false })` leaves
+  only the lit wall; `b.scene(false)` turns the backdrop off.
+- Shaded parts for bench layouts: `A.supply`, `A.post`, `A.board`, `A.can`, `A.box3`, `A.ball`, `A.wire`, `A.shadow`,
+  `A.glint`, `A.grad`, `A.metal`. See `labs/phys-emf.js` for a circuit laid out as real apparatus.
 - `b.questions([{ q, a, marks }])`: examiner questions with answers the student can reveal.
 - `b.panel(title, 'left'|'right')` returns an empty box for anything else.
 - `b.onChange = function (rows) {...}` is called whenever the table changes (a reading added, deleted or cleared).

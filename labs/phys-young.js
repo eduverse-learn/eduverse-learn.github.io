@@ -80,28 +80,35 @@ L.add({
       A.label(g, 'sleeve / mm', px + 14, yc + 38, { size: 10 }); A.label(g, 'thimble', edge + 75, yc + 70, { align: 'center', size: 10 });
       A.label(g, 'One turn of the thimble = 0.50 mm = 50 divisions', px + pw / 2, py + ph - 14, { align: 'center', size: 10.5 });
     }
+    var hov = '';
+    b.scene({ bench: false });
     b.draw(function (g) {
       var M = MATS[mat], wy = 104, by = 126, mx = 370 + sDisp / 300 * 140, y = 164, i;
-      A.line(g, [[10, 398], [630, 398]], C.faint, 1);
-      A.rect(g, 30, by + 10, 8, 262, 'rgba(138,106,69,.5)'); A.rect(g, 514, by + 10, 8, 262, 'rgba(138,106,69,.5)'); A.rect(g, 22, by, 510, 10, C.wood);
-      A.label(g, 'bench', 60, by + 24, { size: 10 });
+      /* the floor, and a bench with a top face, a front edge and two legs */
+      A.rect(g, 0, 388, 640, 22, A.grad(g, 0, 388, 0, 410, [[0, '#2a2420'], [1, '#141110']])); A.line(g, [[0, 388], [640, 388]], 'rgba(235,195,145,.14)', 1.4);
+      A.shadow(g, 286, 392, 280, 8, .35);
+      A.rect(g, 30, by + 10, 9, 262, A.grad(g, 30, 0, 39, 0, [[0, '#a07c50'], [.4, '#7a5c38'], [1, '#3d2c18']])); A.rect(g, 514, by + 10, 9, 262, A.grad(g, 514, 0, 523, 0, [[0, '#a07c50'], [.4, '#7a5c38'], [1, '#3d2c18']]));
+      g.save(); g.fillStyle = A.grad(g, 0, by - 14, 0, by, [[0, '#8f6e46'], [1, '#b98d57']]); g.beginPath(); g.moveTo(22, by); g.lineTo(44, by - 14); g.lineTo(554, by - 14); g.lineTo(532, by); g.closePath(); g.fill(); g.restore();
+      A.rect(g, 22, by, 510, 11, A.grad(g, 0, by, 0, by + 11, [[0, '#d9b57c'], [.2, '#a8804d'], [1, '#5f4526']])); A.line(g, [[22, by + .5], [532, by + .5]], 'rgba(255,235,200,.45)', 1);
+      A.label(g, 'bench', 60, by + 26, { size: 10 });
       /* G-clamp and wooden blocks */
-      A.line(g, [[49, 90], [49, 80], [24, 80], [24, 146], [49, 146], [49, 136]], C.metal, 3);
-      A.rect(g, 34, 90, 30, 12, C.wood, 'rgba(255,255,255,.25)'); A.rect(g, 34, 106, 30, 20, C.wood, 'rgba(255,255,255,.25)');
+      A.wire(g, [[49, 90], [49, 80], [24, 80], [24, 146], [49, 146], [49, 136]], '#9aa6b1', 4);
+      A.block(g, 34, 90, 30, 12, '#a8804d'); A.block(g, 34, 106, 30, 20, '#a8804d');
       A.leader(g, 'wooden blocks in a G-clamp', 80, 34, 52, 88);
       /* fixed scale, pulley, tray */
       A.ruler(g, 370, wy + 2, 140, { max: 300, major: 50, minor: 10 });
       A.label(g, 'fixed scale / mm', 440, by + 21, { align: 'center', size: 11 });
-      A.rect(g, 528, 108, 16, 8, C.metal); A.circle(g, 546, 116, 12, '#141a22', C.metal); A.circle(g, 546, 116, 2, C.metal);
+      A.rect(g, 528, 108, 16, 8, A.metal(g, 0, 108, 0, 116)); A.ball(g, 546, 116, 12, '#6d7a85'); A.circle(g, 546, 116, 8, null, 'rgba(0,0,0,.35)'); A.circle(g, 546, 116, 2.4, '#e3e9ee');
       A.leader(g, 'pulley', 584, 84, 553, 105);
-      A.rect(g, 526, 386, 66, 12, C.dark, C.metal, 2); A.label(g, 'tray', 598, 392, { size: 11 });
+      A.box3(g, 524, 386, 68, 12, { d: 8, color: '#3b4650' }); A.label(g, 'tray', 600, 392, { size: 11 });
       if (broken) {
         A.line(g, [[64, wy], [150, wy + 6], [232, by - 2], [262, by - 1]], M.col, 1.6);
         A.rect(g, 540, 380, 36, 4, C.metal); A.mass(g, 548, 369, 40, 11, ''); A.mass(g, 566, 358, 34, 11, '');
         A.label(g, 'The wire has snapped. The masses fell into the tray.', 300, 160, { align: 'center', color: C.bad });
       } else {
         /* the wire, with a break to show that it is much longer than drawn */
-        A.line(g, [[64, wy], [210, wy]], M.col, 1.6); A.line(g, [[222, wy], [546, wy]], M.col, 1.6);
+        A.line(g, [[64, wy + 2], [210, wy + 2]], 'rgba(0,0,0,.45)', 2); A.line(g, [[222, wy + 2], [546, wy + 2]], 'rgba(0,0,0,.45)', 2);
+        A.line(g, [[64, wy], [210, wy]], M.col, 2); A.line(g, [[222, wy], [546, wy]], M.col, 2); A.line(g, [[64, wy - .8], [210, wy - .8]], 'rgba(255,255,255,.35)', .8); A.line(g, [[222, wy - .8], [546, wy - .8]], 'rgba(255,255,255,.35)', .8);
         A.line(g, [[207, wy + 7], [213, wy - 7]], C.dim, 1.2); A.line(g, [[219, wy + 7], [225, wy - 7]], C.dim, 1.2);
         g.save(); g.strokeStyle = M.col; g.lineWidth = 1.6; g.beginPath(); g.arc(546, 116, 12, -Math.PI / 2, 0); g.stroke(); g.restore();
         A.line(g, [[558, 116], [558, 158]], M.col, 1.6);
@@ -114,13 +121,25 @@ L.add({
         A.line(g, [[mx, wy - 10], [mx, wy + 4]], C.gold, 2); g.save(); g.fillStyle = C.gold; g.beginPath(); g.moveTo(mx, wy - 10); g.lineTo(mx + 9, wy - 14); g.lineTo(mx, wy - 18); g.closePath(); g.fill(); g.restore();
         A.leader(g, 'marker', mx + 30, 84, mx + 5, wy - 12, { color: C.gold });
         /* hanger and masses */
-        A.rect(g, 540, 158, 36, 4, C.metal);
-        for (i = 0; i < stack.length; i++) { if (stack[i] >= 500) { A.rect(g, 536, y, 44, 11, C.metal, 'rgba(255,255,255,.3)', 2); y += 12; } else { A.rect(g, 542, y, 32, 4, '#c3cbd5'); y += 5; } }
+        if (hov === 'hang') { g.save(); g.shadowColor = C.gold; g.shadowBlur = 14; A.rect(g, 528, 150, 60, Math.max(30, 22 + stack.length * 12), 'rgba(240,180,41,.05)', C.gold, 6); g.restore(); }
+        A.mass(g, 558, 158, 36, 4, '');
+        for (i = 0; i < stack.length; i++) { if (stack[i] >= 500) { A.mass(g, 558, y, 44, 11, ''); y += 12; } else { A.mass(g, 558, y, 32, 4, ''); y += 5; } }
+        /* spare masses on the bench: the student picks one up by touching it */
+        if (hov === 'm500' || hov === 'm100') { g.save(); g.shadowColor = C.gold; g.shadowBlur = 14; A.rect(g, hov === 'm500' ? 244 : 300, 106, hov === 'm500' ? 52 : 44, 22, 'rgba(240,180,41,.06)', C.gold, 5); g.restore(); }
+        A.mass(g, 270, 115, 44, 11, '0.5 kg'); A.mass(g, 322, 122, 32, 4, ''); A.mass(g, 322, 117, 32, 4, ''); A.mass(g, 322, 112, 32, 4, '');
+        A.label(g, 'touch a spare mass to add it', 222, 150, { align: 'center', size: 11, color: C.gold });
         A.label(g, 'hanger\n+ masses', 586, 166, { size: 11 });
         if (dShown != null) { var ix = [100, 160, 250, 310, 180, 340][place]; A.line(g, [[ix - 5, wy - 7], [ix - 5, wy + 9], [ix + 5, wy + 9], [ix + 5, wy - 7]], C.violet, 2.2); A.line(g, [[ix, wy + 10], [ix, 178]], 'rgba(181,140,255,.45)', 1, [3, 4]); }
         A.zoom(g, 56, 196, { value: sDisp, minor: 1, major: 10, unit: 'mm', title: 'Marker on the scale', w: 120, h: 190, divs: 20, color: C.gold });
       }
       micrometer(g, 210, 178);
+      if (g.canvas) g.canvas.style.cursor = hov ? 'pointer' : 'default';
+    });
+    b.onPointer(function (x, y, kind) {
+      var h = broken ? '' : x >= 244 && x <= 296 && y >= 100 && y <= 132 ? 'm500' : x >= 300 && x <= 344 && y >= 100 && y <= 132 ? 'm100' : x >= 526 && x <= 592 && y >= 146 && y <= 300 ? 'hang' : '';
+      if (kind === 'move') { if (h !== hov) { hov = h; b.redraw(); } return; }
+      if (kind !== 'down' || !h) return;
+      if (h === 'm500') add(500); else if (h === 'm100') add(100); else if (stack.length) rem.click(); else b.note('The hanger has no masses on it yet. Touch a spare mass on the bench to add one.');
     });
 
     function snap() { broken = true; stack = []; moving = false; gen++; b.note('The wire has snapped. This is why you wear safety goggles and keep a tray under the masses. Your readings are still in the table. Press “Start again” to fit a new wire.', 'bad'); }
@@ -209,7 +228,32 @@ L.add({
         (pg != null ? ' Adding the percentages gives ' + (2 * pd + pg + pL).toFixed(0) + '%, so E = (' + (E / 1e11).toFixed(2) + ' ± ' + (E / 1e11 * (2 * pd + pg + pL) / 100).toFixed(2) + ') × 10¹¹ Pa.' : '');
       if (o.n < 3) out += ' <span class="muted">Take at least three or four diameter readings at different places.</span>';
       return out;
-    });
+    }, { hide: true, when: function (rows) { var o = stats(), f = fitFx(rows); return !!(o && o.n && o.L != null && o.z != null && f && f.m > 0); } });
+    /* the straight-line region of F against x: what the student's own working is checked against */
+    function fitFx(rows) { var pts = [], kinds = {}; rows.forEach(function (r) { if (!r.nl && isFinite(r.x) && isFinite(r.F)) { pts.push({ x: r.x, y: r.F }); kinds[(+r.x).toFixed(3)] = 1; } }); return Object.keys(kinds).length >= 3 ? b.linfit(pts) : null; }
+    b.work({ intro: 'Use your graph of force against extension (straight-line region). Work each one out on paper first, as you would in the exam.', items: [
+      { id: 'grad', q: 'Gradient of your F against x line', unit: 'N mm⁻¹', dp: 2, tol: 0.06, need: 'Record the scale reading for three or more loads first.', answer: function (rows) { var f = fitFx(rows); return f && f.m > 0 ? f.m : null; }, how: 'Gradient = change in F ÷ change in x, from two points far apart on the straight part of the line.' },
+      { id: 'E', q: 'Young modulus of the wire, from your gradient, your mean diameter and your length', unit: '× 10¹¹ Pa', dp: 2, tol: 0.07, need: 'You need the diameter, the original length and scale readings for three or more loads.', answer: function (rows) { var o = stats(), f = fitFx(rows); return o && o.A && o.L != null && f && f.m > 0 ? f.m * 1e3 * o.L / o.A / 1e11 : null; }, how: 'E = stress ÷ strain = FL ÷ (Ax), so E = gradient × L ÷ A. Change the gradient to N m⁻¹ (× 1000) and use A = πd²/4 in m².' },
+      { id: 'unc', q: 'Percentage uncertainty in the cross-sectional area, taking the uncertainty in your mean diameter as ±0.01 mm', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Measure the diameter of the wire first.', answer: function () { var o = stats(); return o && o.d ? 0.01 / o.d * 200 : null; }, how: 'A depends on d², so the percentage uncertainty in A is twice that in d: 2 × (0.01 ÷ d) × 100.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The extension is small, so reading the marker to ±0.5 mm is a large percentage uncertainty.', ok: 1, why: 'This is why a long wire is used.' },
+        { t: 'The diameter is very small, and its percentage uncertainty is doubled in the area.', ok: 1, why: 'The diameter is usually the largest source of uncertainty in E.' },
+        { t: 'The wire may not be uniform along its length.', ok: 1, why: 'One diameter reading would not represent the whole wire.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The masses are too heavy to lift.', ok: 0, why: 'This is not a source of uncertainty in the result.' },
+        { t: 'The wire is too long.', ok: 0, why: 'A long wire gives a larger extension, which is easier to measure.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Measure the diameter with a micrometer at several places and in two directions, and take the mean.', ok: 1, why: 'It allows for a wire that is not uniform or round.' },
+        { t: 'Use a longer, thinner wire to give a larger extension for the same load.', ok: 1, why: 'The percentage uncertainty in the extension falls.' },
+        { t: 'Use a vernier scale or a travelling microscope to read the extension.', ok: 1, why: 'It reads to 0.1 mm or better.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Load the wire until it breaks to get more readings.', ok: 0, why: 'Readings beyond the limit of proportionality cannot be used to find E.' },
+        { t: 'Use a thicker wire.', ok: 0, why: 'A thicker wire stretches less, so the extension is harder to measure.' }
+      ] }
+    ] });
     b.questions([
       { q: 'Explain why the wire used is long and thin.', a: 'For a given stress the strain is fixed, so a longer wire gives a larger extension, which has a smaller percentage uncertainty when read on the scale. A thin wire has a small cross-sectional area, so a modest load gives a large enough stress to produce a measurable extension.', marks: 2 },
       { q: 'The diameter of a wire is (0.27 ± 0.01) mm. Calculate the percentage uncertainty in its cross-sectional area, and explain why the diameter is measured at several places.', a: 'Percentage uncertainty in d = 0.01 ÷ 0.27 × 100 = 3.7%. A = πd²/4 depends on d², so the percentage uncertainty in A is 2 × 3.7% = 7.4%. The wire may not be uniform or perfectly round, so readings at several places and in directions at right angles are averaged.', marks: 3 },

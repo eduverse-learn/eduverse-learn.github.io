@@ -219,6 +219,29 @@ L.add({
       });
       return out.length ? out.join('<br><br>') : '<span class="muted">Record readings at three or more angles of incidence. The best-fit line and your value of the refractive index then appear here.</span>';
     });
+    b.work({ intro: 'Use your sin i against sin r graph for the rectangular block of the material you used last. Work each one out on paper from your own table and graph first, as you would in the exam.', items: [
+      { id: 'n', q: 'Refractive index n of the material, from the gradient of sin i against sin r', unit: '', dp: 2, tol: 0.04, need: 'Record two or more angles for the rectangular block first.', answer: function (rows) { var last = rows.filter(function (r) { return r.shape !== 'semi'; }).pop(); if (!last) return null; var f = b.fit('sr', 'si', { origin: true, filter: function (r) { return r.shape !== 'semi' && r.mat === last.mat; } }); return f && f.m > 0 ? f.m : null; }, how: 'n = sin i ÷ sin r, so n is the gradient of the line through the origin.' },
+      { id: 'c', q: 'Critical angle of the material, calculated from your n', unit: '°', dp: 1, tol: 0.04, need: 'Record two or more angles for the rectangular block first.', answer: function (rows) { var last = rows.filter(function (r) { return r.shape !== 'semi'; }).pop(); if (!last) return null; var f = b.fit('sr', 'si', { origin: true, filter: function (r) { return r.shape !== 'semi' && r.mat === last.mat; } }); return f && f.m > 1 ? Math.asin(1 / f.m) * 180 / Math.PI : null; }, how: 'sin c = 1 ÷ n, so c = sin⁻¹(1 ÷ n).' },
+      { id: 'unc', q: 'Percentage uncertainty in the largest angle of refraction in your table, taking the protractor as ±1°', unit: '%', dp: 1, tol: 0.06, abs: 0.2, need: 'Record a reading first.', answer: function (rows) { var top = 0; rows.forEach(function (r) { if (r.r > top) top = +r.r; }); return top > 0 ? 1 / top * 100 : null; }, how: 'Percentage uncertainty = (1 ÷ r) × 100. It is smaller for large angles, which is why they are used.' }
+    ] });
+    b.evaluate({ parts: [
+      { head: 'Tick the limitations an examiner would accept', options: [
+        { t: 'The ray has a width, so it is hard to mark its centre.', ok: 1, why: 'The angle read depends on which edge of the ray is used.' },
+        { t: 'The protractor only reads to the nearest degree.', ok: 1, why: '±1° is a large percentage of a small angle.' },
+        { t: 'It is hard to draw the normal exactly at 90° to the block.', ok: 1, why: 'Every angle is measured from the normal.' },
+        { t: 'Human error.', ok: 0, why: 'Too vague: say which reading was hard to take and why.' },
+        { t: 'The block is transparent.', ok: 0, why: 'It has to be transparent for the experiment to work.' },
+        { t: 'Light travels in straight lines.', ok: 0, why: 'This is why rays can be traced; it is not a limitation.' }
+      ] },
+      { head: 'Tick the improvements an examiner would accept', options: [
+        { t: 'Use a narrower beam, for example from a laser or a single slit.', ok: 1, why: 'The centre of the ray is easier to mark.' },
+        { t: 'Use large angles of incidence.', ok: 1, why: 'The percentage uncertainty in each angle is smaller.' },
+        { t: 'Mark the ray with points far apart and join them with a ruler.', ok: 1, why: 'The direction of the ray is drawn more accurately.' },
+        { t: 'Be more careful.', ok: 0, why: 'Too vague: name a method or a piece of apparatus.' },
+        { t: 'Use a thinner block.', ok: 0, why: 'The refracted ray inside the block would be shorter and harder to measure.' },
+        { t: 'Measure the angles from the surface of the block.', ok: 0, why: 'Angles of incidence and refraction are measured from the normal.' }
+      ] }
+    ] });
     b.questions(lvA ? [
       { q: 'Explain why the ray is not bent when it enters the semicircular block through the curved face.', a: 'The ray is aimed at the centre of the flat face, so it travels along a radius. A radius meets the curved surface at 90°, so the angle of incidence there is 0° and the ray does not change direction (it only slows down).', marks: 2 },
       { q: 'State the two conditions needed for total internal reflection.', a: 'The light must be travelling in the material with the higher refractive index towards a material with a lower refractive index (for example from glass towards air), and the angle of incidence must be greater than the critical angle.', marks: 2 },
