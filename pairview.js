@@ -6,7 +6,7 @@
   var root = null, S = null;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function url(p) { return (window.EV && EV.pdfView) ? EV.pdfView(p) : p; }
-  var urls = [], tok = 0;
+  var urls = [], tok = 0, DF = null;
   function isPaid(p) { return /^paid\//.test(String(p || '')); }
   /* A paid paper opens through the signed-in loader; the temporary link is kept until the viewer closes. */
   function resolve(p) {
@@ -31,6 +31,9 @@
     '.pvPane iframe{flex:1;border:0;width:100%;background:#2a2d33}' +
     '.pvMsg{flex:1;display:grid;place-items:center;padding:20px;text-align:center;opacity:.85}' +
     '#pvRoot[data-mode="paper"] .pvPane.ms,#pvRoot[data-mode="ms"] .pvPane.qp{display:none}' +
+    /* Ask Knovo and the calculator stay on top of the viewer, and both can be dragged out of the way here */
+    'body.pvOpen:not(.signedOut) #dock{display:flex!important;z-index:10010;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}body.pvOpen #dock.drag{cursor:grabbing}' +
+    'body.pvOpen #calcFab{z-index:10009}body.pvOpen #calcPopup{z-index:10025}body.pvOpen .scrim{z-index:10020}body.pvOpen .sheet{z-index:10030}body.pvOpen .modal{z-index:10040}body.pvOpen .toast{z-index:10050}' +
     '#pvRoot[data-mode="stack"] .pvBody{flex-direction:column}#pvRoot[data-mode="stack"] .pvPane+.pvPane{border-left:0;border-top:2px solid #f0b429}';
   function build() {
     if (root) return;
@@ -45,7 +48,7 @@
       var m = e.target.closest('[data-m]'); if (m) setMode(m.dataset.m);
       if (e.target.id === 'pvX') close();
     });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root && !root.hidden) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || !root || root.hidden) return; if (document.querySelector('.sheet.open,#calcPopup.open,.modal.open,.modal.on')) return; /* Esc closes Knovo or the calculator first */ close(); }, true);
   }
   function setMode(m) {
     root.dataset.mode = m;
@@ -70,8 +73,12 @@
     var narrow = window.matchMedia('(max-width:900px)').matches;
     setMode(narrow ? 'paper' : 'side');
     root.hidden = false; document.body.style.overflow = 'hidden';
+    document.body.classList.add('pvOpen');
+    var dock = document.getElementById('dock');
+    if (dock && window.EVFloaty) { if (!DF) DF = EVFloaty(dock, 'ev_dockpv_pos', { when: function () { return document.body.classList.contains('pvOpen'); } }); DF.reset(); }
   }
-  function close() { if (!root) return; tok++; urls.forEach(function (u) { URL.revokeObjectURL(u); }); urls = []; root.hidden = true; document.body.style.overflow = ''; root.querySelector('#pvQ').innerHTML = ''; root.querySelector('#pvM').innerHTML = ''; }
+  function close() { if (!root) return; document.body.classList.remove('pvOpen'); if (DF) DF.clear(); tok++; urls.forEach(function (u) { URL.revokeObjectURL(u); }); urls = []; root.hidden = true; document.body.style.overflow = ''; root.querySelector('#pvQ').innerHTML = ''; root.querySelector('#pvM').innerHTML = ''; }
+  window.addEventListener('resize', function () { if (DF && document.body.classList.contains('pvOpen')) DF.reset(); });
   window.EV = window.EV || {}; EV.openPair = open; EV.closePair = close;
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-pair]'); if (!t) return; e.preventDefault();

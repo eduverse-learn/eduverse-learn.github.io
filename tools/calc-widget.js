@@ -3,6 +3,31 @@
   if(window.__evCalcWidget)return;window.__evCalcWidget=1;
   var cs=document.currentScript,base=cs&&cs.src?cs.src.replace(/[^\/]*$/,''):'tools/';
   var URLS={sci:base+'calculator.html',gra:base+'graphing.html'};
+  /* Make a floating button draggable. A plain tap still clicks it; the place is remembered on this device under `key`.
+     opt.when() can limit dragging to certain screens (used for Ask Knovo inside the paper + mark scheme viewer). */
+  function floaty(el,key,opt){
+    opt=opt||{};var fd=null,moved=false,m=6;
+    function on(){return !opt.when||opt.when();}
+    function saved(){var p=null;try{p=JSON.parse(localStorage.getItem(key)||'null');}catch(e){}return p&&typeof p.x==='number'&&typeof p.y==='number'?p:null;}
+    function place(l,t,save){var w=el.offsetWidth||60,h=el.offsetHeight||46;
+      l=Math.min(Math.max(m,l),Math.max(m,innerWidth-w-m));t=Math.min(Math.max(m,t),Math.max(m,innerHeight-h-m));
+      el.style.left=l+'px';el.style.top=t+'px';el.style.right='auto';el.style.bottom='auto';
+      if(save){try{localStorage.setItem(key,JSON.stringify({x:(l+w/2)/innerWidth,y:(t+h/2)/innerHeight}));}catch(e){}}}
+    function clear(){el.style.left=el.style.top=el.style.right=el.style.bottom='';}
+    function reset(){var p=on()?saved():null;if(!p){clear();return;}place(p.x*innerWidth-(el.offsetWidth||60)/2,p.y*innerHeight-(el.offsetHeight||46)/2,false);}
+    el.addEventListener('pointerdown',function(e){if(e.button||!on())return;var r=el.getBoundingClientRect();fd={x:e.clientX,y:e.clientY,ox:e.clientX-r.left,oy:e.clientY-r.top,id:e.pointerId};moved=false;try{el.setPointerCapture(e.pointerId);}catch(x){}});
+    el.addEventListener('pointermove',function(e){if(!fd||e.pointerId!==fd.id)return;
+      if(!moved){if(Math.abs(e.clientX-fd.x)+Math.abs(e.clientY-fd.y)<8)return;moved=true;el.classList.add('drag');}
+      e.preventDefault();place(e.clientX-fd.ox,e.clientY-fd.oy,false);});
+    function end(){if(!fd)return;var was=moved;fd=null;el.classList.remove('drag');
+      if(was){var r=el.getBoundingClientRect();place(r.left,r.top,true);window.dispatchEvent(new Event('ev-float-moved'));}
+      setTimeout(function(){moved=false;},60);}
+    el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+    /* the click that ends a drag must not open anything */
+    document.addEventListener('click',function(e){if(moved&&el.contains(e.target)){moved=false;e.preventDefault();e.stopPropagation();}},true);
+    return {place:place,reset:reset,clear:clear};
+  }
+  window.EVFloaty=floaty;
   function init(){
     var css=document.createElement('style');
     css.textContent=
@@ -35,23 +60,18 @@
     function open(){pop.classList.add('open');fab.style.display='none';load(cur);}
     function close(){pop.classList.remove('open');fab.style.display='';fab.focus&&fab.focus();}
     /* the pill can be dragged anywhere on screen; a plain tap still opens the calculator. The place is remembered on this device. */
-    var KEY='ev_calcfab_pos',fd=null,moved=false;
-    function place(l,t,save){var w=fab.offsetWidth||60,h=fab.offsetHeight||46,m=6;
-      l=Math.min(Math.max(m,l),Math.max(m,innerWidth-w-m));t=Math.min(Math.max(m,t),Math.max(m,innerHeight-h-m));
-      fab.style.left=l+'px';fab.style.top=t+'px';fab.style.right='auto';fab.style.bottom='auto';
-      if(save){try{localStorage.setItem(KEY,JSON.stringify({x:(l+w/2)/innerWidth,y:(t+h/2)/innerHeight}));}catch(e){}}}
-    function restore(){var p=null;try{p=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
-      if(!p||typeof p.x!=='number'||typeof p.y!=='number')return;
-      place(p.x*innerWidth-(fab.offsetWidth||60)/2,p.y*innerHeight-(fab.offsetHeight||46)/2,false);}
-    fab.addEventListener('pointerdown',function(e){if(e.button)return;var r=fab.getBoundingClientRect();fd={x:e.clientX,y:e.clientY,ox:e.clientX-r.left,oy:e.clientY-r.top,id:e.pointerId};moved=false;try{fab.setPointerCapture(e.pointerId);}catch(x){}});
-    fab.addEventListener('pointermove',function(e){if(!fd||e.pointerId!==fd.id)return;
-      if(!moved){if(Math.abs(e.clientX-fd.x)+Math.abs(e.clientY-fd.y)<8)return;moved=true;fab.classList.add('drag');}
-      e.preventDefault();place(e.clientX-fd.ox,e.clientY-fd.oy,false);});
-    function endDrag(e){if(!fd)return;if(moved){var r=fab.getBoundingClientRect();place(r.left,r.top,true);}fd=null;fab.classList.remove('drag');setTimeout(function(){moved=false;},60);}
-    fab.addEventListener('pointerup',endDrag);fab.addEventListener('pointercancel',endDrag);
-    fab.addEventListener('click',function(e){if(moved){moved=false;e.preventDefault();e.stopPropagation();return;}open();});
-    window.addEventListener('resize',function(){if(fab.style.left)restore();});
-    restore();
+    var F=floaty(fab,'ev_calcfab_pos');
+    fab.addEventListener('click',open);
+    /* never sit under the Ask Knovo button: if the two overlap, the calculator steps aside */
+    function avoid(){var dock=document.getElementById('dock');if(!dock||fab.style.display==='none')return;
+      var a=fab.getBoundingClientRect(),d=dock.getBoundingClientRect(),g=8;if(!a.width||!d.width)return;
+      if(a.left>=d.right+g||a.right<=d.left-g||a.top>=d.bottom+g||a.bottom<=d.top-g)return;
+      var up=d.top-a.height-g-2,lf=d.left-a.width-g-2;
+      if(up>=6)F.place(a.left,up,false);else if(lf>=6)F.place(lf,a.top,false);else F.place(a.left,d.bottom+g+2,false);}
+    var rt=0;function refresh(){clearTimeout(rt);rt=setTimeout(function(){F.reset();avoid();},40);}
+    window.addEventListener('ev-float-moved',refresh);window.addEventListener('resize',refresh);window.addEventListener('hashchange',function(){setTimeout(refresh,120);});
+    try{new MutationObserver(refresh).observe(document.body,{attributes:true,attributeFilter:['class']});}catch(e){}
+    refresh();
     document.getElementById('calcClose').addEventListener('click',close);
     document.getElementById('calcMax').addEventListener('click',function(){pop.classList.toggle('max');if(pop.classList.contains('max')){pop.style.left='';pop.style.top='';pop.style.right='20px';pop.style.bottom='20px';}});
     pop.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click',function(){load(t.dataset.k);if(t.dataset.k==='gra'){pop.classList.add('max');pop.style.left='';pop.style.top='';pop.style.right='20px';pop.style.bottom='20px';}});});

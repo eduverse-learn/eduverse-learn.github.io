@@ -454,7 +454,7 @@ EV.render=function(){
   var navKey=/^(paperSubj|papers|store)$/.test(r.name)?'store':r.name;
   $$('#nav a,#tabbar a').forEach(function(a){a.classList.toggle('on',a.dataset.n===(a.parentNode.id==='tabbar'&&r.name==='home'?'home':navKey))});
   document.body.classList.toggle('inKnovo',r.name==='knovo');
-  document.body.classList.toggle('inMock',r.name==='mock'&&EV.mockRunning);
+  document.body.classList.toggle('inMock',!!(r.name==='mock'&&EV.mockRunning)); /* must be a real true/false: an undefined value makes toggle() flip the class on every render */
   EV.paintCtx();
   var sp=$('#subjPick');if(sp)sp.value=(r.o&&r.o.ref)||(r.name==='topic'?'olevel/math4024':'');
   EV.paintEdu();

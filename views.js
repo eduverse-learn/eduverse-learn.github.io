@@ -516,7 +516,8 @@ TAB.library=function(o,b){
     h+='<div class="stack" style="margin-top:20px;gap:26px">'+(paidCats.length?paidCats.map(function(c){return group(c,!pro);}).join(''):'<div class="empty"><b>No paid PDFs for this subject</b><span>Everything for '+esc(o.s.name)+' is free. Open the Free tab.</span></div>')+'</div>';
   }
   b.innerHTML=h;
-  b.addEventListener('click',function(e){var m=e.target.closest('[data-libmode]');if(m){EV.libMode=m.dataset.libmode;TAB.library(o,b);return;}var k=e.target.closest('[data-openmock]');if(k)EV.openMock(k.dataset.openmock);},{once:true});
+  /* one handler per render (assigned, not added): it must keep working after any other click on the page */
+  b.onclick=function(e){if(!b.querySelector('.libMode'))return;var m=e.target.closest('[data-libmode]');if(m){EV.libMode=m.dataset.libmode;TAB.library(o,b);return;}var k=e.target.closest('[data-openmock]');if(k)EV.openMock(k.dataset.openmock);};
 };
 TAB.tools=function(o,b){
   var acc=EV.accuracy(o.ref),ex=ST.exam[o.ref]||'';
