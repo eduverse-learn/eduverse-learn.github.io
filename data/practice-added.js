@@ -77,12 +77,22 @@
  ],
  "olevel/pak2059": [
   {
-   "t": "Pakistan Studies 2059 · Paper 1 — History and Culture of Pakistan · complete practice paper, all topics (mark scheme included)",
+   "t": "Pakistan Studies 2059 · Paper 1 — History and Culture of Pakistan · 2028–2030 syllabus · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 1 in one PDF · 4 questions · 100 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "f": "paid/PakistanStudies_OLevel_2059/2059_P1-2028_Complete-Paper_Practice.pdf"
+  },
+  {
+   "t": "Pakistan Studies 2059 · Paper 1 — History and Culture of Pakistan · 2026–2027 syllabus · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 1 in one PDF · 12 questions · 300 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/PakistanStudies_OLevel_2059/2059_P1_Complete-Paper_Practice.pdf"
   },
   {
-   "t": "Pakistan Studies 2059 · Paper 2 — Environment of Pakistan · complete practice paper, all topics (mark scheme included)",
+   "t": "Pakistan Studies 2059 · Paper 2 — The Environment of Pakistan · 2028–2030 syllabus · complete practice paper, all topics (mark scheme included)",
+   "d": "Whole Paper 2 in one PDF · 4 questions · 100 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
+   "f": "paid/PakistanStudies_OLevel_2059/2059_P2-2028_Complete-Paper_Practice.pdf"
+  },
+  {
+   "t": "Pakistan Studies 2059 · Paper 2 — Environment of Pakistan · 2026–2027 syllabus · complete practice paper, all topics (mark scheme included)",
    "d": "Whole Paper 2 in one PDF · 14 questions · 216 marks · original EduVerse practice questions covering the whole paper topic by topic · mark scheme below the questions",
    "f": "paid/PakistanStudies_OLevel_2059/2059_P2_Complete-Paper_Practice.pdf"
   }
