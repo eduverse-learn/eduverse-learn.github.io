@@ -15,7 +15,8 @@ const fs = require('fs'), path = require('path');
 
 /* ---------- helpers ---------- */
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/__(.+?)__/g, '<i>$1</i>').replace(/ {2,}/g, m => '&nbsp;'.repeat(m.length)).replace(/\n/g, '<br>');
+/* a run of three or more underscores is an answer blank, not italic markers */
+const fmt = s => esc(s).replace(/_{3,}/g, '\u0001').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/__(.+?)__/g, '<i>$1</i>').replace(/\u0001/g, '<span class="blank"></span>').replace(/ {2,}/g, m => '&nbsp;'.repeat(m.length)).replace(/\n/g, '<br>');
 let SHOW_AO = true;
 const EVAL_WORDS = /^(evaluate|assess|justify|advise|recommend|discuss|to what extent)/i;
 
@@ -102,6 +103,13 @@ function validate(doc, file) {
 }
 
 /* ---------- html ---------- */
+/* the command word is printed once: some questions already begin with it */
+function stem(p) {
+  const c = p.cmd && !/^choose$/i.test(p.cmd) ? String(p.cmd) : '';
+  let q = String(p.q || '');
+  if (c && q.slice(0, c.length).toLowerCase() === c.toLowerCase() && !/^\w/.test(q.slice(c.length))) q = q.slice(c.length).replace(/^\s+/, '');
+  return (c ? `<span class="cmd">${esc(c)}</span> ` : '') + fmt(q);
+}
 function stimulusHTML(st) {
   if (!st) return '';
   let h = '<div class="stim">';
@@ -162,6 +170,7 @@ p{margin:0 0 7px}
 .part .t{flex:1}
 .part .m{white-space:nowrap;font-weight:700;color:#0e1b33}
 .cmd{font-weight:700}
+.blank{display:inline-block;min-width:26mm;height:1em;border-bottom:1px solid #111;vertical-align:baseline}
 .stim{border-left:4px solid #c99a2e;background:#fbf8ef;padding:9px 13px;margin:6px 0 8px;font-size:9.8pt}
 .stimT{font-weight:800;margin-bottom:4px}
 .dt{border-collapse:collapse;margin:6px 0;font-size:9.4pt;width:auto;max-width:100%}
@@ -215,7 +224,7 @@ function html(doc, total) {
       const big = q.stimulus && ((q.stimulus.text || []).join(' ').length > 900);
       h += `<div class="q${big ? ' big' : ''}"><div class="qh"><span class="qn">${esc(q.id)}</span>${q.theme ? `<span class="theme">${esc(q.theme)}</span>` : ''}</div>${stimulusHTML(q.stimulus)}`;
       q.parts.forEach(p => {
-        h += `<div class="part"><span class="l">${esc(p.l || '')}</span><span class="t">${p.cmd && !/^choose$/i.test(p.cmd) ? `<span class="cmd">${esc(p.cmd)}</span> ` : ''}${fmt(p.q)}</span><span class="m">[${p.marks}]</span></div>`;
+        h += `<div class="part"><span class="l">${esc(p.l || '')}</span><span class="t">${stem(p)}</span><span class="m">[${p.marks}]</span></div>`;
       });
       h += '</div>';
     });
