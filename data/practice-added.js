@@ -1,4 +1,4 @@
-/* EduVerse — original practice papers (EduVerse-written, not Cambridge papers). One PDF per paper and topic group: question paper first, mark scheme below.
+/* EduVerse Practice Papers — original practice papers (EduVerse-written, not Cambridge or Pearson past papers). One PDF per paper and topic group: question paper first, mark scheme below.
    Files live in the private papers store (paid/…), like every other paid paper. Generated from the question files by tools/practice-papers. */
 (function () {
   var R = window.EV_RESOURCES = window.EV_RESOURCES || {};
@@ -815,7 +815,15 @@
   }
  ]
 };
+  /* These are EduVerse's own practice papers, not past papers. They are marked so the Papers area lists them in
+     their own group, and each title starts with "EduVerse Practice Paper". */
   Object.keys(ADD).forEach(function (k) {
+    ADD[k].forEach(function (it) {
+      it.practice = 1;
+      it.t = 'EduVerse Practice Paper · ' + String(it.t).replace(' · complete practice paper, all topics', '');
+      if (!/\((mark scheme included|questions with answers)\)$/.test(it.t)) it.t += ' (mark scheme included)';
+      it.d = String(it.d).replace('original EduVerse practice questions covering the whole paper topic by topic', 'original EduVerse questions covering every topic of the paper: not a past paper');
+    });
     R[k] = R[k] || {};
     var have = {}; (R[k].compiled || []).forEach(function (it) { have[it.f] = 1; });
     R[k].compiled = (R[k].compiled || []).concat(ADD[k].filter(function (it) { return !have[it.f]; }));
