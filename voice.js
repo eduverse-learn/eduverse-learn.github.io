@@ -108,7 +108,8 @@
       if (r.name === 'topic' && EV.DBTOPIC[r.id]) return 'the topic “' + EV.DBTOPIC[r.id].t.name + '”';
       if (r.name === 'level') { x = (EV.LEVELS || []).filter(function (L) { return L.slug === r.lk; })[0]; return x ? x.title : 'the subjects list'; }
     } catch (e) { }
-    return ({ study: 'the Study area', dashboard: 'your dashboard', plan: 'your study plan', technique: 'Exam technique', mistakes: 'your Mistakes notebook', knovo: 'the Knovo chat', papers: 'Past papers', ranks: 'the leaderboard', squad: 'your study squad', about: 'About EduVerse', qualifications: 'the list of qualifications', subjects: 'the subjects list', educator: 'the educator page', partner: 'the partner area', signin: 'the sign-in page' })[r.name] || 'the home page';
+    if (r.name === 'study') return 'the Study area' + (r.sec ? ' · ' + ({ recordings: 'Recordings', notes: 'Notes', experiments: 'Experiments' })[r.sec] : '');
+    return ({ dashboard: 'your dashboard', plan: 'your study plan', technique: 'Exam technique', mistakes: 'your Mistakes notebook', knovo: 'the Knovo chat', papers: 'Past papers', ranks: 'the leaderboard', squad: 'your study squad', about: 'About EduVerse', qualifications: 'the list of qualifications', subjects: 'the subjects list', educator: 'the educator page', partner: 'the partner area', signin: 'the sign-in page' })[r.name] || 'the home page';
   }
   EV.where = where;
   /* Knovo is told the page too (typed chat as well as voice), so "this page" and "here" make sense to it */
@@ -423,7 +424,9 @@
     }
     /* places */
     var PLACES = [
-      [/study (area|space|room)|\bmy (own )?notes\b|\bmy recordings?\b|\bmy experiments?\b|notes from (a |my )?recording|record (my|the|this|a) (lesson|lecture|class|teacher|professor)|upload (a |my )?recording/, '#study', 'the Study area'],
+      [/\bmy recordings?\b|recording notes|notes from (a |my )?recording|record (my|the|this|a) (lesson|lecture|class|teacher|professor)|upload (a |my )?recording/, '#study-recordings', 'Recordings in your Study area'],
+      [/\bmy (own )?notes\b|write (my |some |new )?notes|new notes/, '#study-notes', 'Notes in your Study area'], [/\bmy experiments?\b|create (an |my own |my )?experiment|make (an |my own )?experiment/, '#study-experiments', 'Experiments in your Study area'],
+      [/study (area|space|room)/, '#study', 'the Study area'],
       [/basket|\bcart\b/, '#store-basket', 'your basket'], [/revision (books?|packs?)|study notes|paid notes/, '#store-notes', 'Revision books'], [/knovo plans?|credits/, '#store-knovo', 'Knovo plans'],
       [/classrooms?/, '#store-classrooms', 'Classrooms'], [/\b(store|shop)\b/, '#store', 'the Store'], [/past papers?|\bpapers\b|topicals?/, '#papers', 'Past papers'],
       [/dashboard|my progress/, '#dashboard', 'your dashboard'], [/\b(plan|planner|schedule|timetable)\b/, '#plan', 'your study plan'], [/technique/, '#technique', 'Exam technique'],

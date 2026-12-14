@@ -428,6 +428,7 @@ EV.parse=function(){
   if(i>0){var pre=h.slice(0,i),rest=h.slice(i+1);
     if(pre==='level')return {name:'level',lk:rest};
     if(pre==='lab')return {name:'lab',arg:rest};
+    if(pre==='study'&&/^(recordings|notes|experiments)$/.test(rest))return {name:'study',sec:rest};
     if(pre==='papers'&&EV.BYSLUG[rest])return {name:'paperSubj',o:EV.BYSLUG[rest]};
     if(pre==='store'&&/^(knovo|classrooms|basket|labs|notes)$/.test(rest))return {name:'store',sec:rest};
     if(pre==='topic'&&EV.DBTOPIC[rest])return {name:'topic',id:rest};
