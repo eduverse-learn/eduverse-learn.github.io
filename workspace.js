@@ -428,7 +428,7 @@ function pdfLib(){if(window.pdfjsLib)return Promise.resolve();
 function markButtons(){if(!root)return;root.querySelectorAll('[data-mk]').forEach(function(b){b.classList.toggle('on',b.dataset.mk===MK.mode);if(b.dataset.mk==='move')b.hidden=!MK.shown;});
   var h=$('#wsMkHint',root);if(h)h.textContent=MK.mode==='box'?'Drag a box round the part you mean.':MK.mode==='hl'?'Run the highlighter over the part you mean.':MK.mode==='move'?'Scrolling. Choose Box or Highlighter to mark.':'Box or highlight a part of the paper, then ask Knovo about it.';
   var sc=$('#wsMkScroll',root);if(sc)sc.classList.toggle('move',MK.mode==='move');}
-function markReset(){MK.tok++;if(MK.doc){try{MK.doc.destroy();}catch(e){}}MK.doc=null;MK.pages=[];MK.sel=null;MK.shown=false;MK.mode='view';if(MK.io){MK.io.disconnect();MK.io=null;}markButtons();}
+function markReset(){MK.tok++;MK.textP=null;MK.textDoc=null;if(MK.doc){try{MK.doc.destroy();}catch(e){}}MK.doc=null;MK.pages=[];MK.sel=null;MK.shown=false;MK.mode='view';if(MK.io){MK.io.disconnect();MK.io=null;}markButtons();}
 function initMarkUI(){$('#wsMk',root).addEventListener('click',function(e){var b=e.target.closest('[data-mk]');if(b)setMark(b.dataset.mk);});}
 function setMark(mode){
   if(!S)return;
@@ -541,6 +541,73 @@ EV.wsTitle=function(){return root&&!root.hidden&&S?S.title:'';};
 /* a typed or spoken question goes to the workspace's own Knovo tab while the workspace is open */
 EV.wsAsk=function(t){if(!(root&&!root.hidden&&conv&&String(t||'').trim()))return false;if($('#wsSplit',root).classList.contains('focus'))root._setLayout('side');showPane('knovo');ask(t);return true;};
 EV.wsMark=function(mode){if(root&&!root.hidden)setMark(mode);};
+/* ---- for voice control: layout, tool tabs, and moving round the paper by page or by words ----
+   Page commands use the page-by-page view (the same one as Box / Highlighter, in its Scroll mode), because there
+   the workspace knows which page is on screen and can jump to any page. */
+function wsOn(){return !!(root&&!root.hidden&&S);}
+EV.wsHasPaper=function(){return wsOn()&&!/^notes:/.test(S.path);};
+EV.wsLayout=function(l){if(!wsOn())return '';if(l){if(l==='side'&&window.matchMedia('(max-width:900px) and (orientation:portrait)').matches)l='stack';root._setLayout(l);}return $('#wsSplit',root).dataset.layout||'';};
+EV.wsPane=function(p){if(!wsOn())return false;var b=root.querySelector('.wsTabs button[data-p="'+p+'"]');if(!b||b.hidden)return false;if($('#wsSplit',root).classList.contains('focus'))root._setLayout('side');showPane(p);return true;};
+function pagesReady(){
+  if(!EV.wsHasPaper())return Promise.reject(new Error('nopaper'));
+  if($('#wsSplit',root).classList.contains('tools'))EV.wsLayout('side');
+  var tries=0;
+  return new Promise(function(ok,no){(function wait(){
+    if(!wsOn())return no(new Error('closed'));
+    var sc=$('#wsMkScroll',root);
+    if(sc&&MK.doc)return ok(sc);
+    if(!MK.shown&&S.url)setMark('move');          /* opens the page-by-page view */
+    if(++tries>120)return no(new Error('slow'));
+    setTimeout(wait,150);})();});
+}
+function pageNow(sc){var top=sc.getBoundingClientRect().top+sc.clientHeight*0.35,cur=1;sc.querySelectorAll('.wsMkPage').forEach(function(d){if(d.getBoundingClientRect().top<=top)cur=+d.dataset.p;});return cur;}
+function pageGo(sc,n){var d=sc.querySelector('.wsMkPage[data-p="'+n+'"]');if(d)sc.scrollTop+=d.getBoundingClientRect().top-sc.getBoundingClientRect().top-6;}
+function pageTexts(){
+  if(MK.textP&&MK.textDoc===MK.doc)return MK.textP;
+  var doc=MK.doc,out=[],i=1;MK.textDoc=doc;
+  MK.textP=(function next(){if(i>doc.numPages)return Promise.resolve(out);
+    return doc.getPage(i).then(function(pg){return pg.getTextContent();}).then(function(tc){out[i]=tc.items.map(function(x){return x.str;}).join(' ').replace(/\s+/g,' ').toLowerCase();i++;return next();},function(){out[i]='';i++;return next();});})();
+  return MK.textP;
+}
+/* what: a page number, or 'next' | 'prev' | 'first' | 'last' | 'contents' | 'now'. Resolves {page,total} or {page:0,total,why}. */
+EV.wsPage=function(what){
+  return pagesReady().then(function(sc){
+    var total=MK.doc.numPages,cur=pageNow(sc),n=cur;
+    if(what==='now')return {page:cur,total:total};
+    if(what==='next')n=cur+1;else if(what==='prev')n=cur-1;else if(what==='first')n=1;else if(what==='last')n=total;
+    else if(what==='contents')return pageTexts().then(function(tx){var k,lim=Math.min(total,10);
+      /* EduVerse books call it "In this part" or "In this book"; other PDFs say "Contents" at the top of the page */
+      for(k=1;k<=lim;k++)if(/\b(table of contents|in this (part|book|pack|guide|booklet)|chapters? in this|what is in this)\b/.test(tx[k]||'')){pageGo(sc,k);return {page:k,total:total};}
+      for(k=1;k<=lim;k++)if(/\bcontents\b/.test((tx[k]||'').slice(0,300))){pageGo(sc,k);return {page:k,total:total};}
+      return {page:0,total:total,why:'nocontents'};});
+    else n=Math.round(Number(what));
+    if(!(n>=1&&n<=total))return {page:0,total:total,why:'range',asked:n};
+    pageGo(sc,n);return {page:n,total:total};
+  });
+};
+/* jump to the next page that mentions these words (all of them); wraps round to the start */
+EV.wsFind=function(text){
+  var words=String(text||'').toLowerCase().replace(/[^a-z0-9\s.-]/g,' ').split(/\s+/).filter(function(w){return w.length>1&&!/^(the|of|and|on|in|to|for|about|an|is|are)$/.test(w);});
+  return pagesReady().then(function(sc){
+    if(!words.length)return {page:0,total:MK.doc.numPages,why:'empty'};
+    return pageTexts().then(function(tx){
+      var total=MK.doc.numPages,cur=pageNow(sc),hits=[],k;
+      /* "chapter 14" and "section 12.2" look for the heading itself ("14 · Temperature", "12.2 Centripetal…"), not for any 14 */
+      var m=/^(chapter|unit|topic|section|part)\s+(\d+(?:\.\d+)*)$/.exec(words.join(' ')),re=null;
+      if(m){var num=m[2].replace(/\./g,'\\.');re=new RegExp('\\b'+m[1]+'\\s+'+num+'(?![\\d.])|(?:^|\\s)'+num+(m[2].indexOf('.')>=0?'\\s+[a-z(]':'\\s*·\\s'));}
+      function has(k,all){var t=tx[k]||'',n=0;if(re)return re.test(t);words.forEach(function(w){if(t.indexOf(w)>=0)n++;});return all?n===words.length:n>=Math.ceil(words.length*0.6);}
+      function isContents(k){var t=tx[k]||'';return k<=10&&(/\b(table of contents|in this (part|book|pack|guide|booklet)|chapters? in this)\b/.test(t)||/\bcontents\b/.test(t.slice(0,300)));}
+      for(k=1;k<=total;k++)if(has(k,true))hits.push(k);
+      if(!hits.length&&!re)for(k=1;k<=total;k++)if(has(k,false))hits.push(k);
+      if(!hits.length)return {page:0,total:total,why:'notfound'};
+      /* the contents page lists everything, so it is only the answer when nothing else mentions it */
+      var real=hits.filter(function(x){return !isContents(x);});if(real.length)hits=real;
+      var nx=hits.filter(function(x){return x>cur;})[0]||hits[0];
+      pageGo(sc,nx);return {page:nx,total:total,count:hits.length};
+    });
+  });
+};
+EV.wsScroll=function(dir){if(!EV.wsHasPaper())return false;var sc=$('#wsMkScroll',root);if(!sc)return false;sc.scrollBy({top:dir*sc.clientHeight*0.8,behavior:'smooth'});return true;};
 
 /* ---------------- Open / close ---------------- */
 function openWs(path,title,ms,tab){
@@ -554,6 +621,7 @@ function openWs(path,title,ms,tab){
   showPane(tab==='chk'&&S.ms&&EV.checker?'chk':'knovo');resetKnovo();loadWork();loadPaper();
   if(/^notes:/.test(S.path)){root._setLayout('tools');showPane('sheet');}
   setTimeout(sizeSheet,60);
+  try{document.dispatchEvent(new CustomEvent('ev-ws-open',{detail:{path:S.path}}));}catch(e){}
 }
 function closeWs(){
   if(!root)return;saveNow();root.hidden=true;document.body.style.overflow='';
@@ -563,7 +631,7 @@ function closeWs(){
 }
 EV.openWorkspace=openWs;EV.closeWorkspace=closeWs;
 document.addEventListener('click',function(e){
-  var t=e.target.closest('[data-ws]');if(t){e.preventDefault();openWs(t.dataset.ws,t.dataset.wst,t.dataset.wsms,t.dataset.wstab);}
+  var t=e.target.closest('button[data-ws],a[data-ws]');if(t){e.preventDefault(); /* only real Workspace buttons: the partner workshop form also carries data-ws */openWs(t.dataset.ws,t.dataset.wst,t.dataset.wsms,t.dataset.wstab);}
 });
 window.addEventListener('pagehide',function(){if(S)saveNow();});
 })();
