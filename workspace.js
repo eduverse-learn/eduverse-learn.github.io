@@ -32,6 +32,7 @@ var CSS='\
 .wsTools{flex:1 1 0;background:var(--deck,#0b0e12)}\
 .wsPaper iframe,.wsPaper .wsMsg{flex:1;width:100%;border:0;background:#2a2d33}\
 .wsPaperIn{flex:1;min-height:0;display:flex;flex-direction:column}\
+.wsTy{gap:6px}.wsTy select,.wsTy input{border:1px solid var(--rim2,rgba(255,255,255,.14));background:var(--deck2,#12171d);color:var(--ivory,#eceee8);border-radius:10px;padding:7px 9px;font:inherit;font-size:.82rem}.wsTy input{flex:1;min-width:120px}\
 .wsMk{flex:none;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;background:var(--deck,#0b0e12);border-bottom:1px solid var(--rim2,rgba(255,255,255,.14))}\
 .wsMk .mkLbl{color:var(--teal,#2fe0cd);font-size:.8rem;margin-right:2px;white-space:nowrap}.wsMk .mkHint{font-size:.76rem;color:var(--dim,#8b939c);flex:1;min-width:140px}\
 .wsMk .wsB{padding:5px 10px;font-size:.8rem}\
@@ -105,6 +106,7 @@ function build(){
         '<div class="wsTool"><button class="wsB on" data-t="pen">Pen</button><button class="wsB" data-t="hl">Highlighter</button><button class="wsB" data-t="er">Eraser</button><button class="wsB" data-t="move" title="Scroll the sheet with your finger">Scroll</button>'+
         '<button class="sw on" data-c="#9ec1ff" style="background:#9ec1ff" aria-label="Blue"></button><button class="sw" data-c="#ff7aa8" style="background:#ff7aa8" aria-label="Pink"></button><button class="sw" data-c="#5ee39a" style="background:#5ee39a" aria-label="Green"></button><button class="sw" data-c="#1a1a1a" style="background:#1a1a1a" aria-label="Black"></button>'+
         '<span class="sp"></span><button class="wsB" id="shUndo">Undo</button><button class="wsB" id="shClear">Clear page</button></div>'+
+        '<form class="wsTool wsTy" id="shType" autocomplete="off"><select id="shTyKind" aria-label="Kind of line"><option value="p">Text</option><option value="title">Title</option><option value="h">Heading</option><option value="li">Bullet point</option><option value="note">Sticky note</option></select><input id="shTyIn" maxlength="600" placeholder="Type a line, or say “Hey Knovo, start writing”" aria-label="Line to add to your notes"><button class="wsB gold">Add</button><button type="button" class="wsB" id="shTyUndo" title="Remove the last typed line">Undo line</button></form>'+
         '<div class="wsSheetWrap" id="shWrap"><div class="wsSheet"><canvas id="shCv"></canvas></div></div>'+
         '<div class="wsTool"><button class="wsB" id="shPrev">◀</button><span id="shPg">Page 1 of 1</span><button class="wsB" id="shNext">▶</button><button class="wsB" id="shAdd">+ New page</button><span class="sp"></span><span id="shSaved" class="wsNote" style="border:0;padding:0"></span><button class="wsB gold" id="shPdf">Save as PDF</button></div>'+
       '</div>'+
@@ -198,16 +200,19 @@ function initSheetUI(){
   $('#shPrev',root).onclick=function(){go(pageIdx-1);};$('#shNext',root).onclick=function(){go(pageIdx+1);};
   $('#shAdd',root).onclick=function(){PG.push([]);go(PG.length-1);queueSave();};
   $('#shPdf',root).onclick=savePdf;
+  $('#shType',root).addEventListener('submit',function(e){e.preventDefault();var i=$('#shTyIn',root),v=i.value.trim();if(!v)return;EV.wsTypist.add($('#shTyKind',root).value,v);i.value='';i.focus();});
+  $('#shTyUndo',root).onclick=function(){EV.wsTypist.undo();};
 }
 function go(i){pageIdx=Math.max(0,Math.min(PG.length-1,i));$('#shPg',root).textContent='Page '+(pageIdx+1)+' of '+PG.length;paintSheet();$('#shWrap',root).scrollTop=0;}
 function sizeSheet(){
   if(!cv||!PG)return;var w=Math.max(200,Math.round(cv.getBoundingClientRect().width||$('#shWrap',root).clientWidth-20));
   var dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(w*dpr);cv.height=Math.round(w*RATIO*dpr);paintSheet();
 }
-function drawPage(ctx,w,strokes,forPdf){
+function drawPage(ctx,w,strokes,forPdf,pi){
   var h=w*RATIO;ctx.fillStyle='#fffefb';ctx.fillRect(0,0,w,h);
   ctx.strokeStyle='#e4e1d6';ctx.lineWidth=Math.max(1,w/900);
   for(var y=w*0.075;y<h;y+=w*0.04){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  if(pi!=null&&TY&&TY.b.length)tyDraw(ctx,w,pi);
   /* strokes go on their own layer so the eraser removes ink but not the paper */
   var lay=document.createElement('canvas');lay.width=ctx.canvas.width;lay.height=ctx.canvas.height;
   var l=lay.getContext('2d'),k=ctx.canvas.width/w;l.setTransform(k,0,0,k,0,0);l.lineCap='round';l.lineJoin='round';
@@ -225,25 +230,26 @@ function paintSheet(){
   if(!cv||!PG)return;var w=cv.width/(Math.min(2,window.devicePixelRatio||1));var d=cv.width/w;
   cx.setTransform(d,0,0,d,0,0);
   /* on screen the sheet is white, so draw colours darkened too: keeps ink readable */
-  drawPage(cx,w,PG[pageIdx].map(function(s){return {t:s.t,c:darken(s.c),p:s.p};}),false);
+  drawPage(cx,w,PG[pageIdx].map(function(s){return {t:s.t,c:darken(s.c),p:s.p};}),false,pageIdx);
 }
 function queueSave(){clearTimeout(saveT);saveT=setTimeout(saveNow,500);}
 function saveNow(){
   if(!S)return;var o=readStore();o.docs=o.docs||{};
-  var has=PG.some(function(p){return p.length;});
-  if(has)o.docs[S.path]={title:S.title,t:Date.now(),pages:PG};else delete o.docs[S.path];
+  var has=PG.some(function(p){return p.length;})||!!(TY&&TY.b.length);
+  if(has){o.docs[S.path]={title:S.title,t:Date.now(),pages:PG};if(TY&&TY.b.length)o.docs[S.path].typed=TY;}else delete o.docs[S.path];
   var keys=Object.keys(o.docs).sort(function(a,b){return o.docs[b].t-o.docs[a].t;});keys.slice(20).forEach(function(k){delete o.docs[k];});
   var ok=writeStore(o);var sv=$('#shSaved',root);if(sv)sv.textContent=ok?(has?'Saved on this device':''):'Could not save (storage full)';
 }
 function loadWork(){
   var o=readStore(),d=o.docs&&o.docs[S.path];PG=(d&&d.pages&&d.pages.length)?d.pages:[[]];pageIdx=0;
+  TY=(d&&d.typed&&Array.isArray(d.typed.b))?d.typed:tyNew();
   $('#shSaved',root).textContent=d?'Restored your saved working':'';go(0);
 }
 /* ---- PDF writer: one JPEG page per sheet page ---- */
 function savePdf(){
-  var pages=PG.filter(function(p,i){return p.length||i===0;});
-  var W=1240,H=Math.round(W*RATIO),jobs=pages.map(function(strokes){
-    var c=document.createElement('canvas');c.width=W;c.height=H;drawPage(c.getContext('2d'),W,strokes,true);
+  var tyN=TY&&TY.b.length?tyLayout(1240).pages.length:0,pages=[];PG.forEach(function(p,i){if(p.length||i===0||i<tyN)pages.push(i);});
+  var W=1240,H=Math.round(W*RATIO),jobs=pages.map(function(pi){var strokes=PG[pi];
+    var c=document.createElement('canvas');c.width=W;c.height=H;drawPage(c.getContext('2d'),W,strokes,true,pi);
     var d=c.toDataURL('image/jpeg',0.88).split(',')[1],bin=atob(d),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;});
   var enc=function(s){var u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i)&255;return u;};
   var parts=[],len=0,offs=[];
@@ -273,7 +279,8 @@ function savePdf(){
 /* ---------------- Paper ---------------- */
 function loadPaper(){
   var host=$('#wsPaperIn',root),path=S.path;
-  markReset();
+  markReset();$('#wsMk',root).hidden=/^notes:/.test(path);$('#wsTab',root).hidden=/^notes:/.test(path);
+  if(/^notes:/.test(path)){host.innerHTML='<div class="wsMsg"><div><b>Notes workspace</b><br>No paper is open here. Write on the Working sheet, or say “Hey Knovo, start writing”.</div></div>';return;}
   if(S.url&&S.blob){URL.revokeObjectURL(S.url);S.url='';S.blob=false;}
   host.innerHTML='<div class="wsMsg" id="wsPaperMsg">Opening your paper… large papers can take a moment.</div>';
   function show(url){host.innerHTML='<iframe title="'+esc(S.title)+'" src="'+url+'#view=FitH&navpanes=0"></iframe>';}
@@ -296,6 +303,117 @@ function sessionsMenu(){
   root.appendChild(m);
 }
 
+
+
+/* ---------------- Typed notes: Knovo as the typist ----------------
+   Neat typed notes on the Working sheet, kept on the ruled lines and flowing on to new pages by themselves:
+   a centred title, black headings, text in the chosen pen colour, bullets, highlights and sticky notes.
+   They are added by voice (voice.js, "Hey Knovo, start writing") or with the typing row above the sheet,
+   are saved with the rest of the working, and print in "Save as PDF". Freehand ink is drawn on top of them. */
+var TY=null;
+var TYC={black:'#1a1a1a',blue:'#1f4fd0',red:'#c62828',green:'#0e7a45',purple:'#6a35c9',orange:'#c45a00',pink:'#c2256e'};
+var HLC={yellow:'#ffe24a',green:'#9df0b4',pink:'#ffb3cf',blue:'#a9d3ff',orange:'#ffc98a',purple:'#d7c0ff'};
+var BUL={dot:'•',default:'•',normal:'•',round:'•',star:'★',stars:'★',circle:'○',circles:'○',circular:'○',dash:'–',dashes:'–',arrow:'→',arrows:'→',tick:'✓',ticks:'✓',square:'▪',squares:'▪',number:'#',numbers:'#',numbered:'#'};
+function tyNew(){return {b:[],pen:TYC.blue,bul:'•'};}
+var TYF='"Segoe UI",Inter,Arial,Helvetica,sans-serif',tyM=null;
+function tyWrap(text,font,maxW){
+  if(!tyM)tyM=document.createElement('canvas').getContext('2d');tyM.font=font;
+  var out=[],line='';String(text).split(/\s+/).forEach(function(wd){if(!wd)return;var t=line?line+' '+wd:wd;
+    if(tyM.measureText(t).width<=maxW||!line){line=t;
+      while(tyM.measureText(line).width>maxW&&line.length>1){var k=line.length-1;while(k>1&&tyM.measureText(line.slice(0,k)).width>maxW)k--;out.push(line.slice(0,k));line=line.slice(k);}}
+    else{out.push(line);line=wd;}});
+  if(line)out.push(line);return out.length?out:[''];
+}
+/* -> {pages:[[ops]], at:[page of each block]} for a sheet w units wide */
+function tyLayout(w){
+  var L=w*0.09,R=w*0.93,step=w*0.04,top=w*0.075,per=Math.floor((w*RATIO-top-w*0.045)/step)-1;
+  var pages=[[]],pg=0,ln=1,at=[],num=0;
+  function need(n){if(ln+n>per&&ln>1){pg++;pages[pg]=[];ln=1;}}
+  function base(k){return top+k*step-w*0.0075;}
+  function put(o){pages[pg].push(o);}
+  if(!tyM)tyM=document.createElement('canvas').getContext('2d');
+  (TY?TY.b:[]).forEach(function(b,bi){
+    if(b.k!=='li')num=0;
+    if(b.k==='sp'){ln++;if(ln>per){pg++;pages[pg]=[];ln=1;}at[bi]=pg;return;}
+    if(b.k==='pb'){pg++;pages[pg]=[];ln=1;at[bi]=pg;return;}
+    var font,x0=L,maxW=R-L,col=b.c||TYC.blue,lines,i;
+    if(b.k==='title'){font='700 '+(w*0.038)+'px '+TYF;lines=tyWrap(b.x,font,maxW*0.92);if(ln>1)ln++;need(lines.length+1);at[bi]=pg;
+      for(i=0;i<lines.length;i++){tyM.font=font;var tw=tyM.measureText(lines[i]).width;if(b.hl)put({t:'rect',x:w/2-tw/2-w*0.008,y:base(ln)-step*0.74,w:tw+w*0.016,h:step*0.92,f:b.hl,a:.6});
+        put({t:'text',x:w/2,y:base(ln),s:font,c:b.c||TYC.black,al:'center',v:lines[i]});if(i===lines.length-1)put({t:'rule',x:w/2-tw/2,y:base(ln)+step*0.16,w:tw,c:b.c||TYC.black,lw:w*0.0022});ln++;}
+      ln++;return;}
+    if(b.k==='h'){font='700 '+(w*0.03)+'px '+TYF;lines=tyWrap(b.x,font,maxW);if(ln>1)ln++;need(lines.length+1);at[bi]=pg;col=b.c||TYC.black;}
+    else if(b.k==='note'){font='500 '+(w*0.0225)+'px '+TYF;var bw=w*0.46,bx=R-bw;lines=tyWrap(b.x,font,bw-w*0.04);need(lines.length+1);at[bi]=pg;
+      put({t:'rect',x:bx+w*0.006,y:base(ln)-step*0.82+w*0.006,w:bw,h:(lines.length+0.55)*step,f:'#000',a:.12});
+      put({t:'rect',x:bx,y:base(ln)-step*0.82,w:bw,h:(lines.length+0.55)*step,f:b.hl||'#fff3a0',a:1,st:'#e3c84a'});
+      put({t:'text',x:bx+bw-w*0.012,y:base(ln)-step*0.3,s:'600 '+(w*0.02)+'px '+TYF,c:'#b89b1c',al:'right',v:'📌'});
+      for(i=0;i<lines.length;i++){put({t:'text',x:bx+w*0.02,y:base(ln),s:font,c:'#3a3000',al:'left',v:lines[i]});ln++;}
+      ln++;return;}
+    else if(b.k==='li'){font='400 '+(w*0.026)+'px '+TYF;x0=L+w*0.04;maxW=R-x0;lines=tyWrap(b.x,font,maxW);need(lines.length);at[bi]=pg;num++;
+      put({t:'text',x:L+w*0.008,y:base(ln),s:(b.b==='★'?'400 ':'700 ')+(w*(b.b==='#'?0.024:0.026))+'px '+TYF,c:col,al:'left',v:b.b==='#'?num+'.':(b.b||'•')});}
+    else{font='400 '+(w*0.026)+'px '+TYF;lines=tyWrap(b.x,font,maxW);need(Math.min(lines.length,3));at[bi]=pg;}
+    for(i=0;i<lines.length;i++){
+      if(ln>per){pg++;pages[pg]=[];ln=1;}
+      if(b.hl){tyM.font=font;put({t:'rect',x:x0-w*0.006,y:base(ln)-step*0.72,w:tyM.measureText(lines[i]).width+w*0.012,h:step*0.9,f:b.hl,a:.6});}
+      put({t:'text',x:x0,y:base(ln),s:font,c:col,al:'left',v:lines[i]});ln++;}
+  });
+  return {pages:pages,at:at};
+}
+function tyDraw(ctx,w,pi){
+  var ops=tyLayout(w).pages[pi]||[];ctx.save();ctx.textBaseline='alphabetic';
+  ops.forEach(function(o){
+    if(o.t==='rect'){ctx.globalAlpha=o.a==null?1:o.a;ctx.fillStyle=o.f;ctx.fillRect(o.x,o.y,o.w,o.h);ctx.globalAlpha=1;if(o.st){ctx.strokeStyle=o.st;ctx.lineWidth=Math.max(1,w/700);ctx.strokeRect(o.x,o.y,o.w,o.h);}}
+    else if(o.t==='rule'){ctx.strokeStyle=o.c;ctx.lineWidth=o.lw;ctx.beginPath();ctx.moveTo(o.x,o.y);ctx.lineTo(o.x+o.w,o.y);ctx.stroke();}
+    else{ctx.font=o.s;ctx.fillStyle=o.c;ctx.textAlign=o.al;ctx.fillText(o.v,o.x,o.y);}});
+  ctx.restore();
+}
+function tyChanged(bi){
+  var lay=tyLayout(600);while(PG.length<lay.pages.length)PG.push([]);
+  var pgTo=bi!=null&&lay.at[bi]!=null?lay.at[bi]:(lay.at.length?lay.at[lay.at.length-1]:pageIdx);
+  go(Math.min(PG.length-1,pgTo));queueSave();
+}
+function tyTidy(text,kind){
+  var t=String(text||'').replace(/\s+/g,' ').trim();if(!t)return '';
+  t=t.charAt(0).toUpperCase()+t.slice(1);
+  if(kind==='title')t=t.replace(/\b([a-z])([a-z]{3,})/g,function(m,a,b){return a.toUpperCase()+b;}).replace(/[.]+$/,'');
+  else if(kind==='h')t=t.replace(/[.]+$/,'');
+  else if(kind==='p'&&!/[.!?:;]$/.test(t))t+='.';
+  return t.slice(0,600);
+}
+EV.wsTypist={
+  ready:function(){return !!(root&&!root.hidden&&TY&&PG);},
+  show:function(){if(root&&!root.hidden){if($('#wsSplit',root).classList.contains('focus'))root._setLayout('side');showPane('sheet');}},
+  /* kind: title | h | p | li | note | sp (blank line) | pb (new page) */
+  add:function(kind,text){
+    if(!this.ready())return false;var k=({title:'title',h:'h',heading:'h',p:'p',text:'p',li:'li',bullet:'li',note:'note',sp:'sp',pb:'pb'})[kind]||'p';
+    var b={k:k};if(k!=='sp'&&k!=='pb'){b.x=tyTidy(text,k);if(!b.x)return false;if(k==='p'||k==='li')b.c=TY.pen;if(k==='li')b.b=TY.bul;}
+    if(TY.b.length>=600){EV.toast('This notes sheet is full. Start a new workspace for more.');return false;}
+    TY.b.push(b);this.show();tyChanged(TY.b.length-1);return true;},
+  pen:function(name){if(!this.ready()||!TYC[name])return false;TY.pen=TYC[name];queueSave();return true;},
+  /* black headings are the default; "make the heading red" recolours the last one */
+  colourLast:function(name){if(!this.ready()||!TYC[name])return false;for(var i=TY.b.length-1;i>=0;i--)if(TY.b[i].x){TY.b[i].c=TYC[name];tyChanged(i);return true;}return false;},
+  bullet:function(name){if(!this.ready()||!BUL[name])return false;TY.bul=BUL[name];queueSave();return true;},
+  /* highlight the last line, or the line that best matches some words */
+  highlight:function(colour,words){
+    if(!this.ready())return false;var c=colour==='none'?null:(HLC[colour]||HLC.yellow),best=-1,bs=0,i;
+    if(words){var ws=String(words).toLowerCase().split(/[^a-z0-9]+/).filter(function(x){return x.length>2;});
+      for(i=0;i<TY.b.length;i++){if(!TY.b[i].x)continue;var t=TY.b[i].x.toLowerCase(),sc=0;ws.forEach(function(x){if(t.indexOf(x)>=0)sc++;});if(sc>bs||(sc===bs&&sc>0)){bs=sc;best=i;}}}
+    if(best<0)for(i=TY.b.length-1;i>=0;i--)if(TY.b[i].x){best=i;break;}
+    if(best<0)return false;if(c)TY.b[best].hl=c;else delete TY.b[best].hl;tyChanged(best);return TY.b[best].x;},
+  undo:function(){if(!this.ready()||!TY.b.length)return false;var b=TY.b.pop();tyChanged();return b.x||true;},
+  clear:function(){if(!this.ready())return false;TY.b=[];tyChanged();return true;},
+  count:function(){return TY?TY.b.length:0;},
+  state:function(){return TY?{lines:TY.b.length,pen:TY.pen,bullet:TY.bul}:null;},
+  savePdf:function(){if(this.ready())savePdf();},
+  /* Knovo writes the notes itself: one Knovo message, then typed on the sheet */
+  compose:function(topic){
+    if(!this.ready()||!LV||!LV.askKnovo)return Promise.reject(new Error('not ready'));
+    var self=this,sys='You write short, accurate exam revision notes for Cambridge and Pearson Edexcel students. Reply with the notes only, in exactly this plain format: the first line starts with "# " and is the title; each section heading is on its own line starting with "## "; every point is on its own line starting with "- " and is one short sentence of at most 18 words. Use 2 to 4 sections and 10 to 16 points in total. No bold, no tables, no introduction, no closing line.';
+    return LV.askKnovo({system:sys,contents:[{role:'user',parts:[{text:('Subject or paper the student has open: '+S.title+'\nWrite revision notes on: '+topic).slice(0,900)}]}]}).then(function(r){
+      var n=0;String(r&&r.text||'').replace(/\*\*/g,'').split(/\n+/).forEach(function(line){line=line.trim();if(!line)return;
+        var m;if((m=/^#\s+(.+)/.exec(line)))n+=self.add('title',m[1])?1:0;else if((m=/^##+\s+(.+)/.exec(line)))n+=self.add('h',m[1])?1:0;else if((m=/^[-*•]\s+(.+)/.exec(line)))n+=self.add('li',m[1])?1:0;else n+=self.add('p',line)?1:0;});
+      if(!n)throw new Error('empty');return n;});
+  }
+};
 
 /* ---------------- Show Knovo: box or highlight a part of the paper ----------------
    The browser's own PDF viewer cannot tell a web page what is selected in it. So for marking, the paper is drawn
@@ -330,13 +448,13 @@ function openMarkView(){
       for(var i=1;i<=doc.numPages;i++)h+='<div class="wsMkPage" data-p="'+i+'" style="aspect-ratio:'+ar.toFixed(4)+'"><canvas class="pg"></canvas><canvas class="ov"></canvas></div>';
       host.innerHTML='<div class="wsMkScroll'+(MK.mode==='move'?' move':'')+'" id="wsMkScroll">'+h+'</div>';
       var sc=$('#wsMkScroll',host);
-      MK.io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)drawPage(e.target,mine);});},{root:sc,rootMargin:'700px 0px'});
+      MK.io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)mkDrawPage(e.target,mine);});},{root:sc,rootMargin:'700px 0px'});
       sc.querySelectorAll('.wsMkPage').forEach(function(d){MK.io.observe(d);});
       markWire(sc);
     });
   }).catch(fail);
 }
-function drawPage(div,mine){
+function mkDrawPage(div,mine){
   if(div._done||!MK.doc||mine!==MK.tok)return;div._done=1;
   MK.doc.getPage(+div.dataset.p).then(function(pg){
     if(mine!==MK.tok)return;
@@ -411,6 +529,7 @@ function openWs(path,title,ms,tab){
   root.hidden=false;document.body.style.overflow='hidden';
   root._setLayout(window.matchMedia('(max-width:900px) and (orientation:portrait)').matches?'stack':'side');
   showPane(tab==='chk'&&S.ms&&EV.checker?'chk':'knovo');resetKnovo();loadWork();loadPaper();
+  if(/^notes:/.test(S.path)){root._setLayout('tools');showPane('sheet');}
   setTimeout(sizeSheet,60);
 }
 function closeWs(){

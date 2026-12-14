@@ -20,7 +20,7 @@
   try { var sv = JSON.parse(localStorage.getItem(KEY) || 'null'); if (sv && typeof sv === 'object') { ['asked', 'on', 'wake', 'speak'].forEach(function (k) { if (sv[k] != null) P[k] = sv[k] ? 1 : 0; }); P.voice = String(sv.voice || ''); } } catch (e) { }
   function keep() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { } }
 
-  var rec = null, running = false, wantCommand = 0, muted = false, cmdTimer = 0, quietUntil = 0, fails = 0, lastSel = { t: '', at: 0 }, blocked = false;
+  var rec = null, running = false, wantCommand = 0, muted = false, dict = false, clearAsk = 0, cmdTimer = 0, quietUntil = 0, fails = 0, lastSel = { t: '', at: 0 }, blocked = false;
 
   /* ---------- look ---------- */
   var css = document.createElement('style');
@@ -60,7 +60,7 @@
   document.body.appendChild(talk);
   function paintTalk(msg) {
     talk.classList.toggle('show', !!wantCommand); talk.classList.toggle('muted', muted);
-    document.getElementById('vtTitle').textContent = muted ? 'Knovo is muted' : 'Knovo is listening';
+    document.getElementById('vtTitle').textContent = muted ? 'Knovo is muted' : dict ? '✍ Knovo is typing your notes' : 'Knovo is listening';
     talk.querySelector('[data-vt="mute"]').textContent = muted ? '🎙 Unmute' : '🔇 Mute';
     document.getElementById('vtWhere').textContent = '📍 You are on ' + where();
     if (msg != null) document.getElementById('vtLast').innerHTML = msg;
@@ -87,6 +87,7 @@
   }
   function pickVoice() { var v = voices(); if (!v.length) return null; if (P.voice) { for (var i = 0; i < v.length; i++) if (v[i].name === P.voice) return v[i]; } return v[0]; }
   function say(t, force) {
+    if (dict && !force) return; /* the typist writes in silence */
     if ((!P.speak && !force) || !synth || !t) return;
     try { synth.cancel(); var u = new SpeechSynthesisUtterance(t), vc = pickVoice(); if (vc) { u.voice = vc; u.lang = vc.lang; } else u.lang = 'en-GB'; u.rate = 1.03; quietUntil = Date.now() + Math.min(5000, 500 + t.length * 70); u.onend = u.onerror = function () { quietUntil = Date.now() + 300; }; synth.speak(u); setTimeout(function () { try { if (!synth.speaking && !synth.pending) quietUntil = Math.min(quietUntil, Date.now()); } catch (e) { } }, 450); } catch (e) { }
   }
@@ -154,18 +155,77 @@
     });
     return bs >= 3 ? best : null;
   }
-  function go(hash) { if (location.hash === hash) EV.render(); else location.hash = hash; window.scrollTo(0, 0); }
+  function go(hash) { try { if (EV.wsIsOpen && EV.wsIsOpen()) { dict = false; EV.closeWorkspace(); } EV.closePair && EV.closePair(); } catch (e) { } if (location.hash === hash) EV.render(); else location.hash = hash; window.scrollTo(0, 0); }
   function selection() { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s) return s; return Date.now() - lastSel.at < 90000 ? lastSel.t : ''; }
-  var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>“Where am I?”</li><li>“Ask Knovo …” or any question: “Why is the sky blue?”</li><li>“Sign me out” · “Stop listening”</li></ul>';
+  var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>“Where am I?” · “Don’t speak” / “Speak again”</li><li><b>Typist:</b> “Open the workspace for Chemistry”, “Start writing”, then “title …”, “heading …”, “bullet …”, “use black”, “use star bullets”, “highlight this in yellow”, “sticky note …”, “make notes on …”, “undo”, “stop writing”</li><li>“Ask Knovo …” or any question: “Why is the sky blue?”</li><li>“Sign me out” · “Stop listening”</li></ul>';
 
-  /* Run one command. Returns true when something was done. */
-  function run(raw) {
+
+  /* ---------- Knovo as the typist (Workspace) ----------
+     "Start writing" turns dictation on: every sentence is typed neatly on the Working sheet and Knovo stays silent.
+     Lines that are instructions ("title …", "heading …", "use black", "highlight this in yellow", "sticky note …",
+     "use star bullets", "undo", "stop writing") are obeyed, not typed. To give any other command while dictating,
+     start it with "Hey Knovo". */
+  var COL = 'black|blue|red|green|purple|orange|pink', HLW = 'yellow|green|pink|blue|orange|purple';
+  function spoken(x) { return String(x || '').replace(/\s+(comma)\b/gi, ',').replace(/\s+(full stop|period)\b/gi, '.').replace(/\s+question mark\b/gi, '?').replace(/\s+exclamation mark\b/gi, '!').replace(/\s+(colon)\b/gi, ':').replace(/\s+semi ?colon\b/gi, ';').trim(); }
+  function typist(t, heard, viaWake) {
+    var T = EV.wsTypist; if (!T || !T.ready()) return null;
+    var m, H = heard.replace(/^[\s,]*(please\s+)?/i, '');
+    function rest(re) { return spoken(H.replace(re, '')); }
+    function ok(msg) { done(heard, msg, ''); return true; }
+    if (/^(start|begin|resume) (writing|typing|dictation|taking notes|notes|the notes)|^(take|write) (notes|dictation|down what i say)$|typist mode|be my typist|^dictation( on)?$|^write what i say/.test(t)) { dict = true; T.show(); try { synth && synth.cancel(); } catch (e) { } paintTalk(); return ok('<b>Typist on.</b> I will write what you say and stay silent. Say “title …”, “heading …”, “bullet …”, “use black”, “highlight this”, “sticky note …”, “undo” or “stop writing”.'); }
+    if (/^(stop|end|finish|pause) (writing|typing|dictation|taking notes|notes|the notes)|^(that is all|thats all|done writing|dictation off)$/.test(t)) { dict = false; paintTalk(); return ok('<b>Typist off.</b> Your notes are saved on this device.'); }
+    if (clearAsk && Date.now() - clearAsk < 15000 && /^(yes|yes clear|confirm|clear it|do it)\b/.test(t)) { clearAsk = 0; T.clear(); return ok('<b>Typed notes cleared.</b>'); }
+    if (/^(clear|erase|delete|remove) (all )?(the |my )?(typed )?(notes|everything|page|sheet)$/.test(t)) { clearAsk = Date.now(); return ok('Clear all the typed notes? Say <b>“yes, clear”</b> to confirm.'); }
+    if (/^(undo|delete that|remove that|scratch that|delete (the )?last (line|point|one)|remove (the )?last (line|point|one))$/.test(t)) { var u = T.undo(); return ok(u ? '<b>Removed</b> the last line' : 'Nothing to remove.'); }
+    if (/^(new|next) (line|paragraph)$|^leave a (line|gap)$|^blank line$/.test(t)) { T.add('sp'); return ok('<b>Blank line</b>'); }
+    if (/^(new|next) page$/.test(t)) { T.add('pb'); return ok('<b>New page</b>'); }
+    if (/^(save|download|export)( it| this| my notes| the notes| notes)?( as)?( a)? pdf$|^(save|download) (my |the )?notes$/.test(t)) { T.savePdf(); return ok('<b>Saving your notes as a PDF</b>'); }
+    /* pen colour */
+    if ((m = new RegExp('^(?:use|write in|switch to|change to|take)(?: the| a)? (' + COL + ')(?: pen| ink| colou?r)?$').exec(t)) || (m = new RegExp('^(' + COL + ') (?:pen|ink)$').exec(t))) { T.pen(m[1]); return ok('<b>' + m[1].charAt(0).toUpperCase() + m[1].slice(1) + ' pen</b> for the next lines'); }
+    if ((m = new RegExp('^(?:make|colou?r|turn) (?:it|that|this|the (?:heading|title|line|point))(?: in| to)? (' + COL + ')$').exec(t))) { T.colourLast(m[1]); return ok('<b>Made it ' + m[1] + '</b>'); }
+    /* bullet style */
+    if ((m = /^(?:use|switch to|change to|make them|give me)(?: the| a)? (star|stars|circle|circles|circular|dash|dashes|arrow|arrows|tick|ticks|square|squares|number|numbers|numbered|dot|default|normal|round)(?: bullets?| points?| bullet points?)?$/.exec(t))) { T.bullet(m[1]); return ok('<b>' + m[1].charAt(0).toUpperCase() + m[1].slice(1) + ' bullets</b> from now on'); }
+    /* highlight */
+    if (/^remove (the )?highlight/.test(t)) { T.highlight('none'); return ok('<b>Highlight removed</b>'); }
+    if ((m = new RegExp('^highlight (.*?)(?:\\s*(?:with|in|using)\\s+(' + HLW + '))?$').exec(t))) {
+      var what = m[1].replace(/^(this|that|it|the last|last|the|these|those)\s*/, '').replace(/^(point|line|heading|title|sentence|one|bullet)\b\s*/, '').replace(/^(about|on|that says|saying|with)\s+/, '').trim();
+      var got = T.highlight(m[2] || 'yellow', what);
+      return ok(got ? '<b>Highlighted</b> in ' + (m[2] || 'yellow') + ': “' + esc(String(got).slice(0, 60)) + '”' : 'There is nothing to highlight yet.');
+    }
+    /* structure */
+    if (/^(?:write |add |make |put )?(?:the |a )?(?:main )?title(?: is| as| of)?[\s:,]+\S/.test(t)) { T.add('title', rest(/^.*?\btitle\b(?:\s+(?:is|as|of))?[\s:,]*/i)); return ok('<b>Title</b> written'); }
+    if (/^(?:write |add |make |put )?(?:the |a |new |next )?(?:sub ?)?(?:heading|section|chapter)(?: is| as| called)?[\s:,]+\S/.test(t)) { T.add('h', rest(/^.*?\b(?:sub ?)?(?:heading|section|chapter)\b(?:\s+(?:is|as|called))?[\s:,]*/i)); return ok('<b>Heading</b> written'); }
+    if (/^(?:stick |add |put |write |make )?(?:a |the )?(?:sticky ?)?note(?: here| saying| that says| says)?[\s:,]+\S/.test(t) && /sticky|stick|^note\b|post ?it/.test(t)) { T.add('note', rest(/^.*?\bnote\b(?:\s+(?:here|saying|that says|says))?[\s:,]*/i)); return ok('<b>Sticky note</b> added'); }
+    if (/^(?:add |write |put |make )?(?:a |the |another |next |new )?(?:bullet ?point|bullet|point)[\s:,]+\S/.test(t)) { T.add('li', rest(/^.*?\b(?:bullet ?point|bullet|point)\b[\s:,]*/i)); return ok('<b>Point</b> added'); }
+    if (/^(?:please )?(?:write|type|note down|jot down|add)(?: down)?[\s:,]+\S/.test(t) && !/\bnotes (on|about|for)\b/.test(t)) { T.add('p', rest(/^(?:write|type|note down|jot down|add)(?:\s+down)?[\s:,]*/i)); return ok('<b>Written</b>'); }
+    /* Knovo writes the notes itself */
+    if ((m = /^(?:make|write|create|prepare|give me|type)(?: me)?(?: some| good| short| the)* notes (?:on|about|for) (.{3,})$/.exec(t))) {
+      var topic = rest(/^.*?\bnotes\s+(?:on|about|for)\s+/i); T.show(); done(heard, '<b>Writing notes</b> on “' + esc(topic) + '”… (uses 1 Knovo credit)', '');
+      T.compose(topic).then(function (n) { done(heard, '<b>Done:</b> ' + n + ' lines of notes on “' + esc(topic) + '”. Say “highlight …” or “undo” to change them.', ''); }, function (e) { done(heard, 'Knovo could not write those notes just now' + (EV.knovoErr ? ': ' + esc(EV.knovoErr(e)) : '.'), ''); });
+      return true;
+    }
+    /* dictation: anything else that was not addressed to Knovo is typed */
+    if (dict && !viaWake) { T.add('p', spoken(H)); return ok('<b>Written</b>'); }
+    return null;
+  }
+
+  /* Run one command. Returns true when something was done. viaWake: the sentence began with "Hey Knovo". */
+  function run(raw, viaWake) {
     var heard = String(raw || '').trim(), t = norm(heard);
     if (!t) return false;
     if (!ST.profile) { done(heard, 'Sign in first, then voice control works.', 'Please sign in first.'); return false; }
     var m;
     if (/^(help|commands)$|what can (i|you) (say|do|ask)|what do you do/.test(t)) { bubble(HELP, 14000); say('Here are some things you can say.'); return true; }
     if (/(stop|turn off|switch off|disable) (listening|voice|the voice|voice control)|^stop listening/.test(t)) { set('on', 0); done(heard, 'Voice control is <b>off</b>. Turn it on again in ☰ → Settings.', 'Voice control is off.'); return true; }
+    if (/^(dont|do not|stop) (speak|talk)(ing)?( to me| back)?$|^(be|stay|keep) (quiet|silent)$|^(silent|quiet) mode$|^no (voice|talking|speaking)$/.test(norm(heard.replace(/[’']/g, '')))) { set('speak', 0); done(heard, '<b>Okay, I will not speak.</b> I still listen and show what I do here.', ''); return true; }
+    if (/^(you can |please )?(speak|talk)( again| to me| now)?$|^(voice|speaking) (back )?on$/.test(t)) { set('speak', 1); done(heard, '<b>Speaking is on.</b>', 'I am speaking again.'); return true; }
+    if (/\bworkspace\b|\bwork space\b/.test(t)) {
+      if (/\b(close|exit|leave|quit)\b/.test(t)) { dict = false; EV.closeWorkspace && EV.closeWorkspace(); done(heard, '<b>Workspace closed</b>', ''); return true; }
+      var so = findSubject(t) || (EV.route && EV.route.o) || null, wt = so ? so.s.name + ' ' + String(so.s.code).split(' ')[0] + ' · my notes' : 'My notes';
+      if (EV.openWorkspace && !(EV.wsIsOpen && EV.wsIsOpen() && !findSubject(t))) EV.openWorkspace('notes:' + (so ? so.ref : 'general'), wt);
+      done(heard, '<b>Opening the workspace</b>' + (so ? ' for ' + esc(so.s.name) : '') + '. Say <b>“start writing”</b> and I will type your notes.', 'Workspace open. Say start writing when you are ready.'); return true;
+    }
+    var ty = typist(t, heard, viaWake); if (ty !== null) return ty;
     if (/\b(sign|log) ?(me )?out\b|\blogout\b|\bsignout\b/.test(t)) { done(heard, '<b>Signing you out…</b>', 'Signing you out.'); setTimeout(function () { EV.closeDrawer && EV.closeDrawer(); EV.closeWorkspace && EV.wsIsOpen && EV.wsIsOpen() && EV.closeWorkspace(); EV.signOut(); }, 500); return true; }
     if (/^(mute|be quiet|stop talking|go to sleep|sleep|that is all|thats all|thank you|thanks|bye|goodbye|end)( knovo| novo)?$/.test(t) && wantCommand) { done(heard, '<b>Okay.</b>', ''); setTimeout(endCommand, 600); return true; }
     if (/^(go )?back$|go back|previous page/.test(t)) { history.back(); done(heard, '<b>Going back</b>', ''); return true; }
@@ -260,10 +320,10 @@
         var n = ' ' + norm(txt) + ' ', w = WAKE.exec(n);
         if (!r.isFinal) { if (wantCommand) paintTalk('<span class="h">Listening…</span>' + esc(txt)); else if (w) bubble('<span class="h">Listening…</span>' + esc(txt), 6000); continue; }
         /* in a conversation every sentence is for Knovo: no wake word needed, and it stays open */
-        if (wantCommand) { var cmd = w ? n.slice(w.index + w[0].length) : txt; armIdle(); if (norm(cmd)) run(w ? cmd : txt); else paintTalk('Yes? Say a command.'); continue; }
+        if (wantCommand) { var cmd = w ? n.slice(w.index + w[0].length) : txt; armIdle(); if (norm(cmd)) run(w ? cmd : txt, !!w); else paintTalk('Yes? Say a command.'); continue; }
         if (!P.wake || !w) continue;
         var rest = n.slice(w.index + w[0].length).trim();
-        if (rest) run(rest); else beginCommand(true);
+        if (rest) run(rest, true); else beginCommand(true);
       }
     };
   }
@@ -272,14 +332,14 @@
   /* A conversation: starts with "Hey Knovo" or the 🎙 button and stays open (panel with Mute) until the student
      ends it or nothing is said for two minutes. */
   var IDLE = 120000;
-  function armIdle() { clearTimeout(cmdTimer); cmdTimer = setTimeout(function () { if (wantCommand && !muted) { endCommand(); bubble('Knovo is resting. ' + (P.wake ? 'Say <b>“Hey Knovo”</b>' : 'Press 🎙') + ' when you need it.', 5000); } }, IDLE); }
+  function armIdle() { clearTimeout(cmdTimer); cmdTimer = setTimeout(function () { if (dict) { armIdle(); return; } if (wantCommand && !muted) { endCommand(); bubble('Knovo is resting. ' + (P.wake ? 'Say <b>“Hey Knovo”</b>' : 'Press 🎙') + ' when you need it.', 5000); } }, IDLE); }
   function beginCommand(fromWake) {
     wantCommand = 1; muted = false; paintBtn(); bub.classList.remove('show');
     paintTalk('<span class="h">' + (fromWake ? 'Yes?' : 'I am listening.') + '</span>Say what you need, for example <b>“take me to the Store”</b>. No need to say “Hey Knovo” again.');
     if (fromWake) say('Yes?');
     armIdle(); start();
   }
-  function endCommand() { wantCommand = 0; muted = false; clearTimeout(cmdTimer); paintBtn(); paintTalk(); if (shouldRun()) start(); else stop(); }
+  function endCommand() { wantCommand = 0; muted = false; dict = false; clearTimeout(cmdTimer); paintBtn(); paintTalk(); if (shouldRun()) start(); else stop(); }
   function set(k, v) { P[k] = v ? 1 : 0; if (k === 'on' && v) { P.asked = 1; blocked = false; fails = 0; } keep(); paintBtn(); if (shouldRun()) start(); else stop(); var a = document.getElementById('voiceAsk'); if (a && (k === 'on')) a.remove(); }
 
   /* first-time card: only after sign-in, only once */
@@ -325,6 +385,6 @@
   }
   function setVoice(name) { P.voice = String(name || ''); keep(); say('Hi, I am Knovo. This is how I sound.', true); }
   if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', function () { var d = document.getElementById('drawer'); if (d && d.classList.contains('open') && EV.renderDrawer && !d.querySelector('[data-voicepick]:focus')) EV.renderDrawer(); });
-  EV.voice = { run: run, set: set, toggle: function (k) { set(k, !P[k]); }, settingsHTML: settingsHTML, setVoice: setVoice, test: function () { say('Hi, I am Knovo. Say, Hey Knovo, take me to the Store.', true); }, voices: voices, supported: !!SR, prefs: function () { return P; }, listen: function () { beginCommand(false); } };
+  EV.voice = { dictating: function () { return dict; }, run: run, set: set, toggle: function (k) { set(k, !P[k]); }, settingsHTML: settingsHTML, setVoice: setVoice, test: function () { say('Hi, I am Knovo. Say, Hey Knovo, take me to the Store.', true); }, voices: voices, supported: !!SR, prefs: function () { return P; }, listen: function () { beginCommand(false); } };
   setTimeout(tick, 800);
 })();
