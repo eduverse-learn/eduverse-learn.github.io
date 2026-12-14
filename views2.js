@@ -89,6 +89,9 @@ V.mistakes=function(el){
 
 /* =================== MOCK EXAM =================== */
 var MOCK=null,mockTimer=null;
+/* imock.js (interactive timed mocks) moves the Mock page between its own stages through this */
+EV.mockState=function(v){if(arguments.length)MOCK=v;return MOCK;};
+function imN(o){return EV.imock?EV.imock.count(o):0;}
 EV.openMock=function(ref){MOCK={stage:'paper',ref:ref};if(location.hash==='#mock')EV.render();else location.hash='#mock';window.scrollTo(0,0);};
 function parseDur(t){t=String(t||'');var h=t.match(/(\d+(?:\.\d+)?)\s*h/i),m=t.match(/(\d+)\s*m(?:in(?:ute)?s?)?\b/i),mins=0;if(h)mins+=parseFloat(h[1])*60;if(m)mins+=parseInt(m[1],10);return mins||60;}
 function fmt(s){var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(x).padStart(2,'0');}
@@ -96,7 +99,7 @@ function fmt(s){var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (
    full-syllabus assessments. Only the topical material (Papers section, topical banks, topic tests) is Pro. */
 var MOCK_CATS=[['mockpapers','📝 Mock papers · question paper + mark scheme (open side by side)'],['yearly','🗓 Full-length practice papers + marking schemes'],['mixed','🔀 Mixed-topic tests + marking schemes'],['assess','🎓 Full-syllabus assessment + marking guide']];
 function mockPdfN(o){var n=0;if(o.res)MOCK_CATS.forEach(function(c){n+=(o.res[c[0]]||[]).length;});return n;}
-function mockSubs(){return EV.SUBJ.filter(function(o){return !o.soon&&(EV.allQuestions(o).length||mockPdfN(o))});}
+function mockSubs(){return EV.SUBJ.filter(function(o){return !o.soon&&(imN(o)||EV.allQuestions(o).length||mockPdfN(o))});}
 function mockMatch(o,q){return !q||(o.s.name+' '+o.s.code+' '+o.s.board+' '+(o.lk.indexOf('alevel')===0?'A Level':'O Level IGCSE')+' '+(o.lk==='alevel_edx'?'pearson edexcel':'cambridge')).toLowerCase().indexOf(q)>=0;}
 EV.mkQ='';
 function mockGroups(card,q){
@@ -117,14 +120,16 @@ V.mock=function(el){
   if(st==='run')return mockRun(el);
   if(st==='mark')return mockMark(el);
   if(st==='result')return mockResult(el);
-  var mockCard=function(o){return '<button class="subj" type="button" data-pick="'+o.ref+'" style="text-align:left;border:1px solid var(--rim);font:inherit;color:inherit;cursor:pointer"><span class="ic">'+o.s.icon+'</span><b>'+esc(o.s.name)+' <span class="code muted">'+esc(o.s.code)+'</span></b><span>'+o.s.papers.length+' papers · '+EV.allQuestions(o).length+' questions in pool'+(mockPdfN(o)?' · '+mockPdfN(o)+' free mock PDF'+(mockPdfN(o)>1?'s':''):'')+'</span></button>';};
-  var h='<div class="in page"><div class="pageHead"><span class="eyebrow">Timed mock exam</span><h1>Sit a paper under exam conditions</h1><p class="sub">Pick a subject, then a paper. A real countdown runs while you work; at zero the paper submits itself. Then mark each answer against the worked solution. <b>Mock papers are free</b> with your account.</p></div>'+'<form class="ppSearch" role="search" id="mkF"><label class="field" for="mkQ">Find a subject<input id="mkQ" type="search" autocomplete="off" placeholder="Search Mathematics, 0580, Cambridge, O Level…" value="'+esc(EV.mkQ)+'"></label><button class="btn gold" type="submit">Search</button><button class="btn" type="button" id="mkClear">Clear</button></form><div id="mkRes">'+mockGroups(mockCard,EV.mkQ.trim().toLowerCase())+'</div>';
+  if((st==='irun'||st==='imark')&&EV.imock)return EV.imock.view(el,st);
+  var mockCard=function(o){return '<button class="subj" type="button" data-pick="'+o.ref+'" style="text-align:left;border:1px solid var(--rim);font:inherit;color:inherit;cursor:pointer"><span class="ic">'+o.s.icon+'</span><b>'+esc(o.s.name)+' <span class="code muted">'+esc(o.s.code)+'</span></b><span>'+(imN(o)?imN(o)+' interactive timed mock'+(imN(o)>1?'s':''):o.s.papers.length+' papers')+(mockPdfN(o)?' · '+mockPdfN(o)+' free mock PDF'+(mockPdfN(o)>1?'s':''):'')+'</span></button>';};
+  var h='<div class="in page"><div class="pageHead"><span class="eyebrow">Timed mock exam</span><h1>Sit a paper under exam conditions</h1><p class="sub">Pick a subject, then a paper. A real countdown runs while you work; at zero the paper submits itself. Multiple choice is marked for you; written answers you mark against the paper\'s own mark scheme. <b>Mock papers are free</b> with your account.</p></div>'+(EV.imock?EV.imock.resumeHTML():'')+'<form class="ppSearch" role="search" id="mkF"><label class="field" for="mkQ">Find a subject<input id="mkQ" type="search" autocomplete="off" placeholder="Search Mathematics, 0580, Cambridge, O Level…" value="'+esc(EV.mkQ)+'"></label><button class="btn gold" type="submit">Search</button><button class="btn" type="button" id="mkClear">Clear</button></form><div id="mkRes">'+mockGroups(mockCard,EV.mkQ.trim().toLowerCase())+'</div>';
   if(ST.mocks.length)h+='<section class="sect" style="padding-top:36px"><h2 class="h2" style="font-size:1.4rem;margin:0">Past mocks ('+ST.mocks.length+')</h2><div class="stack" style="margin-top:14px">'+ST.mocks.slice().reverse().map(function(m){return '<div class="card row" style="padding:14px 18px"><span class="grow"><b>'+esc(m.subject)+'</b> · '+esc(m.paper)+' <span class="small muted">'+esc(m.date)+'</span></span><span class="pill">'+m.score+'/'+m.total+' · '+m.pct+'%</span><span class="pill ok">Grade '+esc(m.grade)+'</span></div>';}).join('')+'</div></section>';
   el.innerHTML=h+'</div>';
   function mkPaint(){var q=EV.mkQ.trim().toLowerCase();$('#mkRes',el).innerHTML=mockGroups(mockCard,q);}
   $('#mkQ',el).addEventListener('input',function(){EV.mkQ=this.value;mkPaint();});
   $('#mkF',el).addEventListener('submit',function(e){e.preventDefault();EV.mkQ=$('#mkQ',el).value;mkPaint();});
   $('#mkClear',el).addEventListener('click',function(){EV.mkQ='';$('#mkQ',el).value='';mkPaint();$('#mkQ',el).focus();});
+  el.firstElementChild.addEventListener('click',function(e){if(!EV.imock)return;var r=e.target.closest('[data-imresume]');if(r){EV.imock.resume(r);return;}if(e.target.closest('[data-imdiscard]')){EV.imock.discard();var x=$('#imResume',el);if(x)x.remove();EV.toast('Unfinished mock discarded');}});
   $('#mkRes',el).addEventListener('click',function(e){
     if(e.target.closest('[data-mkclear]')){EV.mkQ='';$('#mkQ',el).value='';mkPaint();return;}
     var b=e.target.closest('[data-pick]');if(!b)return;MOCK={stage:'paper',ref:b.dataset.pick};EV.render();window.scrollTo(0,0);});
@@ -132,11 +137,14 @@ V.mock=function(el){
 function mockPapers(el){
   var o=EV.BYREF[MOCK.ref];
   var h='<div class="in page"><button class="crumb" type="button" id="mBack" style="border:0;background:none;padding:0">← All subjects</button><div class="pageHead" style="margin-top:10px"><span class="eyebrow">'+esc(o.s.board)+'</span><h1>'+o.s.icon+' '+esc(o.s.name)+' · choose your paper</h1></div>';
-  if(mockPdfN(o))h+='<div class="stack" style="gap:22px">'+MOCK_CATS.filter(function(c){return o.res[c[0]]&&o.res[c[0]].length}).map(function(c){return '<div class="libGroup"><h3>'+c[1]+' <span class="pill ok">Free</span></h3>'+o.res[c[0]].map(EV.pdfRow).join('')+'</div>';}).join('')+'</div>';
-  if(EV.allQuestions(o).length)h+='<section class="sect" style="padding-top:28px"><h2 class="h2" style="font-size:1.4rem;margin:0">Interactive timed papers</h2><p class="sub">The timer follows the paper\'s stated duration. Questions are drawn from this subject\'s question pool.</p><label class="field" for="mLen" style="max-width:260px;margin-top:12px">Timer<select id="mLen"><option value="real">Real paper duration</option><option value="15">15-minute practice run</option><option value="1">1-minute test of auto-submit</option></select></label><div class="stack" style="margin-top:14px">'+
+  var IMH=EV.imock?EV.imock.section(o):'';
+  h+=IMH;
+  if(mockPdfN(o))h+=(IMH?'<h2 class="h2" style="font-size:1.4rem;margin:30px 0 14px">The same papers as PDFs</h2>':'')+'<div class="stack" style="gap:22px">'+MOCK_CATS.filter(function(c){return o.res[c[0]]&&o.res[c[0]].length}).map(function(c){return '<div class="libGroup"><h3>'+c[1]+' <span class="pill ok">Free</span></h3>'+o.res[c[0]].map(EV.pdfRow).join('')+'</div>';}).join('')+'</div>';
+  if(!IMH&&EV.allQuestions(o).length)h+='<section class="sect" style="padding-top:28px"><h2 class="h2" style="font-size:1.4rem;margin:0">Interactive timed papers</h2><p class="sub">The timer follows the paper\'s stated duration. Questions are drawn from this subject\'s question pool.</p><label class="field" for="mLen" style="max-width:260px;margin-top:12px">Timer<select id="mLen"><option value="real">Real paper duration</option><option value="15">15-minute practice run</option><option value="1">1-minute test of auto-submit</option></select></label><div class="stack" style="margin-top:14px">'+
     o.s.papers.map(function(p,i){return '<div class="card row"><span class="grow"><b>'+esc(p.p)+'</b> — '+esc(p.n||'')+'<br><span class="small muted">'+[p.t,p.m,p.w].filter(Boolean).map(esc).join(' · ')+'</span></span><button class="btn gold" type="button" data-start="'+i+'">Start mock →</button></div>';}).join('')+'</div></section>';
   h+='</div>';
   el.innerHTML=h;
+  if(IMH)EV.imock.wire(el,o);
   $('#mBack').addEventListener('click',function(){MOCK=null;EV.render();});
   $$('[data-start]',el).forEach(function(b){b.addEventListener('click',function(){
     var p=o.s.papers[+b.dataset.start],len=$('#mLen').value,mins=len==='real'?parseDur(p.t):+len;
