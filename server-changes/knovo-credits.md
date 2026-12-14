@@ -6,6 +6,10 @@ Neither is in this repository, so these steps are done by hand in Supabase.
 
 Do them in this order. Until both are done, Knovo keeps working with the old limits.
 
+> **Short voice answers** ("Hey Knovo, what is ...?") have their own daily allowance, apart from these credits.
+> Its two steps are in `server-changes/voice-allowance.md`. `server-changes/Knovo-index.ts` is always the
+> newest function code; the copy further down this page is the older one from when credits were added.
+
 | Step | Where | Time |
 |---|---|---|
 | 1. Run the SQL below | Supabase → SQL Editor | 1 minute |

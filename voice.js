@@ -30,7 +30,7 @@
     '#voiceBtn.live{border-color:var(--gold);color:#1b1300;background:var(--gold);animation:vPulse 1.2s ease-in-out infinite}' +
     '@keyframes vPulse{0%,100%{box-shadow:0 0 0 0 rgba(240,180,41,.55)}50%{box-shadow:0 0 0 9px rgba(240,180,41,0)}}' +
     'body.signedOut #voiceBtn,body.signedOut #voiceAsk{display:none!important}' +
-    '#voiceBubble{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:10060;max-width:min(560px,calc(100vw - 32px));padding:12px 16px;border-radius:16px;background:rgba(5,12,14,.96);border:1px solid var(--tealline);box-shadow:0 18px 40px rgba(0,0,0,.6);color:var(--ivory);font-size:.95rem;line-height:1.45;display:none}' +
+    '#voiceBubble{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:10060;width:max-content;max-width:min(560px,calc(100vw - 32px));padding:12px 16px;border-radius:16px;background:rgba(5,12,14,.96);border:1px solid var(--tealline);box-shadow:0 18px 40px rgba(0,0,0,.6);color:var(--ivory);font-size:.95rem;line-height:1.45;display:none}' +
     '#voiceBubble.show{display:block}#voiceBubble .h{color:var(--dim);font-size:.8rem;display:block;margin-bottom:2px}#voiceBubble b{color:var(--teal)}' +
     '#voiceBubble ul{margin:6px 0 0;padding-left:18px;font-size:.88rem}#voiceBubble li{margin:2px 0}' +
     '.vAns{display:block;max-height:38vh;overflow:auto}.vAns sup,.vAns sub{font-size:.72em;line-height:0}' +
@@ -159,7 +159,7 @@
   }
   function go(hash) { try { if (EV.wsIsOpen && EV.wsIsOpen()) { dict = false; EV.closeWorkspace(); } EV.closePair && EV.closePair(); } catch (e) { } if (location.hash === hash) EV.render(); else location.hash = hash; window.scrollTo(0, 0); }
   function selection() { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s) return s; return Date.now() - lastSel.at < 90000 ? lastSel.t : ''; }
-  var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>“Where am I?” · “Don’t speak” / “Speak again”</li><li><b>Typist:</b> “Open the workspace for Chemistry”, “Start writing”, then “title …”, “heading …”, “bullet …”, “use black”, “use star bullets”, “highlight this in yellow”, “sticky note …”, “make notes on …”, “undo”, “stop writing”</li><li>Any question: “Define acceleration” is answered from your EduVerse notes, flashcards and formula sheets for free; for Knovo’s AI say “yes” when asked, or start with “Ask Knovo …”</li><li>“Sign me out” · “Stop listening”</li></ul>';
+  var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>Ask a question: “What is diffusion?” · “Why is the sky blue?” (a short spoken answer, no credits)</li><li>“Where am I?” · “Don’t speak” / “Speak again”</li><li><b>Typist:</b> “Open the workspace for Chemistry”, “Start writing”, then “title …”, “heading …”, “bullet …”, “use black”, “use star bullets”, “highlight this in yellow”, “sticky note …”, “make notes on …”, “undo”, “stop writing”</li><li>Any question: “Define acceleration” is answered from your EduVerse notes, flashcards and formula sheets for free; for Knovo’s AI say “yes” when asked, or start with “Ask Knovo …”</li><li>“Sign me out” · “Stop listening”</li></ul>';
 
 
   /* ---------- Knovo as the typist (Workspace) ----------
@@ -222,7 +222,7 @@
       if (/^(no|nope|no thanks|not now|cancel|leave it|never mind|nevermind)$/.test(t)) { pending = null; done(heard, '<b>Okay.</b> Nothing was added.', ''); return true; }
     }
     if (pending && !pending.buy && Date.now() - pending.at < 30000) {
-      if (/^(yes|yeah|yep|yes please|ask|ask it|ask knovo|ask novo|go ahead|send|send it|ok|okay|do it|sure|please do|more|tell me more|ask for more)$/.test(t) && (!pending.more || /ask|more/.test(t))) { var pq = pending.q; pending = null; sendAI(pq); done(heard, '<b>Asking Knovo</b> (1 credit)', 'Let me think.'); return true; }
+      if (/^(yes|yeah|yep|yes please|ask|ask it|ask knovo|ask novo|go ahead|send|send it|ok|okay|do it|sure|please do|more|tell me more|ask for more|full answer|the full answer|full working|the full working|in chat|open in chat|full answer in chat)$/.test(t) && (!pending.more || /ask|more|full|chat/.test(t))) { var pq = pending.q; pending = null; sendAI(pq); done(heard, '<b>Asking Knovo</b> (1 credit)', 'Let me think.'); return true; }
       if (/^(no|nope|no thanks|cancel|dont|do not|never mind|nevermind|leave it|thanks|thank you|ok|okay|got it)$/.test(norm(heard.replace(/[’']/g, '')))) { pending = null; done(heard, '<b>Okay.</b> Nothing was sent.', ''); return true; }
     } else pending = null;
     if (/^(help|commands)$|what can (i|you) (say|do|ask)|what do you do/.test(t)) { bubble(HELP, 14000); say('Here are some things you can say.'); return true; }
@@ -254,8 +254,7 @@
       var sel = selection();
       if (!sel && EV.wsIsOpen && EV.wsIsOpen()) { EV.wsMark('box'); done(heard, 'Draw a <b>box</b> round the part of the paper you mean, then ask again.', 'Draw a box round the part you mean, then ask me again.'); return false; }
       if (!sel) { done(heard, 'Select (highlight) the words first, then ask again.', 'Highlight the words first, then ask me again.'); return false; }
-      if (!(EV.wsAsk && EV.wsAsk(verb + ': “' + sel.slice(0, 1500) + '”'))) EV.askKnovo(verb + ': “' + sel.slice(0, 1500) + '”');
-      done(heard, '<b>Asking Knovo</b> about what you highlighted', 'Let me explain that.'); return true;
+      askAI(heard, verb + ': “' + sel.slice(0, 1400) + '”', true, 'about what you highlighted'); return true;
     }
 
     if (/^(check ?out|pay|pay now|buy now|i want to pay|take my money)$/.test(t)) { go('#store-basket'); done(heard, 'EduVerse does not take payments yet. Your basket is saved and <b>checkout opens at launch</b>.', 'Checkout opens at launch. Your basket is saved.'); return true; }
@@ -315,16 +314,13 @@
     if ((m = /^(?:ask knovo|ask novo|ask)\s+(.{3,})$/.exec(t)) || /^(what|whats|why|how|who|when|where|which|explain|define|describe|state|tell me|solve|calculate|give me|can you|could you|is|are|does|do)\b.{6,}/.test(t)) {
       var q = m ? heard.replace(/^\s*ask\s+\S+\s*/i, '') : heard, s2 = selection();
       var full = q.charAt(0).toUpperCase() + q.slice(1) + (s2 && /\b(this|that|it)\b/.test(t) ? ' (about: “' + s2.slice(0, 1200) + '”)' : '');
-      if (m) { sendAI(full); done(heard, '<b>Asking Knovo</b> (1 credit)', 'Let me think.'); return true; } /* "ask Knovo ..." is a clear instruction */
-      var hit = s2 && /\b(this|that|it)\b/.test(t) ? null : localAnswer(q);
+      var hit = m || (s2 && /\b(this|that|it)\b/.test(t)) ? null : localAnswer(q); /* "ask Knovo ..." goes straight to Knovo */
       if (hit) {
         pending = { q: full, at: Date.now(), more: 1 };
         done(heard, '<span class="h">' + (hit.loose ? 'Closest line in' : 'From') + ' your EduVerse ' + esc(hit.src) + (hit.sub ? ' · ' + esc(hit.sub) : '') + (hit.title ? ' · ' + esc(hit.title) : '') + ' · free</span><span class="vAns">' + hit.html + '</span>' + actions('Ask Knovo for more · 1 credit', 'Thanks'), plain(hit.html).replace(/[⁻⁺]/g, '').slice(0, 340));
         return true;
       }
-      if (!P.confirm) { sendAI(full); done(heard, '<b>Asking Knovo</b> (1 credit)', 'Let me think.'); return true; }
-      pending = { q: full, at: Date.now() };
-      done(heard, 'Ask Knovo this? It uses <b>1 credit</b>' + creditsLeft() + '.' + actions('Ask Knovo', 'No'), 'Shall I ask Knovo? It uses one credit.');
+      askAI(heard, full, !!m);
       return true;
     }
     done(heard, wantCommand ? 'No command in that. Say <b>“help”</b> to see what works.' : 'I did not find a command for that. Say <b>“Hey Knovo, help”</b> to see what works.', ''); return false;
@@ -349,6 +345,57 @@
     return (hit.length ? hit : c).sort(function (a, b) { return a.it.t.length - b.it.t.length; })[0];
   }
   function bookPath(b) { var L = LV(), P2 = window.EV_STUDY_PACKS || [], f = b.it.f, cand = ['paid/' + b.pack.folder + '/' + f]; (b.pack.also || []).forEach(function (x) { cand.push('paid/' + x + '/' + f); }); P2.forEach(function (p) { if (p !== b.pack && p.items.some(function (x) { return x.f === f; })) cand.push('paid/' + p.folder + '/' + f); }); for (var i = 0; i < cand.length; i++) if (L.canOpenPaid && L.canOpenPaid(cand[i])) return cand[i]; return ''; }
+  /* Knovo's AI for a spoken question. Short voice answers have their own daily allowance on the server (15 a day
+     free, 200 a day on a paid plan) and use no credits: the answer is a sentence or two, shown here and read
+     aloud. When today's allowance is used up, or the server has no allowance yet, the question is an ordinary
+     1-credit chat message, and Knovo asks first unless the student switched that off in Settings. */
+  var askSeq = 0, vLoad = null, vLoadAt = 0, vLoadFor = '', vState = '';
+  /* What the server says about today's short voice answers. After the first load EVLive.voice is the single truth
+     (null = no allowance on this server); it is asked again after 5 minutes, on a new day, or for another account. */
+  function vReady() {
+    var L = LV(), who = '';
+    try { who = String((L.user && L.user() || {}).email || ''); } catch (e) { }
+    if (!L.loadVoice || !L.askKnovo) return Promise.resolve(null);
+    var v = L.voice, stale = v && !v.unlimited && v.resetAt && v.resetAt <= Date.now();
+    if (vLoadFor === who && vState === 'loading') return vLoad;
+    if (vLoadFor === who && vState === 'done' && !stale && Date.now() - vLoadAt < 5 * 60000) return Promise.resolve(v || null);
+    vLoadAt = Date.now(); vLoadFor = who; vState = 'loading';
+    vLoad = L.loadVoice().then(function () { vState = 'done'; return L.voice || null; }, function () { vState = 'done'; return null; });
+    return vLoad;
+  }
+  function note(heard, what, ms) { var h = '<span class="h">Heard: “' + esc(heard) + '”</span>' + what; if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h, ms || 45000); }
+  function askAI(heard, full, explicit, about) {
+    var mine = ++askSeq; pending = null;
+    note(heard, '<b>One moment…</b>');
+    vReady().then(function (v) {
+      if (mine !== askSeq) return;
+      if (v && (v.unlimited || v.left > 0)) voiceAnswer(heard, full, mine, about); else creditAsk(heard, full, explicit, v, about);
+    });
+  }
+  function creditAsk(heard, full, explicit, v, about) {
+    var used = !!(v && !v.unlimited && v.left <= 0), L = LV(), wait = used && v.resetAt > Date.now() && L.fmtWait ? ' (back in ' + L.fmtWait(v.resetAt - Date.now()) + ')' : '';
+    if (!P.confirm || (explicit && !used)) { sendAI(full); done(heard, '<b>Asking Knovo</b> ' + (about ? esc(about) + ' ' : '') + '(1 credit)', 'Let me think.'); return; }
+    pending = { q: full, at: Date.now() };
+    done(heard, (used ? 'Today’s <b>' + v.size + ' free voice answers</b> are used' + wait + '. Ask Knovo in chat? ' : 'Ask Knovo this? ') + 'It uses <b>1 credit</b>' + creditsLeft() + '.' + actions('Ask Knovo', 'No'),
+      used ? 'Your free voice answers for today are used. Shall I ask in chat? It uses one credit.' : 'Shall I ask Knovo? It uses one credit.');
+  }
+  function speakable(x) { return String(x || '').replace(/```[\s\S]*?```/g, ' ').replace(/\$\$?|\\\(|\\\)|\\\[|\\\]/g, '').replace(/[*#`]+/g, '').replace(/\s+/g, ' ').trim(); }
+  function voiceAnswer(heard, full, mine, about) {
+    var L = LV(), w = ''; try { w = where(); } catch (e) { }
+    var lvl = ST.profile && ST.profile.level ? ' Their level: ' + (/^o/i.test(String(ST.profile.level)) ? 'O Level / IGCSE' : 'A Level') + '.' : '';
+    note(heard, '<b>Knovo is thinking…</b><span class="h">short voice answer · no credit</span>');
+    L.askKnovo({ mode: 'voice', timeout: 45000, system: 'Spoken question from EduVerse voice control.' + lvl + (w ? ' The student is on this EduVerse page right now: ' + w + '.' : ''), contents: [{ role: 'user', parts: [{ text: full }] }] }).then(function (r) {
+      if (mine !== askSeq) return;
+      var txt = speakable(r.text), v = r.voice;
+      pending = { q: full, at: Date.now(), more: 1 };
+      done(heard, '<span class="h">Knovo · ' + (v ? 'free voice answer · ' + (v.unlimited ? 'not counted for you' : v.left + ' of ' + v.size + ' left today') : '1 credit used') + '</span><span class="vAns">' + esc(txt) + '</span>' + actions('Full answer in chat · 1 credit', 'Thanks'), txt.slice(0, 600));
+    }, function (e) {
+      if (mine !== askSeq) return;
+      if (e && e.code === 'voicelimit') return creditAsk(heard, full, false, L.voice, about);
+      if (e && e.code === 'limit') return done(heard, 'You have <b>no Knovo credits left</b> right now' + (e.msLeft && L.fmtWait ? ' (more in ' + L.fmtWait(e.msLeft) + ')' : '') + '.', 'You have no credits left right now.');
+      done(heard, e && (e.code === 'auth' || e.code === 'banned') ? 'Please <b>sign in again</b>, then ask me once more.' : '<b>Knovo could not answer just now.</b> ' + (e && e.code === 'network' ? 'Check your internet connection.' : 'Please try again in a minute.') + ' Nothing was used.', 'Sorry, I could not answer just now.');
+    });
+  }
   function sendAI(full) { if (!(EV.wsAsk && EV.wsAsk(full))) EV.askKnovo(full); }
   function actions(yes, no) { return '<span class="vAct"><button type="button" data-vq="yes">' + esc(yes) + '</button><button type="button" data-vq="no">' + esc(no) + '</button></span>'; }
   function creditsLeft() {
@@ -523,11 +570,15 @@
     if (!SR) return '<div class="dRow"><span>🎙 Voice control<br><span class="small muted">Needs Chrome, Edge or Safari.</span></span><span class="pill">Not available</span></div>';
     var h = row('🎙 Voice control (Hey Knovo)', 'on', 'Speak commands: “take me to the Store”.');
     if (!P.on) return h;
-    h += row('👂 Wake word “Hey Knovo”', 'wake', 'Listens while EduVerse is open. Off: press 🎙 first.') + row('🔊 Knovo speaks its replies', 'speak', '') + row('💳 Ask before using Knovo credits', 'confirm', 'Answers from your EduVerse notes and flashcards are free. Knovo’s AI is only used after you say yes.');
+    h += row('👂 Wake word “Hey Knovo”', 'wake', 'Listens while EduVerse is open. Off: press 🎙 first.') + row('🔊 Knovo speaks its replies', 'speak', '') + row('💳 Ask before using Knovo credits', 'confirm', 'Answers from your EduVerse notes and flashcards are free. Knovo’s AI is only used after you say yes.') + voiceLeftHTML();
     var v = voices(), cur = pickVoice();
     if (P.speak && synth) h += '<div class="dRow" style="align-items:flex-start"><span>🗣 Knovo’s voice<br><span class="small muted">Voices built into your device.</span></span><span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:62%">' +
       (v.length ? '<select class="inp" data-voicepick aria-label="Knovo’s voice" style="max-width:190px;padding:6px 8px;font-size:.82rem"><option value="">Best available' + (v[0] ? ' (' + esc(v[0].name.replace(/^(Microsoft|Google)\s+/, '').slice(0, 22)) + ')' : '') + '</option>' + v.map(function (x) { return '<option value="' + esc(x.name) + '"' + (P.voice === x.name ? ' selected' : '') + '>' + esc(x.name.slice(0, 34)) + '</option>'; }).join('') + '</select><button class="btn sm" type="button" data-voicetest>▶ Test</button>' : '<span class="pill">This device has no voices</span>') + '</span></div>';
     return h;
+  }
+  function voiceLeftHTML() {
+    var v = LV().voice; if (!v) { try { vReady().then(function (x) { var d = document.querySelector('[data-voiceleft]'); if (x && LV().voice && d) d.outerHTML = voiceLeftHTML(); }); } catch (e) { } return '<div data-voiceleft hidden></div>'; }
+    return '<div class="dRow" data-voiceleft><span>💬 Short voice answers<br><span class="small muted">Spoken questions get a short answer from Knovo with no credits.</span></span><span class="pill">' + (v.unlimited ? 'Not counted' : v.left + ' of ' + v.size + ' left today') + '</span></div>';
   }
   function setVoice(name) { P.voice = String(name || ''); keep(); say('Hi, I am Knovo. This is how I sound.', true); }
   if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', function () { var d = document.getElementById('drawer'); if (d && d.classList.contains('open') && EV.renderDrawer && !d.querySelector('[data-voicepick]:focus')) EV.renderDrawer(); });

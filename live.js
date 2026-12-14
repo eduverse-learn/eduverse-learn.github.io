@@ -26,7 +26,7 @@ function jsonGet(k,def){try{var v=JSON.parse(lsGet(k)||"null");return v==null?de
 /* =============================== sign-in =============================== */
 function stored(){return {access:lsGet("ev_auth_token")||"",refresh:lsGet("ev_auth_refresh")||"",expires:Number(lsGet("ev_auth_expires")||"0")};}
 function jwtExp(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return (Number(p.exp)||0)*1000;}catch(e){return 0;}}
-function clearAuth(){["ev_auth_token","ev_auth_refresh","ev_auth_expires","ev_auth_user","ev_educator"].forEach(lsDel);OWNER=null;}
+function clearAuth(){["ev_auth_token","ev_auth_refresh","ev_auth_expires","ev_auth_user","ev_educator"].forEach(lsDel);OWNER=null;L.voice=null;L.voiceOld=false;}
 function storeSession(d,email){
   if(d.access_token)lsSet("ev_auth_token",d.access_token);
   if(d.refresh_token)lsSet("ev_auth_refresh",d.refresh_token);
@@ -417,15 +417,26 @@ L.loadCredits=function(){
     if(left+top>0)lsDel("knovo_chat_blocked_until");
     return L.lastUsage;}).catch(function(){return null;});
 };
+/* Short voice answers ("Hey Knovo, what is ...?") have their own daily allowance on the server, apart from credits.
+   L.voice = {left, size, resetAt, unlimited?} once the server says it has it; null = this server has no voice
+   allowance (yet), and then a spoken question is an ordinary 1-credit message that Knovo asks about first. */
+L.voice=null;L.voiceOld=false;
+L.loadVoice=function(){
+  if(!L.hasSession()||L.voiceOld){L.voice=null;return Promise.resolve(null);}
+  return rpc("eduverse_my_voice",{}).then(function(r){r=Array.isArray(r)?r[0]:r;if(!r||r.voice_left==null||r.voice_size==null){L.voice=null;return null;}
+    L.voice={left:Math.max(0,Number(r.voice_left)||0),size:Number(r.voice_size)||0,resetAt:r.voice_resets_at?Date.parse(r.voice_resets_at):0,unlimited:L.isOwner()};
+    return L.voice;}).catch(function(){L.voice=null;return null;});
+};
 function kErr(code,extra){var e=new Error(code);e.code=code;if(extra)for(var k in extra)e[k]=extra[k];return e;}
 function replyText(d){
   var parts=(d&&d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[];
   return parts.filter(function(p){return p&&typeof p.text==="string"&&!p.thought;}).map(function(p){return p.text;}).join("").trim();
 }
 /* opts: {system, contents:[{role:"user"|"model", parts:[{text}]}], mode?, signal?, timeout?}
-   Resolves {text, usage}. Rejects with e.code: auth | limit (e.msLeft) | blocked | cancelled | network | server | empty */
+   Resolves {text, usage}. Rejects with e.code: auth | limit (e.msLeft) | voicelimit (e.msLeft, e.missing) | blocked | cancelled | network | server | empty */
 L.askKnovo=function(opts){
-  var blocked=L.chatBlockedFor();
+  var voiceMode=opts.mode==="voice"; /* a short spoken answer: its own allowance, so an empty credit balance does not stop it */
+  var blocked=voiceMode?0:L.chatBlockedFor();
   if(blocked)return Promise.reject(kErr("limit",{msLeft:blocked}));
   return L.getSession().then(function(s){
     if(!s)throw kErr("auth");
@@ -443,6 +454,9 @@ L.askKnovo=function(opts){
       return r.json().catch(function(){return null;}).then(function(d){
         if(r.status===403&&d&&d.error==="ACCOUNT_SUSPENDED"){clearAuth();throw kErr("banned");}
         if(r.status===401||r.status===403){clearAuth();throw kErr("auth");}
+        if(r.status===429&&d&&d.error==="VOICE_LIMIT"){var vm=Number(d.msLeft)||0,miss=!!(d.voice&&d.voice.missing);
+          L.voice=miss?null:{left:0,size:Number(d.voice&&d.voice.size)||0,resetAt:Date.now()+vm,unlimited:false};
+          throw kErr("voicelimit",{msLeft:vm,missing:miss});}
         if(r.status===429&&d&&d.error==="LIMIT_REACHED"){var ms=Number(d.msLeft)||0,cr=d.credits||null;
           /* credits: a big action (a Live Lesson) can be refused while small ones still fit */
           if(cr){var paid=cr.plan&&cr.plan!=="free",top=Number(cr.topupLeft)||0,own=Math.max(0,(Number(cr.left)||0)-top);
@@ -450,9 +464,12 @@ L.askKnovo=function(opts){
             if(cr.left<1)setChatBlocked(ms);}else setChatBlocked(ms);
           throw kErr("limit",{msLeft:ms,credits:cr});}
         if(!r.ok)throw kErr("server",{detail:(d&&d.error&&(d.error.message||d.error))||("HTTP "+r.status)});
-        if(d&&d.usage)L.lastUsage=d.usage;
+        var uv=d&&d.usage&&d.usage.voice;
+        if(voiceMode&&uv){L.voice={left:Math.max(0,Number(uv.left)||0),size:Number(uv.size)||0,resetAt:Date.now()+(Number(uv.resetMs)||0),unlimited:!!uv.unlimited};}
+        else{if(voiceMode){L.voice=null;L.voiceOld=true;} /* an older server answered it as an ordinary message: do not try voice mode again on this visit */
+          if(d&&d.usage)L.lastUsage=d.usage;}
         var txt=replyText(d);if(!txt)throw kErr("empty");
-        return {text:txt,usage:d&&d.usage||null};
+        return {text:txt,usage:d&&d.usage||null,voice:voiceMode&&uv?L.voice:null};
       });
     },function(e){
       clearTimeout(timer);
@@ -462,7 +479,7 @@ L.askKnovo=function(opts){
     });
   });
 };
-L.fmtWait=function(ms){var h=Math.floor(ms/36e5),m=Math.ceil((ms%36e5)/6e4);return h>0?h+"h "+m+"m":Math.max(1,m)+"m";};
+L.fmtWait=function(ms){var t=Math.max(1,Math.ceil(ms/6e4)),h=Math.floor(t/60),m=t%60;return h>0?h+"h"+(m?" "+m+"m":""):m+"m";};
 
 /* photo scan: the same in-browser text reader (Tesseract) as the live site */
 var tessLoading=null;

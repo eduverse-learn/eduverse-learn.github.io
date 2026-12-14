@@ -3,7 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 /* EduVerse · Knovo Edge Function
    Limits: CREDITS. Free = FREE_DAILY_CREDITS a day; paid plans = a monthly / season pool; then top-ups.
    Modes: "chat" (main tutor), "lesson_qa" (Live Lesson raise-hand questions, counted as chat),
-          "whiteboard" (Live Lesson generation), "image" (Cloudflare Flux).
+          "whiteboard" (Live Lesson generation), "image" (Cloudflare Flux),
+          "voice" (a short spoken answer for "Hey Knovo": its own daily allowance, no credits).
    Secrets: GEMINI_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
             CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (images),
             optional GEMINI_MODELS = comma-separated model list to override the defaults below,
@@ -61,6 +62,14 @@ function cleanImages(raw: any): any[] {
   }
   return out;
 }
+/* Short spoken answers ("Hey Knovo, what is ...?") have their own daily allowance and never touch the credits.
+   The answer is kept to a sentence or two, so each one costs very little. When the allowance is used up the
+   website asks the student before spending a normal credit. The window is 24 hours from the first answer. */
+const VOICE_FREE_PER_DAY = 15;
+const VOICE_PAID_PER_DAY = 200;
+const VOICE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const VOICE_MAX_QUESTION_CHARS = 1600;          // the spoken question plus any highlighted text
+const VOICE_MAX_CLIENT_SYSTEM = 800;
 const LONG_MESSAGE_CHARS = 4000;                // a very long message (pasted files, zips) costs 1 extra
 
 /* Old per-feature limits. Only used if the credits columns have not been added to the database yet. */
@@ -97,6 +106,11 @@ const WHITEBOARD_RULES = `You are generating a structured live whiteboard lesson
 Output ONLY the single JSON object described in the user's message: {"title": string, "steps": [{"title": string, "voice": string, "svgElements": string}]}.
 No markdown fences, no commentary before or after the JSON. Inside svgElements use single quotes for SVG attributes.`;
 
+const VOICE_RULES = `The student asked this out loud through the "Hey Knovo" voice assistant and your reply will be read aloud.
+Answer in one or two short sentences, at most about 45 words, in plain spoken English.
+No markdown, no bullet points, no headings, no LaTeX, no emojis; write symbols and units as words a voice can say.
+Give the direct answer first. If the question really needs working, a diagram or a long explanation, give the one-line idea and end with: "Ask me in chat for the full working."`;
+
 const LESSON_QA_RULES = `You are in the middle of a live spoken whiteboard lesson and the student has raised their hand.
 Output ONLY a JSON object: {"say": string, "board": string, "action": "wait" | "resume" | "repeat" | "next" | "back"}.
 "say" is what you say aloud: 2-5 short conversational sentences, no markdown. Keep every earlier part of the lesson and conversation in mind.`;
@@ -132,7 +146,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const { contents, systemInstruction, prompt = "" } = body;
-    const mode: string = ["chat", "lesson_qa", "whiteboard", "image"].includes(body.mode) ? body.mode : "chat";
+    const mode: string = ["chat", "lesson_qa", "whiteboard", "image", "voice"].includes(body.mode) ? body.mode : "chat";
 
     const { data: profile } = await supabaseAdmin
       .from("profiles").select("role").eq("id", user.id).maybeSingle();
@@ -220,6 +234,34 @@ Deno.serve(async (req) => {
     let remaining: string | number = "unlimited";
     let userPlan = isOwner ? "owner" : "free";
 
+    /* The short-voice-answer allowance for this reply: {left, size, resetMs}. Sent back so the website can show it. */
+    let voice: Record<string, unknown> | null = null;
+    /* Takes one short voice answer from today's allowance. missing:true = the voice columns are not in the
+       database yet (the SQL in server-changes/voice-allowance.sql has not been run). */
+    async function takeVoice(): Promise<{ ok: boolean; left: number; size: number; msLeft: number; missing?: boolean }> {
+      let size = VOICE_FREE_PER_DAY;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const { data: row, error } = await supabaseAdmin.from("user_limits")
+          .select("plan,pro_until,voice_count,voice_window_start").eq("user_id", user.id).single();
+        if (error || !row) return { ok: false, left: 0, size: 0, msLeft: 0, missing: true };
+        const now = Date.now();
+        const paid = row.plan === "pro" && (!row.pro_until || new Date(row.pro_until).getTime() > now);
+        size = paid ? VOICE_PAID_PER_DAY : VOICE_FREE_PER_DAY;
+        const start = new Date(row.voice_window_start ?? 0).getTime();
+        const fresh = now - start >= VOICE_WINDOW_MS;                 // a new day: start counting again
+        const used = fresh ? 0 : Number(row.voice_count ?? 0);
+        const msLeft = fresh ? VOICE_WINDOW_MS : Math.max(0, VOICE_WINDOW_MS - (now - start));
+        if (used >= size) return { ok: false, left: 0, size, msLeft };
+        const upd: Record<string, unknown> = { voice_count: used + 1, updated_at: new Date(now).toISOString() };
+        if (fresh) upd.voice_window_start = new Date(now).toISOString();
+        /* only save if nobody else changed the count in the meantime (two tabs, two devices) */
+        const { data: saved } = await supabaseAdmin.from("user_limits").update(upd)
+          .eq("user_id", user.id).eq("voice_count", row.voice_count).select("user_id");
+        if (saved && saved.length) return { ok: true, left: size - used - 1, size, msLeft };
+      }
+      return { ok: false, left: 0, size, msLeft: 60000 };
+    }
+
     /* Take `cost` credits in the right order. Returns ok:false with the wait when there are not enough.
        Returns null when the credit columns do not exist yet (then the old limits are used). */
     async function takeCredits(cost: number): Promise<{ ok: boolean; msLeft: number; info: Record<string, unknown> } | null> {
@@ -285,7 +327,13 @@ Deno.serve(async (req) => {
         .from("user_limits").select("plan").eq("user_id", user.id).single();
       if (lim?.plan === "pro") userPlan = "pro";
 
-      {
+      if (mode === "voice") {
+        /* a short spoken answer: its own daily allowance, no credits */
+        const v = await takeVoice();
+        if (!v.ok) return json({ error: "VOICE_LIMIT", mode, msLeft: v.msLeft, voice: { left: 0, size: v.size, resetMs: v.msLeft, missing: !!v.missing } }, 429);
+        voice = { left: v.left, size: v.size, resetMs: v.msLeft };
+        remaining = v.left; charged = "voice_count";
+      } else {
         const lastTurn = Array.isArray(contents) && contents.length ? String(contents[contents.length - 1]?.parts?.[0]?.text ?? "") : "";
         const att0 = mode === "whiteboard" || mode === "lesson_qa" ? attachInfo(body.attach) : { cost: 0, tooLong: false };
         /* charge for the pictures that are really sent, not only the number the page says it sent */
@@ -360,9 +408,13 @@ Deno.serve(async (req) => {
       return json({ data: [{ url: `data:image/jpeg;base64,${cfData.result.image}` }], usage: { plan: userPlan, remaining, credits } });
     }
 
-    const safeContents: any[] = (Array.isArray(contents) ? contents : []).slice(-MAX_TURNS).map((m: any) => ({
+    if (mode === "voice" && isOwner) voice = { left: VOICE_PAID_PER_DAY, size: VOICE_PAID_PER_DAY, resetMs: 0, unlimited: true };
+
+    /* A voice answer reads only the question that was just spoken (no chat history), so it stays small. */
+    const turns: any[] = Array.isArray(contents) ? contents : [];
+    const safeContents: any[] = (mode === "voice" ? turns.filter((m: any) => m?.role === "user").slice(-1) : turns.slice(-MAX_TURNS)).map((m: any) => ({
       role: m.role === "user" ? "user" : "model",
-      parts: [{ text: String(m.parts?.[0]?.text ?? "").slice(0, MAX_TEXT_PER_TURN) }] as any[],
+      parts: [{ text: String(m.parts?.[0]?.text ?? "").slice(0, mode === "voice" ? VOICE_MAX_QUESTION_CHARS : MAX_TEXT_PER_TURN) }] as any[],
     }));
     /* A Live Lesson may carry the full text read from the student's photos or PDF. The website also puts a short
        excerpt of it inside the message between [[ATTACHED]] markers (for older servers); swap that for the full text. */
@@ -385,10 +437,10 @@ Deno.serve(async (req) => {
        students, and for the owner they were dropped too because they arrive as {parts:[{text}]}, not a string. */
     const clientSystem = (typeof systemInstruction === "string"
       ? systemInstruction
-      : String(systemInstruction?.parts?.[0]?.text ?? "")).slice(0, MAX_CLIENT_SYSTEM).trim();
-    const modeRules = mode === "whiteboard" ? WHITEBOARD_RULES : mode === "lesson_qa" ? LESSON_QA_RULES : "";
+      : String(systemInstruction?.parts?.[0]?.text ?? "")).slice(0, mode === "voice" ? VOICE_MAX_CLIENT_SYSTEM : MAX_CLIENT_SYSTEM).trim();
+    const modeRules = mode === "whiteboard" ? WHITEBOARD_RULES : mode === "lesson_qa" ? LESSON_QA_RULES : mode === "voice" ? VOICE_RULES : "";
     /* pictures ride on the student's latest message, after its text */
-    const pics = cleanImages(body.images);
+    const pics = mode === "voice" ? [] : cleanImages(body.images);
     if (pics.length && safeContents.length && safeContents[safeContents.length - 1].role === "user") safeContents[safeContents.length - 1].parts.push(...pics);
     const seeRules = pics.length
       ? `The student attached ${pics.length} picture${pics.length > 1 ? "s" : ""} with this message. Look at ${pics.length > 1 ? "them" : "it"} directly: read any diagram, graph, table, labels, numbers and handwriting, and use what you see. Text read by a scanner may also be included; where it disagrees with the picture, trust the picture. If part of a picture is unclear, say what you can and cannot make out instead of guessing.`
@@ -402,6 +454,8 @@ Deno.serve(async (req) => {
       /* low thinking keeps long lesson replies fast; Google's recommended way to cut latency */
       mode === "whiteboard" ? { responseMimeType: "application/json", temperature: 0.7, thinkingConfig: { thinkingLevel: "low" } }
       : mode === "lesson_qa" ? { responseMimeType: "application/json", temperature: 0.6 }
+      /* a spoken answer is a sentence or two: a small output limit keeps it quick and cheap */
+      : mode === "voice" ? { temperature: 0.5, maxOutputTokens: 800, thinkingConfig: { thinkingLevel: "low" } }
       : { temperature: 0.7 };
 
     const override = (Deno.env.get("GEMINI_MODELS") || "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -449,7 +503,7 @@ Deno.serve(async (req) => {
           failures.push(`${model}: ${r.why}`);
           if (r.status === 401 || r.status === 403) break outer; /* bad API key: every model will fail */
           /* a 400 is usually an option this model doesn't accept (JSON mode / thinking level): retry plain */
-          if (r.status === 400 && (config.responseMimeType || config.thinkingConfig)) { config = { temperature: config.temperature }; continue; }
+          if (r.status === 400 && (config.responseMimeType || config.thinkingConfig)) { config = mode === "voice" ? { temperature: config.temperature, maxOutputTokens: 800 } : { temperature: config.temperature }; continue; }
           if (BUSY_STATUSES.includes(r.status) && attempt === 0) { await sleep(1500 + Math.random() * 1500); continue; }
           break; /* try the next model */
         }
@@ -473,7 +527,7 @@ Deno.serve(async (req) => {
         { role: "system", content: finalSystem },
         ...safeContents.map((m: any) => ({ role: m.role === "user" ? "user" : "assistant", content: m.parts[0].text })),
       ];
-      for (const opts of [{ json: wantJson, maxTokens: mode === "whiteboard" ? 4096 : 1536 }, { json: false, maxTokens: mode === "whiteboard" ? 2048 : 1024 }]) {
+      for (const opts of [{ json: wantJson, maxTokens: mode === "whiteboard" ? 4096 : mode === "voice" ? 220 : 1536 }, { json: false, maxTokens: mode === "whiteboard" ? 2048 : mode === "voice" ? 220 : 1024 }]) {
         const left = deadline - Date.now();
         if (left < 5000) { failures.push(`cloudflare: skipped (out of time)`); break; }
         try {
@@ -524,10 +578,10 @@ Deno.serve(async (req) => {
       }, 503);
     }
 
-    if (!isOwner && mode !== "whiteboard") await logUsage("chat");
+    if (!isOwner && mode !== "whiteboard") await logUsage(mode === "voice" ? "voice" : "chat");
     await logCost(usedModel, usedProvider, data?.usageMetadata);
 
-    return json({ ...data, usage: { plan: userPlan, remaining, credits, model: usedModel, pictures: usedProvider === "gemini" ? pics.length : 0 } });
+    return json({ ...data, usage: { plan: userPlan, remaining, credits, voice, model: usedModel, pictures: usedProvider === "gemini" ? pics.length : 0 } });
   } catch (err) {
     console.error("Knovo: unexpected error", err);
     return json({ error: err instanceof Error ? err.message : "Unknown error" }, 500);
