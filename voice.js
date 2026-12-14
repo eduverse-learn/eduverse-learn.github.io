@@ -16,11 +16,11 @@
   var synth = ('speechSynthesis' in window) ? window.speechSynthesis : null;
   var KEY = 'ev_voice_v1';
   var MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-  var P = { asked: 0, on: 0, wake: MOBILE ? 0 : 1, speak: 1, voice: '' };
-  try { var sv = JSON.parse(localStorage.getItem(KEY) || 'null'); if (sv && typeof sv === 'object') { ['asked', 'on', 'wake', 'speak'].forEach(function (k) { if (sv[k] != null) P[k] = sv[k] ? 1 : 0; }); P.voice = String(sv.voice || ''); } } catch (e) { }
+  var P = { asked: 0, on: 0, wake: MOBILE ? 0 : 1, speak: 1, confirm: 1, voice: '' };
+  try { var sv = JSON.parse(localStorage.getItem(KEY) || 'null'); if (sv && typeof sv === 'object') { ['asked', 'on', 'wake', 'speak', 'confirm'].forEach(function (k) { if (sv[k] != null) P[k] = sv[k] ? 1 : 0; }); P.voice = String(sv.voice || ''); } } catch (e) { }
   function keep() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { } }
 
-  var rec = null, running = false, wantCommand = 0, muted = false, dict = false, clearAsk = 0, cmdTimer = 0, quietUntil = 0, fails = 0, lastSel = { t: '', at: 0 }, blocked = false;
+  var rec = null, running = false, wantCommand = 0, muted = false, dict = false, clearAsk = 0, pending = null, QA = null, cmdTimer = 0, quietUntil = 0, fails = 0, lastSel = { t: '', at: 0 }, blocked = false;
 
   /* ---------- look ---------- */
   var css = document.createElement('style');
@@ -33,6 +33,8 @@
     '#voiceBubble{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:10060;max-width:min(560px,calc(100vw - 32px));padding:12px 16px;border-radius:16px;background:rgba(5,12,14,.96);border:1px solid var(--tealline);box-shadow:0 18px 40px rgba(0,0,0,.6);color:var(--ivory);font-size:.95rem;line-height:1.45;display:none}' +
     '#voiceBubble.show{display:block}#voiceBubble .h{color:var(--dim);font-size:.8rem;display:block;margin-bottom:2px}#voiceBubble b{color:var(--teal)}' +
     '#voiceBubble ul{margin:6px 0 0;padding-left:18px;font-size:.88rem}#voiceBubble li{margin:2px 0}' +
+    '.vAns{display:block;max-height:38vh;overflow:auto}.vAns sup,.vAns sub{font-size:.72em;line-height:0}' +
+    '.vAct{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.vAct button{border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);border-radius:999px;padding:6px 12px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer}.vAct button[data-vq="yes"]{background:var(--teal);color:#04201d;border-color:var(--teal)}' +
     '#voiceAsk{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:88;width:min(360px,calc(100vw - 36px));padding:16px;border-radius:18px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 20px 50px rgba(0,0,0,.65);color:var(--ivory)}' +
     '#voiceAsk b{font-size:1.02rem}#voiceAsk p{margin:6px 0 12px;font-size:.88rem;color:var(--dim);line-height:1.5}#voiceAsk .row{display:flex;gap:8px;flex-wrap:wrap}' +
     '@media(max-width:720px){#voiceAsk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}#voiceBubble{bottom:calc(140px + env(safe-area-inset-bottom,0px))}#voiceBtn{width:38px;height:38px}}' +
@@ -91,7 +93,7 @@
     if ((!P.speak && !force) || !synth || !t) return;
     try { synth.cancel(); var u = new SpeechSynthesisUtterance(t), vc = pickVoice(); if (vc) { u.voice = vc; u.lang = vc.lang; } else u.lang = 'en-GB'; u.rate = 1.03; quietUntil = Date.now() + Math.min(5000, 500 + t.length * 70); u.onend = u.onerror = function () { quietUntil = Date.now() + 300; }; synth.speak(u); setTimeout(function () { try { if (!synth.speaking && !synth.pending) quietUntil = Math.min(quietUntil, Date.now()); } catch (e) { } }, 450); } catch (e) { }
   }
-  function done(heard, what, speak) { var h = '<span class="h">Heard: “' + esc(heard) + '”</span>' + what; if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h); say(speak || ''); }
+  function done(heard, what, speak) { var h = '<span class="h">Heard: “' + esc(heard) + '”</span>' + what; if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h, pending ? 30000 : (what.length > 220 ? 12000 : 4200)); say(speak || ''); }
   /* where the student is right now, in words: for Knovo, for the panel and for "where am I?" */
   var TABN = { overview: 'overview', notes: 'notes', library: 'practice', topics: 'topics', cards: 'flashcards', technique: 'exam technique', tools: 'study tools', classroom: 'classroom' };
   function where() {
@@ -157,7 +159,7 @@
   }
   function go(hash) { try { if (EV.wsIsOpen && EV.wsIsOpen()) { dict = false; EV.closeWorkspace(); } EV.closePair && EV.closePair(); } catch (e) { } if (location.hash === hash) EV.render(); else location.hash = hash; window.scrollTo(0, 0); }
   function selection() { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s) return s; return Date.now() - lastSel.at < 90000 ? lastSel.t : ''; }
-  var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>“Where am I?” · “Don’t speak” / “Speak again”</li><li><b>Typist:</b> “Open the workspace for Chemistry”, “Start writing”, then “title …”, “heading …”, “bullet …”, “use black”, “use star bullets”, “highlight this in yellow”, “sticky note …”, “make notes on …”, “undo”, “stop writing”</li><li>“Ask Knovo …” or any question: “Why is the sky blue?”</li><li>“Sign me out” · “Stop listening”</li></ul>';
+  var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>“Where am I?” · “Don’t speak” / “Speak again”</li><li><b>Typist:</b> “Open the workspace for Chemistry”, “Start writing”, then “title …”, “heading …”, “bullet …”, “use black”, “use star bullets”, “highlight this in yellow”, “sticky note …”, “make notes on …”, “undo”, “stop writing”</li><li>Any question: “Define acceleration” is answered from your EduVerse notes, flashcards and formula sheets for free; for Knovo’s AI say “yes” when asked, or start with “Ask Knovo …”</li><li>“Sign me out” · “Stop listening”</li></ul>';
 
 
   /* ---------- Knovo as the typist (Workspace) ----------
@@ -215,6 +217,14 @@
     if (!t) return false;
     if (!ST.profile) { done(heard, 'Sign in first, then voice control works.', 'Please sign in first.'); return false; }
     var m;
+    if (pending && pending.buy && Date.now() - pending.at < 45000) {
+      if (/^(yes|yeah|yep|yes please|ok|okay|sure|add|add it|add that|add it to (my|the) basket|put it in (my|the) basket|buy|buy it|i want it|i will take it|do it)$/.test(t)) { var bi = pending.buy; pending = null; addToBasket(bi); done(heard, '🛒 <b>Added to your basket:</b> ' + esc(bi.t) + ' · ' + EV.money(bi.usd) + '. Checkout opens at launch; your basket is saved.', 'Added to your basket.'); return true; }
+      if (/^(no|nope|no thanks|not now|cancel|leave it|never mind|nevermind)$/.test(t)) { pending = null; done(heard, '<b>Okay.</b> Nothing was added.', ''); return true; }
+    }
+    if (pending && !pending.buy && Date.now() - pending.at < 30000) {
+      if (/^(yes|yeah|yep|yes please|ask|ask it|ask knovo|ask novo|go ahead|send|send it|ok|okay|do it|sure|please do|more|tell me more|ask for more)$/.test(t) && (!pending.more || /ask|more/.test(t))) { var pq = pending.q; pending = null; sendAI(pq); done(heard, '<b>Asking Knovo</b> (1 credit)', 'Let me think.'); return true; }
+      if (/^(no|nope|no thanks|cancel|dont|do not|never mind|nevermind|leave it|thanks|thank you|ok|okay|got it)$/.test(norm(heard.replace(/[’']/g, '')))) { pending = null; done(heard, '<b>Okay.</b> Nothing was sent.', ''); return true; }
+    } else pending = null;
     if (/^(help|commands)$|what can (i|you) (say|do|ask)|what do you do/.test(t)) { bubble(HELP, 14000); say('Here are some things you can say.'); return true; }
     if (/(stop|turn off|switch off|disable) (listening|voice|the voice|voice control)|^stop listening/.test(t)) { set('on', 0); done(heard, 'Voice control is <b>off</b>. Turn it on again in ☰ → Settings.', 'Voice control is off.'); return true; }
     if (/^(dont|do not|stop) (speak|talk)(ing)?( to me| back)?$|^(be|stay|keep) (quiet|silent)$|^(silent|quiet) mode$|^no (voice|talking|speaking)$/.test(norm(heard.replace(/[’']/g, '')))) { set('speak', 0); done(heard, '<b>Okay, I will not speak.</b> I still listen and show what I do here.', ''); return true; }
@@ -248,6 +258,17 @@
       done(heard, '<b>Asking Knovo</b> about what you highlighted', 'Let me explain that.'); return true;
     }
 
+    if (/^(check ?out|pay|pay now|buy now|i want to pay|take my money)$/.test(t)) { go('#store-basket'); done(heard, 'EduVerse does not take payments yet. Your basket is saved and <b>checkout opens at launch</b>.', 'Checkout opens at launch. Your basket is saved.'); return true; }
+    /* a revision book (paid): open it if the account has it, otherwise the Store first */
+    if (/revision (book|notes)|study book|paid notes|cheat ?sheets? book/.test(t)) {
+      var bk = findBook(t);
+      if (bk) {
+        var bp = bookPath(bk);
+        if (bp && EV.openWorkspace) { EV.openWorkspace(bp, bk.it.t + ' · revision book'); done(heard, '<b>Opening</b> your ' + esc(bk.it.t) + ' revision book', 'Opening your ' + bk.it.t + ' revision book.'); return true; }
+        return offerBuy(heard, bk, '#store-notes', '<b>The ' + esc(bk.it.t) + ' revision book is paid</b> (' + EV.money(bk.usd) + ', ' + esc(bk.pack.short) + '). I have opened it in the Store.', 'That revision book is paid. It costs ' + String(bk.usd) + ' dollars. Shall I add it to your basket?');
+      }
+      go('#store-notes'); done(heard, '<b>Opening</b> Revision books in the Store', 'Here are the revision books.'); return true;
+    }
     var o = findSubject(t);
     /* "open the notes", "past papers", "flashcards" with no subject named: the subject the student is already in */
     if (!o && EV.route && EV.route.o && /\b(notes?|flash ?cards?|cards|past papers?|papers|practi[cs]e|worksheets?|topics?|classroom|mocks?|technique)\b/.test(t)) o = EV.route.o;
@@ -271,6 +292,7 @@
     }
     /* a subject page */
     if (o) {
+      if (/past papers?|\bpapers?\b|topicals?/.test(t) && !papersOpen()) return offerBuy(heard, EV.STORE_PLANS.filter(function (x) { return x.id === 'plan:papers1'; })[0], '#store-knovo', '<b>Past papers are a paid area.</b> The One-Subject Papers plan (' + EV.money(8) + ') opens every paid paper of one subject, for example ' + esc(o.s.name) + '. I have opened the Store.', 'Past papers are a paid area. I have opened the Store. Shall I add the one subject papers plan to your basket?');
       var tab = /past papers?|\bpapers?\b|topicals?/.test(t) ? 'papers' : /flash ?cards?|\bcards\b/.test(t) ? 'cards' : /\bnotes?\b/.test(t) ? 'notes' : /practi[cs]e|worksheets?|questions?|library/.test(t) ? 'library' : /\btopics?\b/.test(t) ? 'topics' : /technique/.test(t) ? 'technique' : /classroom/.test(t) ? 'classroom' : /\btools?\b/.test(t) ? 'tools' : 'overview';
       go('#' + tab + '-' + o.slug);
       var lbl = { papers: 'past papers', cards: 'flashcards', notes: 'notes', library: 'practice', topics: 'topics', technique: 'exam technique', classroom: 'classroom', tools: 'tools', overview: '' }[tab];
@@ -286,15 +308,139 @@
       [/knovo( chat| workspace| page)?$|\bchat\b|\bai\b/, '#knovo', 'Knovo']
     ];
     var nav = /\b(take me|go|open|show|bring|navigate|get me|switch|move|jump)\b/.test(t) || t.split(' ').length <= 4;
-    if (nav) for (var i = 0; i < PLACES.length; i++) if (PLACES[i][0].test(t)) { go(PLACES[i][1]); done(heard, '<b>Opening</b> ' + PLACES[i][2], 'Opening ' + PLACES[i][2] + '.'); return true; }
-    /* a question for Knovo */
-    if ((m = /^(?:ask knovo|ask novo|ask)\s+(.{3,})$/.exec(t)) || /^(what|why|how|who|when|where|which|explain|define|describe|tell me|solve|calculate|give me|can you|could you|is|are|does|do)\b.{6,}/.test(t)) {
+    if (nav) for (var i = 0; i < PLACES.length; i++) if (PLACES[i][0].test(t)) {
+      if (PLACES[i][1] === '#papers' && !papersOpen()) return offerBuy(heard, EV.STORE_PLANS.filter(function (x) { return x.id === 'plan:papers1'; })[0], '#store-knovo', '<b>Past papers are a paid area.</b> The One-Subject Papers plan (' + EV.money(8) + ') opens every paid paper of one subject. I have opened the Store.', 'Past papers are a paid area. I have opened the Store. Shall I add the one subject papers plan to your basket?');
+      go(PLACES[i][1]); done(heard, '<b>Opening</b> ' + PLACES[i][2], 'Opening ' + PLACES[i][2] + '.'); return true; }
+    /* a question: EduVerse's own flashcards first (free), Knovo's AI only when asked for */
+    if ((m = /^(?:ask knovo|ask novo|ask)\s+(.{3,})$/.exec(t)) || /^(what|whats|why|how|who|when|where|which|explain|define|describe|state|tell me|solve|calculate|give me|can you|could you|is|are|does|do)\b.{6,}/.test(t)) {
       var q = m ? heard.replace(/^\s*ask\s+\S+\s*/i, '') : heard, s2 = selection();
       var full = q.charAt(0).toUpperCase() + q.slice(1) + (s2 && /\b(this|that|it)\b/.test(t) ? ' (about: “' + s2.slice(0, 1200) + '”)' : '');
-      if (!(EV.wsAsk && EV.wsAsk(full))) EV.askKnovo(full);
-      done(heard, '<b>Asking Knovo</b> (uses 1 credit, like a typed message)', 'Let me think.'); return true;
+      if (m) { sendAI(full); done(heard, '<b>Asking Knovo</b> (1 credit)', 'Let me think.'); return true; } /* "ask Knovo ..." is a clear instruction */
+      var hit = s2 && /\b(this|that|it)\b/.test(t) ? null : localAnswer(q);
+      if (hit) {
+        pending = { q: full, at: Date.now(), more: 1 };
+        done(heard, '<span class="h">' + (hit.loose ? 'Closest line in' : 'From') + ' your EduVerse ' + esc(hit.src) + (hit.sub ? ' · ' + esc(hit.sub) : '') + (hit.title ? ' · ' + esc(hit.title) : '') + ' · free</span><span class="vAns">' + hit.html + '</span>' + actions('Ask Knovo for more · 1 credit', 'Thanks'), plain(hit.html).replace(/[⁻⁺]/g, '').slice(0, 340));
+        return true;
+      }
+      if (!P.confirm) { sendAI(full); done(heard, '<b>Asking Knovo</b> (1 credit)', 'Let me think.'); return true; }
+      pending = { q: full, at: Date.now() };
+      done(heard, 'Ask Knovo this? It uses <b>1 credit</b>' + creditsLeft() + '.' + actions('Ask Knovo', 'No'), 'Shall I ask Knovo? It uses one credit.');
+      return true;
     }
     done(heard, wantCommand ? 'No command in that. Say <b>“help”</b> to see what works.' : 'I did not find a command for that. Say <b>“Hey Knovo, help”</b> to see what works.', ''); return false;
+  }
+  /* Paid areas. Asking for something the account does not have opens the Store at the right place and offers the
+     basket; it is never opened. (EduVerse takes no payments yet, so "paying" means the basket, ready for launch.) */
+  function LV() { return window.EVLive || {}; }
+  function papersOpen() { var L = LV(); return !!(L.isPro && (L.isPro() || (L.hasPaperAccess && L.hasPaperAccess()))); }
+  function offerBuy(heard, item, hash, text, speak) {
+    go(hash); pending = { buy: item, at: Date.now() };
+    setTimeout(function () { var b = document.querySelector('[data-cart="' + item.id + '"]'); if (b) { var d = b.closest('details'); if (d) d.open = true; b.scrollIntoView({ block: 'center' }); } }, 500);
+    done(heard, '🔒 ' + text + (EV.cartHas && EV.cartHas(item.id) ? ' It is already in your basket.' : actions('Add it to my basket', 'Not now')), speak);
+    return true;
+  }
+  function addToBasket(item) { if (EV.cartHas && !EV.cartHas(item.id)) EV.cartToggle(item); if (EV.route && EV.route.name === 'store') EV.render(); }
+  function findBook(t) {
+    var all = EV.revisionBooks ? EV.revisionBooks() : [], c = [], i;
+    for (i = 0; i < SUBJ.length && !c.length; i++) if (SUBJ[i][0].test(t)) c = all.filter(function (b) { return SUBJ[i][1].test(b.it.t) || SUBJ[i][0].test(norm(b.it.t)); });
+    if (!c.length) return null;
+    var want = /o level|igcse|gcse/.test(t) ? 'olevel' : /a level|edexcel|pearson|\bial\b|\ba2\b/.test(t) ? 'alevel' : (EV.route && EV.route.o ? (EV.route.o.lk === 'olevel' ? 'olevel' : 'alevel') : (ST.profile && /^o/i.test(String(ST.profile.level || '')) ? 'olevel' : 'alevel'));
+    var hit = c.filter(function (b) { return b.pack.key === want; });
+    return (hit.length ? hit : c).sort(function (a, b) { return a.it.t.length - b.it.t.length; })[0];
+  }
+  function bookPath(b) { var L = LV(), P2 = window.EV_STUDY_PACKS || [], f = b.it.f, cand = ['paid/' + b.pack.folder + '/' + f]; (b.pack.also || []).forEach(function (x) { cand.push('paid/' + x + '/' + f); }); P2.forEach(function (p) { if (p !== b.pack && p.items.some(function (x) { return x.f === f; })) cand.push('paid/' + p.folder + '/' + f); }); for (var i = 0; i < cand.length; i++) if (L.canOpenPaid && L.canOpenPaid(cand[i])) return cand[i]; return ''; }
+  function sendAI(full) { if (!(EV.wsAsk && EV.wsAsk(full))) EV.askKnovo(full); }
+  function actions(yes, no) { return '<span class="vAct"><button type="button" data-vq="yes">' + esc(yes) + '</button><button type="button" data-vq="no">' + esc(no) + '</button></span>'; }
+  function creditsLeft() {
+    var L = window.EVLive, u = L && L.lastUsage && L.lastUsage.credits;
+    if (u) return ' (you have ' + ((Number(u.left) || 0) + (Number(u.topupLeft) || 0)) + ' left)';
+    try { if (L && L.loadCredits && !creditsLeft.asked) { creditsLeft.asked = 1; L.loadCredits(); } } catch (e) { }
+    return '';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-vq]'); if (!b) return;
+    if (b.dataset.vq === 'yes' && pending && pending.buy) { var bi = pending.buy; pending = null; addToBasket(bi); (wantCommand ? paintTalk : bubble)('🛒 <b>Added to your basket:</b> ' + esc(bi.t) + ' · ' + EV.money(bi.usd) + '. Checkout opens at launch.'); }
+    else if (b.dataset.vq === 'yes' && pending) { var pq = pending.q; pending = null; sendAI(pq); (wantCommand ? paintTalk : bubble)('<b>Asking Knovo</b> (1 credit)'); }
+    else { pending = null; if (wantCommand) paintTalk('<b>Okay.</b>'); else bub.classList.remove('show'); }
+  });
+  /* The flashcards already on the site (thousands of short question-and-answer cards) answer many spoken questions
+     at once, for no credit: "Define acceleration", "What is diffusion?". The card must cover every key word of the
+     question; otherwise the student is offered Knovo's AI instead. */
+  var STOP = /^(the|a|an|of|is|are|was|in|on|to|and|or|for|what|whats|define|definition|explain|describe|state|give|me|tell|about|does|do|mean|meaning|meant|by|how|why|which|it|its|this|that|with|as|at|be|can|could|you|i|please|one|two|example|examples|between|difference|term|word|called|name|each|us|we|there|any|some|from|into|when|where|who|has|have|will|would|should|my|your|knovo|novo|hey|hi)$/;
+  function stem(w) { return w.length > 4 ? w.replace(/ies$/, 'y').replace(/sses$/, 'ss').replace(/([^su])s$/, '$1') : w; } /* plurals only: "marketing" must not become "market" */
+  function toks(x) { var seen = {}, out = []; String(x || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).forEach(function (w) { if (w.length < 2 || STOP.test(w)) return; w = stem(w); if (!seen[w]) { seen[w] = 1; out.push(w); } }); return out; }
+  function plain(h) { var d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<span class="frc"><i>([\s\S]*?)<\/i><i>([\s\S]*?)<\/i><\/span>/g, '($1)/($2)').replace(/<br\s*\/?>/g, ' '); return (d.textContent || '').replace(/\s+/g, ' ').trim(); }
+  /* Everything EduVerse already holds in the page is searched, not only flashcards:
+       flashcards · the short notes and the expanded notes of every subject · the paper-by-paper notes ·
+       formula sheets · worked examples · command words · the questions and answers about EduVerse itself.
+     E: entries with a short "key" (a flashcard question, a bold term in the notes, a formula name) that the question must match.
+     T: every other note line, searched by its full text as a second choice. */
+  function buildQA() {
+    var E = [], T = [], df = {}, CMD = [];
+    function sub(ref) { var o = EV.BYREF && EV.BYREF[ref]; return o ? o.s.name + ' ' + String(o.s.code).split(' ')[0] : ''; }
+    function add(list, ref, key, html, title, src, w) { var tk = toks(key); if (!tk.length) return; var set = {}; tk.forEach(function (x) { set[x] = 1; if (list === E) df[x] = (df[x] || 0) + 1; }); list.push({ ref: ref, set: set, n: tk.length, html: html, title: title || '', src: src, w: w || 0 }); }
+    function notes(ref, secs, src, w) {
+      (secs || []).forEach(function (sec) {
+        var b = String((sec && sec.b) || ''), items = b.indexOf('<li') >= 0 ? (b.match(/<li[^>]*>[\s\S]*?<\/li>/g) || []) : b.split(/;\s+/);
+        items.forEach(function (it) {
+          it = it.replace(/^<li[^>]*>|<\/li>$/g, '').trim(); if (!it) return;
+          var m = /^<b>([^<]{2,80}?)\s*:?\s*<\/b>\s*:?\s*([\s\S]{8,})$/.exec(it), tx;
+          if (m) { add(E, ref, m[1], '<b>' + m[1].replace(/:\s*$/, '') + ':</b> ' + m[2], sec.t, src, w == null ? 0.04 : w); return; }
+          tx = plain(it); if (tx.length > 25 && tx.length < 460) add(T, ref, tx, it, sec.t, src, 0);
+        });
+      });
+    }
+    var F = window.EV_FLASH || {};
+    Object.keys(F).forEach(function (ref) { (F[ref] || []).forEach(function (c) { if (c && c.q && c.a) add(E, ref, c.q, '<b>' + esc(c.q) + '</b><br>' + esc(c.a), c.tp, 'flashcards', 0.1); }); });
+    (EV.SUBJ || []).forEach(function (o) {
+      if (o.soon) return;
+      notes(o.ref, o.s.notes, 'notes', -0.5); /* short outlines: a last resort after flashcards and the fuller notes */
+      (o.s.solved || []).forEach(function (x) { if (x && x.t && x.q) add(E, o.ref, x.t, '<b>' + esc(x.q) + '</b><br>' + (x.steps || []).map(esc).join(' ') + (x.a ? ' <b>' + esc(x.a) + '</b>' : ''), 'Worked example', 'worked examples', 0); });
+    });
+    var D = window.EV_HUB_DEEP || {}; Object.keys(D).forEach(function (ref) { notes(ref, D[ref], 'notes'); });
+    var PN = window.EV_PAPER_NOTES || {}; Object.keys(PN).forEach(function (ref) { (PN[ref] || []).forEach(function (pp) { notes(ref, pp && pp.s, 'notes'); }); });
+    var FM = window.EV_FORMULAS || {}; Object.keys(FM).forEach(function (ref) { (FM[ref] || []).forEach(function (g) { (g.r || []).forEach(function (r) { if (r && r[0] && r[1]) add(E, ref, r[0], '<b>' + esc(r[0]) + ':</b> ' + r[1], g.h, 'formula sheet', 0.06); }); }); });
+    var X = window.EV_EXTRA || {};
+    (X.faq || []).forEach(function (f) { if (f && f.q && f.a) add(E, '', f.q, '<b>' + esc(f.q) + '</b><br>' + esc(f.a), 'About EduVerse', 'help pages', 0.02); });
+    (X.commands || []).forEach(function (c) { if (c && c[0]) CMD.push(c); });
+    QA = { E: E, T: T, df: df, N: E.length || 1, CMD: CMD, sub: sub };
+  }
+  function localAnswer(question) {
+    if (!QA) buildQA();
+    var q = String(question || ''), nq = norm(q), m;
+    /* an exam command word: "what does evaluate mean?" */
+    if ((m = /\b(state|give|calculate|find|define|show|describe|explain|suggest|compare|evaluate|discuss|outline|analy[sz]e|assess|justify|identify|sketch|determine|predict|deduce)\b/.exec(nq.replace(/^(what does|what is meant by|what do they mean by|meaning of|how do i answer|how to answer)\s+/, '')))
+      && /^(what does|what is meant by|what do they mean by|meaning of|how do i answer|how to answer)\b/.test(nq) && /\b(mean|meant|meaning|answer|command|exam|question)\b/.test(nq) && nq.split(' ').length <= 9) {
+      var cw = QA.CMD.filter(function (c) { return new RegExp('\\b' + m[1].replace(/[sz]e$/, '[sz]e'), 'i').test(c[0]); })[0];
+      if (cw) return { html: '<b>' + esc(cw[0]) + ':</b> ' + esc(cw[1]) + (cw[2] ? ' <i>' + esc(cw[2]) + '</i>' : ''), title: 'Command words', sub: '', src: 'exam technique' };
+    }
+    /* questions about a particular paper, marks, dates or numbers differ from subject to subject: not answered from notes */
+    if (/\d|\b(papers?|marks?|questions?|exams?|syllabus|grade|boundar|timetable|unit|component|today|tomorrow)\b/i.test(q) && !/eduverse|knovo|credit|free|account/i.test(q)) return null;
+    var qt = toks(q); if (!qt.length || qt.length > 7) return null;
+    function idf(w) { return Math.log(1 + QA.N / (1 + (QA.df[w] || 0))); }
+    var cur = EV.route && EV.route.o ? EV.route.o.ref : '', lv = cur ? cur.split('/')[0] : (ST.profile && /^a/i.test(String(ST.profile.level || '')) ? 'alevel' : ST.profile && /^o/i.test(String(ST.profile.level || '')) ? 'olevel' : '');
+    function near(ref) { return ref && ref === cur ? 0.25 : ref && ref.split('/')[0] === lv ? 0.08 : 0; }
+    var best = null;
+    QA.E.forEach(function (k) {
+      var got = 0, hit = 0; qt.forEach(function (w) { if (k.set[w]) { got += idf(w); hit++; } });
+      if (hit < qt.length) return;                          /* every key word of the question must be in the entry's key */
+      if (qt.length === 1 && k.src !== 'flashcards' && (QA.df[qt[0]] || 0) > 20) return; /* one everyday word ("time", "energy") is not a question a note can answer */
+      var csum = 0; Object.keys(k.set).forEach(function (w) { csum += idf(w); });
+      var prec = got / (csum || 1), sc = prec + near(k.ref) + k.w;   /* and the key must not be about much else */
+      if (!best || sc > best.sc) best = { sc: sc, prec: prec, k: k };
+    });
+    if (best && best.prec >= (qt.length === 1 ? (best.k.src === 'flashcards' ? 0.45 : 0.6) : best.k.ref === cur ? 0.42 : 0.5)) return { html: best.k.html, title: best.k.title, sub: QA.sub(best.k.ref), src: best.k.src };
+    /* second choice: a line of the notes that contains every key word, from the student's own subject or level */
+    if (qt.length < 2) return null;
+    var b2 = null;
+    QA.T.forEach(function (k) {
+      if (!(k.ref === cur || (!cur && k.ref.split('/')[0] === lv))) return;
+      for (var i = 0; i < qt.length; i++) if (!k.set[qt[i]]) return;
+      var sc = qt.length / k.n + near(k.ref);
+      if (!b2 || sc > b2.sc) b2 = { sc: sc, k: k };
+    });
+    if (b2 && qt.length / b2.k.n >= 0.16) return { html: b2.k.html, title: b2.k.title, sub: QA.sub(b2.k.ref), src: b2.k.src, loose: 1 };
+    return null;
   }
   function closeThings() {
     try { EV.closeSheet && EV.closeSheet(); EV.closeDrawer && EV.closeDrawer(); EV.closePair && EV.closePair(); window.postMessage({ type: 'ev-calc-close' }, '*'); var p = document.getElementById('calcPopup'); if (p && p.classList.contains('open')) { var x = document.getElementById('calcClose'); if (x) x.click(); } } catch (e) { }
@@ -377,7 +523,7 @@
     if (!SR) return '<div class="dRow"><span>🎙 Voice control<br><span class="small muted">Needs Chrome, Edge or Safari.</span></span><span class="pill">Not available</span></div>';
     var h = row('🎙 Voice control (Hey Knovo)', 'on', 'Speak commands: “take me to the Store”.');
     if (!P.on) return h;
-    h += row('👂 Wake word “Hey Knovo”', 'wake', 'Listens while EduVerse is open. Off: press 🎙 first.') + row('🔊 Knovo speaks its replies', 'speak', '');
+    h += row('👂 Wake word “Hey Knovo”', 'wake', 'Listens while EduVerse is open. Off: press 🎙 first.') + row('🔊 Knovo speaks its replies', 'speak', '') + row('💳 Ask before using Knovo credits', 'confirm', 'Answers from your EduVerse notes and flashcards are free. Knovo’s AI is only used after you say yes.');
     var v = voices(), cur = pickVoice();
     if (P.speak && synth) h += '<div class="dRow" style="align-items:flex-start"><span>🗣 Knovo’s voice<br><span class="small muted">Voices built into your device.</span></span><span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:62%">' +
       (v.length ? '<select class="inp" data-voicepick aria-label="Knovo’s voice" style="max-width:190px;padding:6px 8px;font-size:.82rem"><option value="">Best available' + (v[0] ? ' (' + esc(v[0].name.replace(/^(Microsoft|Google)\s+/, '').slice(0, 22)) + ')' : '') + '</option>' + v.map(function (x) { return '<option value="' + esc(x.name) + '"' + (P.voice === x.name ? ' selected' : '') + '>' + esc(x.name.slice(0, 34)) + '</option>'; }).join('') + '</select><button class="btn sm" type="button" data-voicetest>▶ Test</button>' : '<span class="pill">This device has no voices</span>') + '</span></div>';
@@ -385,6 +531,6 @@
   }
   function setVoice(name) { P.voice = String(name || ''); keep(); say('Hi, I am Knovo. This is how I sound.', true); }
   if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', function () { var d = document.getElementById('drawer'); if (d && d.classList.contains('open') && EV.renderDrawer && !d.querySelector('[data-voicepick]:focus')) EV.renderDrawer(); });
-  EV.voice = { dictating: function () { return dict; }, run: run, set: set, toggle: function (k) { set(k, !P[k]); }, settingsHTML: settingsHTML, setVoice: setVoice, test: function () { say('Hi, I am Knovo. Say, Hey Knovo, take me to the Store.', true); }, voices: voices, supported: !!SR, prefs: function () { return P; }, listen: function () { beginCommand(false); } };
+  EV.voice = { localAnswer: localAnswer, dictating: function () { return dict; }, run: run, set: set, toggle: function (k) { set(k, !P[k]); }, settingsHTML: settingsHTML, setVoice: setVoice, test: function () { say('Hi, I am Knovo. Say, Hey Knovo, take me to the Store.', true); }, voices: voices, supported: !!SR, prefs: function () { return P; }, listen: function () { beginCommand(false); } };
   setTimeout(tick, 800);
 })();

@@ -42,6 +42,7 @@ var CSS='\
 .wsMkPage canvas.ov{touch-action:none;cursor:crosshair}\
 .wsMkScroll.move canvas.ov{pointer-events:none}\
 .wsMkPop{position:absolute;z-index:5;width:min(330px,94%);background:#0b0e12;border:1px solid var(--gold,#f0b429);border-radius:14px;padding:10px;box-shadow:0 14px 34px rgba(0,0,0,.6);color:var(--ivory,#eceee8);display:grid;gap:6px}\
+.wsMkPop .mkKind{display:grid;gap:4px;font-size:.74rem;color:var(--dim,#8b939c);line-height:1.35}.wsMkPop .mkPic{display:flex;gap:6px;align-items:center;color:var(--ivory,#eceee8)}\
 .wsMkPop b{font-size:.84rem;color:var(--teal,#2fe0cd)}.wsMkPop .wsB{text-align:left;font-size:.84rem}\
 .wsMkPop form{display:flex;gap:6px}.wsMkPop input{flex:1;min-width:0;border:1px solid var(--rim2,rgba(255,255,255,.14));background:var(--deck2,#12171d);color:inherit;border-radius:10px;padding:8px 10px;font:inherit;font-size:.84rem}\
 .wsMsg{display:grid;place-items:center;text-align:center;padding:24px;color:var(--dim,#8b939c)}\
@@ -479,14 +480,29 @@ function markWire(sc){
   function up(){if(!cur)return;var xs=cur.p.map(function(q){return q[0];}),ys=cur.p.map(function(q){return q[1];}),pad=cur.mode==='hl'?0.022:0,ar=cur.c.width/cur.c.height;
     var b=[Math.max(0,Math.min.apply(0,xs)-pad),Math.max(0,Math.min.apply(0,ys)-pad*ar),Math.min(1,Math.max.apply(0,xs)+pad),Math.min(1,Math.max.apply(0,ys)+pad*ar)],div=cur.c.parentNode;cur=null;
     if((b[2]-b[0])<0.03||(b[3]-b[1])<0.008){ovClear();return;}
-    MK.sel={p:+div.dataset.p,b:b};markPop(div,b);}
+    var sel=MK.sel={p:+div.dataset.p,b:b};
+    /* words inside the box are read here, on the device: a part that is text goes to Knovo as words, not as a picture */
+    markText(sel).then(function(r){sel.text=r.text;sel.textual=r.textual;},function(){}).then(function(){if(MK.sel===sel)markPop(div,b);});}
   sc.addEventListener('pointerup',up);sc.addEventListener('pointercancel',up);
+}
+function markText(sel){
+  return MK.doc.getPage(sel.p).then(function(pg){var v=pg.getViewport({scale:1}),b=sel.b,X0=b[0]*v.width,X1=b[2]*v.width,Y0=b[1]*v.height,Y1=b[3]*v.height;
+    return pg.getTextContent().then(function(tc){var rows=[],hs=0;
+      tc.items.forEach(function(it){if(!it.str||!it.str.trim())return;var tr=window.pdfjsLib.Util.transform(v.transform,it.transform),h=Math.hypot(tr[2],tr[3])||10,x=tr[4],y=tr[5],cx=x+(it.width||0)/2,cy=y-h*0.35;
+        if(cx<X0||cx>X1||cy<Y0||cy>Y1)return;rows.push({x:x,y:y,h:h,s:it.str});hs+=h;});
+      rows.sort(function(a,c){return Math.abs(a.y-c.y)<Math.max(3,a.h*0.5)?a.x-c.x:a.y-c.y;});
+      var lines=[],cur=null;rows.forEach(function(r){if(cur&&Math.abs(r.y-cur.y)<Math.max(3,r.h*0.5))cur.s+=(/\s$/.test(cur.s)||/^\s/.test(r.s)?'':' ')+r.s;else{cur={y:r.y,s:r.s};lines.push(cur);}});
+      var text=lines.map(function(l){return l.s.replace(/\s+/g,' ').trim();}).filter(Boolean).join('\n');
+      var avg=rows.length?hs/rows.length:10;
+      /* mostly words: the lines of text fill most of the box. A diagram, graph or table picture leaves it mostly empty of text. */
+      return {text:text,textual:text.length>=20&&lines.length*avg*1.5>=(Y1-Y0)*0.55};});});
 }
 function markPop(div,b){
   var old=$('.wsMkPop',root);if(old)old.remove();
   var p=document.createElement('div');p.className='wsMkPop';
   var below=b[3]<0.78;p.style.left=Math.max(1,Math.min(100-62,b[0]*100))+'%';if(below)p.style.top='calc('+(b[3]*100)+'% + 8px)';else p.style.bottom='calc('+((1-b[1])*100)+'% + 8px)';
-  p.innerHTML='<b>✦ Ask Knovo about this part</b>'+['What does this mean?','Explain this step by step','Give me a hint for this, not the answer'].map(function(q){return '<button type="button" class="wsB" data-q="'+esc(q)+'">'+esc(q)+'</button>';}).join('')+
+  var sel=MK.sel||{},kind=sel.textual?'<label class="mkKind"><span>📄 This part is text, so it is sent as words (a normal message).</span><span class="mkPic"><input type="checkbox" id="wsMkPic"> send the picture too</span></label>':'<div class="mkKind"><span>🖼 '+(sel.text?'This part has a diagram or little text':'This part has no readable text')+', so Knovo is sent a picture of it.</span></div>';
+  p.innerHTML='<b>✦ Ask Knovo about this part</b>'+kind+['What does this mean?','Explain this step by step','Give me a hint for this, not the answer'].map(function(q){return '<button type="button" class="wsB" data-q="'+esc(q)+'">'+esc(q)+'</button>';}).join('')+
     '<form><input type="text" maxlength="300" placeholder="Or type your own question…" aria-label="Your question about this part"><button class="wsB gold">Ask</button></form><button type="button" class="wsB" data-x style="text-align:center;opacity:.8">Cancel</button>';
   div.appendChild(p);
   p.addEventListener('pointerdown',function(e){e.stopPropagation();});
@@ -496,7 +512,14 @@ function markPop(div,b){
 /* draw the marked part again, sharp, and hand it to Knovo as a picture */
 function askMarked(question){
   var sel=MK.sel;if(!sel||!MK.doc||!conv)return false;
+  var pc=$('#wsMkPic',root),withPic=!sel.textual||!!(pc&&pc.checked);
   var pop=$('.wsMkPop',root);if(pop)pop.remove();
+  if(!withPic){
+    if($('#wsSplit',root).classList.contains('focus'))root._setLayout('side');
+    showPane('knovo');$('#wsChips',root).hidden=true;
+    EV.kSend(conv,String(question||'What does this mean?')+'\n\nThe part of the paper I marked reads:\n“'+String(sel.text).slice(0,2500)+'”');
+    return true;
+  }
   MK.doc.getPage(sel.p).then(function(pg){
     var v1=pg.getViewport({scale:1}),b=sel.b,rw=(b[2]-b[0])*v1.width,rh=(b[3]-b[1])*v1.height;
     var sc=Math.max(1.2,Math.min(4,1500/Math.max(rw,rh),2200000/(rw*rh)>0?Math.sqrt(2200000/(rw*rh)):4));
