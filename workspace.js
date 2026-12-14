@@ -31,6 +31,18 @@ var CSS='\
 .wsPaper{flex:0 0 56%;background:#1a1d22}\
 .wsTools{flex:1 1 0;background:var(--deck,#0b0e12)}\
 .wsPaper iframe,.wsPaper .wsMsg{flex:1;width:100%;border:0;background:#2a2d33}\
+.wsPaperIn{flex:1;min-height:0;display:flex;flex-direction:column}\
+.wsMk{flex:none;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;background:var(--deck,#0b0e12);border-bottom:1px solid var(--rim2,rgba(255,255,255,.14))}\
+.wsMk .mkLbl{color:var(--teal,#2fe0cd);font-size:.8rem;margin-right:2px;white-space:nowrap}.wsMk .mkHint{font-size:.76rem;color:var(--dim,#8b939c);flex:1;min-width:140px}\
+.wsMk .wsB{padding:5px 10px;font-size:.8rem}\
+.wsMkScroll{flex:1;min-height:0;overflow:auto;background:#2a2d33;padding:10px}\
+.wsMkPage{position:relative;margin:0 auto 10px;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.45);max-width:1100px}\
+.wsMkPage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}\
+.wsMkPage canvas.ov{touch-action:none;cursor:crosshair}\
+.wsMkScroll.move canvas.ov{pointer-events:none}\
+.wsMkPop{position:absolute;z-index:5;width:min(330px,94%);background:#0b0e12;border:1px solid var(--gold,#f0b429);border-radius:14px;padding:10px;box-shadow:0 14px 34px rgba(0,0,0,.6);color:var(--ivory,#eceee8);display:grid;gap:6px}\
+.wsMkPop b{font-size:.84rem;color:var(--teal,#2fe0cd)}.wsMkPop .wsB{text-align:left;font-size:.84rem}\
+.wsMkPop form{display:flex;gap:6px}.wsMkPop input{flex:1;min-width:0;border:1px solid var(--rim2,rgba(255,255,255,.14));background:var(--deck2,#12171d);color:inherit;border-radius:10px;padding:8px 10px;font:inherit;font-size:.84rem}\
 .wsMsg{display:grid;place-items:center;text-align:center;padding:24px;color:var(--dim,#8b939c)}\
 .wsDiv{flex:0 0 12px;background:var(--deck2,#12171d);position:relative;cursor:col-resize;touch-action:none;border-left:1px solid var(--rim2,rgba(255,255,255,.14));border-right:1px solid var(--rim2,rgba(255,255,255,.14))}\
 .wsSplit.stack .wsDiv{cursor:row-resize;border:0;border-top:1px solid var(--rim2,rgba(255,255,255,.14));border-bottom:1px solid var(--rim2,rgba(255,255,255,.14))}\
@@ -84,7 +96,7 @@ function build(){
   '<button class="wsB" id="wsCycle" title="Change layout">▤ Layout</button>'+
   '<button class="wsB" id="wsSess">☰<span class="long"> My workspaces ▾</span></button><button class="wsB" id="wsTab" title="Open the paper in its own browser tab">Open in tab</button><button class="wsB gold" id="wsClose" aria-label="Close workspace">✕<span class="long"> Close</span></button></div>'+
   '<div class="wsSplit" id="wsSplit">'+
-    '<section class="wsPaper" id="wsPaper"><div class="wsMsg" id="wsPaperMsg">Opening your paper…</div></section>'+
+    '<section class="wsPaper" id="wsPaper"><div class="wsTool wsMk" id="wsMk"><b class="mkLbl">✦ Show Knovo</b><button class="wsB" data-mk="box" title="Draw a box round a question, diagram or sentence">▭ Box</button><button class="wsB" data-mk="hl" title="Run the highlighter over the part you mean">🖍 Highlighter</button><button class="wsB" data-mk="move" hidden title="Scroll the paper with your finger">✋ Scroll</button><button class="wsB on" data-mk="view" title="The normal PDF view">📄 Normal view</button><span class="mkHint" id="wsMkHint">Box or highlight a part of the paper, then ask Knovo about it.</span></div><div class="wsPaperIn" id="wsPaperIn"><div class="wsMsg" id="wsPaperMsg">Opening your paper…</div></div></section>'+
     '<div class="wsDiv" id="wsDiv" role="separator" aria-label="Drag to resize" tabindex="0"></div>'+
     '<section class="wsTools"><div class="wsTabs" role="tablist"><button class="on" data-p="knovo">✦ Knovo</button><button data-p="chk" id="wsChkTab" hidden>✔ Check answers</button><button data-p="calc">Calculator</button><button data-p="graph">Graph</button><button data-p="sheet">Working sheet</button><button data-p="ms" id="wsMsTab" hidden>Mark scheme</button></div>'+
       '<div class="wsPane" id="pKnovo"><div class="wsLog" id="wsLog"></div><div class="wsChips" id="wsChips"></div><form class="wsAsk" id="wsAsk"><textarea id="wsQ" placeholder="Ask Knovo about this paper…" rows="1"></textarea><button class="wsB gold">Ask</button></form></div>'+
@@ -128,7 +140,7 @@ function build(){
   $('#wsSess',root).onclick=function(e){e.stopPropagation();sessionsMenu();};
   root.addEventListener('click',function(e){var m=$('.wsMenu',root);if(m&&!m.contains(e.target)&&e.target.id!=='wsSess')m.remove();});
   window.addEventListener('resize',function(){if(root&&!root.hidden)sizeSheet();});
-  initKnovoUI();initSheetUI();
+  initKnovoUI();initSheetUI();initMarkUI();
 }
 function showPane(p){
   var map={knovo:'#pKnovo',calc:'#pCalc',graph:'#pGraph',sheet:'#pSheet',ms:'#pMs',chk:'#pChk'};
@@ -159,8 +171,8 @@ function ask(text){
 }
 function resetKnovo(){
   var log=$('#wsLog',root);log.innerHTML='';
-  conv={turns:[],log:log,mode:'chat',ctx:{label:S.title,ref:null,topic:null,extra:'The student has this paper or notes open next to the chat: "'+S.title+'". Help them with questions from it. If they ask about a specific question, ask them to type or photograph it, because you cannot see the PDF itself.'}};
-  EV.kBubble(log,'a','<p><b>Hi!</b> You have <b>'+esc(S.title)+'</b> open. Ask me anything about it, or send a photo of a question with the Knovo page. I can explain, mark your working, or give a hint without the answer.</p>');
+  conv={turns:[],log:log,mode:'chat',ctx:{label:S.title,ref:null,topic:null,extra:'The student has this paper or notes open next to the chat: "'+S.title+'". Help them with questions from it. If they ask about a specific question, ask them to use \"Show Knovo\" above the paper (draw a box or highlight the part: you then receive a picture of it), or to type it, because you cannot see the PDF itself.'}};
+  EV.kBubble(log,'a','<p><b>Hi!</b> You have <b>'+esc(S.title)+'</b> open. Ask me anything about it. To point at a question, a diagram or a sentence, use <b>Show Knovo</b> above the paper: draw a box or highlight it, and I will look at exactly that part. I can explain, mark your working, or give a hint without the answer.</p>');
   var ch=$('#wsChips',root);ch.hidden=false;
   ch.innerHTML=['Give me a hint, not the answer','Explain how to approach a 6-mark question','Mark my working (I will paste it)','Make 3 quick revision questions on this topic'].map(function(q){return '<button type="button" data-q="'+esc(q)+'">'+esc(q)+'</button>';}).join('');
 }
@@ -260,7 +272,8 @@ function savePdf(){
 
 /* ---------------- Paper ---------------- */
 function loadPaper(){
-  var host=$('#wsPaper',root),path=S.path;
+  var host=$('#wsPaperIn',root),path=S.path;
+  markReset();
   if(S.url&&S.blob){URL.revokeObjectURL(S.url);S.url='';S.blob=false;}
   host.innerHTML='<div class="wsMsg" id="wsPaperMsg">Opening your paper… large papers can take a moment.</div>';
   function show(url){host.innerHTML='<iframe title="'+esc(S.title)+'" src="'+url+'#view=FitH&navpanes=0"></iframe>';}
@@ -283,6 +296,111 @@ function sessionsMenu(){
   root.appendChild(m);
 }
 
+
+/* ---------------- Show Knovo: box or highlight a part of the paper ----------------
+   The browser's own PDF viewer cannot tell a web page what is selected in it. So for marking, the paper is drawn
+   here with pdf.js: each page is a canvas with a second canvas on top to draw on. The boxed or highlighted part is
+   drawn again at high resolution and sent to Knovo as a picture, with the student's question. */
+var MK={mode:'view',shown:false,doc:null,pages:[],sel:null,tok:0},PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/',pdfLoad=null;
+function pdfLib(){if(window.pdfjsLib)return Promise.resolve();
+  if(!pdfLoad)pdfLoad=new Promise(function(ok,no){var sc=document.createElement('script');sc.src=PDFJS+'pdf.min.js';
+    sc.onload=function(){try{window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';}catch(e){}ok();};sc.onerror=function(){pdfLoad=null;no(new Error('pdf'));};document.head.appendChild(sc);});
+  return pdfLoad;}
+function markButtons(){if(!root)return;root.querySelectorAll('[data-mk]').forEach(function(b){b.classList.toggle('on',b.dataset.mk===MK.mode);if(b.dataset.mk==='move')b.hidden=!MK.shown;});
+  var h=$('#wsMkHint',root);if(h)h.textContent=MK.mode==='box'?'Drag a box round the part you mean.':MK.mode==='hl'?'Run the highlighter over the part you mean.':MK.mode==='move'?'Scrolling. Choose Box or Highlighter to mark.':'Box or highlight a part of the paper, then ask Knovo about it.';
+  var sc=$('#wsMkScroll',root);if(sc)sc.classList.toggle('move',MK.mode==='move');}
+function markReset(){MK.tok++;if(MK.doc){try{MK.doc.destroy();}catch(e){}}MK.doc=null;MK.pages=[];MK.sel=null;MK.shown=false;MK.mode='view';if(MK.io){MK.io.disconnect();MK.io=null;}markButtons();}
+function initMarkUI(){$('#wsMk',root).addEventListener('click',function(e){var b=e.target.closest('[data-mk]');if(b)setMark(b.dataset.mk);});}
+function setMark(mode){
+  if(!S)return;
+  if(mode==='view'){if(MK.shown)loadPaper();else{MK.mode='view';markButtons();}return;}
+  MK.mode=mode;markButtons();
+  if(!MK.shown)openMarkView();
+}
+function openMarkView(){
+  var host=$('#wsPaperIn',root),mine=++MK.tok,src=S.url;
+  if(!src){MK.mode='view';markButtons();EV.toast('The paper is still opening. Try again in a moment.');return;}
+  MK.shown=true;markButtons();
+  host.innerHTML='<div class="wsMsg">Getting the paper ready to mark…</div>';
+  function fail(){if(mine!==MK.tok)return;MK.shown=false;MK.mode='view';markButtons();host.innerHTML='<div class="wsMsg"><div><b>The marking view could not be opened.</b><br>Check your internet and try again.<br><br><button class="wsB gold" id="wsMkBack">Back to the paper</button></div></div>';var b=$('#wsMkBack',host);if(b)b.onclick=loadPaper;}
+  pdfLib().then(function(){return fetch(src);}).then(function(r){if(!r.ok)throw 0;return r.arrayBuffer();}).then(function(buf){return window.pdfjsLib.getDocument({data:buf}).promise;}).then(function(doc){
+    if(mine!==MK.tok){try{doc.destroy();}catch(e){}return;}
+    MK.doc=doc;return doc.getPage(1).then(function(p1){
+      var v=p1.getViewport({scale:1}),ar=v.width/v.height,h='';
+      for(var i=1;i<=doc.numPages;i++)h+='<div class="wsMkPage" data-p="'+i+'" style="aspect-ratio:'+ar.toFixed(4)+'"><canvas class="pg"></canvas><canvas class="ov"></canvas></div>';
+      host.innerHTML='<div class="wsMkScroll'+(MK.mode==='move'?' move':'')+'" id="wsMkScroll">'+h+'</div>';
+      var sc=$('#wsMkScroll',host);
+      MK.io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)drawPage(e.target,mine);});},{root:sc,rootMargin:'700px 0px'});
+      sc.querySelectorAll('.wsMkPage').forEach(function(d){MK.io.observe(d);});
+      markWire(sc);
+    });
+  }).catch(fail);
+}
+function drawPage(div,mine){
+  if(div._done||!MK.doc||mine!==MK.tok)return;div._done=1;
+  MK.doc.getPage(+div.dataset.p).then(function(pg){
+    if(mine!==MK.tok)return;
+    var v1=pg.getViewport({scale:1});div.style.aspectRatio=(v1.width/v1.height).toFixed(4);
+    var w=div.clientWidth||600,sc=Math.min(2,window.devicePixelRatio||1)*w/v1.width,vp=pg.getViewport({scale:sc}),cv=div.querySelector('.pg');
+    cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+    return pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+  }).catch(function(){div._done=0;});
+}
+function ovClear(){if(!root)return;root.querySelectorAll('.wsMkPage canvas.ov').forEach(function(c){var x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);});var p=$('.wsMkPop',root);if(p)p.remove();MK.sel=null;}
+function markWire(sc){
+  var cur=null;
+  function fit(c){var r=c.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1);if(c.width!==Math.round(r.width*d)){c.width=Math.round(r.width*d);c.height=Math.round(r.height*d);}return r;}
+  function at(c,e){var r=c.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))];}
+  function paint(){var c=cur.c,x=c.getContext('2d'),W=c.width,H=c.height;x.clearRect(0,0,W,H);
+    if(cur.mode==='box'){var a=cur.p[0],b=cur.p[cur.p.length-1],X=Math.min(a[0],b[0])*W,Y=Math.min(a[1],b[1])*H,w=Math.abs(a[0]-b[0])*W,h=Math.abs(a[1]-b[1])*H;
+      x.fillStyle='rgba(240,180,41,.16)';x.fillRect(X,Y,w,h);x.lineWidth=Math.max(2,W/400);x.strokeStyle='#f0b429';x.setLineDash([W/90,W/130]);x.strokeRect(X,Y,w,h);x.setLineDash([]);}
+    else{x.lineCap='round';x.lineJoin='round';x.lineWidth=W*0.03;x.strokeStyle='rgba(255,226,74,.45)';x.beginPath();cur.p.forEach(function(q,i){if(i)x.lineTo(q[0]*W,q[1]*H);else x.moveTo(q[0]*W,q[1]*H);});if(cur.p.length===1)x.lineTo(cur.p[0][0]*W+.1,cur.p[0][1]*H);x.stroke();}}
+  sc.addEventListener('pointerdown',function(e){var c=e.target.closest('canvas.ov');if(!c||(MK.mode!=='box'&&MK.mode!=='hl'))return;if(e.button)return;
+    ovClear();fit(c);try{c.setPointerCapture(e.pointerId);}catch(x){}cur={c:c,mode:MK.mode,p:[at(c,e)]};paint();e.preventDefault();});
+  sc.addEventListener('pointermove',function(e){if(!cur)return;cur.p.push(at(cur.c,e));paint();});
+  function up(){if(!cur)return;var xs=cur.p.map(function(q){return q[0];}),ys=cur.p.map(function(q){return q[1];}),pad=cur.mode==='hl'?0.022:0,ar=cur.c.width/cur.c.height;
+    var b=[Math.max(0,Math.min.apply(0,xs)-pad),Math.max(0,Math.min.apply(0,ys)-pad*ar),Math.min(1,Math.max.apply(0,xs)+pad),Math.min(1,Math.max.apply(0,ys)+pad*ar)],div=cur.c.parentNode;cur=null;
+    if((b[2]-b[0])<0.03||(b[3]-b[1])<0.008){ovClear();return;}
+    MK.sel={p:+div.dataset.p,b:b};markPop(div,b);}
+  sc.addEventListener('pointerup',up);sc.addEventListener('pointercancel',up);
+}
+function markPop(div,b){
+  var old=$('.wsMkPop',root);if(old)old.remove();
+  var p=document.createElement('div');p.className='wsMkPop';
+  var below=b[3]<0.78;p.style.left=Math.max(1,Math.min(100-62,b[0]*100))+'%';if(below)p.style.top='calc('+(b[3]*100)+'% + 8px)';else p.style.bottom='calc('+((1-b[1])*100)+'% + 8px)';
+  p.innerHTML='<b>✦ Ask Knovo about this part</b>'+['What does this mean?','Explain this step by step','Give me a hint for this, not the answer'].map(function(q){return '<button type="button" class="wsB" data-q="'+esc(q)+'">'+esc(q)+'</button>';}).join('')+
+    '<form><input type="text" maxlength="300" placeholder="Or type your own question…" aria-label="Your question about this part"><button class="wsB gold">Ask</button></form><button type="button" class="wsB" data-x style="text-align:center;opacity:.8">Cancel</button>';
+  div.appendChild(p);
+  p.addEventListener('pointerdown',function(e){e.stopPropagation();});
+  p.addEventListener('click',function(e){var q=e.target.closest('[data-q]');if(q){askMarked(q.dataset.q);return;}if(e.target.closest('[data-x]'))ovClear();});
+  p.querySelector('form').addEventListener('submit',function(e){e.preventDefault();var v=p.querySelector('input').value.trim();askMarked(v||'What does this mean?');});
+}
+/* draw the marked part again, sharp, and hand it to Knovo as a picture */
+function askMarked(question){
+  var sel=MK.sel;if(!sel||!MK.doc||!conv)return false;
+  var pop=$('.wsMkPop',root);if(pop)pop.remove();
+  MK.doc.getPage(sel.p).then(function(pg){
+    var v1=pg.getViewport({scale:1}),b=sel.b,rw=(b[2]-b[0])*v1.width,rh=(b[3]-b[1])*v1.height;
+    var sc=Math.max(1.2,Math.min(4,1500/Math.max(rw,rh),2200000/(rw*rh)>0?Math.sqrt(2200000/(rw*rh)):4));
+    var cv=document.createElement('canvas');cv.width=Math.max(8,Math.round(rw*sc));cv.height=Math.max(8,Math.round(rh*sc));
+    var vp=pg.getViewport({scale:sc,offsetX:-b[0]*v1.width*sc,offsetY:-b[1]*v1.height*sc}),cx2=cv.getContext('2d');cx2.fillStyle='#fff';cx2.fillRect(0,0,cv.width,cv.height);
+    return pg.render({canvasContext:cx2,viewport:vp}).promise.then(function(){return new Promise(function(ok){cv.toBlob(ok,'image/png');});});
+  }).then(function(blob){
+    if(!blob)throw 0;var f;try{f=new File([blob],'part-of-the-paper.png',{type:'image/png'});}catch(e){f=blob;f.name='part-of-the-paper.png';}
+    if($('#wsSplit',root).classList.contains('focus'))root._setLayout('side');
+    showPane('knovo');$('#wsChips',root).hidden=true;
+    EV.kSend(conv,String(question||'What does this mean?')+' (I have marked this part of the paper for you: see the picture.)',{images:[f],texts:[]});
+  }).catch(function(){EV.toast('That part could not be sent. Try marking it again.');});
+  return true;
+}
+/* voice and other tools: "what does this mean" uses the marked part when there is one */
+EV.wsAskMarked=function(q){return !!(root&&!root.hidden&&MK.sel&&MK.doc&&askMarked(q));};
+EV.wsIsOpen=function(){return !!(root&&!root.hidden);};
+EV.wsTitle=function(){return root&&!root.hidden&&S?S.title:'';};
+/* a typed or spoken question goes to the workspace's own Knovo tab while the workspace is open */
+EV.wsAsk=function(t){if(!(root&&!root.hidden&&conv&&String(t||'').trim()))return false;if($('#wsSplit',root).classList.contains('focus'))root._setLayout('side');showPane('knovo');ask(t);return true;};
+EV.wsMark=function(mode){if(root&&!root.hidden)setMark(mode);};
+
 /* ---------------- Open / close ---------------- */
 function openWs(path,title,ms,tab){
   build();
@@ -297,7 +415,7 @@ function openWs(path,title,ms,tab){
 }
 function closeWs(){
   if(!root)return;saveNow();root.hidden=true;document.body.style.overflow='';
-  var h=$('#wsPaper',root);if(h)h.innerHTML='';
+  var h=$('#wsPaperIn',root);if(h)h.innerHTML='';markReset();
   if(S&&S.blob&&S.url){URL.revokeObjectURL(S.url);}S.url='';
   var m=$('.wsMenu',root);if(m)m.remove();
 }

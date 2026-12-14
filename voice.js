@@ -20,7 +20,7 @@
   try { var sv = JSON.parse(localStorage.getItem(KEY) || 'null'); if (sv && typeof sv === 'object') { ['asked', 'on', 'wake', 'speak'].forEach(function (k) { if (sv[k] != null) P[k] = sv[k] ? 1 : 0; }); P.voice = String(sv.voice || ''); } } catch (e) { }
   function keep() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { } }
 
-  var rec = null, running = false, wantCommand = 0, cmdTimer = 0, quietUntil = 0, fails = 0, lastSel = { t: '', at: 0 }, blocked = false;
+  var rec = null, running = false, wantCommand = 0, muted = false, cmdTimer = 0, quietUntil = 0, fails = 0, lastSel = { t: '', at: 0 }, blocked = false;
 
   /* ---------- look ---------- */
   var css = document.createElement('style');
@@ -36,7 +36,15 @@
     '#voiceAsk{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:88;width:min(360px,calc(100vw - 36px));padding:16px;border-radius:18px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 20px 50px rgba(0,0,0,.65);color:var(--ivory)}' +
     '#voiceAsk b{font-size:1.02rem}#voiceAsk p{margin:6px 0 12px;font-size:.88rem;color:var(--dim);line-height:1.5}#voiceAsk .row{display:flex;gap:8px;flex-wrap:wrap}' +
     '@media(max-width:720px){#voiceAsk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}#voiceBubble{bottom:calc(140px + env(safe-area-inset-bottom,0px))}#voiceBtn{width:38px;height:38px}}' +
-    '@media print{#voiceBtn,#voiceBubble,#voiceAsk{display:none!important}}';
+    '#voiceTalk{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:10058;width:min(330px,calc(100vw - 36px));padding:12px 14px;border-radius:18px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 20px 50px rgba(0,0,0,.65);color:var(--ivory);display:none}' +
+    '#voiceTalk.show{display:block}#voiceTalk .top{display:flex;align-items:center;gap:8px}#voiceTalk .top b{flex:1;font-size:.95rem}' +
+    '#voiceTalk .dot{width:11px;height:11px;border-radius:50%;background:var(--teal);animation:vPulse2 1.3s ease-in-out infinite;flex:none}#voiceTalk.muted .dot{background:var(--bad);animation:none}' +
+    '@keyframes vPulse2{0%,100%{box-shadow:0 0 0 0 rgba(47,224,205,.6)}50%{box-shadow:0 0 0 8px rgba(47,224,205,0)}}' +
+    '#voiceTalk button{border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);border-radius:999px;padding:6px 11px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer}#voiceTalk.muted [data-vt="mute"]{background:var(--teal);color:#04201d;border-color:var(--teal)}' +
+    '#voiceTalk .where{margin-top:8px;font-size:.78rem;color:var(--dim)}#voiceTalk .last{margin-top:6px;font-size:.88rem;line-height:1.45;min-height:2.6em}#voiceTalk .last .h{display:block;color:var(--dim);font-size:.78rem}#voiceTalk .last b{color:var(--teal)}' +
+    'body.signedOut #voiceTalk{display:none!important}' +
+    '@media(max-width:720px){#voiceTalk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}}' +
+    '@media print{#voiceBtn,#voiceBubble,#voiceAsk,#voiceTalk{display:none!important}}';
   document.head.appendChild(css);
 
   var btn = document.createElement('button');
@@ -46,8 +54,25 @@
   var bub = document.createElement('div'); bub.id = 'voiceBubble'; bub.setAttribute('role', 'status'); bub.setAttribute('aria-live', 'polite'); document.body.appendChild(bub);
   var bubT = 0;
   function bubble(html, ms) { bub.innerHTML = html; bub.classList.add('show'); clearTimeout(bubT); if (ms !== 0) bubT = setTimeout(function () { bub.classList.remove('show'); }, ms || 4200); }
+  /* "Knovo is with you": the small panel that stays while Knovo keeps listening, with a mute button */
+  var talk = document.createElement('div'); talk.id = 'voiceTalk'; talk.setAttribute('role', 'status'); talk.setAttribute('aria-live', 'polite');
+  talk.innerHTML = '<div class="top"><span class="dot"></span><b id="vtTitle">Knovo is listening</b><button type="button" data-vt="mute">🔇 Mute</button><button type="button" data-vt="end" aria-label="End the conversation" title="End">✕</button></div><div class="where" id="vtWhere"></div><div class="last" id="vtLast"></div>';
+  document.body.appendChild(talk);
+  function paintTalk(msg) {
+    talk.classList.toggle('show', !!wantCommand); talk.classList.toggle('muted', muted);
+    document.getElementById('vtTitle').textContent = muted ? 'Knovo is muted' : 'Knovo is listening';
+    talk.querySelector('[data-vt="mute"]').textContent = muted ? '🎙 Unmute' : '🔇 Mute';
+    document.getElementById('vtWhere').textContent = '📍 You are on ' + where();
+    if (msg != null) document.getElementById('vtLast').innerHTML = msg;
+  }
+  talk.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-vt]'); if (!b) return;
+    if (b.dataset.vt === 'end') { endCommand(); return; }
+    muted = !muted; if (muted) { stop(); try { synth && synth.cancel(); } catch (x) { } } else { blocked = false; fails = 0; armIdle(); start(); }
+    paintBtn(); paintTalk(muted ? 'The microphone is off. Press Unmute to talk again.' : 'I am listening again.');
+  });
   function paintBtn() {
-    btn.classList.toggle('on', !!P.on && !wantCommand); btn.classList.toggle('live', !!wantCommand);
+    btn.classList.toggle('on', !!P.on && !(wantCommand && !muted)); btn.classList.toggle('live', !!wantCommand && !muted);
     btn.title = !SR ? 'Voice control needs Chrome, Edge or Safari' : !P.on ? 'Turn on voice control' : wantCommand ? 'Listening… say a command' : (P.wake ? 'Say “Hey Knovo”, or press to speak a command' : 'Press and say a command');
     btn.setAttribute('aria-pressed', !!wantCommand);
   }
@@ -65,7 +90,27 @@
     if ((!P.speak && !force) || !synth || !t) return;
     try { synth.cancel(); var u = new SpeechSynthesisUtterance(t), vc = pickVoice(); if (vc) { u.voice = vc; u.lang = vc.lang; } else u.lang = 'en-GB'; u.rate = 1.03; quietUntil = Date.now() + Math.min(5000, 500 + t.length * 70); u.onend = u.onerror = function () { quietUntil = Date.now() + 300; }; synth.speak(u); setTimeout(function () { try { if (!synth.speaking && !synth.pending) quietUntil = Math.min(quietUntil, Date.now()); } catch (e) { } }, 450); } catch (e) { }
   }
-  function done(heard, what, speak) { bubble('<span class="h">Heard: “' + esc(heard) + '”</span>' + what); say(speak || ''); }
+  function done(heard, what, speak) { var h = '<span class="h">Heard: “' + esc(heard) + '”</span>' + what; if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h); say(speak || ''); }
+  /* where the student is right now, in words: for Knovo, for the panel and for "where am I?" */
+  var TABN = { overview: 'overview', notes: 'notes', library: 'practice', topics: 'topics', cards: 'flashcards', technique: 'exam technique', tools: 'study tools', classroom: 'classroom' };
+  function where() {
+    var r = EV.route || { name: 'home' }, o = r.o, sub = o ? o.s.name + ' ' + o.s.code : '', h = (location.hash || '').slice(1), m, x;
+    try {
+      if (EV.wsIsOpen && EV.wsIsOpen()) return 'the Study workspace' + (EV.wsTitle && EV.wsTitle() ? ', with “' + EV.wsTitle() + '” open' : '');
+      if (r.name === 'mock') { x = EV.imock && EV.imock.state && EV.imock.state(); if (x && x.stage === 'run') return 'a timed mock (' + x.title + '), question ' + (x.i + 1) + ' of ' + x.data.qs.length; if (x && x.stage === 'mark') return 'the marking page of a mock (' + x.title + ')'; x = EV.mockState && EV.mockState(); return x && x.ref && EV.BYREF[x.ref] ? 'Mocks · ' + EV.BYREF[x.ref].s.name + ' ' + EV.BYREF[x.ref].s.code : 'the Mocks page'; }
+      if (r.name === 'subject') return sub + ' · ' + (TABN[r.tab] || r.tab);
+      if (r.name === 'paperSubj') return 'Past papers · ' + sub;
+      if (r.name === 'lab') { if ((m = /^lab-open-(.+)-[oa]$/.exec(h))) { x = ((window.EVLab && EVLab.CAT) || []).filter(function (L) { return L.id === m[1]; })[0]; return 'the experiment “' + (x ? x.t : m[1]) + '” in Labs'; } return 'Labs'; }
+      if (r.name === 'store') return 'the Store' + (r.sec ? ' · ' + ({ knovo: 'Knovo plans', classrooms: 'Classrooms', basket: 'your basket', labs: 'Labs plans', notes: 'Revision books' })[r.sec] : '');
+      if (r.name === 'topic' && EV.DBTOPIC[r.id]) return 'the topic “' + EV.DBTOPIC[r.id].t.name + '”';
+      if (r.name === 'level') { x = (EV.LEVELS || []).filter(function (L) { return L.slug === r.lk; })[0]; return x ? x.title : 'the subjects list'; }
+    } catch (e) { }
+    return ({ dashboard: 'your dashboard', plan: 'your study plan', technique: 'Exam technique', mistakes: 'your Mistakes notebook', knovo: 'the Knovo chat', papers: 'Past papers', ranks: 'the leaderboard', squad: 'your study squad', about: 'About EduVerse', qualifications: 'the list of qualifications', subjects: 'the subjects list', educator: 'the educator page', partner: 'the partner area', signin: 'the sign-in page' })[r.name] || 'the home page';
+  }
+  EV.where = where;
+  /* Knovo is told the page too (typed chat as well as voice), so "this page" and "here" make sense to it */
+  var ctx0 = EV.ctx;
+  EV.ctx = function () { var c = ctx0.apply(this, arguments), w = where(); try { if (c.label === 'Home' && EV.route && EV.route.name !== 'home') c.label = w.charAt(0).toUpperCase() + w.slice(1); c.extra = (c.extra ? c.extra + ' ' : '') + 'The student is on this EduVerse page right now: ' + w + '.'; } catch (e) { } return c; };
 
   /* ---------- understanding ---------- */
   var NUM = { one: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 };
@@ -111,7 +156,7 @@
   }
   function go(hash) { if (location.hash === hash) EV.render(); else location.hash = hash; window.scrollTo(0, 0); }
   function selection() { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s) return s; return Date.now() - lastSel.at < 90000 ? lastSel.t : ''; }
-  var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?”</li><li>“Ask Knovo …” or any question: “Why is the sky blue?”</li><li>“Sign me out” · “Stop listening”</li></ul>';
+  var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>“Where am I?”</li><li>“Ask Knovo …” or any question: “Why is the sky blue?”</li><li>“Sign me out” · “Stop listening”</li></ul>';
 
   /* Run one command. Returns true when something was done. */
   function run(raw) {
@@ -121,7 +166,8 @@
     var m;
     if (/^(help|commands)$|what can (i|you) (say|do|ask)|what do you do/.test(t)) { bubble(HELP, 14000); say('Here are some things you can say.'); return true; }
     if (/(stop|turn off|switch off|disable) (listening|voice|the voice|voice control)|^stop listening/.test(t)) { set('on', 0); done(heard, 'Voice control is <b>off</b>. Turn it on again in ☰ → Settings.', 'Voice control is off.'); return true; }
-    if (/\b(sign|log) ?(me )?out\b|\blogout\b|\bsignout\b/.test(t)) { done(heard, '<b>Signing you out…</b>', 'Signing you out.'); setTimeout(function () { EV.closeDrawer && EV.closeDrawer(); EV.signOut(); }, 500); return true; }
+    if (/\b(sign|log) ?(me )?out\b|\blogout\b|\bsignout\b/.test(t)) { done(heard, '<b>Signing you out…</b>', 'Signing you out.'); setTimeout(function () { EV.closeDrawer && EV.closeDrawer(); EV.closeWorkspace && EV.wsIsOpen && EV.wsIsOpen() && EV.closeWorkspace(); EV.signOut(); }, 500); return true; }
+    if (/^(mute|be quiet|stop talking|go to sleep|sleep|that is all|thats all|thank you|thanks|bye|goodbye|end)( knovo| novo)?$/.test(t) && wantCommand) { done(heard, '<b>Okay.</b>', ''); setTimeout(endCommand, 600); return true; }
     if (/^(go )?back$|go back|previous page/.test(t)) { history.back(); done(heard, '<b>Going back</b>', ''); return true; }
     if (/scroll (down|up)|page (down|up)/.test(t)) { window.scrollBy({ top: (/(down)/.test(t) ? 1 : -1) * innerHeight * .8, behavior: 'smooth' }); done(heard, '<b>Scrolling</b>', ''); return true; }
     if (/(go to |scroll to )?(the )?(top|bottom)( of (the )?page)?$/.test(t) && /top|bottom/.test(t) && t.split(' ').length <= 6) { window.scrollTo({ top: /bottom/.test(t) ? document.documentElement.scrollHeight : 0, behavior: 'smooth' }); done(heard, '<b>Moved</b>', ''); return true; }
@@ -129,16 +175,23 @@
     if (/calculator/.test(t)) { var f = document.getElementById('calcFab'); if (/close|hide/.test(t)) window.postMessage({ type: 'ev-calc-close' }, '*'); else if (f) f.click(); done(heard, '<b>' + (/close|hide/.test(t) ? 'Closing' : 'Opening') + ' the calculator</b>', ''); return true; }
     if (/\b(settings?|menu|my profile|preferences)\b/.test(t) && !/store|plan/.test(t)) { EV.openDrawer && EV.openDrawer(); setTimeout(function () { var h = Array.prototype.filter.call(document.querySelectorAll('#drawer h4'), function (x) { return /Settings/.test(x.textContent); })[0]; if (h) h.scrollIntoView({ block: 'center' }); }, 350); done(heard, '<b>Opening settings</b> in the menu', 'Here are your settings.'); return true; }
 
-    /* "what does this mean": the selected text goes to Knovo */
+    if (/where am i|which page|what page|where are we/.test(t)) { var w0 = where(); done(heard, 'You are on <b>' + esc(w0) + '</b>', 'You are on ' + w0.replace(/[“”]/g, '') + '.'); return true; }
+    if (EV.wsIsOpen && EV.wsIsOpen() && /\b(box|highlighter|highlight tool|normal view)\b/.test(t) && /\b(use|draw|open|give|switch|want|show|start|the|a)\b/.test(t)) { var mk = /normal/.test(t) ? 'view' : /box/.test(t) ? 'box' : 'hl'; EV.wsMark(mk); done(heard, mk === 'view' ? '<b>Back to the normal view</b>' : '<b>' + (mk === 'box' ? 'Box' : 'Highlighter') + ' is ready.</b> Mark the part, then say “what does this mean”.', mk === 'view' ? '' : 'Mark the part you mean.'); return true; }
+    /* "what does this mean": the marked part of a paper, or the selected text, goes to Knovo */
     if (/what (does|do|is) (this|that|it|these)( mean| word mean)?|explain (this|that|it|the highlighted|the selected|what i (selected|highlighted))|(define|summari[sz]e|simplify|translate) (this|that|it)/.test(t)) {
-      var sel = selection();
-      if (!sel) { done(heard, 'Select (highlight) the words first, then ask again.', 'Highlight the words first, then ask me again.'); return false; }
       var verb = /summari[sz]e/.test(t) ? 'Summarise this' : /simplify/.test(t) ? 'Explain this in simpler words' : /translate/.test(t) ? 'Explain what this means in simple English' : 'Explain what this means, simply, for my exam';
-      EV.askKnovo(verb + ': “' + sel.slice(0, 1500) + '”');
+      if (EV.wsAskMarked && EV.wsAskMarked(verb + '.')) { done(heard, '<b>Asking Knovo</b> about the part you marked', 'Let me look at that.'); return true; }
+      var sel = selection();
+      if (!sel && EV.wsIsOpen && EV.wsIsOpen()) { EV.wsMark('box'); done(heard, 'Draw a <b>box</b> round the part of the paper you mean, then ask again.', 'Draw a box round the part you mean, then ask me again.'); return false; }
+      if (!sel) { done(heard, 'Select (highlight) the words first, then ask again.', 'Highlight the words first, then ask me again.'); return false; }
+      if (!(EV.wsAsk && EV.wsAsk(verb + ': “' + sel.slice(0, 1500) + '”'))) EV.askKnovo(verb + ': “' + sel.slice(0, 1500) + '”');
       done(heard, '<b>Asking Knovo</b> about what you highlighted', 'Let me explain that.'); return true;
     }
 
-    var o = findSubject(t), name = o ? o.s.name + ' ' + String(o.s.code).split(' ')[0] : '';
+    var o = findSubject(t);
+    /* "open the notes", "past papers", "flashcards" with no subject named: the subject the student is already in */
+    if (!o && EV.route && EV.route.o && /\b(notes?|flash ?cards?|cards|past papers?|papers|practi[cs]e|worksheets?|topics?|classroom|mocks?|technique)\b/.test(t)) o = EV.route.o;
+    var name = o ? o.s.name + ' ' + String(o.s.code).split(' ')[0] : '';
     /* mocks */
     if (/\bmocks?\b|timed paper|sit a paper/.test(t)) {
       var pn = (/(?:paper|unit|component) (\d)/.exec(t) || [])[1], mn = (/mock (?:number )?(\d)/.exec(t) || [])[1] || '1';
@@ -177,35 +230,37 @@
     /* a question for Knovo */
     if ((m = /^(?:ask knovo|ask novo|ask)\s+(.{3,})$/.exec(t)) || /^(what|why|how|who|when|where|which|explain|define|describe|tell me|solve|calculate|give me|can you|could you|is|are|does|do)\b.{6,}/.test(t)) {
       var q = m ? heard.replace(/^\s*ask\s+\S+\s*/i, '') : heard, s2 = selection();
-      EV.askKnovo(q.charAt(0).toUpperCase() + q.slice(1) + (s2 && /\b(this|that|it)\b/.test(t) ? ' (about: “' + s2.slice(0, 1200) + '”)' : ''));
+      var full = q.charAt(0).toUpperCase() + q.slice(1) + (s2 && /\b(this|that|it)\b/.test(t) ? ' (about: “' + s2.slice(0, 1200) + '”)' : '');
+      if (!(EV.wsAsk && EV.wsAsk(full))) EV.askKnovo(full);
       done(heard, '<b>Asking Knovo</b> (uses 1 credit, like a typed message)', 'Let me think.'); return true;
     }
-    done(heard, 'I did not find a command for that. Say <b>“Hey Knovo, help”</b> to see what works.', ''); return false;
+    done(heard, wantCommand ? 'No command in that. Say <b>“help”</b> to see what works.' : 'I did not find a command for that. Say <b>“Hey Knovo, help”</b> to see what works.', ''); return false;
   }
   function closeThings() {
     try { EV.closeSheet && EV.closeSheet(); EV.closeDrawer && EV.closeDrawer(); EV.closePair && EV.closePair(); window.postMessage({ type: 'ev-calc-close' }, '*'); var p = document.getElementById('calcPopup'); if (p && p.classList.contains('open')) { var x = document.getElementById('calcClose'); if (x) x.click(); } } catch (e) { }
   }
 
   /* ---------- listening ---------- */
-  function shouldRun() { return !!(SR && P.on && ST.profile && !blocked && document.visibilityState === 'visible' && (P.wake || wantCommand)); }
+  function shouldRun() { return !!(SR && P.on && ST.profile && !blocked && !muted && document.visibilityState === 'visible' && (P.wake || wantCommand)); }
   function build() {
     rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
     rec.lang = /^en/i.test(navigator.language || '') ? navigator.language : 'en-GB';
     rec.onstart = function () { running = true; fails = 0; };
     rec.onerror = function (e) {
       var c = e && e.error;
-      if (c === 'not-allowed' || c === 'service-not-allowed') { blocked = true; wantCommand = 0; paintBtn(); bubble('The microphone is blocked for this site. Allow it in your browser (the 🔒 or camera icon in the address bar), then press 🎙 again.', 9000); }
+      if (c === 'not-allowed' || c === 'service-not-allowed') { blocked = true; wantCommand = 0; paintBtn(); paintTalk(); bubble('The microphone is blocked for this site. Allow it in your browser (the 🔒 or camera icon in the address bar), then press 🎙 again.', 9000); }
       else if (c === 'audio-capture') { blocked = true; bubble('No microphone was found on this device.', 6000); }
       else if (c !== 'no-speech' && c !== 'aborted') fails++;
     };
-    rec.onend = function () { running = false; if (shouldRun() && fails < 6) setTimeout(start, fails ? 1200 : 250); else { wantCommand = 0; paintBtn(); } };
+    rec.onend = function () { running = false; if (shouldRun() && fails < 6) setTimeout(start, fails ? 1200 : 250); else if (!muted) { wantCommand = 0; paintBtn(); paintTalk(); } };
     rec.onresult = function (ev) {
       if (Date.now() < quietUntil) return; /* do not listen to our own spoken reply */
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         var r = ev.results[i], txt = String(r[0].transcript || '').trim(); if (!txt) continue;
         var n = ' ' + norm(txt) + ' ', w = WAKE.exec(n);
-        if (!r.isFinal) { if (wantCommand || w) bubble('<span class="h">Listening…</span>' + esc(txt), 6000); continue; }
-        if (wantCommand) { var cmd = w ? n.slice(w.index + w[0].length) : txt; endCommand(); if (norm(cmd)) run(w ? cmd : txt); continue; }
+        if (!r.isFinal) { if (wantCommand) paintTalk('<span class="h">Listening…</span>' + esc(txt)); else if (w) bubble('<span class="h">Listening…</span>' + esc(txt), 6000); continue; }
+        /* in a conversation every sentence is for Knovo: no wake word needed, and it stays open */
+        if (wantCommand) { var cmd = w ? n.slice(w.index + w[0].length) : txt; armIdle(); if (norm(cmd)) run(w ? cmd : txt); else paintTalk('Yes? Say a command.'); continue; }
         if (!P.wake || !w) continue;
         var rest = n.slice(w.index + w[0].length).trim();
         if (rest) run(rest); else beginCommand(true);
@@ -214,14 +269,17 @@
   }
   function start() { if (!shouldRun() || running) return; if (!rec) build(); try { rec.start(); } catch (e) { } }
   function stop() { if (rec && running) { try { rec.stop(); } catch (e) { } } }
+  /* A conversation: starts with "Hey Knovo" or the 🎙 button and stays open (panel with Mute) until the student
+     ends it or nothing is said for two minutes. */
+  var IDLE = 120000;
+  function armIdle() { clearTimeout(cmdTimer); cmdTimer = setTimeout(function () { if (wantCommand && !muted) { endCommand(); bubble('Knovo is resting. ' + (P.wake ? 'Say <b>“Hey Knovo”</b>' : 'Press 🎙') + ' when you need it.', 5000); } }, IDLE); }
   function beginCommand(fromWake) {
-    wantCommand = 1; paintBtn(); clearTimeout(cmdTimer);
-    bubble('<span class="h">' + (fromWake ? 'Yes?' : 'Listening…') + '</span>Say a command, for example <b>“take me to the Store”</b>', 9000);
+    wantCommand = 1; muted = false; paintBtn(); bub.classList.remove('show');
+    paintTalk('<span class="h">' + (fromWake ? 'Yes?' : 'I am listening.') + '</span>Say what you need, for example <b>“take me to the Store”</b>. No need to say “Hey Knovo” again.');
     if (fromWake) say('Yes?');
-    cmdTimer = setTimeout(function () { if (wantCommand) { endCommand(); bub.classList.remove('show'); } }, 9000);
-    start();
+    armIdle(); start();
   }
-  function endCommand() { wantCommand = 0; clearTimeout(cmdTimer); paintBtn(); if (!P.wake) stop(); }
+  function endCommand() { wantCommand = 0; muted = false; clearTimeout(cmdTimer); paintBtn(); paintTalk(); if (shouldRun()) start(); else stop(); }
   function set(k, v) { P[k] = v ? 1 : 0; if (k === 'on' && v) { P.asked = 1; blocked = false; fails = 0; } keep(); paintBtn(); if (shouldRun()) start(); else stop(); var a = document.getElementById('voiceAsk'); if (a && (k === 'on')) a.remove(); }
 
   /* first-time card: only after sign-in, only once */
@@ -249,7 +307,7 @@
   document.addEventListener('visibilitychange', function () { if (shouldRun()) start(); else stop(); });
 
   /* follow sign-in / sign-out: every page render re-checks */
-  function tick() { paintBtn(); if (!ST.profile) { stop(); var a = document.getElementById('voiceAsk'); if (a) a.remove(); return; } if (!P.asked) setTimeout(ask, 1200); if (shouldRun()) start(); }
+  function tick() { paintBtn(); if (wantCommand) paintTalk(); if (!ST.profile) { wantCommand = 0; muted = false; paintTalk(); stop(); var a = document.getElementById('voiceAsk'); if (a) a.remove(); return; } if (!P.asked) setTimeout(ask, 1200); if (shouldRun()) start(); }
   var render0 = EV.render;
   EV.render = function () { var r = render0.apply(this, arguments); try { tick(); } catch (e) { } return r; };
 
