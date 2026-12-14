@@ -251,17 +251,20 @@ V.paperSubj=function(el,r){
 
 /* =================== RANKS =================== */
 /* ---- Store: one place for everything EduVerse offers. Nothing can be bought: the basket only remembers choices. ---- */
-V.store=function(el,r){
-  var sec=r.sec||'',n=EV.cart().length;
-  var PLANS=[{id:'plan:monthly',t:'Knovo Plus Monthly',d:'1,500 Knovo credits a month, usable on any day. Price is per month.',usd:2.99,kind:'Knovo plan'},
+/* The revision books as basket items (also used by voice control when someone asks for a paid book). */
+EV.revisionBooks=function(){var out=[];(window.EV_STUDY_PACKS||[]).forEach(function(p){p.items.forEach(function(it){out.push({id:('note:'+p.key+':'+it.f.replace(/^EduVerse_|\.pdf$/g,'')).slice(0,80),t:it.t+' · '+p.short+' revision book',d:it.c+' · '+it.p+' pages with a one-page cheat sheet. One-time. EduVerse opens it on your account.',usd:p.each,kind:'Revision book',pack:p,it:it});});});return out;};
+/* Knovo plans and the paid-paper plans, as basket items */
+EV.STORE_PLANS=[{id:'plan:monthly',t:'Knovo Plus Monthly',d:'1,500 Knovo credits a month, usable on any day. Price is per month.',usd:2.99,kind:'Knovo plan'},
     {id:'plan:season',t:'Exam Season Pass',d:'5,000 Knovo credits in total, usable for 120 days. One-time, no automatic renewal.',usd:7.99,kind:'Knovo plan'},
     {id:'plan:annual',t:'Knovo Plus Annual',d:'1,500 Knovo credits a month, refilled each month for 12 months. Price is per year.',usd:24.99,kind:'Knovo plan'},
     {id:'plan:topup',t:'Top-up pack',d:'300 extra Knovo credits, valid for 12 months. Works with any plan, including Free.',usd:0.99,kind:'Knovo credits'},
     {id:'plan:papers1',t:'One-Subject Papers',d:'All paid papers of 1 subject of your choice. One-time. EduVerse opens them on your account.',usd:8,kind:'Past papers'},
     {id:'plan:papers4',t:'Four-Subject Papers',d:'All paid papers of 4 subjects of your choice. One-time. EduVerse opens them on your account.',usd:25,kind:'Past papers'}];
+V.store=function(el,r){
+  var sec=r.sec||'',n=EV.cart().length;
+  var PLANS=EV.STORE_PLANS;
   /* Revision books: paid study notes, sold one subject at a time. They live only here, never in the free Notes area. */
-  var SP=window.EV_STUDY_PACKS||[],NBOOKS=[];
-  SP.forEach(function(p){p.items.forEach(function(it){NBOOKS.push({id:('note:'+p.key+':'+it.f.replace(/^EduVerse_|\.pdf$/g,'')).slice(0,80),t:it.t+' · '+p.short+' revision book',d:it.c+' · '+it.p+' pages with a one-page cheat sheet. One-time. EduVerse opens it on your account.',usd:p.each,kind:'Revision book',pack:p,it:it});});});
+  var SP=window.EV_STUDY_PACKS||[],NBOOKS=EV.revisionBooks();
   /* where this account can open the book: its own level, or the same book under another level or board */
   function bookPath(p,it){if(!ST.profile)return '';var own='paid/'+p.folder+'/'+it.f;if(EVLive.canOpenPaid(own))return own;
     for(var a=0;a<(p.also||[]).length;a++){var alt='paid/'+p.also[a]+'/'+it.f;if(EVLive.canOpenPaid(alt))return alt;} /* the same book given under an earlier folder name */
