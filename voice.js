@@ -108,7 +108,7 @@
       if (r.name === 'topic' && EV.DBTOPIC[r.id]) return 'the topic “' + EV.DBTOPIC[r.id].t.name + '”';
       if (r.name === 'level') { x = (EV.LEVELS || []).filter(function (L) { return L.slug === r.lk; })[0]; return x ? x.title : 'the subjects list'; }
     } catch (e) { }
-    return ({ dashboard: 'your dashboard', plan: 'your study plan', technique: 'Exam technique', mistakes: 'your Mistakes notebook', knovo: 'the Knovo chat', papers: 'Past papers', ranks: 'the leaderboard', squad: 'your study squad', about: 'About EduVerse', qualifications: 'the list of qualifications', subjects: 'the subjects list', educator: 'the educator page', partner: 'the partner area', signin: 'the sign-in page' })[r.name] || 'the home page';
+    return ({ study: 'the Study area', dashboard: 'your dashboard', plan: 'your study plan', technique: 'Exam technique', mistakes: 'your Mistakes notebook', knovo: 'the Knovo chat', papers: 'Past papers', ranks: 'the leaderboard', squad: 'your study squad', about: 'About EduVerse', qualifications: 'the list of qualifications', subjects: 'the subjects list', educator: 'the educator page', partner: 'the partner area', signin: 'the sign-in page' })[r.name] || 'the home page';
   }
   EV.where = where;
   /* Knovo is told the page too (typed chat as well as voice), so "this page" and "here" make sense to it */
@@ -264,7 +264,7 @@
   }
   function go(hash) { try { if (EV.wsIsOpen && EV.wsIsOpen()) { dict = false; EV.closeWorkspace(); } EV.closePair && EV.closePair(); } catch (e) { } if (location.hash === hash) EV.render(); else location.hash = hash; window.scrollTo(0, 0); }
   function selection() { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s) return s; return Date.now() - lastSel.at < 90000 ? lastSel.t : ''; }
-  var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>Ask a question: “What is diffusion?” · “Why is the sky blue?” (a short spoken answer, no credits)</li><li>“Open chapter 3 of Physics” · “Section 2” · “Next chapter” · “The chapter on kinematics”</li><li><b>Workspace:</b> on a page with a PDF, “Open this in the workspace” (side by side) · “Page 12” · “Next page” · “Contents” · “Find osmosis” · “Paper only” · “Just notes” · “Go back”</li><li>“Where am I?” · “Don’t speak” / “Speak again”</li><li><b>Typist:</b> “Open the workspace for Chemistry”, “Start writing”, then “title …”, “heading …”, “bullet …”, “use black”, “use star bullets”, “highlight this in yellow”, “sticky note …”, “make notes on …”, “undo”, “stop writing”</li><li>Any question: “Define acceleration” is answered from your EduVerse notes, flashcards and formula sheets for free; for Knovo’s AI say “yes” when asked, or start with “Ask Knovo …”</li><li>“Sign me out” · “Stop listening”</li></ul>';
+  var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>Ask a question: “What is diffusion?” · “Why is the sky blue?” (a short spoken answer, no credits)</li><li>“Open chapter 3 of Physics” · “Section 2” · “Next chapter” · “The chapter on kinematics”</li><li><b>Workspace:</b> on a page with a PDF, “Open this in the workspace” (side by side) · “Page 12” · “Next page” · “Contents” · “Find osmosis” · “Paper only” · “Just notes” · “Go back”</li><li>“Take me to the Study area” for your own notes, notes from a recording and your experiments</li><li>“Where am I?” · “Don’t speak” / “Speak again”</li><li><b>Typist:</b> “Open the workspace for Chemistry”, “Start writing”, then “title …”, “heading …”, “bullet …”, “use black”, “use star bullets”, “highlight this in yellow”, “sticky note …”, “make notes on …”, “undo”, “stop writing”</li><li>Any question: “Define acceleration” is answered from your EduVerse notes, flashcards and formula sheets for free; for Knovo’s AI say “yes” when asked, or start with “Ask Knovo …”</li><li>“Sign me out” · “Stop listening”</li></ul>';
 
 
   /* ---------- Knovo as the typist (Workspace) ----------
@@ -423,6 +423,7 @@
     }
     /* places */
     var PLACES = [
+      [/study (area|space|room)|\bmy (own )?notes\b|\bmy recordings?\b|\bmy experiments?\b|notes from (a |my )?recording|record (my|the|this|a) (lesson|lecture|class|teacher|professor)|upload (a |my )?recording/, '#study', 'the Study area'],
       [/basket|\bcart\b/, '#store-basket', 'your basket'], [/revision (books?|packs?)|study notes|paid notes/, '#store-notes', 'Revision books'], [/knovo plans?|credits/, '#store-knovo', 'Knovo plans'],
       [/classrooms?/, '#store-classrooms', 'Classrooms'], [/\b(store|shop)\b/, '#store', 'the Store'], [/past papers?|\bpapers\b|topicals?/, '#papers', 'Past papers'],
       [/dashboard|my progress/, '#dashboard', 'your dashboard'], [/\b(plan|planner|schedule|timetable)\b/, '#plan', 'your study plan'], [/technique/, '#technique', 'Exam technique'],
@@ -725,7 +726,7 @@
   }
 
   /* ---------- listening ---------- */
-  function shouldRun() { return !!(SR && P.on && ST.profile && !blocked && !muted && document.visibilityState === 'visible' && (P.wake || wantCommand)); }
+  function shouldRun() { return !!(SR && P.on && ST.profile && !blocked && !muted && !EV.micBusy && document.visibilityState === 'visible' && (P.wake || wantCommand)); }
   function build() {
     rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
     rec.lang = /^en/i.test(navigator.language || '') ? navigator.language : 'en-GB';
@@ -813,6 +814,6 @@
   }
   function setVoice(name) { P.voice = String(name || ''); keep(); say('Hi, I am Knovo. This is how I sound.', true); }
   if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', function () { var d = document.getElementById('drawer'); if (d && d.classList.contains('open') && EV.renderDrawer && !d.querySelector('[data-voicepick]:focus')) EV.renderDrawer(); });
-  EV.voice = { localAnswer: localAnswer, dictating: function () { return dict; }, run: run, set: set, toggle: function (k) { set(k, !P[k]); }, settingsHTML: settingsHTML, setVoice: setVoice, test: function () { say('Hi, I am Knovo. Say, Hey Knovo, take me to the Store.', true); }, voices: voices, supported: !!SR, prefs: function () { return P; }, listen: function () { beginCommand(false); } };
+  EV.voice = { refresh: function () { if (shouldRun()) start(); else stop(); paintBtn(); }, localAnswer: localAnswer, dictating: function () { return dict; }, run: run, set: set, toggle: function (k) { set(k, !P[k]); }, settingsHTML: settingsHTML, setVoice: setVoice, test: function () { say('Hi, I am Knovo. Say, Hey Knovo, take me to the Store.', true); }, voices: voices, supported: !!SR, prefs: function () { return P; }, listen: function () { beginCommand(false); } };
   setTimeout(tick, 800);
 })();

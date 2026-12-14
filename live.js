@@ -420,6 +420,17 @@ L.loadCredits=function(){
 /* Short voice answers ("Hey Knovo, what is ...?") have their own daily allowance on the server, apart from credits.
    L.voice = {left, size, resetAt, unlimited?} once the server says it has it; null = this server has no voice
    allowance (yet), and then a spoken question is an ordinary 1-credit message that Knovo asks about first. */
+/* Study area: can this server turn a recording into notes? Resolves {ready, creditsPerPart, partB64, maxB64}, or
+   null when the Knovo function has not been updated for it yet (then the page says so and nothing is sent). */
+L.audioInfo=null;
+L.audioReady=function(){
+  if(L.audioInfo)return Promise.resolve(L.audioInfo);
+  return L.getSession().then(function(s){
+    if(!s)return null;
+    return fetch(EDGE,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPA_KEY,Authorization:"Bearer "+s.access_token},body:JSON.stringify({mode:"audio",probe:true,contents:[]})})
+      .then(function(r){return r.json().catch(function(){return null;}).then(function(d){if(r.ok&&d&&d.audio&&d.audio.ready){L.audioInfo=d.audio;return d.audio;}return null;});});
+  }).catch(function(){return null;});
+};
 L.voice=null;L.voiceOld=false;
 L.loadVoice=function(){
   if(!L.hasSession()||L.voiceOld){L.voice=null;return Promise.resolve(null);}
@@ -444,6 +455,7 @@ L.askKnovo=function(opts){
     if(opts.signal){if(opts.signal.aborted)ctrl.abort();else opts.signal.addEventListener("abort",function(){ctrl.abort();});}
     var payload={mode:opts.mode||"chat",systemInstruction:{parts:[{text:opts.system||""}]},contents:opts.contents};
     if(opts.images&&opts.images.length)payload.images=opts.images.slice(0,L.MAX_AI_IMAGES); /* pictures for the AI to look at */
+    if(opts.audio)payload.audio=opts.audio; /* Study area: one part of a recording, {mime, data (base64)} */
     var body=JSON.stringify(payload);
     var H=function(t){return {"Content-Type":"application/json",apikey:SUPA_KEY,Authorization:"Bearer "+t};};
     return fetch(EDGE,{method:"POST",headers:H(s.access_token),body:body,signal:ctrl.signal}).then(function(r){
