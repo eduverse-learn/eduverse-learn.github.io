@@ -288,16 +288,81 @@
      start it with "Hey Knovo". */
   var COL = 'black|blue|red|green|purple|orange|pink', HLW = 'yellow|green|pink|blue|orange|purple';
   function spoken(x) { return String(x || '').replace(/\s+(comma)\b/gi, ',').replace(/\s+(full stop|period)\b/gi, '.').replace(/\s+question mark\b/gi, '?').replace(/\s+exclamation mark\b/gi, '!').replace(/\s+(colon)\b/gi, ':').replace(/\s+semi ?colon\b/gi, ';').trim(); }
+  /* "Make it dark, bold and black", "make that a heading", "underline it", "centre the title": an instruction about
+     a line that is already written, not words to type. It only counts as an instruction when every word after
+     "make it" is a style word; "make it clear that profits fell" is still typed as a sentence. */
+  var STY_FILL = /^(and|a|an|in|to|into|as|the|its|please|colou?r|colou?red|font|text|ink|more|very|bit|little|too|also|with|style|letters?|size|of|like|look|be|bit|much|so|just|now|thanks|pen|writing|written|type|typed)$/;
+  function parseStyle(rest) {
+    var w = rest.split(' ').filter(Boolean), st = {}, got = [], left = [], i, x, two;
+    for (i = 0; i < w.length; i++) {
+      x = w[i]; two = x + ' ' + (w[i + 1] || '');
+      if (/^(not|no|un|remove|without) (bold|dark|thick)$/.test(two) || /^(unbold|lighter|thin|thinner)$/.test(x)) { st.bold = false; got.push('not bold'); if (!/^(unbold|lighter|thin|thinner)$/.test(x)) i++; }
+      else if (/^(not|no|remove|without) (underline|underlined)$/.test(two)) { st.underline = false; got.push('no underline'); i++; }
+      else if (/^(not|no|remove|without) (italic|italics)$/.test(two)) { st.italic = false; got.push('not italic'); i++; }
+      else if (/^(no|remove|without) (highlight|highlighting)$/.test(two) || x === 'unhighlight') { st.hl = 'none'; got.push('no highlight'); if (x !== 'unhighlight') i++; }
+      else if (/^(sub ?heading|sub heading)$/.test(two) || /^(sub) (heading|title)$/.test(two)) { st.kind = 'h'; got.push('a heading'); i++; }
+      else if (/^(main|big|page) (title|heading)$/.test(two)) { st.kind = 'title'; got.push('the title'); i++; }
+      else if (/^(bullet|bulleted) (point|points|line)$/.test(two)) { st.kind = 'li'; got.push('a bullet point'); i++; }
+      else if (/^(sticky|post) (note|it)$/.test(two)) { st.kind = 'note'; got.push('a sticky note'); i++; }
+      else if (/^(all|block) (caps|capitals)$/.test(two) || /^(capital|upper) (letters|case)$/.test(two)) { st.upper = true; got.push('capitals'); i++; }
+      else if (/^(small|lower) (letters|case)$/.test(two)) { st.lower = true; got.push('small letters'); i++; }
+      else if (/^(normal|plain|ordinary|regular) (text|line|writing|paragraph|size)$/.test(two)) { st.kind = 'p'; got.push('normal text'); i++; }
+      else if (/^(the|in the) (middle|centre|center)$/.test(two)) { st.align = 'center'; got.push('centred'); i++; }
+      else if (/^(bold|bolder|dark|darker|thick|thicker|strong|stronger|heavy)$/.test(x)) { st.bold = true; if (got.indexOf('bold') < 0) got.push('bold'); }
+      else if (/^(italic|italics|italicised|italicized|slanted)$/.test(x)) { st.italic = true; got.push('italic'); }
+      else if (/^(underline|underlined|underlining)$/.test(x)) { st.underline = true; got.push('underlined'); }
+      else if (new RegExp('^(' + COL + ')$').test(x) && !(st.hlNext)) { st.colour = x; got.push(x); }
+      else if (/^(yellow)$/.test(x)) { st.hl = 'yellow'; got.push('highlighted yellow'); }
+      else if (/^(highlight|highlighted)$/.test(x)) { var c = new RegExp('^(' + HLW + ')$').test(w[i + 1] || '') ? w[++i] : (w[i + 1] === 'in' && new RegExp('^(' + HLW + ')$').test(w[i + 2] || '') ? (i += 2, w[i]) : 'yellow'); st.hl = c; got.push('highlighted ' + c); }
+      else if (/^(heading|header|headline|bigger|big|large|larger)$/.test(x)) { st.kind = 'h'; got.push(/head/.test(x) ? 'a heading' : 'bigger'); }
+      else if (/^(title|huge|biggest|largest)$/.test(x)) { st.kind = 'title'; got.push(x === 'title' ? 'the title' : 'the biggest'); }
+      else if (/^(normal|plain|smaller|small|paragraph|ordinary|regular)$/.test(x)) { st.kind = 'p'; if (st.bold == null && /normal|plain|ordinary|regular/.test(x)) st.bold = false; got.push('normal text'); }
+      else if (/^(bullet|bulleted|point)$/.test(x)) { st.kind = 'li'; got.push('a bullet point'); }
+      else if (/^(centre|center|centred|centered|middle)$/.test(x)) { st.align = 'center'; got.push('centred'); }
+      else if (/^(left)$/.test(x)) { st.align = 'left'; got.push('on the left'); }
+      else if (/^(right)$/.test(x)) { st.align = 'right'; got.push('on the right'); }
+      else if (/^(capitals|uppercase|caps|capitalised|capitalized)$/.test(x)) { st.upper = true; got.push('capitals'); }
+      else if (/^(lowercase)$/.test(x)) { st.lower = true; got.push('small letters'); }
+      else if (!STY_FILL.test(x)) left.push(x);
+    }
+    return { st: st, got: got, left: left };
+  }
+  var TARGET = '(it|that|this|them|these|everything|all of it|all|the (?:last|previous) (?:line|word|sentence|point|one|bit|paragraph|thing)|the (?:heading|title|line|point|sentence|text|word|paragraph)|(?:this|that) (?:line|word|sentence|point|heading|title|one))';
+  function styleCommand(t) {
+    var m, tgt = 'it', rest = '';
+    t = t.replace(/^(?:(?:can|could|would) you |please |now |and |then |ok |okay |actually |knovo |also )+/, '').replace(/ (?:please|for me|thanks|thank you)$/, '');
+    if ((m = new RegExp('^(?:make|turn|change|set|put|colou?r|write|keep|do|show|have|get) ' + TARGET + ' (.+)$').exec(t))) { tgt = m[1]; rest = m[2]; }
+    else if ((m = new RegExp('^' + TARGET + ' (?:should|must|needs to|has to|shall|will) be (.+)$').exec(t))) { tgt = m[1]; rest = m[2]; }
+    else if ((m = new RegExp('^' + TARGET + ' is (?:a |the |an )?((?:sub ?|main )?(?:heading|title|header)|bullet(?: point)?)$').exec(t))) { tgt = m[1]; rest = m[2]; }
+    else if ((m = new RegExp('^(bold|underline|italici[sz]e|capitali[sz]e|centre|center|highlight|unbold|unhighlight)(?: ' + TARGET + ')?$').exec(t))) { tgt = m[2] || 'it'; rest = m[1].replace(/italici[sz]e/, 'italic').replace(/capitali[sz]e/, 'capitals'); }
+    else if ((m = /^(?:in |write (?:it|that) in |do (?:it|that) in )(bold|italics?|capitals|black|blue|red|green|purple|orange|pink)$/.exec(t))) { rest = m[1]; }
+    else return null;
+    var p = parseStyle(rest.replace(/^(?:to |into |as |in |a |an |the |look |more )+/, ''));
+    if (!p.got.length || p.left.length) return null; /* something in it was not a style word: it is a sentence, not an instruction */
+    delete p.st.hlNext;
+    return { st: p.st, got: p.got, which: /heading/.test(tgt) && !/^(this|that)/.test(tgt) ? 'heading' : /title/.test(tgt) ? 'title' : /^(everything|all|them|these)/.test(tgt) ? 'all' : 'last' };
+  }
+  var dictKind = 'p'; /* what a dictated sentence becomes: a paragraph, or a bullet point after "bullets on" */
   function typist(t, heard, viaWake) {
     var T = EV.wsTypist; if (!T || !T.ready()) return null;
     var m, H = heard.replace(/^[\s,]*(please\s+)?/i, '');
     function rest(re) { return spoken(H.replace(re, '')); }
     function ok(msg) { done(heard, msg, ''); return true; }
-    if (/^(start|begin|resume) (writing|typing|dictation|taking notes|notes|the notes)|^(take|write) (notes|dictation|down what i say)$|typist mode|be my typist|^dictation( on)?$|^write what i say/.test(t)) { dict = true; T.show(); try { synth && synth.cancel(); } catch (e) { } paintTalk(); return ok('<b>Typist on.</b> I will write what you say and stay silent. Say “title …”, “heading …”, “bullet …”, “use black”, “highlight this”, “sticky note …”, “undo” or “stop writing”.'); }
+    if (/^(start|begin|resume) (writing|typing|dictation|taking notes|notes|the notes)|^(take|write) (notes|dictation|down what i say)$|typist mode|be my typist|^dictation( on)?$|^write what i say/.test(t)) { dict = true; T.show(); try { synth && synth.cancel(); } catch (e) { } paintTalk(); return ok('<b>Typist on.</b> I will write what you say and stay silent. Say “heading …”, “bullet …” or just the sentence. Then: “make it bold”, “make it a heading”, “make it black”, “underline it”, “highlight it”, “delete that”, “change it to …”, “bullets on”. “Stop writing” ends it.'); }
     if (/^(stop|end|finish|pause) (writing|typing|dictation|taking notes|notes|the notes)|^(that is all|thats all|done writing|dictation off)$/.test(t)) { dict = false; paintTalk(); return ok('<b>Typist off.</b> Your notes are saved on this device.'); }
     if (clearAsk && Date.now() - clearAsk < 15000 && /^(yes|yes clear|confirm|clear it|do it)\b/.test(t)) { clearAsk = 0; T.clear(); return ok('<b>Typed notes cleared.</b>'); }
     if (/^(clear|erase|delete|remove) (all )?(the |my )?(typed )?(notes|everything|page|sheet)$/.test(t)) { clearAsk = Date.now(); return ok('Clear all the typed notes? Say <b>“yes, clear”</b> to confirm.'); }
-    if (/^(undo|delete that|remove that|scratch that|delete (the )?last (line|point|one)|remove (the )?last (line|point|one))$/.test(t)) { var u = T.undo(); return ok(u ? '<b>Removed</b> the last line' : 'Nothing to remove.'); }
+    if (/^(?:no |oh |sorry |please |knovo )*(undo|undo (that|it|this)|(delete|remove|erase|rub out|scratch|cancel|take out|get rid of) (that|it|this|the last (line|point|one|sentence|thing|bit)|(that|this) (line|point|one|sentence))|take (that|it) (out|off|away)|not that|go back one)$/.test(t)) { var u = T.undo(); return ok(u ? '<b>Removed</b> the last line' : 'Nothing to remove.'); }
+    /* "change it to …", "I meant …": new words for the last line */
+    if ((m = /^(?:no |sorry |actually |oh |please )*(?:(?:change|replace|correct|rewrite) (?:it|that|this|the last (?:line|one|sentence|point)) (?:to|with|as)|i meant|i said|it should say|make it say)\s+\S/.exec(t))) { var nx = T.replaceLast(rest(/^.*?\b(?:(?:to|with|as)|meant|said|say)\s+/i)); return ok(nx ? '<b>Changed to:</b> “' + esc(String(nx).slice(0, 70)) + '”' : 'There is no line to change yet.'); }
+    /* an instruction about a line that is already written */
+    var sc = styleCommand(t);
+    if (sc) { var did = T.styleLast(sc.st, sc.which); return ok(did ? '<b>Done:</b> ' + esc(sc.which === 'all' ? 'everything' : sc.which === 'heading' ? 'the heading' : sc.which === 'title' ? 'the title' : '“' + String(did).slice(0, 40) + '”') + ' is now ' + esc(sc.got.join(', ')) : 'There is no line to change yet. Say the words first, then “make it bold”.'); }
+    /* how the next lines are written */
+    if (/^(?:start |use |turn on |switch on |write in |write with |type in )bold(?: on| text| writing| letters)?$|^bold on$/.test(t)) { T.bold(true); return ok('<b>Bold on</b> for the next lines. Say “bold off” to stop.'); }
+    if (/^(?:stop |turn off |switch off |no more |end )bold(?: text| writing)?$|^bold off$|^(?:normal|plain) (?:weight|writing)$/.test(t)) { T.bold(false); return ok('<b>Bold off</b>'); }
+    if (/^(?:start |use |turn on |switch to |write (?:in|as|with) |type (?:in|as) |make (?:them|these|the next (?:lines|ones|points)) (?:as |into |in )?)?(?:bullet ?points?|bullets|a (?:bullet(?:ed)? )?list)(?: on| mode| please)?$|^(?:start|begin) (?:a |the )?list$/.test(t)) { dictKind = 'li'; return ok('<b>Bullet points on.</b> Each sentence is a new point. Say “bullets off” for normal text.'); }
+    if (/^(?:stop|end|finish|no more|turn off|switch off) (?:the )?(?:bullet ?points?|bullets|list)$|^(?:bullets|bullet points|list) off$|^(?:back to |use |write )?(?:normal|plain|ordinary) (?:text|writing|lines?|sentences?|paragraphs?)$|^(?:back to )?paragraphs?$/.test(t)) { dictKind = 'p'; return ok('<b>Normal text</b> again'); }
     if (/^(new|next) (line|paragraph)$|^leave a (line|gap)$|^blank line$/.test(t)) { T.add('sp'); return ok('<b>Blank line</b>'); }
     if (/^(new|next) page$/.test(t)) { T.add('pb'); return ok('<b>New page</b>'); }
     if (/^(save|download|export)( it| this| my notes| the notes| notes)?( as)?( a)? pdf$|^(save|download) (my |the )?notes$/.test(t)) { T.savePdf(); return ok('<b>Saving your notes as a PDF</b>'); }
@@ -326,7 +391,7 @@
       return true;
     }
     /* dictation: anything else that was not addressed to Knovo is typed */
-    if (dict && !viaWake) { T.add('p', spoken(H)); return ok('<b>Written</b>'); }
+    if (dict && !viaWake) { T.add(dictKind, spoken(H)); return ok(dictKind === 'li' ? '<b>Point</b> added' : '<b>Written</b>'); }
     return null;
   }
 
@@ -643,7 +708,7 @@
     if (!P.on) set('on', 1);
     if (EV.wsLayout && EV.wsLayout() === 'focus') EV.wsLayout('side');
     dict = true; T.show(); try { synth && synth.cancel(); } catch (e) { }
-    var msg = '<b>Typist on.</b> I will write what you say and stay silent. Say “title …”, “heading …”, “bullet …”, “use black”, “highlight this”, “sticky note …”, “undo” or “stop writing”.';
+    var msg = '<b>Typist on.</b> I will write what you say and stay silent. Say “heading …”, “bullet …” or just the sentence. Then: “make it bold”, “make it a heading”, “make it black”, “underline it”, “highlight it”, “delete that”, “change it to …”, “bullets on”. “Stop writing” ends it.';
     if (!wantCommand) beginCommand(false); else armIdle();
     bub.classList.remove('show'); paintBtn(); paintTalk((heard ? '<span class="h">Heard: “' + esc(heard) + '”</span>' : '') + msg);
     return true;
@@ -785,7 +850,7 @@
     if (fromWake) say('Yes?');
     armIdle(); start();
   }
-  function endCommand() { wantCommand = 0; muted = false; dict = false; clearTimeout(cmdTimer); paintBtn(); paintTalk(); if (shouldRun()) start(); else stop(); }
+  function endCommand() { wantCommand = 0; muted = false; dict = false; dictKind = 'p'; clearTimeout(cmdTimer); paintBtn(); paintTalk(); if (shouldRun()) start(); else stop(); }
   function set(k, v) { P[k] = v ? 1 : 0; if (k === 'on' && v) { P.asked = 1; blocked = false; fails = 0; } keep(); paintBtn(); if (shouldRun()) start(); else stop(); var a = document.getElementById('voiceAsk'); if (a && (k === 'on')) a.remove(); }
 
   /* first-time card: only after sign-in, only once */

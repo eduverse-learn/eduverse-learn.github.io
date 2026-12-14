@@ -358,22 +358,26 @@ function tyLayout(w){
       for(i=0;i<lines.length;i++){tyM.font=font;var tw=tyM.measureText(lines[i]).width;if(b.hl)put({t:'rect',x:w/2-tw/2-w*0.008,y:base(ln)-step*0.74,w:tw+w*0.016,h:step*0.92,f:b.hl,a:.6});
         put({t:'text',x:w/2,y:base(ln),s:font,c:b.c||TYC.black,al:'center',v:lines[i],rtl:rtl});if(i===lines.length-1)put({t:'rule',x:w/2-tw/2,y:base(ln)+step*0.16,w:tw,c:b.c||TYC.black,lw:w*0.0022});ln++;}
       ln++;return;}
-    if(b.k==='h'){font='700 '+(w*0.03)+'px '+TYF;lines=tyWrap(b.x,font,maxW);if(ln>1)ln++;need(lines.length+1);at[bi]=pg;col=b.c||TYC.black;}
+    var itl=b.it?'italic ':'';
+    if(b.k==='h'){font=itl+'700 '+(w*0.03)+'px '+TYF;lines=tyWrap(b.x,font,maxW);if(ln>1)ln++;need(lines.length+1);at[bi]=pg;col=b.c||TYC.black;}
     else if(b.k==='note'){font='500 '+(w*0.0225)+'px '+TYF;var bw=w*0.46,bx=R-bw;lines=tyWrap(b.x,font,bw-w*0.04);need(lines.length+1);at[bi]=pg;
       put({t:'rect',x:bx+w*0.006,y:base(ln)-step*0.82+w*0.006,w:bw,h:(lines.length+0.55)*step,f:'#000',a:.12});
       put({t:'rect',x:bx,y:base(ln)-step*0.82,w:bw,h:(lines.length+0.55)*step,f:b.hl||'#fff3a0',a:1,st:'#e3c84a'});
       put({t:'text',x:bx+bw-w*0.012,y:base(ln)-step*0.3,s:'600 '+(w*0.02)+'px '+TYF,c:'#b89b1c',al:'right',v:'📌'});
       for(i=0;i<lines.length;i++){put({t:'text',x:rtl?bx+bw-w*0.05:bx+w*0.02,y:base(ln),s:font,c:'#3a3000',al:rtl?'right':'left',v:lines[i],rtl:rtl});ln++;}
       ln++;return;}
-    else if(b.k==='li'){font='400 '+(w*0.026)+'px '+TYF;x0=L+w*0.04;maxW=R-x0;lines=tyWrap(b.x,font,maxW);need(lines.length);at[bi]=pg;num++;
+    else if(b.k==='li'){font=itl+(b.bd?'700 ':'400 ')+(w*0.026)+'px '+TYF;x0=L+w*0.04;maxW=R-x0;lines=tyWrap(b.x,font,maxW);need(lines.length);at[bi]=pg;num++;
       put({t:'text',x:rtl?R-w*0.008:L+w*0.008,y:base(ln),s:(b.b==='★'?'400 ':'700 ')+(w*(b.b==='#'?0.024:0.026))+'px '+TYF,c:col,al:rtl?'right':'left',v:b.b==='#'?num+'.':(b.b||'•'),rtl:rtl});}
     else if(b.k==='meta'){font='italic 400 '+(w*0.0195)+'px '+TYF;lines=tyWrap(b.x,font,maxW);need(lines.length);at[bi]=pg;col='#6b7280';}
-    else{font='400 '+(w*0.026)+'px '+TYF;lines=tyWrap(b.x,font,maxW);need(Math.min(lines.length,3));at[bi]=pg;}
+    else{font=itl+(b.bd?'700 ':'400 ')+(w*0.026)+'px '+TYF;lines=tyWrap(b.x,font,maxW);need(Math.min(lines.length,3));at[bi]=pg;}
     for(i=0;i<lines.length;i++){
       if(ln>per){pg++;pages[pg]=[];ln=1;}
-      var xr=b.k==='li'?R-w*0.04:R;
-      if(b.hl){tyM.font=font;var hw=tyM.measureText(lines[i]).width;put({t:'rect',x:(rtl?xr-hw:x0)-w*0.006,y:base(ln)-step*0.72,w:hw+w*0.012,h:step*0.9,f:b.hl,a:.6});}
-      put({t:'text',x:rtl?xr:x0,y:base(ln),s:font,c:col,al:rtl?'right':'left',v:lines[i],rtl:rtl});ln++;}
+      var xr=b.k==='li'?R-w*0.04:R,al=(b.al&&b.k!=='li')?b.al:(rtl?'right':'left'),xp=al==='center'?(x0+xr)/2:al==='right'?xr:x0;
+      tyM.font=font;var hw=tyM.measureText(lines[i]).width,xl=al==='center'?xp-hw/2:al==='right'?xp-hw:xp; /* left edge of this line */
+      if(b.hl)put({t:'rect',x:xl-w*0.006,y:base(ln)-step*0.72,w:hw+w*0.012,h:step*0.9,f:b.hl,a:.6});
+      put({t:'text',x:xp,y:base(ln),s:font,c:col,al:al,v:lines[i],rtl:rtl});
+      if(b.ul)put({t:'rule',x:xl,y:base(ln)+step*0.13,w:hw,c:col,lw:w*0.0018});
+      ln++;}
   });
   return {pages:pages,at:at};
 }
@@ -403,8 +407,8 @@ function tyTidy(text,kind){
    "---" starts a new page; any other line is a paragraph. */
 function tyFromText(text,o){
   o=o||{};var out=[],seenTitle=false,blank=0,pen=o.pen||(TY&&TY.pen)||TYC.blue,bul=o.bul||(TY&&TY.bul)||'•';
-  function push(k,x,extra){x=String(x||'').replace(/\s+/g,' ').trim().slice(0,900);if(k==='title'||k==='h')x=x.replace(/[.:]+$/,'');if(!x)return; /* kept as written: "pH", "v = u + at" and "идти" must not be re-capitalised */var b={k:k,x:x};if(k==='p'||k==='li')b.c=pen;if(k==='li')b.b=bul;if(extra)for(var e in extra)b[e]=extra[e];out.push(b);blank=0;}
-  String(text||'').replace(/\r/g,'').replace(/\*\*|__|`/g,'').split('\n').forEach(function(line){
+  function push(k,x,extra){x=String(x||'').replace(/\s+/g,' ').trim();var bold=/^\*\*.+\*\*$/.test(x)&&(k==='p'||k==='li');x=x.replace(/\*\*|__|`/g,'').trim().slice(0,900);if(bold){extra=extra||{};extra.bd=1;}if(k==='title'||k==='h')x=x.replace(/[.:]+$/,'');if(!x)return; /* kept as written: "pH", "v = u + at" and "идти" must not be re-capitalised */var b={k:k,x:x};if(k==='p'||k==='li')b.c=pen;if(k==='li')b.b=bul;if(extra)for(var e in extra)b[e]=extra[e];out.push(b);blank=0;}
+  String(text||'').replace(/\r/g,'').split('\n').forEach(function(line){
     var t=line.trim(),m;
     if(!t){if(o.raw&&out.length&&!blank){out.push({k:'sp'});blank=1;}return;} /* raw: the student's own blank lines are kept */
     if(/^(-{3,}|\*{3,}|_{3,})$/.test(t)){out.push({k:'pb'});blank=0;return;}
@@ -424,7 +428,7 @@ function tyFromText(text,o){
 }
 function tyToText(ty){
   return ((ty&&ty.b)||[]).map(function(b){
-    return b.k==='title'?'# '+b.x:b.k==='h'?'## '+b.x:b.k==='li'?(b.b==='#'?'1. ':'- ')+b.x:b.k==='note'?'> '+b.x:b.k==='meta'?'~ '+b.x:b.k==='sp'?'':b.k==='pb'?'---':(b.hl===HLC.yellow?'! ':'')+b.x;}).join('\n');
+    return b.k==='title'?'# '+b.x:b.k==='h'?'## '+b.x:b.k==='li'?(b.b==='#'?'1. ':'- ')+(b.bd?'**'+b.x+'**':b.x):b.k==='note'?'> '+b.x:b.k==='meta'?'~ '+b.x:b.k==='sp'?'':b.k==='pb'?'---':(b.hl===HLC.yellow?'! ':'')+(b.bd?'**'+b.x+'**':b.x);}).join('\n');
 }
 var TYMAX=2500;
 /* All the typed notes in one box: write, paste or correct them, then they are laid out on the sheet again.
@@ -432,11 +436,11 @@ var TYMAX=2500;
 function editText(){
   if(!root||root.hidden||!TY)return;var old=$('.wsEdit',root);if(old){old.remove();return;}
   var d=document.createElement('div');d.className='wsEdit';
-  d.innerHTML='<div class="wsEditIn" role="dialog" aria-label="Edit the notes as text"><b>✎ Your notes as text</b><p># Title &nbsp;·&nbsp; ## Heading &nbsp;·&nbsp; - bullet point &nbsp;·&nbsp; 1. numbered point &nbsp;·&nbsp; &gt; sticky note &nbsp;·&nbsp; ! exam tip (highlighted) &nbsp;·&nbsp; ~ small grey line &nbsp;·&nbsp; --- new page. Any other line is a paragraph. Any language works.</p><textarea id="wsEditTa" dir="auto" spellcheck="true" placeholder="# My notes&#10;## First heading&#10;- A point&#10;- Another point"></textarea><div class="row"><button type="button" class="wsB gold" data-e="save">Save to the sheet</button><button type="button" class="wsB" data-e="cancel">Cancel</button><span id="wsEditMsg"></span></div></div>';
+  d.innerHTML='<div class="wsEditIn" role="dialog" aria-label="Edit the notes as text"><b>✎ Your notes as text</b><p># Title &nbsp;·&nbsp; ## Heading &nbsp;·&nbsp; - bullet point &nbsp;·&nbsp; 1. numbered point &nbsp;·&nbsp; &gt; sticky note &nbsp;·&nbsp; ! exam tip (highlighted) &nbsp;·&nbsp; **bold line** &nbsp;·&nbsp; ~ small grey line &nbsp;·&nbsp; --- new page. Any other line is a paragraph. Any language works.</p><textarea id="wsEditTa" dir="auto" spellcheck="true" placeholder="# My notes&#10;## First heading&#10;- A point&#10;- Another point"></textarea><div class="row"><button type="button" class="wsB gold" data-e="save">Save to the sheet</button><button type="button" class="wsB" data-e="cancel">Cancel</button><span id="wsEditMsg"></span></div></div>';
   root.appendChild(d);var ta=$('#wsEditTa',d);ta.value=tyToText(TY);setTimeout(function(){try{ta.focus();}catch(e){}},30);
   d.addEventListener('click',function(e){var b=e.target.closest('[data-e]');if(!b&&e.target!==d)return;
     if(b&&b.dataset.e==='save'){var nb=tyFromText(ta.value,{raw:true}),pool=TY.b.slice();
-      nb.forEach(function(x){for(var i=0;i<pool.length;i++){var y=pool[i];if(y&&y.k===x.k&&y.x===x.x){if(y.c)x.c=y.c;if(y.hl)x.hl=y.hl;if(y.b&&x.b!=='#')x.b=y.b;pool[i]=null;break;}}});
+      nb.forEach(function(x){for(var i=0;i<pool.length;i++){var y=pool[i];if(y&&y.k===x.k&&y.x===x.x){if(y.c)x.c=y.c;if(y.hl)x.hl=y.hl;if(y.b&&x.b!=='#')x.b=y.b;if(y.it)x.it=y.it;if(y.ul)x.ul=y.ul;if(y.al)x.al=y.al;pool[i]=null;break;}}});
       TY.b=nb;tyChanged(0);}
     d.remove();});
   d.addEventListener('keydown',function(e){if(e.key==='Escape'){e.stopPropagation();d.remove();}});
@@ -472,7 +476,7 @@ EV.wsTypist={
   /* kind: title | h | p | li | note | sp (blank line) | pb (new page) */
   add:function(kind,text){
     if(!this.ready())return false;var k=({title:'title',h:'h',heading:'h',p:'p',text:'p',li:'li',bullet:'li',note:'note',sp:'sp',pb:'pb'})[kind]||'p';
-    var b={k:k};if(k!=='sp'&&k!=='pb'){b.x=tyTidy(text,k);if(!b.x)return false;if(k==='p'||k==='li')b.c=TY.pen;if(k==='li')b.b=TY.bul;}
+    var b={k:k};if(k!=='sp'&&k!=='pb'){b.x=tyTidy(text,k);if(!b.x)return false;if(k==='p'||k==='li'){b.c=TY.pen;if(TY.bold)b.bd=1;}if(k==='li')b.b=TY.bul;}
     if(TY.b.length>=TYMAX){EV.toast('This notes sheet is full. Start a new set of notes for more.');return false;}
     TY.b.push(b);this.show();tyChanged(TY.b.length-1);return true;},
   pen:function(name){if(!this.ready()||!TYC[name])return false;TY.pen=TYC[name];queueSave();return true;},
@@ -487,6 +491,34 @@ EV.wsTypist={
     if(best<0)for(i=TY.b.length-1;i>=0;i--)if(TY.b[i].x){best=i;break;}
     if(best<0)return false;if(c)TY.b[best].hl=c;else delete TY.b[best].hl;tyChanged(best);return TY.b[best].x;},
   undo:function(){if(!this.ready()||!TY.b.length)return false;var b=TY.b.pop();tyChanged();return b.x||true;},
+  /* which line an instruction is about: 'last' (default), 'heading', 'title' or 'all'; returns the indexes */
+  _pick:function(which){var i,out=[];
+    if(which==='all'){for(i=0;i<TY.b.length;i++)if(TY.b[i].x&&TY.b[i].k!=='meta')out.push(i);return out;}
+    for(i=TY.b.length-1;i>=0;i--){var b=TY.b[i];if(!b.x)continue;if(which==='heading'&&b.k!=='h')continue;if(which==='title'&&b.k!=='title')continue;return [i];}
+    return [];},
+  /* "make it bold", "make it a heading", "make that black", "centre it": change a line already on the sheet.
+     st: {bold, italic, underline (true|false), colour (a pen name), kind (title|h|p|li|note), hl (a highlighter name|'none'),
+     align (left|center|right), upper, lower}. Returns the text of the line, or false when there is none. */
+  styleLast:function(st,which){
+    if(!this.ready())return false;var idx=this._pick(which||'last');if(!idx.length)return false;var first='';
+    idx.forEach(function(i){var b=TY.b[i];first=first||b.x;
+      if(st.kind&&st.kind!==b.k&&b.k!=='meta'){var to=st.kind;b.k=to;
+        if(to==='title'||to==='h'){b.x=b.x.replace(/[.]+$/,'');if(!st.colour)delete b.c;delete b.b;}
+        else if(to==='li'){b.b=b.b||TY.bul;b.c=b.c||TY.pen;}
+        else if(to==='p'){b.c=b.c||TY.pen;delete b.b;if(/[A-Za-z0-9)\]]$/.test(b.x))b.x+='.';}
+        else if(to==='note'){delete b.c;delete b.b;}}
+      if(st.colour&&TYC[st.colour])b.c=TYC[st.colour];
+      if(st.bold!=null){if(st.bold)b.bd=1;else delete b.bd;}
+      if(st.italic!=null){if(st.italic)b.it=1;else delete b.it;}
+      if(st.underline!=null){if(st.underline)b.ul=1;else delete b.ul;}
+      if(st.hl){if(st.hl==='none')delete b.hl;else b.hl=HLC[st.hl]||HLC.yellow;}
+      if(st.align){if(st.align==='left')delete b.al;else b.al=st.align;}
+      if(st.upper)b.x=b.x.toUpperCase();if(st.lower)b.x=b.x.toLowerCase();});
+    tyChanged(idx[idx.length-1]);return first||true;},
+  /* "change it to …": new words for the last line, its style kept */
+  replaceLast:function(text){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length)return false;var b=TY.b[idx[0]],x=tyTidy(text,b.k==='li'?'li':b.k);if(!x)return false;b.x=x;tyChanged(idx[0]);return x;},
+  /* "bold on" / "bold off": the lines written from now on */
+  bold:function(on){if(!this.ready())return false;TY.bold=on?1:0;queueSave();return true;},
   clear:function(){if(!this.ready())return false;TY.b=[];tyChanged();return true;},
   count:function(){return TY?TY.b.length:0;},
   state:function(){return TY?{lines:TY.b.length,pen:TY.pen,bullet:TY.bul}:null;},
