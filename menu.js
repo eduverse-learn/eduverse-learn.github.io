@@ -23,7 +23,7 @@ EV.renderDrawer=function(){
   (rec.length?'<section class="dSec"><h4>🕘 Recently opened</h4><div class="dList">'+rec.map(function(o){return '<div class="dItem"><a href="#overview-'+o.slug+'" data-dclose><span>'+o.s.icon+'</span><span class="grow">'+esc(o.s.name)+' <span class="code muted">'+esc(o.s.code)+'</span></span></a></div>';}).join('')+'</div></section>':'')+
   '<section class="dSec"><h4>🧭 Everything on EduVerse</h4><div class="dGrid">'+LINKS.map(function(l){return '<a href="'+l[2]+'" data-dclose><span>'+l[0]+'</span>'+l[1]+'</a>';}).join('')+'</div>'+
     '<div class="dQuals">'+EV.LEVELS.map(function(L){var soon=L.subjects.every(function(o){return o.soon});return '<a href="#level-'+L.slug+'" data-dclose class="pill'+(soon?'':' gold')+'">'+esc(L.meta.short)+(soon?' · soon':'')+'</a>';}).join('')+'</div></section>'+
-  '<section class="dSec"><h4>⚙️ Settings</h4><div class="dRow"><span>🔠 Text size</span><span class="row" style="gap:4px"><button class="btn sm" type="button" data-fs="-1" aria-label="Smaller text">A−</button><button class="btn sm" type="button" data-fs="0" aria-label="Default text size">A</button><button class="btn sm" type="button" data-fs="1" aria-label="Larger text">A+</button></span></div><div class="dRow"><span>🏆 Show me on the leaderboard</span><button class="btn sm'+(EVLive.lbOptIn()?' gold':'')+'" type="button" data-lb aria-pressed="'+EVLive.lbOptIn()+'">'+(EVLive.lbOptIn()?'✓ On':'Off')+'</button></div><div class="dRow"><span>🔔 Future-update alerts</span><button class="btn sm'+(ST.futureNotify?' teal':'')+'" type="button" data-notify>'+(ST.futureNotify?'✓ On':'Turn on')+'</button></div></section>'+
+  '<section class="dSec"><h4>⚙️ Settings</h4><div class="dRow"><span>🔠 Text size</span><span class="row" style="gap:4px"><button class="btn sm" type="button" data-fs="-1" aria-label="Smaller text">A−</button><button class="btn sm" type="button" data-fs="0" aria-label="Default text size">A</button><button class="btn sm" type="button" data-fs="1" aria-label="Larger text">A+</button></span></div><div class="dRow"><span>🏆 Show me on the leaderboard</span><button class="btn sm'+(EVLive.lbOptIn()?' gold':'')+'" type="button" data-lb aria-pressed="'+EVLive.lbOptIn()+'">'+(EVLive.lbOptIn()?'✓ On':'Off')+'</button></div><div class="dRow"><span>🔔 Future-update alerts</span><button class="btn sm'+(ST.futureNotify?' teal':'')+'" type="button" data-notify>'+(ST.futureNotify?'✓ On':'Turn on')+'</button></div>'+(p&&EV.voice?EV.voice.settingsHTML():'')+'</section>'+
   '<section class="dSec"><h4>✦ Knovo AI</h4><a class="btn teal" href="#knovo" data-dclose>Open Knovo workspace</a><button class="btn" type="button" data-lesson="" data-dclose>✨ Start a Live Lesson</button><button class="btn ghost sm" type="button" data-plans>See Knovo plans</button></section>'+
   '<section class="dSec"><h4>🏆 XP leaderboard</h4><a class="btn" href="#ranks" data-dclose>View genuine student rankings</a></section>'+
   '<section class="dSec"><h4>✦ Get to know us</h4><a class="btn" href="#about" data-dclose>About EduVerse &amp; our mission</a></section>'+
@@ -38,11 +38,14 @@ EV.openDrawer=function(){EV.closeBell();EV.renderDrawer();var d=$('#drawer');d.c
 EV.closeDrawer=function(){var d=$('#drawer');d.classList.remove('open');d.setAttribute('aria-hidden','true');$('#drawerScrim').classList.remove('on');$('#menuBtn').setAttribute('aria-expanded','false');};
 $('#menuBtn').addEventListener('click',EV.openDrawer);
 $('#drawerScrim').addEventListener('click',EV.closeDrawer);
+$('#drawer').addEventListener('change',function(e){var v=e.target.closest('[data-voicepick]');if(v&&EV.voice)EV.voice.setVoice(v.value);});
 $('#drawer').addEventListener('click',function(e){
   if(e.target.closest('[data-dclose]')){EV.closeDrawer();return;}
   var u=e.target.closest('[data-unfav]');if(u){EV.toggleFav(u.dataset.unfav);EV.renderDrawer();EV.toast('Removed from liked subjects');if(EV.route.name==='subject'||EV.route.name==='subjects'||EV.route.name==='level')EV.render();return;}
   var f=e.target.closest('[data-fs]');if(f){EV.fontStep(+f.dataset.fs);return;}
   if(e.target.closest('[data-notify]')){EV.toggleNotify();EV.renderDrawer();}
+  var vz=e.target.closest('[data-voice]');if(vz&&EV.voice){EV.voice.toggle(vz.dataset.voice);EV.renderDrawer();return;}
+  if(e.target.closest('[data-voicetest]')&&EV.voice){EV.voice.test();return;}
   if(e.target.closest('[data-lb]')){var on=!EVLive.lbOptIn();EVLive.setLbOptIn(on);EV.renderDrawer();EV.toast(on?'You now appear on the XP leaderboard':'You are hidden from the XP leaderboard. Your XP still counts for you.');if(EV.route.name==='ranks')EV.render();}
 });
 
