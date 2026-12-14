@@ -88,10 +88,23 @@
     return v.slice().sort(function (a, b) { return score(a) - score(b) || (/GB/i.test(b.lang) - /GB/i.test(a.lang)) || a.name.localeCompare(b.name); });
   }
   function pickVoice() { var v = voices(); if (!v.length) return null; if (P.voice) { for (var i = 0; i < v.length; i++) if (v[i].name === P.voice) return v[i]; } return v[0]; }
+  /* The microphone also hears Knovo's own voice. The browser often joins that to the student's answer in one
+     sentence ("shall I be your typist yes"), which then matched nothing and wiped the question. So what Knovo
+     just said is remembered, and those words are taken out of what is heard for a few seconds afterwards. */
+  var spoke = { set: null, at: 0 };
+  function unEcho(txt) {
+    if (!spoke.set || Date.now() - spoke.at > 9000) return txt;
+    var words = String(txt).split(/\s+/).filter(Boolean), keep = [], hit = 0;
+    words.forEach(function (w) { var k = norm(w); if (k && spoke.set[k]) hit++; else keep.push(w); });
+    if (words.length < 3 || hit / words.length < 0.6) return txt; /* mostly the student's own words: leave them alone */
+    return keep.join(' ');
+  }
   function say(t, force) {
     if (dict && !force) return; /* the typist writes in silence */
     if ((!P.speak && !force) || !synth || !t) return;
-    try { synth.cancel(); var u = new SpeechSynthesisUtterance(t), vc = pickVoice(); if (vc) { u.voice = vc; u.lang = vc.lang; } else u.lang = 'en-GB'; u.rate = 1.03; quietUntil = Date.now() + Math.min(5000, 500 + t.length * 70); u.onend = u.onerror = function () { quietUntil = Date.now() + 300; }; synth.speak(u); setTimeout(function () { try { if (!synth.speaking && !synth.pending) quietUntil = Math.min(quietUntil, Date.now()); } catch (e) { } }, 450); } catch (e) { }
+    try { synth.cancel(); var u = new SpeechSynthesisUtterance(t), vc = pickVoice(); u.lang = 'en-GB'; if (vc) { try { u.voice = vc; u.lang = vc.lang; } catch (e) { } } u.rate = 1.03; quietUntil = Date.now() + Math.min(5000, 500 + t.length * 70);
+      var set = {}; norm(t).split(' ').forEach(function (w) { if (w) set[w] = 1; }); spoke = { set: set, at: Date.now() + 4000 };
+      u.onend = u.onerror = function () { quietUntil = Date.now() + 300; spoke.at = Date.now(); }; synth.speak(u); setTimeout(function () { try { if (!synth.speaking && !synth.pending) quietUntil = Math.min(quietUntil, Date.now()); } catch (e) { } }, 450); } catch (e) { }
   }
   function done(heard, what, speak) { var h = '<span class="h">Heard: “' + esc(heard) + '”</span>' + what; if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h, pending ? 30000 : (what.length > 220 ? 12000 : 4200)); say(speak || ''); }
   /* where the student is right now, in words: for Knovo, for the panel and for "where am I?" */
@@ -263,7 +276,7 @@
     });
     return bs >= 3 ? best : null;
   }
-  function go(hash) { try { if (EV.wsIsOpen && EV.wsIsOpen()) { dict = false; EV.closeWorkspace(); } EV.closePair && EV.closePair(); } catch (e) { } if (location.hash === hash) EV.render(); else location.hash = hash; window.scrollTo(0, 0); }
+  function go(hash) { try { if (pending && pending.typist) pending = null; if (EV.wsIsOpen && EV.wsIsOpen()) { dict = false; EV.closeWorkspace(); } EV.closePair && EV.closePair(); } catch (e) { } if (location.hash === hash) EV.render(); else location.hash = hash; window.scrollTo(0, 0); }
   function selection() { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s) return s; return Date.now() - lastSel.at < 90000 ? lastSel.t : ''; }
   var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>Ask a question: “What is diffusion?” · “Why is the sky blue?” (a short spoken answer, no credits)</li><li>“Open chapter 3 of Physics” · “Section 2” · “Next chapter” · “The chapter on kinematics”</li><li><b>Workspace:</b> on a page with a PDF, “Open this in the workspace” (side by side) · “Page 12” · “Next page” · “Contents” · “Find osmosis” · “Paper only” · “Just notes” · “Go back”</li><li>“Take me to the Study area” for your own notes, notes from a recording and your experiments</li><li>“Where am I?” · “Don’t speak” / “Speak again”</li><li><b>Typist:</b> “Open the workspace for Chemistry”, “Start writing”, then “title …”, “heading …”, “bullet …”, “use black”, “use star bullets”, “highlight this in yellow”, “sticky note …”, “make notes on …”, “undo”, “stop writing”</li><li>Any question: “Define acceleration” is answered from your EduVerse notes, flashcards and formula sheets for free; for Knovo’s AI say “yes” when asked, or start with “Ask Knovo …”</li><li>“Sign me out” · “Stop listening”</li></ul>';
 
@@ -328,10 +341,13 @@
       if (/^(no|nope|no thanks|not now|cancel|leave it|never mind|nevermind)$/.test(t)) { pending = null; done(heard, '<b>Okay.</b> Nothing was added.', ''); return true; }
     }
     if (pending && pending.typist && Date.now() - pending.at < 45000) {
-      if (/^(yes|yeah|yep|yes please|please|ok|okay|sure|go ahead|do it|start|start writing|start typing|be my typist|yes be my typist|type for me|yes type for me)$/.test(t)) { pending = null; typistOn(heard); return true; }
-      if (/^(no|nope|no thanks|not now|later|maybe later|i will (write|type)( it)?( myself)?|never mind|nevermind)$/.test(t)) { pending = null; done(heard, '<b>Okay.</b> Say <b>“start writing”</b> whenever you want me to type.', ''); return true; }
+      var tn = norm(heard.replace(/[’']/g, ''));
+      if (/^(no|nope|nah|not now|not yet|later|maybe later|cancel|never mind|nevermind|dont|do not|i will (write|type))\b/.test(tn)) { pending = null; done(heard, '<b>Okay.</b> Say <b>“start writing”</b> whenever you want me to type.', ''); return true; }
+      if (/^(yes|yeah|yep|yup|ya|yah|sure|ok|okay|alright|all right|fine|of course|please|go ahead|go on|do it|start|begin|type|write)\b|\bbe my typist\b|\btype (for me|it|them)\b/.test(tn)) { pending = null; typistOn(heard); return true; }
     }
-    if (pending && !pending.buy && !pending.typist && Date.now() - pending.at < 30000) {
+    var askingTypist = !!(pending && pending.typist && Date.now() - pending.at < 45000);
+    if (askingTypist) { /* another sentence is not an answer: the question stays open */ }
+    else if (pending && !pending.buy && !pending.typist && Date.now() - pending.at < 30000) {
       if (/^(yes|yeah|yep|yes please|ask|ask it|ask knovo|ask novo|go ahead|send|send it|ok|okay|do it|sure|please do|more|tell me more|ask for more|full answer|the full answer|full working|the full working|in chat|open in chat|full answer in chat)$/.test(t) && (!pending.more || /ask|more|full|chat/.test(t))) { var pq = pending.q; pending = null; sendAI(pq); done(heard, '<b>Asking Knovo</b> (1 credit)', 'Let me think.'); return true; }
       if (/^(no|nope|no thanks|cancel|dont|do not|never mind|nevermind|leave it|thanks|thank you|ok|okay|got it)$/.test(norm(heard.replace(/[’']/g, '')))) { pending = null; done(heard, '<b>Okay.</b> Nothing was sent.', ''); return true; }
     } else pending = null;
@@ -451,6 +467,7 @@
       askAI(heard, full, !!m);
       return true;
     }
+    if (pending && pending.typist && Date.now() - pending.at < 45000) { done(heard, 'I did not catch that. <b>✍ Shall I be your typist?</b> Say <b>“yes”</b> or <b>“no”</b>.' + actions('Yes, be my typist', 'Not now'), ''); return false; }
     done(heard, wantCommand ? 'No command in that. Say <b>“help”</b> to see what works.' : 'I did not find a command for that. Say <b>“Hey Knovo, help”</b> to see what works.', ''); return false;
   }
   /* Paid areas. Asking for something the account does not have opens the Store at the right place and offers the
@@ -715,7 +732,7 @@
      viewer, the Knovo sheet, the menu). Only when nothing is open does it go to the previous page. */
   function closeTop() {
     try {
-      if (EV.wsIsOpen && EV.wsIsOpen()) { dict = false; EV.closeWorkspace(); paintTalk(); return true; }
+      if (EV.wsIsOpen && EV.wsIsOpen()) { dict = false; if (pending && pending.typist) pending = null; EV.closeWorkspace(); paintTalk(); return true; }
       if (document.body.classList.contains('pvOpen') && EV.closePair) { EV.closePair(); return true; }
       var sh = document.querySelector('#sheet.open'), dr = document.querySelector('#drawer.open'), cp = document.getElementById('calcPopup');
       if (sh && EV.closeSheet) { EV.closeSheet(); return true; }
@@ -745,6 +762,7 @@
       if (Date.now() < quietUntil) return; /* do not listen to our own spoken reply */
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         var r = ev.results[i], txt = String(r[0].transcript || '').trim(); if (!txt) continue;
+        if (r.isFinal) { txt = unEcho(txt).trim(); if (!txt) continue; } /* it was only Knovo's own voice */
         var n = ' ' + norm(txt) + ' ', w = WAKE.exec(n);
         if (!r.isFinal) { if (wantCommand) paintTalk('<span class="h">Listening…</span>' + esc(txt)); else if (w) bubble('<span class="h">Listening…</span>' + esc(txt), 6000); continue; }
         /* in a conversation every sentence is for Knovo: no wake word needed, and it stays open */
