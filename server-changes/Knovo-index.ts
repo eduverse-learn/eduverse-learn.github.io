@@ -4,11 +4,13 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
    Limits: CREDITS. Free = FREE_DAILY_CREDITS a day; paid plans = a monthly / season pool; then top-ups.
    Modes: "chat" (main tutor), "lesson_qa" (Live Lesson raise-hand questions, counted as chat),
           "whiteboard" (Live Lesson generation), "image" (Cloudflare Flux),
-          "voice" (a short spoken answer for "Hey Knovo": its own daily allowance, no credits).
+          "voice" (a short spoken answer for "Hey Knovo": its own daily allowance, no credits),
+          "audio" (Study area: one part of a lesson recording is turned into tidy notes).
    Secrets: GEMINI_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
             CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (images),
             optional GEMINI_MODELS = comma-separated model list to override the defaults below,
-            optional CF_TEXT_MODEL = Workers AI text model used as the backup brain. */
+            optional CF_TEXT_MODEL = Workers AI text model used as the backup brain,
+            optional GEMINI_AUDIO_MODELS = comma-separated model list used only for recordings. */
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -70,6 +72,21 @@ const VOICE_PAID_PER_DAY = 200;
 const VOICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const VOICE_MAX_QUESTION_CHARS = 1600;          // the spoken question plus any highlighted text
 const VOICE_MAX_CLIENT_SYSTEM = 800;
+/* Study area: notes from a recording. The website cuts a recording into parts of about 5 minutes (small mono
+   MP3) and sends them one at a time. Each part costs AUDIO_CREDITS_PER_PART; a bigger part costs in proportion. */
+const AUDIO_CREDITS_PER_PART = 3;
+const AUDIO_PART_B64 = 1_750_000;               // about 5 minutes at 32 kbps, as base64 text
+const AUDIO_MAX_B64 = 5_600_000;                // about 16 minutes: anything larger is refused
+const AUDIO_MAX_INSTRUCTION_CHARS = 3000;       // the student's own lines: language, subject, headings so far
+const AUDIO_MIMES: Record<string, string> = {
+  "audio/mp3": "audio/mp3", "audio/mpeg": "audio/mp3", "audio/wav": "audio/wav", "audio/x-wav": "audio/wav",
+  "audio/ogg": "audio/ogg", "audio/aac": "audio/aac", "audio/flac": "audio/flac", "audio/aiff": "audio/aiff",
+};
+function cleanAudio(raw: any): { part: any; cost: number } | null {
+  const mime = AUDIO_MIMES[String(raw?.mime ?? "").toLowerCase()], data = String(raw?.data ?? "");
+  if (!mime || data.length < 2000 || data.length > AUDIO_MAX_B64 || !/^[A-Za-z0-9+/]+=*$/.test(data)) return null;
+  return { part: { inlineData: { mimeType: mime, data } }, cost: AUDIO_CREDITS_PER_PART * Math.max(1, Math.ceil(data.length / AUDIO_PART_B64)) };
+}
 const LONG_MESSAGE_CHARS = 4000;                // a very long message (pasted files, zips) costs 1 extra
 
 /* Old per-feature limits. Only used if the credits columns have not been added to the database yet. */
@@ -111,6 +128,32 @@ Answer in one or two short sentences, at most about 45 words, in plain spoken En
 No markdown, no bullet points, no headings, no LaTeX, no emojis; write symbols and units as words a voice can say.
 Give the direct answer first. If the question really needs working, a diagram or a long explanation, give the one-line idea and end with: "Ask me in chat for the full working."`;
 
+const AUDIO_RULES = `You are given a sound recording of one part of a lesson, lecture or study talk, sent by a student. Listen to all of it and write the tidiest possible study notes of what was taught in this part.
+
+WHAT TO WRITE
+- Only what is actually said in the recording. Never add facts, examples or topics that were not said. Never guess at words you cannot hear: leave that bit out.
+- Keep everything a student needs: definitions (word for word when the teacher dictates them), explanations, the steps of a method, formulas, worked examples with their numbers, dates, names, lists, comparisons, and anything the teacher says is important, must be remembered or will be in the exam.
+- Leave out chatter: greetings, the register, jokes, repeated sentences, filler words and classroom management.
+- Correct obvious slips of speech and put the points in a clear order under headings.
+- Write formulas and symbols as plain text, for example v = u + at, H2O, x^2.
+- The subject can be anything at any level: school, university, professional training, religious studies, a language class, a hobby. Do not assume an exam board.
+
+LANGUAGE
+- The teacher may speak any language, or mix languages. Understand all of it.
+- Write the notes in English unless the student's message names another notes language. This holds whatever language the teacher speaks.
+- If the lesson teaches a language, whichever language it is (Arabic, Chinese, French, German, Japanese, Russian, Spanish, Turkish, Urdu or any other), keep every word, phrase and example sentence of the taught language exactly as said, in its own script, followed by its meaning in the notes language (and the pronunciation if the teacher gave it). Explain grammar rules in the notes language and keep the examples in the taught language.
+- Names of people, places, laws, books and technical terms with no translation stay as they are.
+
+FORMAT: plain lines only, with these markers and no other markdown.
+"## " a heading for each topic or sub-topic
+"- " one point on each line: a short complete sentence, or "term: meaning"
+"1. " numbered lines for steps that go in order
+"! " a line the teacher stressed as important or likely in the exam
+A line with no marker is a short paragraph; use it rarely.
+Do not write a title, an introduction or a closing remark. Do not mention "the recording", "the teacher says" or "in this part".
+If the student's message lists headings already written, this part carries on from them: continue under the last heading without writing it again if the topic is still the same, and never repeat points already covered by those headings.
+If there is no speech to make notes from (silence, music or noise only), reply with exactly: NO_SPEECH`;
+
 const LESSON_QA_RULES = `You are in the middle of a live spoken whiteboard lesson and the student has raised their hand.
 Output ONLY a JSON object: {"say": string, "board": string, "action": "wait" | "resume" | "repeat" | "next" | "back"}.
 "say" is what you say aloud: 2-5 short conversational sentences, no markdown. Keep every earlier part of the lesson and conversation in mind.`;
@@ -146,7 +189,14 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const { contents, systemInstruction, prompt = "" } = body;
-    const mode: string = ["chat", "lesson_qa", "whiteboard", "image", "voice"].includes(body.mode) ? body.mode : "chat";
+    const mode: string = ["chat", "lesson_qa", "whiteboard", "image", "voice", "audio"].includes(body.mode) ? body.mode : "chat";
+
+    /* The website asks first whether this server can take recordings (an older copy of this function cannot). */
+    if (mode === "audio" && body.probe === true) {
+      return json({ audio: { ready: true, creditsPerPart: AUDIO_CREDITS_PER_PART, partB64: AUDIO_PART_B64, maxB64: AUDIO_MAX_B64 } });
+    }
+    const audio = mode === "audio" ? cleanAudio(body.audio) : null;
+    if (mode === "audio" && !audio) return json({ error: "NO_AUDIO", message: "The recording part is missing, too large or not a sound file Knovo can read." }, 400);
 
     const { data: profile } = await supabaseAdmin
       .from("profiles").select("role").eq("id", user.id).maybeSingle();
@@ -341,7 +391,7 @@ Deno.serve(async (req) => {
         const claimedPics = Math.max(0, Math.min(ATTACH_MAX_PHOTOS, Math.floor(Number(body.attach?.images) || 0)));
         const att = { tooLong: att0.tooLong, cost: att0.cost + Math.max(0, realPics - claimedPics) * ATTACH_PHOTO_COST };
         if (att.tooLong) return json({ error: "PDF_TOO_LONG", message: `A PDF can have at most ${ATTACH_PDF_MAX_PAGES} pages.` }, 400);
-        const cost = (CREDIT_COST[mode] ?? 1) + (mode === "chat" && lastTurn.length > LONG_MESSAGE_CHARS ? 1 : 0) + att.cost;
+        const cost = audio ? audio.cost : (CREDIT_COST[mode] ?? 1) + (mode === "chat" && lastTurn.length > LONG_MESSAGE_CHARS ? 1 : 0) + att.cost;
         const c = await takeCredits(cost);
         if (c) {
           if (!c.ok) return json({ error: "LIMIT_REACHED", mode, msLeft: c.msLeft, credits: c.info }, 429);
@@ -412,10 +462,17 @@ Deno.serve(async (req) => {
 
     /* A voice answer reads only the question that was just spoken (no chat history), so it stays small. */
     const turns: any[] = Array.isArray(contents) ? contents : [];
-    const safeContents: any[] = (mode === "voice" ? turns.filter((m: any) => m?.role === "user").slice(-1) : turns.slice(-MAX_TURNS)).map((m: any) => ({
+    const oneTurn = mode === "voice" || mode === "audio";   // these read only the latest message, never the chat history
+    const safeContents: any[] = (oneTurn ? turns.filter((m: any) => m?.role === "user").slice(-1) : turns.slice(-MAX_TURNS)).map((m: any) => ({
       role: m.role === "user" ? "user" : "model",
-      parts: [{ text: String(m.parts?.[0]?.text ?? "").slice(0, mode === "voice" ? VOICE_MAX_QUESTION_CHARS : MAX_TEXT_PER_TURN) }] as any[],
+      parts: [{ text: String(m.parts?.[0]?.text ?? "").slice(0, mode === "voice" ? VOICE_MAX_QUESTION_CHARS : mode === "audio" ? AUDIO_MAX_INSTRUCTION_CHARS : MAX_TEXT_PER_TURN) }] as any[],
     }));
+    /* a recording part rides on the student's message, after its text */
+    if (audio) {
+      if (!safeContents.length) safeContents.push({ role: "user", parts: [{ text: "Write the notes for this part of the recording." }] });
+      if (!safeContents[0].parts[0].text.trim()) safeContents[0].parts[0].text = "Write the notes for this part of the recording.";
+      safeContents[0].parts.push(audio.part);
+    }
     /* A Live Lesson may carry the full text read from the student's photos or PDF. The website also puts a short
        excerpt of it inside the message between [[ATTACHED]] markers (for older servers); swap that for the full text. */
     if ((mode === "whiteboard" || mode === "lesson_qa") && typeof body.attachment === "string" && body.attachment.trim() && safeContents.length) {
@@ -437,10 +494,10 @@ Deno.serve(async (req) => {
        students, and for the owner they were dropped too because they arrive as {parts:[{text}]}, not a string. */
     const clientSystem = (typeof systemInstruction === "string"
       ? systemInstruction
-      : String(systemInstruction?.parts?.[0]?.text ?? "")).slice(0, mode === "voice" ? VOICE_MAX_CLIENT_SYSTEM : MAX_CLIENT_SYSTEM).trim();
-    const modeRules = mode === "whiteboard" ? WHITEBOARD_RULES : mode === "lesson_qa" ? LESSON_QA_RULES : mode === "voice" ? VOICE_RULES : "";
+      : String(systemInstruction?.parts?.[0]?.text ?? "")).slice(0, mode === "voice" ? VOICE_MAX_CLIENT_SYSTEM : mode === "audio" ? 0 : MAX_CLIENT_SYSTEM).trim();
+    const modeRules = mode === "whiteboard" ? WHITEBOARD_RULES : mode === "lesson_qa" ? LESSON_QA_RULES : mode === "voice" ? VOICE_RULES : mode === "audio" ? AUDIO_RULES : "";
     /* pictures ride on the student's latest message, after its text */
-    const pics = mode === "voice" ? [] : cleanImages(body.images);
+    const pics = oneTurn ? [] : cleanImages(body.images);
     if (pics.length && safeContents.length && safeContents[safeContents.length - 1].role === "user") safeContents[safeContents.length - 1].parts.push(...pics);
     const seeRules = pics.length
       ? `The student attached ${pics.length} picture${pics.length > 1 ? "s" : ""} with this message. Look at ${pics.length > 1 ? "them" : "it"} directly: read any diagram, graph, table, labels, numbers and handwriting, and use what you see. Text read by a scanner may also be included; where it disagrees with the picture, trust the picture. If part of a picture is unclear, say what you can and cannot make out instead of guessing.`
@@ -456,11 +513,15 @@ Deno.serve(async (req) => {
       : mode === "lesson_qa" ? { responseMimeType: "application/json", temperature: 0.6 }
       /* a spoken answer is a sentence or two: a small output limit keeps it quick and cheap */
       : mode === "voice" ? { temperature: 0.5, maxOutputTokens: 800, thinkingConfig: { thinkingLevel: "low" } }
+      /* notes from a recording: stay close to what was said */
+      : mode === "audio" ? { temperature: 0.2, maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: "low" } }
       : { temperature: 0.7 };
 
     const override = (Deno.env.get("GEMINI_MODELS") || "").split(",").map((s) => s.trim()).filter(Boolean);
-    const models = override.length ? override : (mode === "whiteboard" ? DEFAULT_LESSON_MODELS : DEFAULT_MODELS);
-    const timeoutMs = mode === "whiteboard" ? 45000 : 35000;
+    const audioOverride = (Deno.env.get("GEMINI_AUDIO_MODELS") || "").split(",").map((s) => s.trim()).filter(Boolean);
+    const models = mode === "audio" && audioOverride.length ? audioOverride
+      : override.length ? override : (mode === "whiteboard" ? DEFAULT_LESSON_MODELS : DEFAULT_MODELS);
+    const timeoutMs = mode === "whiteboard" ? 45000 : mode === "audio" ? 80000 : 35000;
 
     const failures: string[] = [];
     let data: any = null;
@@ -468,7 +529,8 @@ Deno.serve(async (req) => {
     let usedProvider = "gemini";
     const startedAt = Date.now();
     const deadline = startedAt + TOTAL_BUDGET_MS;
-    const geminiDeadline = startedAt + (mode === "whiteboard" ? GEMINI_BUDGET_MS.whiteboard : GEMINI_BUDGET_MS.other);
+    /* a recording has no backup brain (Cloudflare's text model cannot listen), so Gemini gets the whole budget */
+    const geminiDeadline = startedAt + (mode === "whiteboard" ? GEMINI_BUDGET_MS.whiteboard : mode === "audio" ? TOTAL_BUDGET_MS - 8000 : GEMINI_BUDGET_MS.other);
     const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
     /* One call to one model. Returns the response JSON or a failure description. */
@@ -503,7 +565,7 @@ Deno.serve(async (req) => {
           failures.push(`${model}: ${r.why}`);
           if (r.status === 401 || r.status === 403) break outer; /* bad API key: every model will fail */
           /* a 400 is usually an option this model doesn't accept (JSON mode / thinking level): retry plain */
-          if (r.status === 400 && (config.responseMimeType || config.thinkingConfig)) { config = mode === "voice" ? { temperature: config.temperature, maxOutputTokens: 800 } : { temperature: config.temperature }; continue; }
+          if (r.status === 400 && (config.responseMimeType || config.thinkingConfig)) { config = mode === "voice" ? { temperature: config.temperature, maxOutputTokens: 800 } : mode === "audio" ? { temperature: config.temperature, maxOutputTokens: 8192 } : { temperature: config.temperature }; continue; }
           if (BUSY_STATUSES.includes(r.status) && attempt === 0) { await sleep(1500 + Math.random() * 1500); continue; }
           break; /* try the next model */
         }
@@ -520,7 +582,7 @@ Deno.serve(async (req) => {
     }
 
     /* ---- Backup brain: Cloudflare Workers AI, used only when every Gemini model failed ---- */
-    if (!data && cfAccountId && cfApiToken) {
+    if (!data && mode !== "audio" && cfAccountId && cfApiToken) {
       const cfModel = Deno.env.get("CF_TEXT_MODEL") || DEFAULT_CF_TEXT_MODEL;
       const wantJson = mode === "whiteboard" || mode === "lesson_qa";
       const messages = [
@@ -578,10 +640,17 @@ Deno.serve(async (req) => {
       }, 503);
     }
 
-    if (!isOwner && mode !== "whiteboard") await logUsage(mode === "voice" ? "voice" : "chat");
+    /* a part with nothing to hear costs nothing */
+    let audioInfo: Record<string, unknown> | null = null;
+    if (audio) {
+      const silent = /^\s*NO_SPEECH\b/.test(replyText(data));
+      if (silent) await refund();
+      audioInfo = { cost: silent || isOwner ? 0 : audio.cost, silent };
+    }
+    if (!isOwner && mode !== "whiteboard") await logUsage(mode === "voice" ? "voice" : mode === "audio" ? "audio" : "chat");
     await logCost(usedModel, usedProvider, data?.usageMetadata);
 
-    return json({ ...data, usage: { plan: userPlan, remaining, credits, voice, model: usedModel, pictures: usedProvider === "gemini" ? pics.length : 0 } });
+    return json({ ...data, usage: { plan: userPlan, remaining, credits, voice, audio: audioInfo, model: usedModel, pictures: usedProvider === "gemini" ? pics.length : 0 } });
   } catch (err) {
     console.error("Knovo: unexpected error", err);
     return json({ error: err instanceof Error ? err.message : "Unknown error" }, 500);

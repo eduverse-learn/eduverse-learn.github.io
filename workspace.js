@@ -32,6 +32,10 @@ var CSS='\
 .wsTools{flex:1 1 0;background:var(--deck,#0b0e12)}\
 .wsPaper iframe,.wsPaper .wsMsg{flex:1;width:100%;border:0;background:#2a2d33}\
 .wsPaperIn{flex:1;min-height:0;display:flex;flex-direction:column}\
+.wsEdit{position:absolute;inset:0;z-index:8;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px}\
+.wsEditIn{width:min(760px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px;background:var(--deck,#0b0e12);border:1px solid var(--rim2,rgba(255,255,255,.14));border-radius:16px;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,.7)}\
+.wsEditIn p{margin:0;font-size:.78rem;line-height:1.5;color:var(--dim,#8b939c)}.wsEditIn textarea{flex:1;min-height:min(52vh,420px);resize:vertical;border:1px solid var(--rim2,rgba(255,255,255,.14));background:#fdfcf7;color:#1a1a1a;border-radius:12px;padding:12px;font:15px/1.55 "Segoe UI",Inter,Arial,sans-serif}\
+.wsEditIn .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}\
 .wsTy{gap:6px}.wsTy select,.wsTy input{border:1px solid var(--rim2,rgba(255,255,255,.14));background:var(--deck2,#12171d);color:var(--ivory,#eceee8);border-radius:10px;padding:7px 9px;font:inherit;font-size:.82rem}.wsTy input{flex:1;min-width:120px}\
 .wsMk{flex:none;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;background:var(--deck,#0b0e12);border-bottom:1px solid var(--rim2,rgba(255,255,255,.14))}\
 .wsMk .mkLbl{color:var(--teal,#2fe0cd);font-size:.8rem;margin-right:2px;white-space:nowrap}.wsMk .mkHint{font-size:.76rem;color:var(--dim,#8b939c);flex:1;min-width:140px}\
@@ -107,7 +111,7 @@ function build(){
         '<div class="wsTool"><button class="wsB on" data-t="pen">Pen</button><button class="wsB" data-t="hl">Highlighter</button><button class="wsB" data-t="er">Eraser</button><button class="wsB" data-t="move" title="Scroll the sheet with your finger">Scroll</button>'+
         '<button class="sw on" data-c="#9ec1ff" style="background:#9ec1ff" aria-label="Blue"></button><button class="sw" data-c="#ff7aa8" style="background:#ff7aa8" aria-label="Pink"></button><button class="sw" data-c="#5ee39a" style="background:#5ee39a" aria-label="Green"></button><button class="sw" data-c="#1a1a1a" style="background:#1a1a1a" aria-label="Black"></button>'+
         '<span class="sp"></span><button class="wsB" id="shUndo">Undo</button><button class="wsB" id="shClear">Clear page</button></div>'+
-        '<form class="wsTool wsTy" id="shType" autocomplete="off"><select id="shTyKind" aria-label="Kind of line"><option value="p">Text</option><option value="title">Title</option><option value="h">Heading</option><option value="li">Bullet point</option><option value="note">Sticky note</option></select><input id="shTyIn" maxlength="600" placeholder="Type a line, or say “Hey Knovo, start writing”" aria-label="Line to add to your notes"><button class="wsB gold">Add</button><button type="button" class="wsB" id="shTyUndo" title="Remove the last typed line">Undo line</button></form>'+
+        '<form class="wsTool wsTy" id="shType" autocomplete="off"><select id="shTyKind" aria-label="Kind of line"><option value="p">Text</option><option value="title">Title</option><option value="h">Heading</option><option value="li">Bullet point</option><option value="note">Sticky note</option></select><input id="shTyIn" maxlength="600" placeholder="Type a line, or say “Hey Knovo, start writing”" aria-label="Line to add to your notes"><button class="wsB gold">Add</button><button type="button" class="wsB" id="shTyUndo" title="Remove the last typed line">Undo line</button><button type="button" class="wsB" id="shTyEdit" title="See and change all the typed notes as text">✎ Edit text</button></form>'+
         '<div class="wsSheetWrap" id="shWrap"><div class="wsSheet"><canvas id="shCv"></canvas></div></div>'+
         '<div class="wsTool"><button class="wsB" id="shPrev">◀</button><span id="shPg">Page 1 of 1</span><button class="wsB" id="shNext">▶</button><button class="wsB" id="shAdd">+ New page</button><span class="sp"></span><span id="shSaved" class="wsNote" style="border:0;padding:0"></span><button class="wsB gold" id="shPdf">Save as PDF</button></div>'+
       '</div>'+
@@ -203,6 +207,7 @@ function initSheetUI(){
   $('#shPdf',root).onclick=savePdf;
   $('#shType',root).addEventListener('submit',function(e){e.preventDefault();var i=$('#shTyIn',root),v=i.value.trim();if(!v)return;EV.wsTypist.add($('#shTyKind',root).value,v);i.value='';i.focus();});
   $('#shTyUndo',root).onclick=function(){EV.wsTypist.undo();};
+  $('#shTyEdit',root).onclick=editText;
 }
 function go(i){pageIdx=Math.max(0,Math.min(PG.length-1,i));$('#shPg',root).textContent='Page '+(pageIdx+1)+' of '+PG.length;paintSheet();$('#shWrap',root).scrollTop=0;}
 function sizeSheet(){
@@ -233,17 +238,26 @@ function paintSheet(){
   /* on screen the sheet is white, so draw colours darkened too: keeps ink readable */
   drawPage(cx,w,PG[pageIdx].map(function(s){return {t:s.t,c:darken(s.c),p:s.p};}),false,pageIdx);
 }
-function queueSave(){clearTimeout(saveT);saveT=setTimeout(saveNow,500);}
+/* Only real changes are written. Closing or switching notes must not write an old copy back over a note that the
+   Study area has since renamed, added to or deleted, and must not move it to the top of the list. */
+var dirty=false;
+function queueSave(){dirty=true;clearTimeout(saveT);saveT=setTimeout(saveNow,500);}
 function saveNow(){
-  if(!S)return;var o=readStore();o.docs=o.docs||{};
+  if(!S||!dirty)return;dirty=false;clearTimeout(saveT);var o=readStore();o.docs=o.docs||{};
   var has=PG.some(function(p){return p.length;})||!!(TY&&TY.b.length);
-  if(has){o.docs[S.path]={title:S.title,t:Date.now(),pages:PG};if(TY&&TY.b.length)o.docs[S.path].typed=TY;}else delete o.docs[S.path];
-  var keys=Object.keys(o.docs).sort(function(a,b){return o.docs[b].t-o.docs[a].t;});keys.slice(20).forEach(function(k){delete o.docs[k];});
+  var prev=o.docs[S.path]||{},isNote=/^notes:/.test(S.path);
+  /* a note made in the Study area stays in the list even when it is empty; working on a paper is only kept when there is some */
+  if(has||(isNote&&prev.keep)){o.docs[S.path]={title:S.title,t:has||!prev.t?Date.now():prev.t,pages:PG};if(TY&&TY.b.length)o.docs[S.path].typed=TY;
+    ['keep','src','sub','mins','lang'].forEach(function(k){if(prev[k]!=null)o.docs[S.path][k]=prev[k];});}else delete o.docs[S.path];
+  /* the newest 20 paper workings and the newest 120 notes are kept */
+  var keys=Object.keys(o.docs).sort(function(a,b){return o.docs[b].t-o.docs[a].t;});
+  keys.filter(function(k){return !/^notes:/.test(k);}).slice(20).forEach(function(k){delete o.docs[k];});
+  keys.filter(function(k){return /^notes:/.test(k);}).slice(120).forEach(function(k){delete o.docs[k];});
   var ok=writeStore(o);var sv=$('#shSaved',root);if(sv)sv.textContent=ok?(has?'Saved on this device':''):'Could not save (storage full)';
 }
 function loadWork(){
   var o=readStore(),d=o.docs&&o.docs[S.path];PG=(d&&d.pages&&d.pages.length)?d.pages:[[]];pageIdx=0;
-  TY=(d&&d.typed&&Array.isArray(d.typed.b))?d.typed:tyNew();
+  TY=(d&&d.typed&&Array.isArray(d.typed.b))?d.typed:tyNew();dirty=false;
   $('#shSaved',root).textContent=d?'Restored your saved working':'';go(0);
 }
 /* ---- PDF writer: one JPEG page per sheet page ---- */
@@ -316,7 +330,8 @@ var TYC={black:'#1a1a1a',blue:'#1f4fd0',red:'#c62828',green:'#0e7a45',purple:'#6
 var HLC={yellow:'#ffe24a',green:'#9df0b4',pink:'#ffb3cf',blue:'#a9d3ff',orange:'#ffc98a',purple:'#d7c0ff'};
 var BUL={dot:'•',default:'•',normal:'•',round:'•',star:'★',stars:'★',circle:'○',circles:'○',circular:'○',dash:'–',dashes:'–',arrow:'→',arrows:'→',tick:'✓',ticks:'✓',square:'▪',squares:'▪',number:'#',numbers:'#',numbered:'#'};
 function tyNew(){return {b:[],pen:TYC.blue,bul:'•'};}
-var TYF='"Segoe UI",Inter,Arial,Helvetica,sans-serif',tyM=null;
+var TYF='"Segoe UI",Inter,Arial,Helvetica,"Noto Sans","Noto Naskh Arabic","Noto Sans Devanagari","Noto Sans CJK SC",sans-serif',tyM=null;
+var RTL=/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/; /* Hebrew, Arabic, Urdu, Persian: written from the right */
 function tyWrap(text,font,maxW){
   if(!tyM)tyM=document.createElement('canvas').getContext('2d');tyM.font=font;
   var out=[],line='';String(text).split(/\s+/).forEach(function(wd){if(!wd)return;var t=line?line+' '+wd:wd;
@@ -334,28 +349,31 @@ function tyLayout(w){
   function put(o){pages[pg].push(o);}
   if(!tyM)tyM=document.createElement('canvas').getContext('2d');
   (TY?TY.b:[]).forEach(function(b,bi){
-    if(b.k!=='li')num=0;
+    if(b.k!=='li'||b.b!=='#')num=0; /* numbering starts again after anything that is not a numbered point */
     if(b.k==='sp'){ln++;if(ln>per){pg++;pages[pg]=[];ln=1;}at[bi]=pg;return;}
     if(b.k==='pb'){pg++;pages[pg]=[];ln=1;at[bi]=pg;return;}
     var font,x0=L,maxW=R-L,col=b.c||TYC.blue,lines,i;
+    var rtl=!!(b.x&&RTL.test(b.x));
     if(b.k==='title'){font='700 '+(w*0.038)+'px '+TYF;lines=tyWrap(b.x,font,maxW*0.92);if(ln>1)ln++;need(lines.length+1);at[bi]=pg;
       for(i=0;i<lines.length;i++){tyM.font=font;var tw=tyM.measureText(lines[i]).width;if(b.hl)put({t:'rect',x:w/2-tw/2-w*0.008,y:base(ln)-step*0.74,w:tw+w*0.016,h:step*0.92,f:b.hl,a:.6});
-        put({t:'text',x:w/2,y:base(ln),s:font,c:b.c||TYC.black,al:'center',v:lines[i]});if(i===lines.length-1)put({t:'rule',x:w/2-tw/2,y:base(ln)+step*0.16,w:tw,c:b.c||TYC.black,lw:w*0.0022});ln++;}
+        put({t:'text',x:w/2,y:base(ln),s:font,c:b.c||TYC.black,al:'center',v:lines[i],rtl:rtl});if(i===lines.length-1)put({t:'rule',x:w/2-tw/2,y:base(ln)+step*0.16,w:tw,c:b.c||TYC.black,lw:w*0.0022});ln++;}
       ln++;return;}
     if(b.k==='h'){font='700 '+(w*0.03)+'px '+TYF;lines=tyWrap(b.x,font,maxW);if(ln>1)ln++;need(lines.length+1);at[bi]=pg;col=b.c||TYC.black;}
     else if(b.k==='note'){font='500 '+(w*0.0225)+'px '+TYF;var bw=w*0.46,bx=R-bw;lines=tyWrap(b.x,font,bw-w*0.04);need(lines.length+1);at[bi]=pg;
       put({t:'rect',x:bx+w*0.006,y:base(ln)-step*0.82+w*0.006,w:bw,h:(lines.length+0.55)*step,f:'#000',a:.12});
       put({t:'rect',x:bx,y:base(ln)-step*0.82,w:bw,h:(lines.length+0.55)*step,f:b.hl||'#fff3a0',a:1,st:'#e3c84a'});
       put({t:'text',x:bx+bw-w*0.012,y:base(ln)-step*0.3,s:'600 '+(w*0.02)+'px '+TYF,c:'#b89b1c',al:'right',v:'📌'});
-      for(i=0;i<lines.length;i++){put({t:'text',x:bx+w*0.02,y:base(ln),s:font,c:'#3a3000',al:'left',v:lines[i]});ln++;}
+      for(i=0;i<lines.length;i++){put({t:'text',x:rtl?bx+bw-w*0.05:bx+w*0.02,y:base(ln),s:font,c:'#3a3000',al:rtl?'right':'left',v:lines[i],rtl:rtl});ln++;}
       ln++;return;}
     else if(b.k==='li'){font='400 '+(w*0.026)+'px '+TYF;x0=L+w*0.04;maxW=R-x0;lines=tyWrap(b.x,font,maxW);need(lines.length);at[bi]=pg;num++;
-      put({t:'text',x:L+w*0.008,y:base(ln),s:(b.b==='★'?'400 ':'700 ')+(w*(b.b==='#'?0.024:0.026))+'px '+TYF,c:col,al:'left',v:b.b==='#'?num+'.':(b.b||'•')});}
+      put({t:'text',x:rtl?R-w*0.008:L+w*0.008,y:base(ln),s:(b.b==='★'?'400 ':'700 ')+(w*(b.b==='#'?0.024:0.026))+'px '+TYF,c:col,al:rtl?'right':'left',v:b.b==='#'?num+'.':(b.b||'•'),rtl:rtl});}
+    else if(b.k==='meta'){font='italic 400 '+(w*0.0195)+'px '+TYF;lines=tyWrap(b.x,font,maxW);need(lines.length);at[bi]=pg;col='#6b7280';}
     else{font='400 '+(w*0.026)+'px '+TYF;lines=tyWrap(b.x,font,maxW);need(Math.min(lines.length,3));at[bi]=pg;}
     for(i=0;i<lines.length;i++){
       if(ln>per){pg++;pages[pg]=[];ln=1;}
-      if(b.hl){tyM.font=font;put({t:'rect',x:x0-w*0.006,y:base(ln)-step*0.72,w:tyM.measureText(lines[i]).width+w*0.012,h:step*0.9,f:b.hl,a:.6});}
-      put({t:'text',x:x0,y:base(ln),s:font,c:col,al:'left',v:lines[i]});ln++;}
+      var xr=b.k==='li'?R-w*0.04:R;
+      if(b.hl){tyM.font=font;var hw=tyM.measureText(lines[i]).width;put({t:'rect',x:(rtl?xr-hw:x0)-w*0.006,y:base(ln)-step*0.72,w:hw+w*0.012,h:step*0.9,f:b.hl,a:.6});}
+      put({t:'text',x:rtl?xr:x0,y:base(ln),s:font,c:col,al:rtl?'right':'left',v:lines[i],rtl:rtl});ln++;}
   });
   return {pages:pages,at:at};
 }
@@ -364,7 +382,7 @@ function tyDraw(ctx,w,pi){
   ops.forEach(function(o){
     if(o.t==='rect'){ctx.globalAlpha=o.a==null?1:o.a;ctx.fillStyle=o.f;ctx.fillRect(o.x,o.y,o.w,o.h);ctx.globalAlpha=1;if(o.st){ctx.strokeStyle=o.st;ctx.lineWidth=Math.max(1,w/700);ctx.strokeRect(o.x,o.y,o.w,o.h);}}
     else if(o.t==='rule'){ctx.strokeStyle=o.c;ctx.lineWidth=o.lw;ctx.beginPath();ctx.moveTo(o.x,o.y);ctx.lineTo(o.x+o.w,o.y);ctx.stroke();}
-    else{ctx.font=o.s;ctx.fillStyle=o.c;ctx.textAlign=o.al;ctx.fillText(o.v,o.x,o.y);}});
+    else{ctx.font=o.s;ctx.fillStyle=o.c;ctx.textAlign=o.al;try{ctx.direction=o.rtl?'rtl':'ltr';}catch(e){}ctx.fillText(o.v,o.x,o.y);}});
   ctx.restore();
 }
 function tyChanged(bi){
@@ -377,9 +395,77 @@ function tyTidy(text,kind){
   t=t.charAt(0).toUpperCase()+t.slice(1);
   if(kind==='title')t=t.replace(/\b([a-z])([a-z]{3,})/g,function(m,a,b){return a.toUpperCase()+b;}).replace(/[.]+$/,'');
   else if(kind==='h')t=t.replace(/[.]+$/,'');
-  else if(kind==='p'&&!/[.!?:;]$/.test(t))t+='.';
-  return t.slice(0,600);
+  else if(kind==='p'&&/[A-Za-z0-9)\]]$/.test(t))t+='.'; /* only where a full stop is the right mark: not after Urdu, Hindi or Chinese */
+  return t.slice(0,900);
 }
+/* ---- Notes as plain text, so they can be written by Knovo, pasted, or edited as a whole ----
+   "# Title"   "## Heading"   "- point"   "1. numbered point"   "> sticky note"   "! exam tip" (highlighted)
+   "---" starts a new page; any other line is a paragraph. */
+function tyFromText(text,o){
+  o=o||{};var out=[],seenTitle=false,blank=0,pen=o.pen||(TY&&TY.pen)||TYC.blue,bul=o.bul||(TY&&TY.bul)||'•';
+  function push(k,x,extra){x=String(x||'').replace(/\s+/g,' ').trim().slice(0,900);if(k==='title'||k==='h')x=x.replace(/[.:]+$/,'');if(!x)return; /* kept as written: "pH", "v = u + at" and "идти" must not be re-capitalised */var b={k:k,x:x};if(k==='p'||k==='li')b.c=pen;if(k==='li')b.b=bul;if(extra)for(var e in extra)b[e]=extra[e];out.push(b);blank=0;}
+  String(text||'').replace(/\r/g,'').replace(/\*\*|__|`/g,'').split('\n').forEach(function(line){
+    var t=line.trim(),m;
+    if(!t){if(o.raw&&out.length&&!blank){out.push({k:'sp'});blank=1;}return;} /* raw: the student's own blank lines are kept */
+    if(/^(-{3,}|\*{3,}|_{3,})$/.test(t)){out.push({k:'pb'});blank=0;return;}
+    if((m=/^#\s+(.+)/.exec(t))){if(!seenTitle&&!out.some(function(b){return b.x;})){seenTitle=true;push('title',m[1]);}else push('h',m[1]);return;}
+    if((m=/^#{2,}\s*(.+)/.exec(t))){push('h',m[1]);return;}
+    if((m=/^>\s*(.+)/.exec(t))){push('note',m[1]);return;}
+    if((m=/^~\s*(.+)/.exec(t))){push('meta',m[1]);return;}
+    if((m=/^!\s*(.+)/.exec(t))){push('p',m[1],{hl:HLC.yellow});return;}
+    if((m=/^\d{1,3}[.)]\s+(.+)/.exec(t))){push('li',m[1],{b:'#'});return;}
+    if((m=/^[-*•–]\s+(.+)/.exec(t))){push('li',m[1]);return;}
+    /* a very long paragraph is cut at sentence ends so nothing is lost */
+    while(t.length>880){var cut=t.lastIndexOf('. ',880);if(cut<300)cut=t.lastIndexOf(' ',880);if(cut<300)cut=880;push('p',t.slice(0,cut+1));t=t.slice(cut+1).trim();}
+    push('p',t);
+  });
+  while(out.length&&out[out.length-1].k==='sp')out.pop();
+  return out.slice(0,TYMAX);
+}
+function tyToText(ty){
+  return ((ty&&ty.b)||[]).map(function(b){
+    return b.k==='title'?'# '+b.x:b.k==='h'?'## '+b.x:b.k==='li'?(b.b==='#'?'1. ':'- ')+b.x:b.k==='note'?'> '+b.x:b.k==='meta'?'~ '+b.x:b.k==='sp'?'':b.k==='pb'?'---':(b.hl===HLC.yellow?'! ':'')+b.x;}).join('\n');
+}
+var TYMAX=2500;
+/* All the typed notes in one box: write, paste or correct them, then they are laid out on the sheet again.
+   Colours, bullet styles and highlights of lines that were not changed are kept. */
+function editText(){
+  if(!root||root.hidden||!TY)return;var old=$('.wsEdit',root);if(old){old.remove();return;}
+  var d=document.createElement('div');d.className='wsEdit';
+  d.innerHTML='<div class="wsEditIn" role="dialog" aria-label="Edit the notes as text"><b>✎ Your notes as text</b><p># Title &nbsp;·&nbsp; ## Heading &nbsp;·&nbsp; - bullet point &nbsp;·&nbsp; 1. numbered point &nbsp;·&nbsp; &gt; sticky note &nbsp;·&nbsp; ! exam tip (highlighted) &nbsp;·&nbsp; ~ small grey line &nbsp;·&nbsp; --- new page. Any other line is a paragraph. Any language works.</p><textarea id="wsEditTa" dir="auto" spellcheck="true" placeholder="# My notes&#10;## First heading&#10;- A point&#10;- Another point"></textarea><div class="row"><button type="button" class="wsB gold" data-e="save">Save to the sheet</button><button type="button" class="wsB" data-e="cancel">Cancel</button><span id="wsEditMsg"></span></div></div>';
+  root.appendChild(d);var ta=$('#wsEditTa',d);ta.value=tyToText(TY);setTimeout(function(){try{ta.focus();}catch(e){}},30);
+  d.addEventListener('click',function(e){var b=e.target.closest('[data-e]');if(!b&&e.target!==d)return;
+    if(b&&b.dataset.e==='save'){var nb=tyFromText(ta.value,{raw:true}),pool=TY.b.slice();
+      nb.forEach(function(x){for(var i=0;i<pool.length;i++){var y=pool[i];if(y&&y.k===x.k&&y.x===x.x){if(y.c)x.c=y.c;if(y.hl)x.hl=y.hl;if(y.b&&x.b!=='#')x.b=y.b;pool[i]=null;break;}}});
+      TY.b=nb;tyChanged(0);}
+    d.remove();});
+  d.addEventListener('keydown',function(e){if(e.key==='Escape'){e.stopPropagation();d.remove();}});
+}
+/* ---- the student's own notes, for the Study area: a list, new ones, rename, delete, the text ---- */
+EV.wsNotes={
+  list:function(){var o=readStore(),d=o.docs||{};return Object.keys(d).filter(function(k){return /^notes:/.test(k);}).map(function(k){var x=d[k],b=(x.typed&&x.typed.b)||[];
+    return {path:k,title:x.title||'My notes',t:x.t||0,lines:b.filter(function(y){return y.x;}).length,ink:(x.pages||[]).reduce(function(s,p){return s+p.length;},0),pages:(x.pages||[]).length,src:x.src||'',sub:x.sub||'',mins:x.mins||0,
+      first:(b.filter(function(y){return y.x&&y.k!=='title'&&y.k!=='meta';})[0]||{}).x||''};}).sort(function(a,b){return b.t-a.t;});},
+  /* o: {title, text, sub (subject, any words), src ('typed' | 'recording' | 'knovo'), mins, lang}. Returns the new path, or '' when the device is full. */
+  create:function(o){o=o||{};var st=readStore();st.docs=st.docs||{};var path='notes:own:'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36);
+    var bl=o.text?tyFromText(o.text,{pen:TYC.blue,bul:'•',raw:!!o.raw}):[];
+    st.docs[path]={title:String(o.title||'My notes').slice(0,90),t:Date.now(),pages:[[]],keep:1,src:o.src||'typed',sub:String(o.sub||'').slice(0,60)};
+    if(o.mins)st.docs[path].mins=o.mins;if(o.lang)st.docs[path].lang=o.lang;
+    if(bl.length)st.docs[path].typed={b:bl,pen:TYC.blue,bul:'•'};
+    return writeStore(st)?path:'';},
+  open:function(path){var d=(readStore().docs||{})[path];if(!d)return false;openWs(path,d.title);return true;},
+  rename:function(path,title){var st=readStore(),d=st.docs&&st.docs[path];title=String(title||'').trim().slice(0,90);if(!d||!title)return false;d.title=title;return writeStore(st);},
+  remove:function(path){var st=readStore();if(!st.docs||!st.docs[path])return false;delete st.docs[path];return writeStore(st);},
+  text:function(path){var d=(readStore().docs||{})[path];return d&&d.typed?tyToText(d.typed):'';},
+  /* add more text to the end of a saved note (used while a long recording is being written up, part by part) */
+  append:function(path,text){var st=readStore(),d=st.docs&&st.docs[path];if(!d)return false;var bl=tyFromText(text,{pen:TYC.blue,bul:'•'});if(!bl.length)return true;
+    d.typed=d.typed||{b:[],pen:TYC.blue,bul:'•'};var has=d.typed.b.some(function(b){return b.k==='title';});bl.forEach(function(b){if(b.k==='title'&&has)b.k='h';if(d.typed.b.length<TYMAX)d.typed.b.push(b);});d.t=Date.now();return writeStore(st);},
+  /* replace all the typed lines of a saved note (ink is kept), and its title if one is given */
+  setText:function(path,text,title,raw){var st=readStore(),d=st.docs&&st.docs[path];if(!d)return false;d.typed={b:tyFromText(text,{pen:TYC.blue,bul:'•',raw:!!raw}),pen:(d.typed&&d.typed.pen)||TYC.blue,bul:(d.typed&&d.typed.bul)||'•'};
+    if(title)d.title=String(title).slice(0,90);d.t=Date.now();return writeStore(st);},
+  meta:function(path,o){var st=readStore(),d=st.docs&&st.docs[path];if(!d)return false;for(var k in o)d[k]=o[k];return writeStore(st);},
+  fromText:function(text){return tyFromText(text,{pen:TYC.blue,bul:'•'}).length;}
+};
 EV.wsTypist={
   ready:function(){return !!(root&&!root.hidden&&TY&&PG);},
   show:function(){if(root&&!root.hidden){if($('#wsSplit',root).classList.contains('focus'))root._setLayout('side');showPane('sheet');}},
@@ -387,7 +473,7 @@ EV.wsTypist={
   add:function(kind,text){
     if(!this.ready())return false;var k=({title:'title',h:'h',heading:'h',p:'p',text:'p',li:'li',bullet:'li',note:'note',sp:'sp',pb:'pb'})[kind]||'p';
     var b={k:k};if(k!=='sp'&&k!=='pb'){b.x=tyTidy(text,k);if(!b.x)return false;if(k==='p'||k==='li')b.c=TY.pen;if(k==='li')b.b=TY.bul;}
-    if(TY.b.length>=600){EV.toast('This notes sheet is full. Start a new workspace for more.');return false;}
+    if(TY.b.length>=TYMAX){EV.toast('This notes sheet is full. Start a new set of notes for more.');return false;}
     TY.b.push(b);this.show();tyChanged(TY.b.length-1);return true;},
   pen:function(name){if(!this.ready()||!TYC[name])return false;TY.pen=TYC[name];queueSave();return true;},
   /* black headings are the default; "make the heading red" recolours the last one */
@@ -410,9 +496,11 @@ EV.wsTypist={
     if(!this.ready()||!LV||!LV.askKnovo)return Promise.reject(new Error('not ready'));
     var self=this,sys='You write short, accurate exam revision notes for Cambridge and Pearson Edexcel students. Reply with the notes only, in exactly this plain format: the first line starts with "# " and is the title; each section heading is on its own line starting with "## "; every point is on its own line starting with "- " and is one short sentence of at most 18 words. Use 2 to 4 sections and 10 to 16 points in total. No bold, no tables, no introduction, no closing line.';
     return LV.askKnovo({system:sys,contents:[{role:'user',parts:[{text:('Subject or paper the student has open: '+S.title+'\nWrite revision notes on: '+topic).slice(0,900)}]}]}).then(function(r){
-      var n=0;String(r&&r.text||'').replace(/\*\*/g,'').split(/\n+/).forEach(function(line){line=line.trim();if(!line)return;
-        var m;if((m=/^#\s+(.+)/.exec(line)))n+=self.add('title',m[1])?1:0;else if((m=/^##+\s+(.+)/.exec(line)))n+=self.add('h',m[1])?1:0;else if((m=/^[-*•]\s+(.+)/.exec(line)))n+=self.add('li',m[1])?1:0;else n+=self.add('p',line)?1:0;});
-      if(!n)throw new Error('empty');return n;});
+      var bl=tyFromText(r&&r.text,{}),n=0;
+      /* a sheet that already has a title gets these as a new section, not a second title */
+      var has=TY.b.some(function(b){return b.k==='title';});
+      bl.forEach(function(b){if(TY.b.length>=TYMAX)return;if(b.k==='title'&&has)b.k='h';TY.b.push(b);n++;});
+      if(!n)throw new Error('empty');self.show();tyChanged(TY.b.length-n);return n;});
   }
 };
 
