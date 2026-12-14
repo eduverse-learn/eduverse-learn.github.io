@@ -10,8 +10,8 @@ Do them in this order. Until both are done, Knovo keeps working with the old lim
 > Its two steps are in `server-changes/voice-allowance.md`. `server-changes/Knovo-index.ts` is always the
 > newest function code; the copy further down this page is the older one from when credits were added.
 >
-> **Notes from a recording** (Study area) cost 3 credits for every 5 minutes. Its one step is in
-> `server-changes/study-area-recordings.md`.
+> **Notes from a recording** (Study area): the first hour each day is free for every account, then
+> 3 credits for every 5 minutes. Its two steps are in `server-changes/study-area-recordings.md`.
 
 | Step | Where | Time |
 |---|---|---|

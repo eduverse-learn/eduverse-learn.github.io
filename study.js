@@ -119,6 +119,16 @@ function creditsLeft() {
   return (Lv.loadCredits ? Lv.loadCredits() : Promise.resolve(null)).then(function (u) { u = u || Lv.lastUsage; var c = u && u.credits; return c ? (Number(c.left) || 0) + (Number(c.topupLeft) || 0) : null; }, function () { return null; });
 }
 function perPart() { return (info && info.creditsPerPart) || 3; }
+/* today's free recording time, in 5-minute parts (the server counts it; 12 parts = one hour) */
+function freeSize() { return info && info.free ? Number(info.free.size) || 0 : 0; }
+function freeLeft() { return info && info.free ? (info.free.unlimited ? Infinity : Math.max(0, Number(info.free.left) || 0)) : 0; }
+function freeLine() {
+  var sz = freeSize(), lf = freeLeft(); if (!sz) return '';
+  if (lf === Infinity) return 'Recordings are not counted on your account.';
+  var back = info.free.resetMs && L().fmtWait ? ' More free time in ' + L().fmtWait(info.free.resetMs) + '.' : '';
+  return 'The first ' + mins(sz) + ' of recording every day are free' + (lf === sz ? '' : lf ? ' (' + mins(lf) + ' left today)' : ' (used up for today)') + '.' + (lf ? '' : back);
+}
+function mins(parts) { var m = parts * 5; return m % 60 === 0 ? (m / 60 === 1 ? 'hour' : m / 60 + ' hours') : m + ' minutes'; }
 function takeFile(file, live) {
   if (!file) return;
   if (file.size > MAX_MB * 1048576) { J = { stage: 'idle', err: 'That file is ' + Math.round(file.size / 1048576) + ' MB. The most is ' + MAX_MB + ' MB. Cut it into shorter recordings, or use the sound-only version.' }; return repaint(); }
@@ -127,7 +137,9 @@ function takeFile(file, live) {
     if (J !== mine || J.stage !== 'reading') return;
     if (d.quiet) { J = { stage: 'idle', err: 'That recording seems to be silent. Check the file plays with sound and try again.' }; return repaint(); }
     J.pcm = d.pcm; J.secs = d.secs; J.stage = 'ready'; J.title = '';
-    creditsLeft().then(function (c) { if (J === mine) { mine.credits = c; if (mine.stage === 'ready') repaint(); } }); repaint();
+    creditsLeft().then(function (c) { if (J === mine) { mine.credits = c; if (mine.stage === 'ready') repaint(); } });
+    if (L().audioReady) L().audioReady(true).then(function (r) { if (r) info = r; if (J === mine && mine.stage === 'ready') repaint(); }, function () { });
+    repaint();
   }, function () {
     if (J !== mine || J.stage !== 'reading') return;
     J = { stage: 'idle', err: 'This file could not be read as sound on this device. MP3, M4A, WAV, OGG and most MP4 or WebM recordings work. A very long recording may need a computer rather than a phone.' }; repaint();
@@ -167,7 +179,7 @@ function startJob(f) {
   var from = Math.max(0, Math.min(j.secs - 5, (Number(f.from) || 0) * 60)), to = f.to ? Math.min(j.secs, Number(f.to) * 60) : j.secs; if (to <= from + 5) { from = 0; to = j.secs; }
   var parts = cutParts(j.pcm, Math.floor(from * SR), Math.floor(to * SR));
   if (f.maxParts && parts.length > f.maxParts) parts = parts.slice(0, f.maxParts);
-  j.parts = parts; j.i = 0; j.done = 0; j.used = 0; j.text = []; j.heads = []; j.skipped = 0;
+  j.parts = parts; j.i = 0; j.done = 0; j.used = 0; j.freeParts = 0; j.text = []; j.heads = []; j.skipped = 0;
   j.title = String(f.title || '').trim().slice(0, 80); j.sub = String(f.sub || '').trim().slice(0, 60); j.hint = String(f.hint || '').trim().slice(0, 400);
   j.lang = f.lang || 'en'; j.langOther = String(f.langOther || '').trim().slice(0, 30); j.summary = !!f.summary; j.from = from; j.to = to;
   j.stage = 'working'; j.note = 'Getting part 1 ready…'; j.stop = false; j.path = '';
@@ -194,7 +206,8 @@ function runPart() {
         if (J !== j || j.stage !== 'working') return;
         var a = r.usage && r.usage.audio;
         if (!a) { return finish('oldserver'); }
-        j.used += Number(a.cost) || 0;
+        j.used += Number(a.cost) || 0; if (a.freeUsed) j.freeParts++;
+        if (a.free && info) info.free = a.free;
         var t = /^\s*NO_SPEECH\b/.test(r.text) ? '' : cleanNotes(r.text);
         if (t) {
           j.text.push(t); t.split('\n').forEach(function (x) { var m = /^##+\s*(.+)/.exec(x.trim()); if (m && j.heads.indexOf(m[1]) < 0) j.heads.push(m[1].slice(0, 80)); });
@@ -256,7 +269,7 @@ function paintRec(box) {
     if (!soundOk) h += '<div class="saMsg warn">This browser cannot read sound files. Please use a recent Chrome, Edge, Safari or Firefox.</div>';
     else if (infoAsked && !ok) h += '<div class="saMsg warn"><b>Coming very soon.</b> Notes from a recording are being switched on for EduVerse. Your typed and spoken notes below work now.</div>';
     h += '<div class="saRow">' + (canRecord() ? '<button class="btn gold" type="button" data-sa="rec"' + (ok && soundOk ? '' : ' disabled') + '>🎙 Record now</button>' : '') + '<button class="btn' + (canRecord() ? '' : ' gold') + '" type="button" data-sa="pick"' + (ok && soundOk ? '' : ' disabled') + '>⬆ Upload a recording</button><input type="file" id="saFile" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.oga,.aac,.flac,.webm,.mp4,.3gp,.amr" hidden></div>' +
-      '<p class="saFine">' + perPart() + ' Knovo credits for every 5 minutes of recording, and 1 for the summary. A silent part costs nothing. The recording is sent to Knovo’s AI to be written up and is not kept by EduVerse. Only record a lesson where you are allowed to.</p>';
+      '<p class="saFine">' + (freeSize() ? '<b style="color:var(--gold)">' + esc(freeLine()) + '</b> After that, ' : '') + perPart() + ' Knovo credits for every 5 minutes of recording, and 1 for the summary. A silent part costs nothing. The recording is sent to Knovo’s AI to be written up and is not kept by EduVerse. Only record a lesson where you are allowed to.</p>';
   } else if (j.stage === 'recording') {
     h += '<div class="saLive"><span class="dot" aria-hidden="true"></span><span id="saClock">0:00</span></div><div class="saMeter" aria-hidden="true"><i id="saMeterI"></i></div>' +
       '<p><b>Recording.</b> Put the device near the speaker. Keep this tab open and the screen on; voice control is paused while you record.</p>' +
@@ -264,32 +277,35 @@ function paintRec(box) {
   } else if (j.stage === 'reading') {
     h += '<p><b>Reading “' + esc(j.name) + '”…</b> A long recording can take a minute. Nothing has been sent yet.</p><div class="saBar ind"><i></i></div><div class="saRow"><button class="btn sm" type="button" data-sa="cancel">Cancel</button></div>';
   } else if (j.stage === 'ready') {
-    var nParts = cutParts(j.pcm, 0, j.pcm.length).length, cost = nParts * perPart() + 1, c = j.credits, short = c != null && c !== Infinity && c < cost, can = c == null || c === Infinity ? nParts : Math.floor((c - (c > perPart() ? 1 : 0)) / perPart());
-    h += '<p class="saFine" style="overflow-wrap:anywhere">' + (j.live ? 'Your recording' : '“' + esc(j.name) + '”') + ' is ready. Nothing has been sent yet.</p><div class="saSum"><span>' + esc(fmtDur(j.secs)) + '</span><span>' + nParts + ' part' + (nParts > 1 ? 's' : '') + '</span><span class="g">about ' + cost + ' credits</span>' + (c == null ? '' : c === Infinity ? '<span>not counted for you</span>' : '<span class="' + (short ? 'w' : '') + '">you have ' + c + '</span>') + '</div>';
-    if (short && can >= 1) h += '<div class="saMsg warn">You have enough credits for the <b>first ' + can + ' part' + (can > 1 ? 's' : '') + '</b> (about ' + Math.min(Math.round(j.secs / 60), can * 5) + ' minutes). Knovo will write those up and stop. You can do the rest later with “Start at minute”.</div>';
-    if (short && can < 1) h += '<div class="saMsg bad">You need at least ' + perPart() + ' Knovo credits for the first 5 minutes. <a href="#store-knovo" style="color:var(--gold)">See the Knovo plans</a>.</div>';
+    var nParts = cutParts(j.pcm, 0, j.pcm.length).length, fl = Math.min(nParts, freeLeft()), paid = nParts - fl, cost = paid * perPart() + 1, c = j.credits;
+    /* what the student can afford: today's free parts, then credits (one credit is kept for the summary) */
+    var canPaid = c == null || c === Infinity ? paid : Math.min(paid, Math.floor(Math.max(0, c - 1) / perPart())), can = fl + canPaid, short = can < nParts;
+    h += '<p class="saFine" style="overflow-wrap:anywhere">' + (j.live ? 'Your recording' : '“' + esc(j.name) + '”') + ' is ready. Nothing has been sent yet.</p><div class="saSum"><span>' + esc(fmtDur(j.secs)) + '</span><span>' + nParts + ' part' + (nParts > 1 ? 's' : '') + '</span>' + (fl ? '<span class="g">' + (fl === nParts ? 'free today' : fl + ' part' + (fl > 1 ? 's' : '') + ' free today') + '</span>' : '') + (paid ? '<span class="' + (fl ? '' : 'g') + '">about ' + cost + ' credits</span>' : '<span>1 credit for the summary</span>') + (c == null ? '' : c === Infinity ? '<span>not counted for you</span>' : '<span class="' + (short ? 'w' : '') + '">you have ' + c + ' credit' + (c === 1 ? '' : 's') + '</span>') + '</div>';
+    if (short && can >= 1) h += '<div class="saMsg warn">Your free time today and your credits cover the <b>first ' + can + ' part' + (can > 1 ? 's' : '') + '</b> (about ' + Math.min(Math.round(j.secs / 60), can * 5) + ' minutes). Knovo will write those up and stop. You can do the rest later with “Start at minute”.</div>';
+    if (short && can < 1) h += '<div class="saMsg bad">' + (freeSize() ? 'Today’s free recording time is used up. ' + (info.free.resetMs && L().fmtWait ? 'It is back in ' + L().fmtWait(info.free.resetMs) + '. ' : '') : '') + 'You need at least ' + (perPart() + 1) + ' Knovo credits for the first 5 minutes. <a href="#store-knovo" style="color:var(--gold)">See the Knovo plans</a>.</div>';
     h += '<form class="saForm" id="saGo" data-max="' + (short ? can : 0) + '"><div class="two"><label class="field">Title (optional)<input name="title" maxlength="80" value="' + esc(j.title || '') + '" placeholder="Knovo chooses one if you leave this empty"></label>' +
       '<label class="field">Subject (anything)<input name="sub" maxlength="60" list="saSubs" value="' + esc(guessSub()) + '" placeholder="Physics, French, Law, Tafsir, Guitar…"></label></div>' +
       '<label class="field">What is it about? (optional, helps Knovo with names and special words)<input name="hint" maxlength="400" placeholder="Example: French class on the past tense, the teacher mixes French and English"></label>' +
       '<div class="two"><label class="field">Write the notes in<select name="lang"><option value="en">English (default)</option><option value="same">The language of the recording</option><option value="other">Another language…</option></select></label>' +
       '<label class="field" id="saLangO" hidden>Which language?<input name="langOther" maxlength="30" placeholder="Urdu, Arabic, French…"></label></div>' +
       '<div class="two"><label class="field">Start at minute<input name="from" type="number" min="0" max="' + Math.floor(j.secs / 60) + '" step="1" value="0" inputmode="numeric"></label><label class="field">Stop at minute (empty = the end)<input name="to" type="number" min="1" max="' + Math.ceil(j.secs / 60) + '" step="1" inputmode="numeric" placeholder="' + Math.ceil(j.secs / 60) + '"></label></div>' +
-      '<label class="chk"><input type="checkbox" name="summary" checked> <span>Finish with a summary and 5 check-yourself questions (1 credit)</span></label>' +
+      '<label class="chk"><input type="checkbox" name="summary"' + (c === 0 ? ' disabled' : ' checked') + '> <span>Finish with a summary and 5 check-yourself questions (1 credit' + (c === 0 ? ', and you have none right now' : '') + ')</span></label>' +
       '<p class="saFine">The recording can be in any language. For a class that teaches a language (any language), Knovo keeps its words and example sentences in their own script and gives the meaning in the notes language.</p>' +
       '<div class="saRow"><button class="btn gold" type="submit"' + (short && can < 1 ? ' disabled' : '') + '>✦ Write my notes</button><button class="btn" type="button" data-sa="cancel">Cancel</button>' + (j.live ? '<button class="btn sm" type="button" data-sa="keep">⬇ Save the recording file</button>' : '') + '</div></form>';
   } else if (j.stage === 'working') {
     var pct = Math.round(100 * (j.i + (/listening/.test(j.note || '') ? 0.5 : 0.15)) / Math.max(1, j.parts.length));
     h += '<p><b>' + esc(j.note || 'Working…') + '</b></p><div class="saBar"><i style="width:' + Math.min(99, pct) + '%"></i></div>' +
-      '<div class="saSum"><span>' + j.done + ' of ' + j.parts.length + ' parts written</span><span class="g">' + j.used + ' credits used</span></div>' +
+      '<div class="saSum"><span>' + j.done + ' of ' + j.parts.length + ' parts written</span><span class="g">' + usedLine(j) + '</span></div>' +
       (j.text.length ? '<div class="saPrev" dir="auto">' + esc(j.text[j.text.length - 1].split('\n').slice(-9).join('\n')) + '</div>' : '<p class="saFine">The first notes appear here in about half a minute. You can look at other pages; the work carries on while EduVerse stays open in this tab.</p>') +
       '<div class="saRow"><button class="btn" type="button" data-sa="stop"' + (j.stop ? ' disabled' : '') + '>' + (j.stop ? 'Stopping after this part…' : '■ Stop here and keep what is written') + '</button></div>';
   } else if (j.stage === 'done') {
-    h += '<div class="saMsg ok"><b>✓ Your notes are ready: “' + esc(j.title) + '”</b><br>' + j.lines + ' lines from ' + j.done + ' part' + (j.done === 1 ? '' : 's') + ' · ' + j.used + ' credits used' + (j.skipped ? ' · ' + j.skipped + ' silent part' + (j.skipped > 1 ? 's' : '') + ' skipped' : '') + '</div>' +
+    h += '<div class="saMsg ok"><b>✓ Your notes are ready: “' + esc(j.title) + '”</b><br>' + j.lines + ' lines from ' + j.done + ' part' + (j.done === 1 ? '' : 's') + ' · ' + usedLine(j) + (j.skipped ? ' · ' + j.skipped + ' silent part' + (j.skipped > 1 ? 's' : '') + ' skipped' : '') + '</div>' +
       (j.why && WHY[j.why] ? '<div class="saMsg warn">' + WHY[j.why] + ' The notes cover the recording up to about minute ' + Math.round(j.parts[Math.max(0, j.i - 1)][1] / SR / 60) + '. To do the rest, upload it again and set “Start at minute” to that number.</div>' : '') +
       '<div class="saRow"><button class="btn gold" type="button" data-sa="open">Open my notes</button><button class="btn" type="button" data-sa="again">Another recording</button>' + (j.blobKeep ? '<button class="btn sm" type="button" data-sa="keep">⬇ Save the recording file</button>' : '') + '</div>';
   }
   box.innerHTML = h;
 }
+function usedLine(j) { return (j.freeParts ? j.freeParts * 5 + ' min free' + (j.used ? ' · ' : '') : '') + (j.used || !j.freeParts ? j.used + ' credit' + (j.used === 1 ? '' : 's') + ' used' : ''); }
 function guessSub() { var o = EV.BYREF && ST.recent && EV.BYREF[ST.recent[0]]; return J.sub || (o ? o.s.name : ''); }
 function subList() { var seen = {}, out = ''; (EV.SUBJ || []).forEach(function (o) { if (o.soon || seen[o.s.name]) return; seen[o.s.name] = 1; out += '<option value="' + esc(o.s.name) + '">'; }); return '<datalist id="saSubs">' + out + '</datalist>'; }
 function download(blob, name) { try { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000); } catch (e) { } }

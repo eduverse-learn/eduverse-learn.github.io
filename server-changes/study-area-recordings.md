@@ -2,39 +2,65 @@
 
 The Study area (`#study`) lets a student record a lesson or upload a recording, and Knovo writes tidy notes
 from it. The website does the heavy work in the browser; the Knovo function only has to listen to one small
-part at a time. **One step in Supabase switches it on. There is no SQL this time.**
+part at a time. **Two short steps in Supabase: the function, then a three-line SQL.**
+
+**Every account gets one hour of recording free every day.** After that, each 5 minutes costs 3 credits.
 
 Until the step is done the page shows "Coming very soon" on the recording card and nothing is sent.
 Writing notes, "Knovo writes them", "tidy my text" and the experiments work straight away.
 
-## The one step (about 2 minutes)
+## The two steps (about 3 minutes)
+
+### Step 1. Replace the Knovo function code
 
 1. Open Supabase → **Edge Functions** → **Knovo** → **Code**.
 2. Select all the old code and delete it.
 3. Open `server-changes/Knovo-index.ts` in this repository, copy the whole file, paste it in.
 4. Press **Deploy updates**.
 
+### Step 2. Run the SQL (this switches the free hour on)
+
+1. Open Supabase → **SQL Editor** → **New query**.
+2. Open `server-changes/study-recordings-free.sql`, copy the whole file, paste it in.
+3. Press **Run**. It should say "Success. No rows returned".
+
+After step 1 alone, recordings work but every part costs credits. Step 2 adds the free hour.
+
 ### Check it
 
 Sign in as a normal student, open **Study area**, press **Upload a recording** and choose any voice
-recording of a minute or two. It should show its length and "about 4 credits", then, after
-**Write my notes**, the notes appear under "My notes". The credits number in Knovo chat goes down by 4
-(3 for the part, 1 for the summary).
+recording of a minute or two. It should show its length, "free today" and "1 credit for the summary",
+then, after **Write my notes**, the notes appear under "My notes". The credits number in Knovo chat goes
+down by 1 (the summary); the recording itself came out of the free hour.
 
 ## What it costs
 
 | What | Credits |
 |---|---|
-| Every 5 minutes of recording (one "part") | 3 |
+| The first hour of recording each day (12 parts of 5 minutes), every account | 0 |
+| Every 5 minutes of recording after that (one "part") | 3 |
 | Title, summary and five check-yourself questions at the end (optional) | 1 |
 | A part with nothing to hear (silence) | 0 |
 | A part the AI failed on | 0 (given back) |
 | "Let Knovo tidy my text" or "Knovo writes them" | 1 (an ordinary message) |
 
-So a 1-hour lesson is 12 parts = 37 credits. A free account (20 credits every 5 hours) can do about
-30 minutes at a time; the page tells the student before anything is sent and offers the first parts only.
-To change the price, edit `AUDIO_CREDITS_PER_PART` near the top of the Knovo function and deploy again;
-the website reads the number from the function.
+So a 1-hour lesson is free once a day (plus 1 credit if the student wants the summary). A second hour
+on the same day is 12 parts = 36 credits. The free hour starts with the first free part and is full
+again 24 hours later. The page tells the student what is free and what will cost credits before anything
+is sent.
+
+To change the numbers, edit these near the top of the Knovo function and deploy again; the website reads
+them from the function:
+
+- `AUDIO_FREE_PARTS_PER_DAY = 12` : free parts a day (12 = one hour, 24 = two hours, 0 = none).
+- `AUDIO_FREE_WINDOW_MS` : how long until the free time is full again (24 hours). For "one hour a week"
+  use `7 * 24 * 60 * 60 * 1000`.
+- `AUDIO_CREDITS_PER_PART = 3` : credits for each 5 minutes after the free time.
+
+What the free hour costs you: each free part is one AI call on about 5 minutes of sound. With the
+Flash-Lite models that is small per student, but a student who uses the full hour every day is the
+most expensive kind of free user, so watch the `audio` rows in the usage log after launch and lower
+the number or lengthen the window if needed.
 
 The owner and co-owners are not charged.
 
@@ -69,4 +95,6 @@ Cloudflare's backup model is not used for recordings because it cannot listen.
 - `cleanAudio()` checks the sound (type, size) and works out the cost from its size.
 - A check the website makes first (`probe: true`) answers `{ audio: { ready: true, ... } }` and charges
   nothing; an older copy of the function cannot answer it, which is how the page knows to wait.
-- The reply carries `usage.audio = { cost, silent }`.
+- `takeAudioFree()` counts the free time in two columns of `user_limits` (`audio_count`,
+  `audio_window_start`); when a part fits in the free time it costs no credits.
+- The reply carries `usage.audio = { cost, silent, freeUsed, free: { left, size, resetMs } }`.
