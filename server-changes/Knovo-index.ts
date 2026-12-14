@@ -75,6 +75,11 @@ const VOICE_MAX_CLIENT_SYSTEM = 800;
 /* Study area: notes from a recording. The website cuts a recording into parts of about 5 minutes (small mono
    MP3) and sends them one at a time. Each part costs AUDIO_CREDITS_PER_PART; a bigger part costs in proportion. */
 const AUDIO_CREDITS_PER_PART = 3;
+/* Every account gets some recording time free each day, before any credits are used:
+   AUDIO_FREE_PARTS_PER_DAY parts of 5 minutes (12 = one hour). The day starts with the first free part and the
+   hour is full again 24 hours later. Set it to 0 to switch the free time off. */
+const AUDIO_FREE_PARTS_PER_DAY = 12;
+const AUDIO_FREE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const AUDIO_PART_B64 = 1_750_000;               // about 5 minutes at 32 kbps, as base64 text
 const AUDIO_MAX_B64 = 5_600_000;                // about 16 minutes: anything larger is refused
 const AUDIO_MAX_INSTRUCTION_CHARS = 3000;       // the student's own lines: language, subject, headings so far
@@ -82,10 +87,11 @@ const AUDIO_MIMES: Record<string, string> = {
   "audio/mp3": "audio/mp3", "audio/mpeg": "audio/mp3", "audio/wav": "audio/wav", "audio/x-wav": "audio/wav",
   "audio/ogg": "audio/ogg", "audio/aac": "audio/aac", "audio/flac": "audio/flac", "audio/aiff": "audio/aiff",
 };
-function cleanAudio(raw: any): { part: any; cost: number } | null {
+function cleanAudio(raw: any): { part: any; cost: number; units: number } | null {
   const mime = AUDIO_MIMES[String(raw?.mime ?? "").toLowerCase()], data = String(raw?.data ?? "");
   if (!mime || data.length < 2000 || data.length > AUDIO_MAX_B64 || !/^[A-Za-z0-9+/]+=*$/.test(data)) return null;
-  return { part: { inlineData: { mimeType: mime, data } }, cost: AUDIO_CREDITS_PER_PART * Math.max(1, Math.ceil(data.length / AUDIO_PART_B64)) };
+  const units = Math.max(1, Math.ceil(data.length / AUDIO_PART_B64));   // how many 5-minute parts this sound counts as
+  return { part: { inlineData: { mimeType: mime, data } }, cost: AUDIO_CREDITS_PER_PART * units, units };
 }
 const LONG_MESSAGE_CHARS = 4000;                // a very long message (pasted files, zips) costs 1 extra
 
@@ -193,7 +199,16 @@ Deno.serve(async (req) => {
 
     /* The website asks first whether this server can take recordings (an older copy of this function cannot). */
     if (mode === "audio" && body.probe === true) {
-      return json({ audio: { ready: true, creditsPerPart: AUDIO_CREDITS_PER_PART, partB64: AUDIO_PART_B64, maxB64: AUDIO_MAX_B64 } });
+      let free: Record<string, unknown> = { left: 0, size: 0, resetMs: 0 };
+      if (AUDIO_FREE_PARTS_PER_DAY > 0) {
+        const { data: fr, error: frErr } = await supabaseAdmin.from("user_limits").select("audio_count,audio_window_start").eq("user_id", user.id).maybeSingle();
+        if (!frErr) {   // an error here means the audio columns are not in the database yet: no free time until the SQL is run
+          const start = new Date(fr?.audio_window_start ?? 0).getTime(), fresh = Date.now() - start >= AUDIO_FREE_WINDOW_MS;
+          const used = fresh ? 0 : Number(fr?.audio_count ?? 0);
+          free = { left: Math.max(0, AUDIO_FREE_PARTS_PER_DAY - used), size: AUDIO_FREE_PARTS_PER_DAY, resetMs: fresh ? 0 : Math.max(0, AUDIO_FREE_WINDOW_MS - (Date.now() - start)) };
+        }
+      }
+      return json({ audio: { ready: true, creditsPerPart: AUDIO_CREDITS_PER_PART, partB64: AUDIO_PART_B64, maxB64: AUDIO_MAX_B64, free } });
     }
     const audio = mode === "audio" ? cleanAudio(body.audio) : null;
     if (mode === "audio" && !audio) return json({ error: "NO_AUDIO", message: "The recording part is missing, too large or not a sound file Knovo can read." }, 400);
@@ -234,7 +249,21 @@ Deno.serve(async (req) => {
     let took = { daily: 0, pool: 0, topup: 0 };
     /* Give the allowance back when the AI call fails, so students never lose a lesson to a server error. */
     let charged: string | null = null;
+    /* free recording time: how many 5-minute parts this request took from today's free hour, and what is left */
+    let audioFreeTaken = 0;
+    let audioFree: Record<string, unknown> | null = null;
     async function refund() {
+      if (audioFreeTaken > 0) {   // free recording time that was used for this request
+        const back = audioFreeTaken; audioFreeTaken = 0;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const { data: row } = await supabaseAdmin.from("user_limits").select("audio_count").eq("user_id", user.id).single();
+          if (!row) break;
+          const { data: done } = await supabaseAdmin.from("user_limits").update({ audio_count: Math.max(0, Number(row.audio_count ?? 0) - back) })
+            .eq("user_id", user.id).eq("audio_count", row.audio_count).select("user_id");
+          if (done && done.length) break;
+        }
+        if (audioFree) audioFree.left = Number(audioFree.left ?? 0) + back;
+      }
       if (took.daily + took.pool + took.topup > 0) {
         const back = took; took = { daily: 0, pool: 0, topup: 0 };
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -308,6 +337,30 @@ Deno.serve(async (req) => {
         const { data: saved } = await supabaseAdmin.from("user_limits").update(upd)
           .eq("user_id", user.id).eq("voice_count", row.voice_count).select("user_id");
         if (saved && saved.length) return { ok: true, left: size - used - 1, size, msLeft };
+      }
+      return { ok: false, left: 0, size, msLeft: 60000 };
+    }
+
+    /* Takes `units` five-minute parts from today's free recording time, all or nothing. ok:false = not enough free
+       time left (then credits are used). missing:true = the audio columns are not in the database yet. */
+    async function takeAudioFree(units: number): Promise<{ ok: boolean; left: number; size: number; msLeft: number; missing?: boolean }> {
+      const size = AUDIO_FREE_PARTS_PER_DAY;
+      if (size <= 0) return { ok: false, left: 0, size: 0, msLeft: 0 };
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const { data: row, error } = await supabaseAdmin.from("user_limits")
+          .select("audio_count,audio_window_start").eq("user_id", user.id).single();
+        if (error || !row) return { ok: false, left: 0, size: 0, msLeft: 0, missing: true };
+        const now = Date.now();
+        const start = new Date(row.audio_window_start ?? 0).getTime();
+        const fresh = now - start >= AUDIO_FREE_WINDOW_MS;            // a new day: the hour is full again
+        const used = fresh ? 0 : Number(row.audio_count ?? 0);
+        const msLeft = fresh ? AUDIO_FREE_WINDOW_MS : Math.max(0, AUDIO_FREE_WINDOW_MS - (now - start));
+        if (used + units > size) return { ok: false, left: Math.max(0, size - used), size, msLeft };
+        const upd: Record<string, unknown> = { audio_count: used + units, updated_at: new Date(now).toISOString() };
+        if (fresh) upd.audio_window_start = new Date(now).toISOString();
+        const { data: saved } = await supabaseAdmin.from("user_limits").update(upd)
+          .eq("user_id", user.id).eq("audio_count", row.audio_count).select("user_id");
+        if (saved && saved.length) return { ok: true, left: size - used - units, size, msLeft };
       }
       return { ok: false, left: 0, size, msLeft: 60000 };
     }
@@ -391,7 +444,14 @@ Deno.serve(async (req) => {
         const claimedPics = Math.max(0, Math.min(ATTACH_MAX_PHOTOS, Math.floor(Number(body.attach?.images) || 0)));
         const att = { tooLong: att0.tooLong, cost: att0.cost + Math.max(0, realPics - claimedPics) * ATTACH_PHOTO_COST };
         if (att.tooLong) return json({ error: "PDF_TOO_LONG", message: `A PDF can have at most ${ATTACH_PDF_MAX_PAGES} pages.` }, 400);
-        const cost = audio ? audio.cost : (CREDIT_COST[mode] ?? 1) + (mode === "chat" && lastTurn.length > LONG_MESSAGE_CHARS ? 1 : 0) + att.cost;
+        /* a recording part comes out of today's free hour first; only when that is used up does it cost credits */
+        let freePart = false;
+        if (audio) {
+          const fr = await takeAudioFree(audio.units);
+          audioFree = { left: fr.left, size: fr.size, resetMs: fr.msLeft };
+          if (fr.ok) { freePart = true; audioFreeTaken = audio.units; }
+        }
+        const cost = freePart ? 0 : audio ? audio.cost : (CREDIT_COST[mode] ?? 1) + (mode === "chat" && lastTurn.length > LONG_MESSAGE_CHARS ? 1 : 0) + att.cost;
         const c = await takeCredits(cost);
         if (c) {
           if (!c.ok) return json({ error: "LIMIT_REACHED", mode, msLeft: c.msLeft, credits: c.info }, 429);
@@ -644,8 +704,9 @@ Deno.serve(async (req) => {
     let audioInfo: Record<string, unknown> | null = null;
     if (audio) {
       const silent = /^\s*NO_SPEECH\b/.test(replyText(data));
+      const wasFree = audioFreeTaken > 0;                      // read before a refund clears it
       if (silent) await refund();
-      audioInfo = { cost: silent || isOwner ? 0 : audio.cost, silent };
+      audioInfo = { cost: silent || isOwner || wasFree ? 0 : audio.cost, silent, freeUsed: wasFree && !silent, free: isOwner ? { left: AUDIO_FREE_PARTS_PER_DAY, size: AUDIO_FREE_PARTS_PER_DAY, resetMs: 0, unlimited: true } : audioFree };
     }
     if (!isOwner && mode !== "whiteboard") await logUsage(mode === "voice" ? "voice" : mode === "audio" ? "audio" : "chat");
     await logCost(usedModel, usedProvider, data?.usageMetadata);

@@ -421,10 +421,11 @@ L.loadCredits=function(){
    L.voice = {left, size, resetAt, unlimited?} once the server says it has it; null = this server has no voice
    allowance (yet), and then a spoken question is an ordinary 1-credit message that Knovo asks about first. */
 /* Study area: can this server turn a recording into notes? Resolves {ready, creditsPerPart, partB64, maxB64}, or
-   null when the Knovo function has not been updated for it yet (then the page says so and nothing is sent). */
+   null when the Knovo function has not been updated for it yet (then the page says so and nothing is sent).
+   free = {left, size, resetMs}: how many 5-minute parts of today's free recording time are left. */
 L.audioInfo=null;
-L.audioReady=function(){
-  if(L.audioInfo)return Promise.resolve(L.audioInfo);
+L.audioReady=function(fresh){
+  if(L.audioInfo&&!fresh)return Promise.resolve(L.audioInfo); /* fresh: ask again, the free time left today changes */
   return L.getSession().then(function(s){
     if(!s)return null;
     return fetch(EDGE,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPA_KEY,Authorization:"Bearer "+s.access_token},body:JSON.stringify({mode:"audio",probe:true,contents:[]})})
@@ -447,7 +448,7 @@ function replyText(d){
    Resolves {text, usage}. Rejects with e.code: auth | limit (e.msLeft) | voicelimit (e.msLeft, e.missing) | blocked | cancelled | network | server | empty */
 L.askKnovo=function(opts){
   var voiceMode=opts.mode==="voice"; /* a short spoken answer: its own allowance, so an empty credit balance does not stop it */
-  var blocked=voiceMode?0:L.chatBlockedFor();
+  var blocked=voiceMode||opts.mode==="audio"?0:L.chatBlockedFor(); /* a recording may still have free time today: the server decides */
   if(blocked)return Promise.reject(kErr("limit",{msLeft:blocked}));
   return L.getSession().then(function(s){
     if(!s)throw kErr("auth");
