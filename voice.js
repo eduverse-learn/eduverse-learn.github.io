@@ -480,8 +480,8 @@
     }
     /* no counting marks: "bullet points, first one theory" and then, sentence by sentence, "second is creation" */
     if (count === 0) {
-      var r0 = s.trim(), introHit = false, mi = /^(?:please\s+)?(?:(?:use|write|make|do|start|add|put|give me|create|with|in|as|now|the|my|some|these are|here are)\s+)*(?:bullet ?points?|bullets|points|numbered (?:list|points)|a list|list)\b[.,:;]?\s*/i.exec(r0);
-      if (mi && (mi[0].length < r0.length || /bullet|list|numbered/i.test(mi[0]))) { introHit = true; r0 = r0.slice(mi[0].length); }
+      var r0 = s.trim(), introHit = false, mi = /^(?:please\s+)?(?:(?:use|write|make|do|start|add|put|give me|create|with|in|as|now|the|my|some|these are|here are)\s+)*(?:bullet ?points?|bullets|bullet(?:ed)? list|numbered (?:list|points))\b[.,:;]?\s*/i.exec(r0);
+      if (mi) { introHit = true; r0 = r0.slice(mi[0].length); }
       var mo = /^(?:and\s+|then\s+|and then\s+)?(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d{1,2}(?:st|nd|rd|th)|next|last|final|another|one more)(?:ly)?(?:\s+(point|one|thing|bullet|step|item))?(?:\s+(is|are|was|will be|would be|being|should be))?[\s,:]+(\S.*)$/i.exec(r0);
       function tidyItem(x) { return String(x).replace(/^[\s,:;.–-]*(?:(?:is|are|was|will be|being|the point is|point is|would be|and|then)\s+)*/i, '').replace(/[\s,;]*(?:\b(?:and|then|also|plus|and then)\b)?[\s,;.]*$/i, '').trim(); }
       if ((inList || introHit) && mo && (mo[2] || mo[3])) return { intro: '', items: [tidyItem(mo[4])].filter(Boolean), numbered: /numbered/i.test(mi ? mi[0] : ''), listWord: true };
@@ -490,9 +490,11 @@
     var introWord = /\b(bullet ?points?|bullets?|points|list|steps|numbered)\b/i.test(s.split(M)[0]);
     if (count === 0 && (inList || introWord)) { /* plain numbers: "1 theory 2 advantages 3 disadvantages" */
       exp = 0; count = 0; s = s.split(M).join(' ');
-      s = s.replace(/(^|\s)(\d{1,2})(?=\s+[A-Za-z])/g, function (m0, sp, d) { return mark(d) ? sp + M + ' ' : m0; });
+      var lead0 = s.replace(/^\s*(?:please\s+)?(?:(?:use|write|make|do|start|add|put|give me|create|with|in|as|now|the|my|some|these are|here are)\s+)*(?:bullet ?points?|bullets|points|bullet(?:ed)? list|numbered (?:list|points)|list|steps)?[\s.,:;]*/i, '');
+      if (/^\d{1,2}\s+[A-Za-z]/.test(lead0)) s = s.replace(/(^|\s)(\d{1,2})(?=\s+[A-Za-z])/g, function (m0, sp, d) { return mark(d) ? sp + M + ' ' : m0; });
     }
     if (!count) return null;
+    if (count === 1) { var pre = s.slice(0, s.indexOf(M)).replace(/^\s*(?:please\s+)?(?:(?:use|write|make|do|start|add|put|give me|create|with|in|as|now|the|my|some|these are|here are|and|then)\s+)*(?:bullet ?points?|bullets|points?|bullet(?:ed)? list|numbered (?:list|points)|list|steps?)?[\s.,:;]*/i, '').trim(); if (pre) return null; }
     var parts = s.split(M), intro = parts.shift().trim(), items = parts.map(function (x) { return x.replace(/^[\s,:;.–-]*(?:(?:is|are|was|will be|being|the point is|point is|would be|and|then)\s+)*/i, '').replace(/[\s,;]*(?:\b(?:and|then|also|plus|and then)\b)?[\s,;.]*$/i, '').trim(); });
     var listWord = /\b(bullet ?points?|bullets?|points?|list|steps?|numbered|numbers?)\b/i.test(intro);
     if (count < 2 && !(inList || listWord)) return null;
