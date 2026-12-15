@@ -441,6 +441,8 @@
     else return null;
     var p = parseStyle(rest.replace(/^(?:to |into |as |in |a |an |the |look |more )+/, ''));
     if (!p.got.length || p.left.length) return null; /* something in it was not a style word: it is a sentence, not an instruction */
+    /* "capitalise the word london" changes that one word (handled further on), not the whole line */
+    if (/^the (word|words|name|term|phrase) /.test(tgt) && (p.st.upper || p.st.lower || p.st.tcase) && p.got.length === 1) return null;
     delete p.st.hlNext;
     return { st: p.st, got: p.got, which: lineRef(tgt) };
   }
