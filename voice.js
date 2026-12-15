@@ -26,6 +26,10 @@
   var css = document.createElement('style');
   css.textContent =
     '#voiceBtn{width:42px;height:42px;border-radius:50%;border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);display:grid;place-items:center;cursor:pointer;font-size:17px;flex:none;position:relative}' +
+    '.voiceMic{width:38px;height:38px;border-radius:50%;border:1px solid var(--rim2,rgba(255,255,255,.14));background:var(--deck2,#12171d);color:var(--ivory,#eceee8);display:inline-grid;place-items:center;cursor:pointer;font-size:16px;flex:none;padding:0;line-height:1}' +
+    '.voiceMic.on{border-color:var(--tealline,rgba(47,224,205,.5));color:var(--teal,#2fe0cd)}.voiceMic.live{border-color:var(--gold,#f0b429);color:#1b1300;background:var(--gold,#f0b429);animation:vPulse 1.2s ease-in-out infinite}' +
+    '.voiceMic.float{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:calc(64px + env(safe-area-inset-right,0px));z-index:10057;box-shadow:0 8px 24px rgba(0,0,0,.55)}.voiceMic[hidden]{display:none}body.signedOut .voiceMic{display:none!important}' +
+    '@media print{.voiceMic{display:none!important}}' +
     '#voiceBtn.on{border-color:var(--tealline);color:var(--teal)}' +
     '#voiceBtn.live{border-color:var(--gold);color:#1b1300;background:var(--gold);animation:vPulse 1.2s ease-in-out infinite}' +
     '@keyframes vPulse{0%,100%{box-shadow:0 0 0 0 rgba(240,180,41,.55)}50%{box-shadow:0 0 0 9px rgba(240,180,41,0)}}' +
@@ -35,7 +39,7 @@
     '#voiceBubble ul{margin:6px 0 0;padding-left:18px;font-size:.88rem}#voiceBubble li{margin:2px 0}' +
     '.vAns{display:block;max-height:38vh;overflow:auto}.vAns sup,.vAns sub{font-size:.72em;line-height:0}' +
     '.vAct{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.vAct button{border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);border-radius:999px;padding:6px 12px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer}.vAct button[data-vq="yes"]{background:var(--teal);color:#04201d;border-color:var(--teal)}' +
-    '#voiceAsk{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:88;width:min(360px,calc(100vw - 36px));padding:16px;border-radius:18px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 20px 50px rgba(0,0,0,.65);color:var(--ivory)}' +
+    '#voiceAsk{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:10059;width:min(360px,calc(100vw - 36px));padding:16px;border-radius:18px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 20px 50px rgba(0,0,0,.65);color:var(--ivory)}' +
     '#voiceAsk b{font-size:1.02rem}#voiceAsk p{margin:6px 0 12px;font-size:.88rem;color:var(--dim);line-height:1.5}#voiceAsk .row{display:flex;gap:8px;flex-wrap:wrap}' +
     '@media(max-width:720px){#voiceAsk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}#voiceBubble{bottom:calc(140px + env(safe-area-inset-bottom,0px))}#voiceBtn{width:38px;height:38px}}' +
     '#voiceTalk{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:10058;width:min(330px,calc(100vw - 36px));padding:12px 14px;border-radius:18px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 20px 50px rgba(0,0,0,.65);color:var(--ivory);display:none}' +
@@ -69,14 +73,15 @@
   }
   talk.addEventListener('click', function (e) {
     var b = e.target.closest('[data-vt]'); if (!b) return;
-    if (b.dataset.vt === 'end') { endCommand(); return; }
+    if (b.dataset.vt === 'end') { endCommand(); bubble('Knovo has stopped listening. Press <b>🎙</b> at the top of the screen' + (P.wake ? ', or say <b>“Hey Knovo”</b>,' : '') + ' to talk again.', 7000); return; }
     muted = !muted; if (muted) { stop(); try { synth && synth.cancel(); } catch (x) { } } else { blocked = false; fails = 0; armIdle(); start(); }
     paintBtn(); paintTalk(muted ? 'The microphone is off. Press Unmute to talk again.' : 'I am listening again.');
   });
   function paintBtn() {
-    btn.classList.toggle('on', !!P.on && !(wantCommand && !muted)); btn.classList.toggle('live', !!wantCommand && !muted);
-    btn.title = !SR ? 'Voice control needs Chrome, Edge or Safari' : !P.on ? 'Turn on voice control' : wantCommand ? 'Listening… say a command' : (P.wake ? 'Say “Hey Knovo”, or press to speak a command' : 'Press and say a command');
-    btn.setAttribute('aria-pressed', !!wantCommand);
+    var tip = !SR ? 'Voice control needs Chrome, Edge or Safari' : !P.on ? 'Turn on voice control' : wantCommand ? 'Listening… press to stop' : (P.wake ? 'Say “Hey Knovo”, or press to talk to Knovo' : 'Press and talk to Knovo');
+    [btn].concat(Array.prototype.slice.call(document.querySelectorAll('.voiceMic'))).forEach(function (b) {
+      b.classList.toggle('on', !!P.on && !(wantCommand && !muted)); b.classList.toggle('live', !!wantCommand && !muted); b.title = tip; b.setAttribute('aria-pressed', !!wantCommand);
+    });
   }
   /* Knovo's voice. Only the voices built into the student's own browser or device are used (they are licensed to
      that browser), never a recording or an imitation of a real person or a film character. The default is the most
@@ -1135,14 +1140,37 @@
     });
   }
 
-  btn.addEventListener('click', function () {
+  function micClick() {
     if (!SR) { EV.toast('Voice control needs Chrome, Edge or Safari.'); return; }
     if (!ST.profile) return;
     if (!P.on) { P.asked = 0; ask(); return; }
     if (blocked) { blocked = false; fails = 0; }
     if (wantCommand) { endCommand(); bub.classList.remove('show'); return; }
     beginCommand(false);
-  });
+  }
+  btn.addEventListener('click', micClick);
+  /* ---- the microphone is always within reach ----
+     The Study workspace and the paper viewer cover the top bar, so each gets its own 🎙 in its header. Any other
+     screen that covers the top bar gets a small floating one. If the Knovo panel is closed by mistake, one press
+     (or "Hey Knovo") brings it back. */
+  function micButton(id, cls) { var b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'voiceMic' + (cls ? ' ' + cls : ''); b.innerHTML = '🎙'; b.setAttribute('aria-label', 'Voice control: talk to Knovo'); b.addEventListener('click', function (e) { e.stopPropagation(); micClick(); }); return b; }
+  var floatMic = micButton('voiceFloat', 'float'); floatMic.hidden = true; document.body.appendChild(floatMic);
+  function placeMics() {
+    try {
+      var ws = document.getElementById('wsClose'); if (ws && !document.getElementById('wsMic')) ws.parentNode.insertBefore(micButton('wsMic'), ws);
+      var pv = document.getElementById('pvX'); if (pv && !document.getElementById('pvMic')) pv.parentNode.insertBefore(micButton('pvMic'), pv);
+      /* is the top-bar microphone hidden behind something that has no microphone of its own? */
+      var show = false;
+      if (SR && ST.profile && !(EV.wsIsOpen && EV.wsIsOpen()) && !document.body.classList.contains('pvOpen')) {
+        var r = btn.getBoundingClientRect();
+        if (!r.width || r.bottom < 0 || r.top > innerHeight) show = true;
+        else { var top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); show = !!top && top !== btn && !btn.contains(top) && !top.closest('#drawer,#drawerScrim,.scrim,.sheet,.modal,#bellDrop,#voiceAsk,#voiceBubble,#voiceTalk,#calcPopup'); }
+      }
+      floatMic.hidden = !show;
+    } catch (e) { }
+    paintBtn();
+  }
+  setInterval(placeMics, 900); document.addEventListener('ev-ws-open', function () { setTimeout(placeMics, 60); });
   document.addEventListener('selectionchange', function () { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s.length > 1) lastSel = { t: s, at: Date.now() }; });
   document.addEventListener('visibilitychange', function () { if (shouldRun()) start(); else stop(); });
 
