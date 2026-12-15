@@ -798,6 +798,7 @@ function askMarked(question){
 EV.wsAskMarked=function(q){return !!(root&&!root.hidden&&MK.sel&&MK.doc&&askMarked(q));};
 EV.wsIsOpen=function(){return !!(root&&!root.hidden);};
 EV.wsTitle=function(){return root&&!root.hidden&&S?S.title:'';};
+EV.wsPath=function(){return root&&!root.hidden&&S?S.path:'';};
 /* a typed or spoken question goes to the workspace's own Knovo tab while the workspace is open */
 EV.wsAsk=function(t){if(!(root&&!root.hidden&&conv&&String(t||'').trim()))return false;if($('#wsSplit',root).classList.contains('focus'))root._setLayout('side');showPane('knovo');ask(t);return true;};
 EV.wsMark=function(mode){if(root&&!root.hidden)setMark(mode);};
@@ -884,7 +885,9 @@ function openWs(path,title,ms,tab){
   try{document.dispatchEvent(new CustomEvent('ev-ws-open',{detail:{path:S.path}}));}catch(e){}
 }
 function closeWs(){
-  if(!root)return;saveNow();root.hidden=true;document.body.style.overflow='';
+  if(!root)return;
+  if(!root.hidden&&S){try{document.dispatchEvent(new CustomEvent('ev-ws-close',{detail:{path:S.path,title:S.title}}));}catch(e){}} /* the typist remembers where it was */
+  saveNow();root.hidden=true;document.body.style.overflow='';
   var h=$('#wsPaperIn',root);if(h)h.innerHTML='';markReset();
   if(S&&S.blob&&S.url){URL.revokeObjectURL(S.url);}S.url='';
   var m=$('.wsMenu',root);if(m)m.remove();
