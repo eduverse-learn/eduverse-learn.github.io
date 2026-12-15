@@ -382,7 +382,7 @@ function tyLayout(w){
       var xr=b.k==='li'?R-w*0.04:R,al=(b.al&&b.k!=='li')?b.al:(rtl?'right':'left'),xp=al==='center'?(x0+xr)/2:al==='right'?xr:x0;
       tyM.font=font;var hw=tyM.measureText(lines[i]).width,xl=al==='center'?xp-hw/2:al==='right'?xp-hw:xp; /* left edge of this line */
       if(b.hl)put({t:'rect',x:xl-w*0.006,y:base(ln)-step*0.72,w:hw+w*0.012,h:step*0.9,f:b.hl,a:.6});
-      put({t:'text',x:xp,y:base(ln),s:font,c:col,al:al,v:lines[i],rtl:rtl});
+      put({t:'text',x:xp,y:base(ln),s:font,c:b.ph?'#b3b8c0':col,al:al,v:lines[i],rtl:rtl}); /* a planned point not yet filled in is faint */
       if(b.ul)put({t:'rule',x:xl,y:base(ln)+step*0.13,w:hw,c:col,lw:w*0.0018});
       ln++;}
   });
@@ -501,7 +501,11 @@ EV.wsTypist={
   /* "put it back": the line that was just removed returns to where it was */
   redo:function(){if(!this.ready())return false;
     if(TYS){TY.b=JSON.parse(TYS);TYS=null;TYR=[];tyChanged();return 'everything that was erased';} /* a big erase comes back whole */
-    if(!TYR.length)return false;var r=TYR.pop(),at=Math.min(r.i,TY.b.length);TY.b.splice(at,0,r.b);tyChanged(at);return r.b.x||true;},
+    if(!TYR.length)return false;var r=TYR.pop();
+    if(r.restore!=null){if(!TY.b[r.i])return false;TY.b[r.i].x=r.restore;tyChanged(r.i);return r.restore;} /* words taken off a line */
+    if(r.s!=null){var bb=TY.b[r.i];if(!bb||bb.x==null)return false;bb.x=bb.x+' '+r.s;tyChanged(r.i);return r.s;} /* a sentence cut from a long answer */
+    if(r.was!=null&&TY.b[r.ai])TY.b[r.ai].x=r.was; /* two lines that were joined come apart again */
+    var at=Math.min(r.i,TY.b.length);TY.b.splice(at,0,r.b);tyChanged(at);return r.b.x||true;},
   /* "delete line 3", "delete the line about osmosis" */
   remove:function(which){if(!this.ready())return false;var idx=this._pick(which||'last');if(!idx.length)return false;var b=TY.b.splice(idx[0],1)[0];TYR.push({i:idx[0],b:b});tyChanged(Math.max(0,idx[0]-1));return b.x||true;},
   /* "move it up" / "move it down": one place, past blank lines */
@@ -540,7 +544,7 @@ EV.wsTypist={
     idx.forEach(function(i){var b=TY.b[i];first=first||b.x;
       if(st.kind&&st.kind!==b.k&&b.k!=='meta'){var to=st.kind;b.k=to;
         if(to==='title'||to==='h'){b.x=b.x.replace(/[.]+$/,'');if(!st.colour)delete b.c;delete b.b;}
-        else if(to==='li'){b.b=b.b||TY.bul;b.c=b.c||TY.pen;}
+        else if(to==='li'){b.x=b.x.replace(/[.]+$/,'');b.b=b.b||TY.bul;b.c=b.c||TY.pen;}
         else if(to==='p'){b.c=b.c||TY.pen;delete b.b;if(/[A-Za-z0-9)\]]$/.test(b.x))b.x+='.';}
         else if(to==='note'){delete b.c;delete b.b;}}
       if(st.colour&&TYC[st.colour])b.c=TYC[st.colour];
@@ -578,8 +582,62 @@ EV.wsTypist={
   /* "change the title to …", "change line 2 to …": new words for a chosen line, its style kept */
   replaceAt:function(which,text){if(!this.ready())return false;var idx=this._pick(which||'last');if(!idx.length)return false;var b=TY.b[idx[idx.length-1]],x=tyTidy(text,b.k==='li'?'li':b.k);if(!x)return false;b.x=x;tyChanged(idx[idx.length-1]);return x;},
   /* "add … to the end of it": more words on the last line */
-  appendLast:function(text){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length)return false;var b=TY.b[idx[0]],add=String(text||'').replace(/\s+/g,' ').trim();if(!add)return false;
-    b.x=(b.x.replace(/[.]+$/,'')+' '+add).slice(0,900);if(b.k==='p'&&/[A-Za-z0-9)\]]$/.test(b.x))b.x+='.';tyChanged(idx[0]);return b.x;},
+  /* more words on the last line. how: 'same' = the sentence carries on (a pause in the middle of it);
+     'sentence' = a new sentence in the same paragraph (a long answer); default = the words are simply added.
+     Returns the line, or false when there is no line or it is full (then the caller starts a new one). */
+  appendLast:function(text,how){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length)return false;var b=TY.b[idx[0]],add=String(text||'').replace(/\s+/g,' ').trim();if(!add)return false;
+    var cur=b.x,out;
+    if(how==='same'&&(/[?!:;]$/.test(cur)||b.k!=='p'))return false; /* a finished question, or a heading, is not carried on */
+    if(how==='sentence'){add=add.charAt(0).toUpperCase()+add.slice(1);if(/[A-Za-z0-9)\]]$/.test(add))add+='.';if(/[A-Za-z0-9)\]]$/.test(cur))cur+='.';out=cur+' '+add;}
+    else{if(how==='same'&&!/^(I\b|I'|[A-Z]{2,}|[A-Z][a-z]+ [A-Z])/.test(add))add=add.charAt(0).toLowerCase()+add.slice(1);out=cur.replace(/[.]+$/,'')+' '+add;if((b.k==='p'||how==='same')&&b.k!=='h'&&b.k!=='title'&&b.k!=='li'&&/[A-Za-z0-9)\]]$/.test(out))out+='.';}
+    if(out.length>880)return false;b.x=out;tyChanged(idx[0]);return b.x;},
+  /* "join that to the line before": the last two lines become one */
+  joinLast:function(){if(!this.ready())return false;var lines=[];for(var i=0;i<TY.b.length;i++)if(TY.b[i].x&&TY.b[i].k!=='meta')lines.push(i);if(lines.length<2)return false;
+    var a=TY.b[lines[lines.length-2]],b=TY.b[lines[lines.length-1]];if(a.k==='title'||a.k==='note'||b.k==='note')return false;
+    var keep=/^(I\b|I'|[A-Z]{2,}|[A-Z][a-z]+ [A-Z])/.test(b.x),add=keep?b.x:b.x.charAt(0).toLowerCase()+b.x.slice(1),glue=/^(and|but|because|which|or|so|than|whereas|although|though|while|that|to|of|in|with|for|by|when|where|if|as|is|are|was|were)\b/i.test(add)||/[,;:]$/.test(a.x)?' ':', ',out=a.x.replace(/[.]+$/,'')+glue+add;if(out.length>880)return false;var was0=a.x;a.x=out;TYR.push({i:lines[lines.length-1],b:TY.b.splice(lines[lines.length-1],1)[0],was:was0,ai:lines[lines.length-2]});tyChanged(lines[lines.length-2]);return a.x;},
+  /* a long answer is one paragraph of many sentences: "delete that" there means the sentence said last */
+  _cut:function(x){var re=/[.?!]["\u201d)\]]?\s+(?=[A-Z0-9("\u201c])/g,m,at=-1;while((m=re.exec(x)))at=m.index+m[0].length;return at;},
+  sentences:function(){if(!TY)return 0;var idx=this._pick('last');if(!idx.length)return 0;var b=TY.b[idx[0]];if(b.k!=='p')return 0;return this._cut(b.x)>0?2:1;},
+  cutSentence:function(){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length)return false;var b=TY.b[idx[0]],at=this._cut(b.x);if(b.k!=='p'||at<=0)return false;
+    var gone=b.x.slice(at);b.x=b.x.slice(0,at).replace(/\s+$/,'');TYR.push({s:gone,i:idx[0]});tyChanged(idx[0]);return gone;},
+  listLen:function(){if(!TY)return 0;var c=0;for(var i=TY.b.length-1;i>=0;i--){var b=TY.b[i];if(b.k==='li')c++;else if(b.x&&b.k!=='note')break;}return c;},
+  /* "remove the last word", "delete the last two words" */
+  cutWords:function(n){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length)return false;var b=TY.b[idx[0]];if(b.ph)return false;var end=(/[.?!]+$/.exec(b.x)||[''])[0],w=b.x.replace(/[.?!]+$/,'').split(/\s+/).filter(Boolean);n=Math.max(1,n||1);if(w.length<=n)return false;
+    var gone=w.splice(w.length-n,n).join(' '),was=b.x;b.x=w.join(' ').replace(/[,;:]+$/,'')+(b.k==='p'?(end||'.'):end);TYR.push({restore:was,i:idx[0]});tyChanged(idx[0]);return {gone:gone,x:b.x};},
+  /* "delete the word very": taken out of the latest line that has it */
+  dropWord:function(word){if(!this.ready())return false;word=String(word||'').trim();if(!word)return false;
+    var re=new RegExp('(^|[^A-Za-z0-9\u00c0-\uffff])('+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+')+')(?![A-Za-z0-9\u00c0-\uffff])','i'),seen=0;
+    for(var i=TY.b.length-1;i>=0&&seen<12;i--){var b=TY.b[i];if(!b.x||b.k==='meta'||b.ph)continue;seen++;var m=re.exec(b.x);if(!m)continue;
+      var at=m.index+m[1].length,was=b.x,out=(b.x.slice(0,at)+b.x.slice(at+m[2].length)).replace(/\s{2,}/g,' ').replace(/\s+([.,;:?!])/g,'$1').trim();if(!out.replace(/[.,;:?!\s]/g,''))return false;
+      b.x=out.charAt(0).toUpperCase()+out.slice(1);TYR.push({restore:was,i:i});tyChanged(i);return b.x;}
+    return false;},
+  /* "change divide to multiply": the latest of the last lines that has the word */
+  replaceWord:function(from,to){if(!this.ready())return false;from=String(from||'').trim();to=String(to||'').trim();if(!from||!to)return false;
+    var re=new RegExp('(^|[^A-Za-z0-9\u00c0-\uffff])('+from.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+')+')(?![A-Za-z0-9\u00c0-\uffff])','i'),seen=0;
+    for(var i=TY.b.length-1;i>=0&&seen<12;i--){var b=TY.b[i];if(!b.x||b.k==='meta'||b.ph)continue;seen++;var m=re.exec(b.x);if(!m)continue;
+      var at=m.index+m[1].length,was=b.x.substr(at,m[2].length),nw=/^[A-Z]/.test(was)&&at===0&&/^[a-z]/.test(to)?to.charAt(0).toUpperCase()+to.slice(1):to;
+      b.x=b.x.slice(0,at)+nw+b.x.slice(at+m[2].length);tyChanged(i);return b.x;}
+    return false;},
+  hasWords:function(words){if(!TY)return false;var ws=String(words||'').toLowerCase().split(/[^a-z0-9\u00c0-\uffff]+/).filter(function(x){return x.length>1;});if(!ws.length)return false;
+    for(var i=TY.b.length-1;i>=0;i--){var b=TY.b[i];if(!b.x||b.k==='meta')continue;var t=b.x.toLowerCase(),all=true;ws.forEach(function(x){if(t.indexOf(x)<0)all=false;});if(all)return true;}return false;},
+  /* "question mark" said on its own: the mark goes on the end of the last line */
+  endMark:function(ch){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length)return false;var b=TY.b[idx[0]];if(b.ph)return false;b.x=b.x.replace(/[.,;:?!]+$/,'')+ch;tyChanged(idx[0]);return b.x;},
+  dropEmpty:function(){if(!this.ready())return 0;var c=0;for(var i=TY.b.length-1;i>=0;i--)if(TY.b[i].ph){TY.b.splice(i,1);c++;}if(c){TYR.length=0;TYS=null;tyChanged(Math.max(0,TY.b.length-1));}return c;},
+  planned:function(){if(!TY)return 0;var c=0;for(var i=TY.b.length-1;i>=0;i--){var b=TY.b[i];if(b.k==='li'){if(b.ph)c++;}else if(b.x&&b.k!=='note')break;}return c;},
+  /* a list planned first and filled in after: "three bullet points", then "in the first one write theory" */
+  planList:function(count,numbered){if(!this.ready())return 0;var c=0;count=Math.max(1,Math.min(20,count));for(var i=0;i<count&&TY.b.length<TYMAX;i++){TY.b.push({k:'li',x:'…',c:TY.pen,b:numbered?'#':TY.bul,ph:1});c++;}TYR.length=0;TYS=null;this.show();tyChanged(TY.b.length-1);return c;},
+  /* the nth point of the list written last: fills an empty one, adds it if the list is shorter. Returns 'filled' | 'added' | 'changed' */
+  fillPoint:function(num,text){if(!this.ready())return false;var x=tyTidy(text,'li');if(!x)return false;var end=TY.b.length-1;
+    while(end>=0&&TY.b[end].k!=='li'){if(TY.b[end].x&&TY.b[end].k!=='note')return this.add('li',text)?'added':false;end--;} /* no list at the end: a new point */
+    if(end<0)return this.add('li',text)?'added':false;
+    var start=end;while(start>0&&(TY.b[start-1].k==='li'||TY.b[start-1].k==='sp'||TY.b[start-1].k==='note'))start--;
+    var pts=[];for(var i=start;i<=end;i++)if(TY.b[i].k==='li')pts.push(i);
+    if(num<0)num=pts.length||1; /* "the last one" */
+    if(!num){for(var q=0;q<pts.length;q++)if(TY.b[pts[q]].ph){num=q+1;break;}if(!num)num=pts.length+1;} /* "next one": the first empty place, else a new point */
+    if(num<=pts.length){var b=TY.b[pts[num-1]],was=b.ph;b.x=x;delete b.ph;tyChanged(pts[num-1]);return was?'filled':'changed';}
+    var at=pts.length?pts[pts.length-1]+1:TY.b.length,proto=pts.length?TY.b[pts[pts.length-1]]:null;
+    for(var k=pts.length+1;k<=num&&TY.b.length<TYMAX;k++){var nb={k:'li',x:k===num?x:'…',c:proto?proto.c:TY.pen,b:proto?proto.b:TY.bul};if(k!==num)nb.ph=1;TY.b.splice(at++,0,nb);}
+    tyChanged(at-1);return 'added';},
   /* "write that again": the last line once more */
   repeatLast:function(){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length||TY.b.length>=TYMAX)return false;TY.b.push(JSON.parse(JSON.stringify(TY.b[idx[0]])));tyChanged(TY.b.length-1);return TY.b[idx[0]].x;},
   /* "bold on" / "bold off": the lines written from now on */
