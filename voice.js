@@ -484,7 +484,7 @@
       if (mi) { introHit = true; r0 = r0.slice(mi[0].length); }
       var mo = /^(?:and\s+|then\s+|and then\s+)?(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d{1,2}(?:st|nd|rd|th)|next|last|final|another|one more)(?:ly)?(?:\s+(point|one|thing|bullet|step|item))?(?:\s+(is|are|was|will be|would be|being|should be))?[\s,:]+(\S.*)$/i.exec(r0);
       function tidyItem(x) { return String(x).replace(/^[\s,:;.–-]*(?:(?:is|are|was|will be|being|the point is|point is|would be|and|then)\s+)*/i, '').replace(/[\s,;]*(?:\b(?:and|then|also|plus|and then)\b)?[\s,;.]*$/i, '').trim(); }
-      if ((inList || introHit) && mo && (mo[2] || mo[3])) return { intro: '', items: [tidyItem(mo[4])].filter(Boolean), numbered: /numbered/i.test(mi ? mi[0] : ''), listWord: true };
+      if ((inList || introHit) && mo && (mo[2] || mo[3])) return { intro: '', items: [tidyItem(mo[4])].filter(Boolean), numbered: /numbered/i.test(mi ? mi[0] : ''), listWord: introHit, one: true };
       if (introHit) return { intro: '', items: r0 ? [tidyItem(r0)].filter(Boolean) : [], numbered: /numbered/i.test(mi[0]), listWord: true };
     }
     var introWord = /\b(bullet ?points?|bullets?|points|list|steps|numbered)\b/i.test(s.split(M)[0]);
@@ -613,7 +613,7 @@
       var lastK = T.lastKind ? T.lastKind() : '', LI = listItems(spoken(H), dictKind === 'li' || lastK === 'li');
       if (LI && (LI.items.length || LI.listWord)) {
         if (LI.intro) addSpoken(T, 'p', LI.intro);
-        if (LI.listWord || LI.items.length > 1) dictKind = 'li';
+        if (LI.listWord) dictKind = 'li'; /* said as a list ("bullet points …"): the next sentences are points too */
         if (!LI.items.length) return ok('<b>Bullet points on.</b> Say each point. “Bullets off” for normal text.');
         var added = T.addList(LI.items, LI.numbered);
         return ok('<b>' + added + ' point' + (added === 1 ? '' : 's') + '</b> added' + (added > 1 ? ': ' + esc(LI.items.join(' · ').slice(0, 90)) : ''));
