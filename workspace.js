@@ -348,11 +348,16 @@ function tyLayout(w){
   function base(k){return top+k*step-w*0.0075;}
   function put(o){pages[pg].push(o);}
   if(!tyM)tyM=document.createElement('canvas').getContext('2d');
+  /* a note that sits "beside" the lines before it: those lines are wrapped narrower so the two never overlap */
+  var narrow={},anchorOf={},startLn={};
+  (TY?TY.b:[]).forEach(function(b,bi){if(b.k!=='note'||!b.side)return;var j=bi-1;while(j>=0&&(TY.b[j].k==='sp'||TY.b[j].k==='note'))j--;if(j<0||TY.b[j].k==='title'||TY.b[j].k==='pb')return;
+    var k0=j;if(TY.b[j].k==='li')while(k0>0&&TY.b[k0-1].k==='li')k0--;for(var q=k0;q<=j;q++)narrow[q]=1;anchorOf[bi]=k0;});
   (TY?TY.b:[]).forEach(function(b,bi){
+    var Rr=narrow[bi]?R-w*0.39:R;
     if(b.k!=='li'||b.b!=='#')num=0; /* numbering starts again after anything that is not a numbered point */
     if(b.k==='sp'){ln++;if(ln>per){pg++;pages[pg]=[];ln=1;}at[bi]=pg;return;}
     if(b.k==='pb'){pg++;pages[pg]=[];ln=1;at[bi]=pg;return;}
-    var font,x0=L,maxW=R-L,col=b.c||TYC.blue,lines,i;
+    var font,x0=L,maxW=Rr-L,col=b.c||TYC.blue,lines,i;
     var rtl=!!(b.x&&RTL.test(b.x));
     if(b.k==='title'){font='700 '+(w*0.038)+'px '+TYF;lines=tyWrap(b.x,font,maxW*0.92);if(ln>1)ln++;need(lines.length+1);at[bi]=pg;
       for(i=0;i<lines.length;i++){tyM.font=font;var tw=tyM.measureText(lines[i]).width;if(b.hl)put({t:'rect',x:w/2-tw/2-w*0.008,y:base(ln)-step*0.74,w:tw+w*0.016,h:step*0.92,f:b.hl,a:.6});
@@ -360,18 +365,20 @@ function tyLayout(w){
       ln++;return;}
     var itl=b.it?'italic ':'';
     if(b.k==='h'){font=itl+'700 '+(w*0.03)+'px '+TYF;lines=tyWrap(b.x,font,maxW);if(ln>1)ln++;need(lines.length+1);at[bi]=pg;col=b.c||TYC.black;}
-    else if(b.k==='note'){font='500 '+(w*0.0225)+'px '+TYF;var bw=w*0.46,bx=R-bw;lines=tyWrap(b.x,font,bw-w*0.04);need(lines.length+1);at[bi]=pg;
+    else if(b.k==='note'){font='500 '+(w*0.0225)+'px '+TYF;var an=startLn[anchorOf[bi]],side=!!(b.side&&an&&an.pg===pg),bw=w*(side?0.36:0.46),bx=(b.al==='left'&&!side)?L:R-bw,keepLn=ln;
+      lines=tyWrap(b.x,font,bw-w*0.04);if(side)ln=Math.max(1,Math.min(per-lines.length,an.ln+(b.dy||0)));else need(lines.length+1);at[bi]=pg;
       put({t:'rect',x:bx+w*0.006,y:base(ln)-step*0.82+w*0.006,w:bw,h:(lines.length+0.55)*step,f:'#000',a:.12});
       put({t:'rect',x:bx,y:base(ln)-step*0.82,w:bw,h:(lines.length+0.55)*step,f:b.hl||'#fff3a0',a:1,st:'#e3c84a'});
       put({t:'text',x:bx+bw-w*0.012,y:base(ln)-step*0.3,s:'600 '+(w*0.02)+'px '+TYF,c:'#b89b1c',al:'right',v:'📌'});
       for(i=0;i<lines.length;i++){put({t:'text',x:rtl?bx+bw-w*0.05:bx+w*0.02,y:base(ln),s:font,c:'#3a3000',al:rtl?'right':'left',v:lines[i],rtl:rtl});ln++;}
-      ln++;return;}
-    else if(b.k==='li'){font=itl+(b.bd?'700 ':'400 ')+(w*0.026)+'px '+TYF;x0=L+w*0.04;maxW=R-x0;lines=tyWrap(b.x,font,maxW);need(lines.length);at[bi]=pg;num++;
+      ln++;if(side)ln=Math.max(keepLn,ln);return;}
+    else if(b.k==='li'){font=itl+(b.bd?'700 ':'400 ')+(w*0.026)+'px '+TYF;x0=L+w*0.04;maxW=Rr-x0;lines=tyWrap(b.x,font,maxW);need(lines.length);at[bi]=pg;num++;
       put({t:'text',x:rtl?R-w*0.008:L+w*0.008,y:base(ln),s:(b.b==='★'?'400 ':'700 ')+(w*(b.b==='#'?0.024:0.026))+'px '+TYF,c:col,al:rtl?'right':'left',v:b.b==='#'?num+'.':(b.b||'•'),rtl:rtl});}
     else if(b.k==='meta'){font='italic 400 '+(w*0.0195)+'px '+TYF;lines=tyWrap(b.x,font,maxW);need(lines.length);at[bi]=pg;col='#6b7280';}
     else{font=itl+(b.bd?'700 ':'400 ')+(w*0.026)+'px '+TYF;lines=tyWrap(b.x,font,maxW);need(Math.min(lines.length,3));at[bi]=pg;}
     for(i=0;i<lines.length;i++){
       if(ln>per){pg++;pages[pg]=[];ln=1;}
+      if(i===0)startLn[bi]={pg:pg,ln:ln};
       var xr=b.k==='li'?R-w*0.04:R,al=(b.al&&b.k!=='li')?b.al:(rtl?'right':'left'),xp=al==='center'?(x0+xr)/2:al==='right'?xr:x0;
       tyM.font=font;var hw=tyM.measureText(lines[i]).width,xl=al==='center'?xp-hw/2:al==='right'?xp-hw:xp; /* left edge of this line */
       if(b.hl)put({t:'rect',x:xl-w*0.006,y:base(ln)-step*0.72,w:hw+w*0.012,h:step*0.9,f:b.hl,a:.6});
@@ -440,7 +447,7 @@ function editText(){
   root.appendChild(d);var ta=$('#wsEditTa',d);ta.value=tyToText(TY);setTimeout(function(){try{ta.focus();}catch(e){}},30);
   d.addEventListener('click',function(e){var b=e.target.closest('[data-e]');if(!b&&e.target!==d)return;
     if(b&&b.dataset.e==='save'){var nb=tyFromText(ta.value,{raw:true}),pool=TY.b.slice();
-      nb.forEach(function(x){for(var i=0;i<pool.length;i++){var y=pool[i];if(y&&y.k===x.k&&y.x===x.x){if(y.c)x.c=y.c;if(y.hl)x.hl=y.hl;if(y.b&&x.b!=='#')x.b=y.b;if(y.it)x.it=y.it;if(y.ul)x.ul=y.ul;if(y.al)x.al=y.al;pool[i]=null;break;}}});
+      nb.forEach(function(x){for(var i=0;i<pool.length;i++){var y=pool[i];if(y&&y.k===x.k&&y.x===x.x){if(y.c)x.c=y.c;if(y.hl)x.hl=y.hl;if(y.b&&x.b!=='#')x.b=y.b;if(y.it)x.it=y.it;if(y.ul)x.ul=y.ul;if(y.al)x.al=y.al;if(y.side)x.side=y.side;if(y.dy)x.dy=y.dy;pool[i]=null;break;}}});
       TY.b=nb;tyChanged(0);}
     d.remove();});
   d.addEventListener('keydown',function(e){if(e.key==='Escape'){e.stopPropagation();d.remove();}});
@@ -547,6 +554,19 @@ EV.wsTypist={
     tyChanged(idx[idx.length-1]);return first||true;},
   /* "change it to …": new words for the last line, its style kept */
   replaceLast:function(text){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length)return false;var b=TY.b[idx[0]],x=tyTidy(text,b.k==='li'?'li':b.k);if(!x)return false;b.x=x;tyChanged(idx[0]);return x;},
+  /* a sticky note; side: beside the lines just written instead of under them */
+  note:function(text,side){if(!this.add('note',text))return false;if(side){TY.b[TY.b.length-1].side=1;tyChanged(TY.b.length-1);}return TY.b[TY.b.length-1].x;},
+  /* "move the note up a little", "put the note beside the points", "…back under them" */
+  noteMove:function(how,steps){if(!this.ready())return false;var idx=this._pick({kind:'note',n:-1});if(!idx.length)return false;var b=TY.b[idx[0]];steps=steps||1;
+    if(how==='beside'){b.side=1;b.dy=0;}
+    else if(how==='below'){delete b.side;delete b.dy;}
+    else if(how==='up'){if(!b.side){b.side=1;b.dy=Math.max(0,1-steps)*0;if(steps>1)b.dy=-(steps-1);}else b.dy=(b.dy||0)-steps;}
+    else if(how==='down'){if(b.side)b.dy=(b.dy||0)+steps;else{var moved=this.move(1,{kind:'note',n:-1});return moved||false;}}
+    else if(how==='left'){delete b.side;delete b.dy;b.al='left';}
+    else if(how==='right'){delete b.al;}
+    tyChanged(idx[0]);return b.x;},
+  /* is there a line of this kind among the last few? */
+  lastKindIs:function(kind,within){if(!TY)return false;var seen=0;for(var i=TY.b.length-1;i>=0&&seen<(within||4);i--){if(!TY.b[i].x)continue;seen++;if(TY.b[i].k===kind)return true;}return false;},
   lastKind:function(){if(!TY)return '';for(var i=TY.b.length-1;i>=0;i--)if(TY.b[i].x)return TY.b[i].k;return '';},
   hasTitle:function(){return !!(TY&&TY.b.some(function(b){return b.k==='title';}));},
   /* "capitalise the word london", "all caps nato": one word in the last few lines. mode: cap | upper | lower */
