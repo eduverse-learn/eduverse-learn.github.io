@@ -26,6 +26,10 @@
   var css = document.createElement('style');
   css.textContent =
     '#voiceBtn{width:42px;height:42px;border-radius:50%;border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);display:grid;place-items:center;cursor:pointer;font-size:17px;flex:none;position:relative}' +
+    '.voiceMic{width:38px;height:38px;border-radius:50%;border:1px solid var(--rim2,rgba(255,255,255,.14));background:var(--deck2,#12171d);color:var(--ivory,#eceee8);display:inline-grid;place-items:center;cursor:pointer;font-size:16px;flex:none;padding:0;line-height:1}' +
+    '.voiceMic.on{border-color:var(--tealline,rgba(47,224,205,.5));color:var(--teal,#2fe0cd)}.voiceMic.live{border-color:var(--gold,#f0b429);color:#1b1300;background:var(--gold,#f0b429);animation:vPulse 1.2s ease-in-out infinite}' +
+    '.voiceMic.float{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:calc(64px + env(safe-area-inset-right,0px));z-index:10057;box-shadow:0 8px 24px rgba(0,0,0,.55)}.voiceMic[hidden]{display:none}body.signedOut .voiceMic{display:none!important}' +
+    '@media print{.voiceMic{display:none!important}}' +
     '#voiceBtn.on{border-color:var(--tealline);color:var(--teal)}' +
     '#voiceBtn.live{border-color:var(--gold);color:#1b1300;background:var(--gold);animation:vPulse 1.2s ease-in-out infinite}' +
     '@keyframes vPulse{0%,100%{box-shadow:0 0 0 0 rgba(240,180,41,.55)}50%{box-shadow:0 0 0 9px rgba(240,180,41,0)}}' +
@@ -35,7 +39,7 @@
     '#voiceBubble ul{margin:6px 0 0;padding-left:18px;font-size:.88rem}#voiceBubble li{margin:2px 0}' +
     '.vAns{display:block;max-height:38vh;overflow:auto}.vAns sup,.vAns sub{font-size:.72em;line-height:0}' +
     '.vAct{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.vAct button{border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);border-radius:999px;padding:6px 12px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer}.vAct button[data-vq="yes"]{background:var(--teal);color:#04201d;border-color:var(--teal)}' +
-    '#voiceAsk{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:88;width:min(360px,calc(100vw - 36px));padding:16px;border-radius:18px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 20px 50px rgba(0,0,0,.65);color:var(--ivory)}' +
+    '#voiceAsk{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:10059;width:min(360px,calc(100vw - 36px));padding:16px;border-radius:18px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 20px 50px rgba(0,0,0,.65);color:var(--ivory)}' +
     '#voiceAsk b{font-size:1.02rem}#voiceAsk p{margin:6px 0 12px;font-size:.88rem;color:var(--dim);line-height:1.5}#voiceAsk .row{display:flex;gap:8px;flex-wrap:wrap}' +
     '@media(max-width:720px){#voiceAsk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}#voiceBubble{bottom:calc(140px + env(safe-area-inset-bottom,0px))}#voiceBtn{width:38px;height:38px}}' +
     '#voiceTalk{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:10058;width:min(330px,calc(100vw - 36px));padding:12px 14px;border-radius:18px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 20px 50px rgba(0,0,0,.65);color:var(--ivory);display:none}' +
@@ -69,14 +73,15 @@
   }
   talk.addEventListener('click', function (e) {
     var b = e.target.closest('[data-vt]'); if (!b) return;
-    if (b.dataset.vt === 'end') { endCommand(); return; }
+    if (b.dataset.vt === 'end') { endCommand(); bubble('Knovo has stopped listening. Press <b>🎙</b> at the top of the screen' + (P.wake ? ', or say <b>“Hey Knovo”</b>,' : '') + ' to talk again.', 7000); return; }
     muted = !muted; if (muted) { stop(); try { synth && synth.cancel(); } catch (x) { } } else { blocked = false; fails = 0; armIdle(); start(); }
     paintBtn(); paintTalk(muted ? 'The microphone is off. Press Unmute to talk again.' : 'I am listening again.');
   });
   function paintBtn() {
-    btn.classList.toggle('on', !!P.on && !(wantCommand && !muted)); btn.classList.toggle('live', !!wantCommand && !muted);
-    btn.title = !SR ? 'Voice control needs Chrome, Edge or Safari' : !P.on ? 'Turn on voice control' : wantCommand ? 'Listening… say a command' : (P.wake ? 'Say “Hey Knovo”, or press to speak a command' : 'Press and say a command');
-    btn.setAttribute('aria-pressed', !!wantCommand);
+    var tip = !SR ? 'Voice control needs Chrome, Edge or Safari' : !P.on ? 'Turn on voice control' : wantCommand ? 'Listening… press to stop' : (P.wake ? 'Say “Hey Knovo”, or press to talk to Knovo' : 'Press and talk to Knovo');
+    [btn].concat(Array.prototype.slice.call(document.querySelectorAll('.voiceMic'))).forEach(function (b) {
+      b.classList.toggle('on', !!P.on && !(wantCommand && !muted)); b.classList.toggle('live', !!wantCommand && !muted); b.title = tip; b.setAttribute('aria-pressed', !!wantCommand);
+    });
   }
   /* Knovo's voice. Only the voices built into the student's own browser or device are used (they are licensed to
      that browser), never a recording or an imitation of a real person or a film character. The default is the most
@@ -121,7 +126,7 @@
       if (r.name === 'topic' && EV.DBTOPIC[r.id]) return 'the topic “' + EV.DBTOPIC[r.id].t.name + '”';
       if (r.name === 'level') { x = (EV.LEVELS || []).filter(function (L) { return L.slug === r.lk; })[0]; return x ? x.title : 'the subjects list'; }
     } catch (e) { }
-    if (r.name === 'study') return 'the Study area' + (r.sec ? ' · ' + ({ recordings: 'Recordings', notes: 'Notes', experiments: 'Experiments' })[r.sec] : '');
+    if (r.name === 'study') return 'the Study area' + (r.sec ? ' · ' + ({ recordings: 'Recordings', notes: 'Workspace', experiments: 'Experiments' })[r.sec] : '');
     return ({ dashboard: 'your dashboard', plan: 'your study plan', technique: 'Exam technique', mistakes: 'your Mistakes notebook', knovo: 'the Knovo chat', papers: 'Past papers', ranks: 'the leaderboard', squad: 'your study squad', about: 'About EduVerse', qualifications: 'the list of qualifications', subjects: 'the subjects list', educator: 'the educator page', partner: 'the partner area', signin: 'the sign-in page' })[r.name] || 'the home page';
   }
   EV.where = where;
@@ -281,7 +286,7 @@
   }
   function go(hash) { try { if (pending && pending.typist) pending = null; if (EV.wsIsOpen && EV.wsIsOpen()) { dict = false; EV.closeWorkspace(); } EV.closePair && EV.closePair(); } catch (e) { } if (location.hash === hash) EV.render(); else location.hash = hash; window.scrollTo(0, 0); }
   function selection() { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s) return s; return Date.now() - lastSel.at < 90000 ? lastSel.t : ''; }
-  var TYHELP = '<b>Typist: things you can say</b><ul><li><b>Write:</b> just speak. “Title …”, “heading …”, “bullet …”, “sticky note …”, “new line”, “new page”, “write the date”.</li><li><b>Marks:</b> “comma”, “full stop”, “question mark”, “open bracket … close bracket”, “quote … unquote”, “capital A”, “NATO in capitals”, “x squared”.</li><li><b>Style:</b> “make it bold”, “make it a heading”, “make it red”, “underline it”, “centre it”, “highlight it”, “all caps”, “bold on / off”, “bullets on / off”, “numbered list”.</li><li><b>Any line:</b> “make line 2 bold”, “delete the first line”, “make the line about osmosis red”, “move it up”.</li><li><b>Fix:</b> “delete that”, “put it back”, “change it to …”, “capitalise the word london”.</li><li><b>Check:</b> “read it back”, “read my notes”, “how many words”, “page 2”.</li><li><b>Finish:</b> “save as PDF”, “copy my notes”, “rename it to …”, “stop writing”.</li></ul>';
+  var TYHELP = '<b>Typist: things you can say</b><ul><li><b>Write:</b> just speak. “Title …”, “heading …”, “bullet …”, “sticky note …”, “new line”, “new page”, “write the date”.</li><li><b>Marks:</b> “comma”, “full stop”, “question mark”, “open bracket … close bracket”, “quote … unquote”, “capital A”, “NATO in capitals”, “x squared”.</li><li><b>Style:</b> “make it bold”, “make it a heading”, “make it red”, “underline it”, “centre it”, “highlight it”, “all caps”, “bold on / off”, “bullets on / off”, “numbered list”.</li><li><b>Any line:</b> “make line 2 bold”, “delete the first line”, “make the line about osmosis red”, “move it up”.</li><li><b>Lists:</b> “bullet points”, then each point; or all at once: “number one theory, number two advantages, number three disadvantages”.</li><li><b>Fix:</b> “delete that”, “put it back”, “change it to …”, “capitalise the word london”.</li><li><b>Erase:</b> “erase the bullet points”, “erase the last two lines”, “erase everything except the title”, “erase everything”.</li><li><b>Check:</b> “read it back”, “read my notes”, “how many words”, “page 2”.</li><li><b>Finish:</b> “save as PDF”, “copy my notes”, “rename it to …”, “stop writing”.</li></ul>';
   var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>Ask a question: “What is diffusion?” · “Why is the sky blue?” (a short spoken answer, no credits)</li><li>“Open chapter 3 of Physics” · “Section 2” · “Next chapter” · “The chapter on kinematics”</li><li><b>Workspace:</b> on a page with a PDF, “Open this in the workspace” (side by side) · “Page 12” · “Next page” · “Contents” · “Find osmosis” · “Paper only” · “Just notes” · “Go back”</li><li>“Take me to the Study area” for your own notes, notes from a recording and your experiments</li><li>“Where am I?” · “Don’t speak” / “Speak again”</li><li><b>Typist:</b> “Open the workspace for Chemistry”, “Start writing”, then “title …”, “heading …”, “bullet …”, “use black”, “use star bullets”, “highlight this in yellow”, “sticky note …”, “make notes on …”, “undo”, “stop writing”</li><li>Any question: “Define acceleration” is answered from your EduVerse notes, flashcards and formula sheets for free; for Knovo’s AI say “yes” when asked, or start with “Ask Knovo …”</li><li>“Sign me out” · “Stop listening”</li></ul>';
 
 
@@ -303,6 +308,7 @@
   function capWord(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
   function spoken(x) {
     var s = String(x || '').replace(/\s+/g, ' ').trim(); if (!s) return '';
+    s = s.replace(/(^|[\s,])(?:u+m+|u+h+|e+r+m+|e+rr+|h+m+|mm+)(?=[\s,.!?]|$)[,]?/gi, '$1').replace(/\s+/g, ' ').trim(); /* "um", "uh", "erm" */
     /* spelled out: "spelled c a t" */
     s = s.replace(/\b(?:(?:spell(?:ed|ing)?|spelt)(?: it| that| this)?(?: out)?(?: as)?|the letters)\s+((?:[A-Za-z][\s.,-]+){1,19}[A-Za-z])(?![A-Za-z])/gi, function (m, L) { return L.replace(/[^A-Za-z]/g, '').toLowerCase(); });
     /* capitals: a run of words, one word, the first letter of a word */
@@ -354,7 +360,7 @@
     return s.split('\n').map(function (z) { return z.trim(); }).join('\n').trim();
   }
   /* a dictated sentence can hold more than one line ("… full stop new line …") */
-  function addSpoken(T, kind, text) { var any = false; String(text || '').split('\n').forEach(function (line) { if (line.trim()) any = T.add(kind, line) || any; }); return any; }
+  function addSpoken(T, kind, text) { var any = false; String(text || '').split('\n').forEach(function (line) { if (line.trim()) any = T.add(kind, capsMode ? line.toUpperCase() : line) || any; }); return any; }
   function TY_HAS_TITLE(T) { return !!(T.hasTitle && T.hasTitle()); }
   /* "Make it dark, bold and black", "make that a heading", "underline it", "centre the title": an instruction about
      a line that is already written, not words to type. It only counts as an instruction when every word after
@@ -400,27 +406,32 @@
     return { st: st, got: got, left: left };
   }
   var ORDW = 'first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\\d+(?:st|nd|rd|th)|second last|second to last|last but one|next to last', NUMW = '\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve', LINEW = 'line|point|sentence|bullet|one|heading|paragraph|bit|part|entry';
-  var LINEREF = 'line (?:number |no )?(?:' + NUMW + ')|(?:the )?(?:' + ORDW + ') (?:' + LINEW + ')|the (?:' + LINEW + ') (?:about|on|with|that says|saying|which says|containing|mentioning|starting with|that starts with) [a-z0-9 ]+?';
+  var LINEREF = '(?:line|point|bullet|bullet point|heading) (?:number |no )?(?:' + NUMW + ')|(?:the )?(?:' + ORDW + ') (?:' + LINEW + ')|the (?:' + LINEW + ') (?:about|on|with|that says|saying|which says|containing|mentioning|starting with|that starts with) [a-z0-9 ]+?|the (?:last|previous|past) (?:' + NUMW + ') (?:lines|points|sentences|bullets|ones|things|entries)|the (?:word|words|name|term|phrase) [a-z0-9]+(?: [a-z0-9]+)?';
   var TARGET = '(it|that|this|them|these|those|everything|all of it|all of them|all|the lot|the whole (?:thing|page|lot)|' + LINEREF + '|the (?:last|previous|above|latest) (?:line|word|words|sentence|point|one|bit|paragraph|thing|part|entry)|the (?:one|line|bit) (?:above|before)|the (?:heading|title|line|point|sentence|text|word|words|paragraph|bullet)|(?:this|that) (?:line|word|sentence|point|heading|title|one|bit|part|bullet)|what i (?:just )?(?:said|wrote)|what you (?:just )?(?:wrote|typed)|my last (?:line|sentence|point|words)|the last thing (?:i said|you wrote))';
   var ORDN = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
   /* the words that point at a line -> what the sheet understands */
   function lineRef(str) {
     var m; str = String(str || '');
     if (/^(everything|all|them|these|those|the lot|the whole)/.test(str)) return 'all';
-    if ((m = new RegExp('\\bline (?:number |no )?(' + NUMW + ')\\b').exec(str))) return { n: NW[m[1]] || parseInt(m[1], 10) };
-    if (/\b(second last|second to last|last but one|next to last)\b/.test(str)) return { n: -2 };
-    if ((m = /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th)) (?:line|point|sentence|bullet|one|heading|paragraph|bit|part|entry)\b/.exec(str))) return { n: ORDN[m[1]] || parseInt(m[1], 10) };
+    if ((m = new RegExp('^the (?:last|previous|past) (' + NUMW + ') (?:lines|points|sentences|bullets|ones|things|entries)$').exec(str))) return { last: NW[m[1]] || parseInt(m[1], 10) };
+    if ((m = /^the (?:word|words|name|term|phrase) (.+)$/.exec(str))) return { words: m[1] }; /* a whole line is styled: the one with that word */
+    function kd(w) { return /point|bullet/.test(w) ? 'li' : /heading/.test(w) ? 'h' : undefined; }
+    function ref(nn, w) { var r = { n: nn }, k = kd(w); if (k) r.kind = k; return r; }
+    if ((m = new RegExp('\\b(line|point|bullet point|bullet|heading) (?:number |no )?(' + NUMW + ')\\b').exec(str))) return ref(NW[m[2]] || parseInt(m[2], 10), m[1]);
+    if ((m = /\b(?:second last|second to last|last but one|next to last) (line|point|sentence|bullet|one|heading|paragraph|bit|part|entry)\b/.exec(str))) return ref(-2, m[1]);
+    if ((m = /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th)) (line|point|sentence|bullet|one|heading|paragraph|bit|part|entry)\b/.exec(str))) return ref(ORDN[m[1]] || parseInt(m[1], 10), m[2]);
     if ((m = /\b(?:line|point|sentence|bullet|one|heading|paragraph|bit|part|entry) (?:about|on|with|that says|saying|which says|containing|mentioning|starting with|that starts with)\s+(.+)$/.exec(str))) return { words: m[1] };
     if (/heading/.test(str) && !/^(this|that)/.test(str)) return 'heading';
     if (/title/.test(str)) return 'title';
     return 'last';
   }
-  function lineName(w, did) { return w === 'all' ? 'everything' : w === 'heading' ? 'the heading' : w === 'title' ? 'the title' : '“' + String(did).slice(0, 40) + '”'; }
+  function words0(x) { return String(x).split(' ').filter(Boolean).length; }
+  function lineName(w, did) { return w === 'all' ? 'everything' : w === 'heading' ? 'the heading' : w === 'title' ? 'the title' : w && w.last ? 'the last ' + w.last + ' lines' : '“' + String(did).slice(0, 40) + '”'; }
   function styleCommand(t) {
     var m, tgt = 'it', rest = '';
     t = t.replace(/^(?:(?:can|could|would) you |please |now |and |then |ok |okay |actually |knovo |also )+/, '').replace(/ (?:please|for me|thanks|thank you)$/, '');
     if ((m = new RegExp('^(?:make|turn|change|set|put|colou?r|write|keep|do|show|have|get|convert|switch|format|style|render|paint|transform|let|give|display|print|type) ' + TARGET + ' (.+)$').exec(t))) { tgt = m[1]; rest = m[2]; }
-    else if ((m = new RegExp('^' + TARGET + ' (?:should|must|needs to|has to|shall|will) be (.+)$').exec(t))) { tgt = m[1]; rest = m[2]; }
+    else if ((m = new RegExp('^' + TARGET + ' (?:(?:should|must|needs to|has to|shall|will|ought to|is supposed to|was supposed to|was meant to) be|should have been|was meant as|was) (.+)$').exec(t))) { tgt = m[1]; rest = m[2]; }
     else if ((m = new RegExp('^' + TARGET + ' is (?:a |the |an )?((?:sub ?|main )?(?:heading|title|header)|bullet(?: point)?)$').exec(t))) { tgt = m[1]; rest = m[2]; }
     else if ((m = new RegExp('^(bold|bolden|embolden|darken|thicken|underline|underscore|italici[sz]e|capitali[sz]e|uppercase|centre|center|centrali[sz]e|highlight|unbold|unhighlight|enlarge|shrink)(?: ' + TARGET + ')?$').exec(t))) { tgt = m[2] || 'it'; rest = m[1].replace(/italici[sz]e/, 'italic').replace(/bolden|embolden|darken|thicken/, 'bold').replace(/underscore/, 'underline').replace(/centrali[sz]e/, 'centre').replace(/enlarge/, 'bigger').replace(/shrink/, 'smaller'); }
     else if ((m = new RegExp('^(?:put|give|add|draw) (?:a )?(line|lines|underline) (?:under|underneath|below|beneath) ' + TARGET + '$').exec(t))) { tgt = m[2]; rest = 'underline'; }
@@ -430,19 +441,72 @@
     else return null;
     var p = parseStyle(rest.replace(/^(?:to |into |as |in |a |an |the |look |more )+/, ''));
     if (!p.got.length || p.left.length) return null; /* something in it was not a style word: it is a sentence, not an instruction */
+    /* "capitalise the word london" changes that one word (handled further on), not the whole line */
+    if (/^the (word|words|name|term|phrase) /.test(tgt) && (p.st.upper || p.st.lower || p.st.tcase) && p.got.length === 1) return null;
     delete p.st.hlNext;
     return { st: p.st, got: p.got, which: lineRef(tgt) };
   }
-  var dictKind = 'p'; /* what a dictated sentence becomes: a paragraph, or a bullet point after "bullets on" */
+  /* "Number one theory, number two advantages, number three disadvantages": several points in one breath.
+     The recogniser writes "number one" as "#1", "number 1" or "1."; "first …, second …" counts too. Returns
+     {intro, items, numbered, listWord} or null. Numbers must run in order, so "6.02 × 10 … 2 moles" is not a list. */
+  function listItems(text, inList) {
+    var s = ' ' + String(text || '').replace(/\s+/g, ' ').trim() + ' ', M = '\u001e', exp = 0, count = 0;
+    function mark(nn) { nn = parseInt(nn, 10); if (count === 0 ? (nn === 1 || inList) : nn === exp) { exp = nn + 1; count++; return true; } return false; }
+    function swap(re, pick) { s = s.replace(re, function (m0) { var a = arguments, nn = pick(a); return nn && mark(nn) ? ' ' + M + ' ' : m0; }); }
+    var W = 'one|two|three|four|five|six|seven|eight|nine|ten';
+    /* in the order they are spoken, one pass each, numbers checked as they come */
+    s = s.replace(new RegExp('(?:#\\s*(\\d{1,2})(?:\\s*(?=is\\b|are\\b))?|\\b(?:point|bullet|number|no)\\s+(?:number\\s+)?(\\d{1,2}|' + W + ')\\b[.:,)]?|(?:^|\\s)(\\d{1,2})[.)](?=\\s))', 'gi'), function (m0, a, b, c) { var nn = a || (b && (NW[b.toLowerCase()] || b)) || c; return mark(nn) ? ' ' + M + ' ' : m0; });
+    if (count === 0 && /\b(first|firstly|1st)\b[\s\S]*\b(second|secondly|2nd)\b/i.test(s) && (/\b(first|second|third)(ly)?\s+(point|one|thing|is|of all|step|reason|advantage|disadvantage|part)\b|\b(firstly|secondly)\b|^\s*first\b/i.test(s))) {
+      exp = 0; count = 0; s = s.split(M).join(' ');
+      s = s.replace(/\b(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|1st|2nd|3rd|[4-9]th)(?:ly)?(?:\s+(?:point|one|thing|step|of all))?\b[,:]?/gi, function (m0, o) { var nn = ORDN[o.toLowerCase()] || parseInt(o, 10); return mark(nn) ? ' ' + M + ' ' : m0; });
+    }
+    var introWord = /\b(bullet ?points?|bullets?|points|list|steps|numbered)\b/i.test(s.split(M)[0]);
+    if (count === 0 && (inList || introWord)) { /* plain numbers: "1 theory 2 advantages 3 disadvantages" */
+      exp = 0; count = 0; s = s.split(M).join(' ');
+      s = s.replace(/(^|\s)(\d{1,2})(?=\s+[A-Za-z])/g, function (m0, sp, d) { return mark(d) ? sp + M + ' ' : m0; });
+    }
+    if (!count) return null;
+    var parts = s.split(M), intro = parts.shift().trim(), items = parts.map(function (x) { return x.replace(/^[\s,:;.–-]*(?:(?:is|are|was|will be|being|the point is|point is|would be|and|then)\s+)*/i, '').replace(/[\s,;]*(?:\b(?:and|then|also|plus|and then)\b)?[\s,;.]*$/i, '').trim(); });
+    var listWord = /\b(bullet ?points?|bullets?|points?|list|steps?|numbered|numbers?)\b/i.test(intro);
+    if (count < 2 && !(inList || listWord)) return null;
+    var numbered = /\bnumber(ed|s|ing)?\b/i.test(intro);
+    intro = intro.replace(/^(?:please\s+)?(?:(?:use|write|make|do|start|add|put|give me|create|with|in|as|the|my|here are|these are)\s+)*(?:the |a |some |my )?(?:bullet ?points?|bullets?|points?|numbered (?:list|points)|list|numbers?|steps?)(?:\s+(?:for|and|then|like|as follows|which are|are|is|of|here|this))*[\s:,.]*$/i, '').trim();
+    return { intro: intro, items: items.filter(Boolean), empty: items.filter(Boolean).length === 0, numbered: numbered, listWord: listWord };
+  }
+  var ERASE = '(?:erase|delete|remove|clear|wipe|wipe out|rub out|rub off|scratch|scrap|get rid of|take out|take away|take off|cut|cancel)';
+  var dictKind = 'p', capsMode = false; /* what a dictated sentence becomes: a paragraph, or a bullet point after "bullets on" */
   function typist(t, heard, viaWake) {
     var T = EV.wsTypist; if (!T || !T.ready()) return null;
     var m, H = heard.replace(/^[\s,]*(please\s+)?/i, '');
+    /* "then make it bold", "after that delete line 2", "under that write …": the linking words are not part of it */
+    var lead = /^(?:and then|and also|and now|and|then|now|next up|after that|after this|under that|under it|below that|below it|underneath that|underneath|beneath that|also|ok so|okay so|so now|so)\s+(?=(?:make|turn|change|delete|erase|remove|rub|clear|wipe|undo|put|move|swap|read|write|type|add|bullet|heading|title|underline|highlight|bold|centre|center|capitali[sz]e|start|stop|use|go|leave|skip|new|next|number|sticky|rename|save|copy)\b)/;
+    /* "rub that out", "cross it out", "wipe everything off": the two halves of the verb are put together */
+    t = t.replace(/\b(?:rub|wipe|cross|scratch|strike|blot|cut|take) (it|that|this|them|everything|all|all of it|all of this|it all|the last (?:line|one|point|sentence)|that (?:line|point|one)|the (?:bullet points|bullets|points|headings|title|heading)) (?:out|off|away)\b/, 'erase $1');
+    if (lead.test(t)) { t = t.replace(lead, ''); H = H.replace(/^(?:and then|and also|and now|and|then|now|next up|after that|after this|under that|under it|below that|below it|underneath that|underneath|beneath that|also|ok so|okay so|so now|so)[\s,]+/i, ''); }
     function rest(re) { return spoken(H.replace(re, '')); }
     function ok(msg) { done(heard, msg, ''); return true; }
     if (/^(start|begin|resume|continue|commence|keep) (writing|typing|dictation|dictating|taking notes|noting|notes|the notes|note taking|transcribing|scribing|listening and (writing|typing))|^(take|write|type|note|jot|copy|transcribe) (notes|dictation|this down|it down|that down|down what i say|what i say|what i am saying|everything i say|my words|as i speak|while i speak)$|typist (mode|on)|be my (typist|scribe|writer|secretary|note taker)|^dictation( on| mode)?$|^(write|type) (what i say|for me)|^(write|type|typing|writing|you write|you type|(i (will )?)?(speak|dictate|talk|say it)( and)? you (write|type))$/.test(t)) { dict = true; T.show(); try { synth && synth.cancel(); } catch (e) { } paintTalk(); return ok('<b>Typist on.</b> I will write what you say and stay silent. Just speak, with “comma”, “full stop” or “capital A” where you need them. Then: “make it bold”, “make it a heading”, “delete that”, “change it to …”, “read it back”. Say <b>“help”</b> for everything, “stop writing” to end.'); }
     if (/^(stop|end|finish|pause|quit|halt|cease|no more) (writing|typing|dictation|dictating|taking notes|noting|notes|the notes|the typist|typist|transcribing)|^(that is all|thats all|that will be all|done writing|done typing|done dictating|finished writing|dictation off|typist off|enough writing|pens? down|hold on|wait|wait a (second|minute|moment|sec)|one (second|moment|sec)|just a (second|minute|moment|sec)|pause)$/.test(t)) { dict = false; paintTalk(); return ok('<b>Typist off.</b> Your notes are saved on this device.'); }
+    var back = ' Say <b>“put it back”</b> if that was a mistake.', few = words0(t) <= 24;
+    /* "erase all which you have written except for the title" (it can come after other words) */
+    if (few && ((m = new RegExp('\\b' + ERASE + ' (?:all|everything|every line|every thing|the lot|all of it|all of this|all of that|all this|all that|it all|this all|the rest|all the (?:text|writing|lines|notes)|the whole (?:thing|page|lot))(?: (?:that |which |what )?(?:you|i|we|u)?(?: have| ve| had)? ?(?:written|wrote|typed|said|put|told(?: you)?))?(?: so far| here| down| there| above)? (?:except|but|apart from|other than|besides|leaving|leave|keep|keeping|but not|not)(?: for| only)?(?: the| my)? (title|headings?|first line|top line)').exec(t))
+      || (m = new RegExp('\\b(?:only )?keep (?:only |just )?the (title|headings?|first line)(?: only)?(?: and)? ' + ERASE + ' (?:everything else|the rest|all else|all the rest|everything|all)').exec(t))
+      || (m = new RegExp('\\b' + ERASE + ' (?:everything else|the rest|all else|all the rest)(?: (?:except|but|apart from)(?: for)? the (title|headings?|first line))?$').exec(t)))) {
+      var kp = /heading/.test(t.slice(m.index)) ? 'h' : /line/.test(m[1] || '') ? 'first' : 'title', ce = T.clearExcept(kp);
+      return ok(ce ? '<b>Erased ' + ce + ' line' + (ce === 1 ? '' : 's') + '.</b> Kept the ' + (kp === 'h' ? 'title and headings' : kp === 'first' ? 'first line' : 'title') + '.' + back : 'There is nothing to erase apart from the ' + (kp === 'first' ? 'first line' : 'title') + '.');
+    }
+    /* "erase the bullet points", "delete all the headings", "remove the sticky notes" */
+    if ((m = new RegExp('^(?:please |now |and |also |then |ok |okay )*' + ERASE + ' (all |all of |every |each of )?(?:the |those |these |my |that |them )?(bullet ?points?|bullets|points|numbered (?:points|list)|numbers|list|headings|sub ?headings|sticky notes|stickies|notes on the side|side notes)\\b').exec(t)) && !/\b(point|bullet|heading) (about|on|with|that says|saying|number|no)\b/.test(t)) {
+      var kn = /heading/.test(m[2]) ? 'h' : /sticky|stickies|side/.test(m[2]) ? 'note' : 'li', sc2 = m[1] || /\ball\b/.test(t) || kn !== 'li' ? 'all' : 'last', rk = T.removeKind(kn, sc2), nm = kn === 'h' ? 'heading' : kn === 'note' ? 'sticky note' : 'bullet point';
+      return ok(rk ? '<b>Erased ' + rk + ' ' + nm + (rk === 1 ? '' : 's') + '.</b>' + back : 'There are no ' + nm + 's to erase.');
+    }
+    if ((m = new RegExp('^(?:please |now |and |also |then )*' + ERASE + ' (?:the |my |those |these )?(?:last|previous|past|final) (' + NUMW + ') (?:lines|points|sentences|bullets|things|ones|entries|bits|rows)\\b').exec(t))) { var rl2 = T.removeLast(NW[m[1]] || parseInt(m[1], 10)); return ok(rl2 ? '<b>Erased the last ' + rl2 + ' line' + (rl2 === 1 ? '' : 's') + '.</b>' + back : 'There is nothing to erase.'); }
+    /* "erase all which you have written", "delete everything you wrote" */
+    if (few && (new RegExp('^(?:please |now |and |also |then |ok |okay )*' + ERASE + ' (?:all|everything|every line|every thing|all of it|all of this|all of that|all this|all that|it all|this all|the lot|all the (?:text|writing|lines|notes)|the (?:whole |entire )?(?:text|writing)|the whole (?:thing|page|lot))(?: (?:that |which |what )?(?:you|i|we|u)?(?: have| ve| had)? ?(?:written|wrote|typed|said|put|told(?: you)?))?(?: so far| here| down| there| above| on (?:the|this) page)?$').test(t) || new RegExp('^(?:please |now |and |also |then )*' + ERASE + ' (?:what|whatever|everything|all)(?: that| which)? (?:you|i|we|u) (?:have |ve |just |had )?(?:written|wrote|typed|said|put)').test(t))) {
+      var had = T.count(); T.clear(); return ok(had ? '<b>Erased everything.</b>' + back : 'The page is already empty.');
+    }
     if (clearAsk && Date.now() - clearAsk < 15000 && (isYes(t, 1) || /^(clear|wipe|erase|delete|remove) (it|them|everything|all)/.test(t))) { clearAsk = 0; T.clear(); return ok('<b>Typed notes cleared.</b>'); }
-    if (/^(clear|erase|delete|remove|wipe|rub out|scrap|reset|empty|clean) (all |all of |everything on )?(the |my |this )?(typed |whole |entire )?(notes|everything|page|sheet|it all|all|lot|thing|writing|text)$|^(start over|start again|begin again|start from scratch|from scratch|fresh start|clean slate|wipe it all)$/.test(t)) { clearAsk = Date.now(); return ok('Clear all the typed notes? Say <b>“yes, clear”</b> to confirm.'); }
+    if (/^(clear|erase|delete|remove|wipe|rub out|scrap|reset|empty|clean) (all |all of |everything on )?(the |my |this )?(typed |whole |entire )?(notes|everything|page|sheet|it all|all|lot|thing|writing|text)$|^(start over|start again|begin again|start from scratch|from scratch|fresh start|clean slate|wipe it all)$/.test(t)) { var had2 = T.count(); T.clear(); return ok(had2 ? '<b>Erased everything.</b> Say <b>“put it back”</b> if that was a mistake.' : 'The page is already empty.'); }
     if (/^(?:no |oh |sorry |please |knovo |oops |wait )*(undo|undo (that|it|this|the last (one|line))|(delete|remove|erase|rub out|scratch|cancel|take out|get rid of|strike|ignore|forget|wipe|cut|drop|lose|bin|scrap) (that|it|this|the last (line|point|one|sentence|thing|bit|part|word|entry)|(that|this) (line|point|one|sentence|bit)|what i (just )?said|the last thing i said)|take (that|it) (out|off|away|back)|not that|not that one|go back one|backspace|oops|whoops|wrong|that is wrong|thats wrong|that was wrong|thats not right|that is not right|thats not what i said|mistake|my mistake|no no|no no no|i did not say that|i didnt say that)$/.test(t)) { var u = T.undo(); return ok(u ? '<b>Removed</b> the last line' : 'Nothing to remove.'); }
     /* an instruction about a line that is already written */
     var sc = styleCommand(t);
@@ -469,12 +533,57 @@
     /* how the next lines are written */
     if (/^(?:start |use |turn on |switch on |write in |write with |type in )bold(?: on| text| writing| letters)?$|^bold on$/.test(t)) { T.bold(true); return ok('<b>Bold on</b> for the next lines. Say “bold off” to stop.'); }
     if (/^(?:stop |turn off |switch off |no more |end )bold(?: text| writing)?$|^bold off$|^(?:normal|plain) (?:weight|writing)$/.test(t)) { T.bold(false); return ok('<b>Bold off</b>'); }
-    if (/^(?:start |use |turn on |switch to |write (?:in|as|with) |type (?:in|as) |make (?:them|these|the next (?:lines|ones|points)) (?:as |into |in )?)?(?:bullet ?points?|bullets|a (?:bullet(?:ed)? )?list)(?: on| mode| please)?$|^(?:start|begin) (?:a |the )?list$/.test(t)) { dictKind = 'li'; return ok('<b>Bullet points on.</b> Each sentence is a new point. Say “bullets off” for normal text.'); }
+    if (/^(?:start |use |turn on |switch to |write (?:in|as|with) |type (?:in|as) |do |add |put |i want |give me |make (?:them|these|the next (?:lines|ones|points)) (?:as |into |in )?)?(?:the |some |a few )?(?:bullet ?points?|bullets|a (?:bullet(?:ed)? )?list)(?: on| mode| please| here| now| for this)?$|^(?:start|begin|make) (?:a |the )?list$|^(?:use|start|with|in|as|make|do) (?:a |the )?(?:bullet|points)(?: please| here| now)?$/.test(t)) { dictKind = 'li'; return ok('<b>Bullet points on.</b> Each sentence is a new point. Say “bullets off” for normal text.'); }
     if (/^(?:stop|end|finish|no more|turn off|switch off) (?:the )?(?:bullet ?points?|bullets|list)$|^(?:bullets|bullet points|list) off$|^(?:back to |use |write )?(?:normal|plain|ordinary) (?:text|writing|lines?|sentences?|paragraphs?)$|^(?:back to )?paragraphs?$/.test(t)) { dictKind = 'p'; return ok('<b>Normal text</b> again'); }
     if (/^(new|next|another|fresh) (line|paragraph|para)$|^(leave|skip|give|add|insert|put) (a|one|an empty|a blank|me a) (line|gap|space)$|^(blank|empty) line$|^(line break|press enter|enter|new para|go down a line|down a line)$/.test(t)) { T.add('sp'); return ok('<b>Blank line</b>'); }
     if (/^(new|next|another|fresh|blank|clean) page$|^(start|begin|go to|open|add|insert|take|give me|move to|on) (a |the )?(new|next|another|fresh|blank|clean) page$|^page break$|^turn (the |over the )?page$/.test(t)) { var sp0 = T.stats(); if (/^(next page|turn (the |over the )?page)$/.test(t) && sp0 && sp0.page < sp0.pages) { var pn0 = T.page('next'); return ok('<b>Page ' + pn0.page + '</b> of ' + pn0.total + ' of your notes'); } T.add('pb'); return ok('<b>New page</b>'); }
     if (/^(save|save it|save this|save them|save that|save my (work|notes)|save the notes|save everything|keep it|keep this)$/.test(t)) return ok('<b>Saved.</b> Your notes are kept on this device as you go. Say <b>“save as PDF”</b> for a file you can share or print.');
     if (/^(save|download|export|print|make|create|get|give me|send me|convert|turn)( it| this| them| that| my notes| the notes| notes| these notes| everything)?( as| to| into| in)?( a| an)? (pdf|pdf file|file|document|printout|copy)$|^(download|export|print)( it| this| them| my notes| the notes| notes| everything)?$|^(pdf|make a pdf|i want a pdf|pdf please)$/.test(t)) { T.savePdf(); return ok('<b>Saving your notes as a PDF</b>'); }
+    /* "… and make it bold", "… and underline it": the words first, then the style */
+    if ((m = /^(.+?),? (?:and|then|and then|and also|also) ((?:make|turn|colou?r|put|underline|highlight|bold|embolden|centre|center|italici[sz]e|capitali[sz]e|write|do|keep) (?:it|that|this)\b.*)$/.exec(t)) && !/^(make|turn|colou?r|put|underline|highlight|bold|centre|center)\b/.test(m[1])) {
+      var sc3 = styleCommand(canon(polish(m[2])));
+      if (sc3 && sc3.which === 'last') { var cut = H.search(/,?\s+(?:and|then|and then|and also|also)\s+(?:make|turn|colou?r|put|underline|highlight|bold|embolden|centre|center|italici[sz]e|capitali[sz]e|write|do|keep)\s+(?:it|that|this)\b/i), first = cut > 0 ? H.slice(0, cut) : m[1], n0 = T.count();
+        typist(canon(polish(norm(first))), first, viaWake); if (T.count() > n0) { T.styleLast(sc3.st, 'last'); return ok('<b>Written</b> and made ' + esc(sc3.got.join(', '))); } }
+    }
+    /* "write photosynthesis in bold", "write the title in red", "put that as a heading" said with the words */
+    if ((m = /^(?:write|type|put|add|note down|jot down|write down) (.+?) (?:in|as|with|using) ((?:a |an |the )?(?:bold|italics?|capitals|capital letters|block capitals|block letters|all caps|upper ?case|black|blue|red|green|purple|orange|pink|yellow|heading|sub ?heading|title|bullet ?point|bullet|sticky note|underline|centre|center|the middle)(?: (?:and|in|with|as|a|an|the|bold|italics?|capitals|black|blue|red|green|purple|orange|pink|yellow|underlined?|centred|centered|heading|big|bigger))*)$/.exec(t))) {
+      var ps = parseStyle(m[2].replace(/^(?:a |an |the )/, ''));
+      if (ps.got.length && !ps.left.length) { var raw2 = rest(/^(?:write down|note down|jot down|write|type|put|add)\s+/i).replace(/\s+(?:in|as|with|using)\s+(?:a |an |the )?(?:bold|italics?|capitals?|capital letters|block|all caps|upper|black|blue|red|green|purple|orange|pink|yellow|heading|sub ?heading|title|bullet|sticky|underline|centre|center|the middle)\b.*$/i, ''); if (addSpoken(T, 'p', raw2)) { T.styleLast(ps.st, 'last'); return ok('<b>Written</b> as ' + esc(ps.got.join(', '))); } }
+    }
+    /* "make four bullet points theory advantages disadvantages and conclusion" and "write a, b and c as bullet points" */
+    if ((m = new RegExp('^(?:make|write|add|create|give me|put|do|i want|i need|type|list)(?: me)? (' + NUMW + ') (?:bullet ?points?|points|bullets|numbered points|things|items|steps)(?: (?:which are|that are|as|called|named|saying|for|of|like|about|and they are|they are|are))?[\\s:,]+(\\S.*)$').exec(t))
+      || (m = /^(?:write|put|add|type|make|list|note|turn) (.+) (?:as|in|into|to) (?:(?:a |the |some )?(?:bullet ?points?|bullets|points|numbered list|numbered points|list))$/.exec(t))) {
+      var wantN = m.length > 2 && /^\d+$|^(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)$/.test(m[1]) ? (NW[m[1]] || parseInt(m[1], 10)) : 0, body = wantN ? m[2] : m[1];
+      var rawB = wantN ? rest(new RegExp('^.*?\\b(?:bullet ?points?|points|bullets|numbered points|things|items|steps)\\b(?:\\s+(?:which are|that are|as|called|named|saying|for|of|like|about|and they are|they are|are))?[\\s:,]*', 'i')) : rest(/^(?:write|put|add|type|make|list|note|turn)\s+/i).replace(/\s+(?:as|in|into|to)\s+(?:a |the |some )?(?:bullet ?points?|bullets|points|numbered list|numbered points|list)\s*[.]?$/i, '');
+      var bits = rawB.split(/\s*,\s*(?:and\s+)?|\s+and\s+(?:then\s+)?|\s+then\s+|\s*;\s*/).map(function (x) { return x.trim().replace(/[.]+$/, ''); }).filter(Boolean);
+      if (wantN && bits.length !== wantN && rawB.split(/\s+/).filter(function (x) { return !/^(and|then)$/i.test(x); }).length === wantN) bits = rawB.split(/\s+/).filter(function (x) { return !/^(and|then)$/i.test(x); }).map(function (x) { return x.replace(/[.,]+$/, ''); });
+      if (bits.length > 1 || wantN === 1) { var ad = T.addList(bits, /numbered/.test(t)); return ok('<b>' + ad + ' point' + (ad === 1 ? '' : 's') + '</b> added: ' + esc(bits.join(' · ').slice(0, 90))); }
+    }
+    /* "change the title to …", "change line 2 to …", "the heading should say …" */
+    if ((m = new RegExp('^(?:change|replace|rename|set|edit|correct|rewrite|update|fix) (the (?:title|heading|first line|last line|top line)|' + LINEREF + ') (?:to|as|with|into|so it says|to say)\\s+\\S').exec(t)) || (m = new RegExp('^(the (?:title|heading|first line|last line)|' + LINEREF + ') should (?:say|read)\\s+\\S').exec(t))) {
+      var wh = /first line|top line/.test(m[1]) ? 'first' : /last line/.test(m[1]) ? 'last' : lineRef(m[1]), nt = T.replaceAt(wh, rest(/^.*?\b(?:to say|so it says|should say|should read|to|as|with|into)\s+/i));
+      return ok(nt ? '<b>Changed to:</b> “' + esc(String(nt).slice(0, 70)) + '”' : 'I could not find that line.');
+    }
+    /* "add … to the end of it", "write that again" */
+    if ((m = /^(?:add|append|put|write|and add|also add) (.+?) (?:to it|to that|on to it|onto it|to the end(?: of (?:it|that|the line|that line|the last line))?|at the end(?: of (?:it|that|the line|that line|the last line))?|after that|after it)$/.exec(t))) { var ap = T.appendLast(spoken(rest(/^(?:and add|also add|add|append|put|write)\s+/i).replace(/\s+(?:to it|to that|on to it|onto it|to the end.*|at the end.*|after that|after it)\s*[.]?$/i, ''))); return ok(ap ? '<b>Added to the line:</b> “' + esc(String(ap).slice(-70)) + '”' : 'There is no line to add to yet.'); }
+    if (/^(write|type|say|put|do|add) (that|it|this|the same|the same thing|the last line|that line)( line)? again$|^(repeat|duplicate|copy) (that|it|this|the last line|that line)( line)?( again)?$|^same again$|^again$/.test(t)) { var rp = T.repeatLast(); return ok(rp ? '<b>Written again:</b> “' + esc(String(rp).slice(0, 60)) + '”' : 'There is nothing to repeat yet.'); }
+    /* "go to the next line and write …", "leave a line and write …" */
+    if ((m = /^(?:go to |go on to |on |in |move to |start )?(?:the |a )?(?:next|new|another) (?:line|paragraph)(?: and| then)?(?: write| type| put| add| say)?[\s:,]+\S/.exec(t))) { addSpoken(T, dictKind, rest(/^.*?\b(?:line|paragraph)\b(?:\s+(?:and|then))?(?:\s+(?:write|type|put|add|say))?[\s:,]*/i)); return ok('<b>Written</b> on a new line'); }
+    if ((m = /^(?:leave|skip|give) (?:a|one|an empty|a blank) (?:line|gap|space)(?: and| then)?(?: write| type| put| add| say)?[\s:,]+\S/.exec(t))) { T.add('sp'); addSpoken(T, dictKind, rest(/^.*?\b(?:line|gap|space)\b(?:\s+(?:and|then))?(?:\s+(?:write|type|put|add|say))?[\s:,]*/i)); return ok('<b>Written</b> after a blank line'); }
+    /* writing everything in capitals for a while */
+    if (/^(?:start |use |turn on |write in |type in |switch to )?(?:all caps|caps|capital letters|capitals|block capitals|block letters|caps lock|upper ?case)(?: on| mode)?$/.test(t) && /\bon\b|mode|^(start|use|turn on|write in|type in|switch to)/.test(t)) { capsMode = true; return ok('<b>Capitals on</b> for the next lines. Say “capitals off” to stop.'); }
+    if (/^(?:stop |turn off |no more |end )(?:all caps|caps|capital letters|capitals|block capitals|block letters|caps lock|upper ?case)$|^(?:all caps|caps|capital letters|capitals|block capitals|block letters|caps lock|upper ?case) off$|^(?:normal|small|lower ?case) letters$/.test(t)) { capsMode = false; return ok('<b>Capitals off</b>'); }
+    /* several points at once, or the next numbered point of a list being dictated */
+    if (dict || /\b(bullet ?points?|bullets|numbered (list|points))\b/.test(t)) {
+      var lastK = T.lastKind ? T.lastKind() : '', LI = listItems(spoken(H), dictKind === 'li' || lastK === 'li');
+      if (LI && (LI.items.length || LI.listWord)) {
+        if (LI.intro) addSpoken(T, 'p', LI.intro);
+        if (LI.listWord || LI.items.length > 1) dictKind = 'li';
+        if (!LI.items.length) return ok('<b>Bullet points on.</b> Say each point. “Bullets off” for normal text.');
+        var added = T.addList(LI.items, LI.numbered);
+        return ok('<b>' + added + ' point' + (added === 1 ? '' : 's') + '</b> added' + (added > 1 ? ': ' + esc(LI.items.join(' · ').slice(0, 90)) : ''));
+      }
+    }
     /* pen colour */
     if ((m = new RegExp('^(?:use|write in|write with|type in|switch to|change to|change (?:the )?(?:pen|colou?r|ink) to|set (?:the )?(?:pen|colou?r|ink) to|make the (?:pen|ink) |take|pick|pick up|select|choose|go with|i want|give me|get|grab|with|in)(?: the| a)? (' + COL + ')(?: pen| ink| colou?r| one| marker)?(?: now| from now on| for the rest| for this)?$').exec(t)) || (m = new RegExp('^(' + COL + ') (?:pen|ink|colou?r|one|marker)$').exec(t))) { T.pen(m[1]); return ok('<b>' + m[1].charAt(0).toUpperCase() + m[1].slice(1) + ' pen</b> for the next lines'); }
     if ((m = new RegExp('^(?:make|colou?r|turn) (?:it|that|this|the (?:heading|title|line|point))(?: in| to)? (' + COL + ')$').exec(t))) { T.colourLast(m[1]); return ok('<b>Made it ' + m[1] + '</b>'); }
@@ -506,7 +615,11 @@
       return true;
     }
     /* dictation: anything else that was not addressed to Knovo is typed */
-    if (dict && !viaWake) { addSpoken(T, dictKind, spoken(H)); return ok(dictKind === 'li' ? '<b>Point</b> added' : '<b>Written</b>'); }
+    if (dict && !viaWake) {
+      if (/^(?:please |now |and |also |then |ok |okay |no |oh )*(?:erase|delete|rub out|rub off|undo|backspace)\b/.test(t) || (new RegExp('^(?:please |now |and |also |then )*' + ERASE + '\\b').test(t) && /\b(written|wrote|typed|lines?|points?|bullets?|headings?|title|text|notes|words?|sentences?|everything|above|page|you|i told|i said)\b/.test(t)) || /\b(you|u) (have |ve )?(written|wrote|typed)\b|\bwhich i told\b|\b(that|what) i told you\b/.test(t))
+        return ok('That sounded like an instruction, but I did not understand it, so <b>nothing was typed</b>. Try “delete that”, “delete line 2”, “erase the bullet points” or “erase everything except the title”. Say “help” for the full list.');
+      addSpoken(T, dictKind, spoken(H)); return ok(dictKind === 'li' ? '<b>Point</b> added' : '<b>Written</b>');
+    }
     return null;
   }
 
@@ -658,7 +771,7 @@
     /* places */
     var PLACES = [
       [/\bmy recordings?\b|recording notes|notes from (a |my |the )?(recording|lecture|lesson|audio)|record (my|the|this|a) (lesson|lecture|class|teacher|professor|sir|miss)|upload (a |an |my )?(recording|audio|lecture)|lecture notes|audio notes|voice notes|\brecordings?\b|\brecorder\b/, '#study-recordings', 'Recordings in your Study area'],
-      [/\bmy (own )?notes\b|(write|make|create|start|type) (my |some |new |own )*notes|new notes|my note ?book|notes i (wrote|made)|own notes/, '#study-notes', 'Notes in your Study area'],
+      [/\bmy (own )?notes\b|(write|make|create|start|type) (my |some |new |own )*notes|new notes|my note ?book|notes i (wrote|made)|own notes/, '#study-notes', 'the Workspace in your Study area'],
       [/\bmy experiments?\b|(create|make|design|build|new) (an |my own |my |a )?(experiment|practical)|own experiments?|experiment (maker|builder|creator)/, '#study-experiments', 'Experiments in your Study area'],
       [/study (area|space|room|zone|corner|section|place)|my (space|area|stuff|things|work)/, '#study', 'the Study area'],
       [/basket|\bcart\b|\bbag\b|trolley|my orders?|what i (am buying|picked|added)/, '#store-basket', 'your basket'],
@@ -1013,7 +1126,7 @@
     if (fromWake) say('Yes?');
     armIdle(); start();
   }
-  function endCommand() { wantCommand = 0; muted = false; dict = false; dictKind = 'p'; clearTimeout(cmdTimer); paintBtn(); paintTalk(); if (shouldRun()) start(); else stop(); }
+  function endCommand() { wantCommand = 0; muted = false; dict = false; dictKind = 'p'; capsMode = false; clearTimeout(cmdTimer); paintBtn(); paintTalk(); if (shouldRun()) start(); else stop(); }
   function set(k, v) { P[k] = v ? 1 : 0; if (k === 'on' && v) { P.asked = 1; blocked = false; fails = 0; } keep(); paintBtn(); if (shouldRun()) start(); else stop(); var a = document.getElementById('voiceAsk'); if (a && (k === 'on')) a.remove(); }
 
   /* first-time card: only after sign-in, only once */
@@ -1029,14 +1142,37 @@
     });
   }
 
-  btn.addEventListener('click', function () {
+  function micClick() {
     if (!SR) { EV.toast('Voice control needs Chrome, Edge or Safari.'); return; }
     if (!ST.profile) return;
     if (!P.on) { P.asked = 0; ask(); return; }
     if (blocked) { blocked = false; fails = 0; }
     if (wantCommand) { endCommand(); bub.classList.remove('show'); return; }
     beginCommand(false);
-  });
+  }
+  btn.addEventListener('click', micClick);
+  /* ---- the microphone is always within reach ----
+     The Study workspace and the paper viewer cover the top bar, so each gets its own 🎙 in its header. Any other
+     screen that covers the top bar gets a small floating one. If the Knovo panel is closed by mistake, one press
+     (or "Hey Knovo") brings it back. */
+  function micButton(id, cls) { var b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'voiceMic' + (cls ? ' ' + cls : ''); b.innerHTML = '🎙'; b.setAttribute('aria-label', 'Voice control: talk to Knovo'); b.addEventListener('click', function (e) { e.stopPropagation(); micClick(); }); return b; }
+  var floatMic = micButton('voiceFloat', 'float'); floatMic.hidden = true; document.body.appendChild(floatMic);
+  function placeMics() {
+    try {
+      var ws = document.getElementById('wsClose'); if (ws && !document.getElementById('wsMic')) ws.parentNode.insertBefore(micButton('wsMic'), ws);
+      var pv = document.getElementById('pvX'); if (pv && !document.getElementById('pvMic')) pv.parentNode.insertBefore(micButton('pvMic'), pv);
+      /* is the top-bar microphone hidden behind something that has no microphone of its own? */
+      var show = false;
+      if (SR && ST.profile && !(EV.wsIsOpen && EV.wsIsOpen()) && !document.body.classList.contains('pvOpen')) {
+        var r = btn.getBoundingClientRect();
+        if (!r.width || r.bottom < 0 || r.top > innerHeight) show = true;
+        else { var top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); show = !!top && top !== btn && !btn.contains(top) && !top.closest('#drawer,#drawerScrim,.scrim,.sheet,.modal,#bellDrop,#voiceAsk,#voiceBubble,#voiceTalk,#calcPopup'); }
+      }
+      floatMic.hidden = !show;
+    } catch (e) { }
+    paintBtn();
+  }
+  setInterval(placeMics, 900); document.addEventListener('ev-ws-open', function () { setTimeout(placeMics, 60); });
   document.addEventListener('selectionchange', function () { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s.length > 1) lastSel = { t: s, at: Date.now() }; });
   document.addEventListener('visibilitychange', function () { if (shouldRun()) start(); else stop(); });
 

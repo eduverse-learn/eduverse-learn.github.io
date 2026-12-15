@@ -257,7 +257,7 @@ function saveNow(){
 }
 function loadWork(){
   var o=readStore(),d=o.docs&&o.docs[S.path];PG=(d&&d.pages&&d.pages.length)?d.pages:[[]];pageIdx=0;
-  TY=(d&&d.typed&&Array.isArray(d.typed.b))?d.typed:tyNew();dirty=false;TYR=[];
+  TY=(d&&d.typed&&Array.isArray(d.typed.b))?d.typed:tyNew();dirty=false;TYR=[];TYS=null;
   $('#shSaved',root).textContent=d?'Restored your saved working':'';go(0);
 }
 /* ---- PDF writer: one JPEG page per sheet page ---- */
@@ -325,7 +325,7 @@ function sessionsMenu(){
    a centred title, black headings, text in the chosen pen colour, bullets, highlights and sticky notes.
    They are added by voice (voice.js, "Hey Knovo, start writing") or with the typing row above the sheet,
    are saved with the rest of the working, and print in "Save as PDF". Freehand ink is drawn on top of them. */
-var TY=null,TYR=[]; /* TYR: lines taken off, so "put it back" can return them */
+var TY=null,TYS=null,TYR=[]; /* TYS: the lines as they were before the last big erase, so it can be undone */ /* TYR: lines taken off, so "put it back" can return them */
 var TYC={black:'#1a1a1a',blue:'#1f4fd0',red:'#c62828',green:'#0e7a45',purple:'#6a35c9',orange:'#c45a00',pink:'#c2256e'};
 var HLC={yellow:'#ffe24a',green:'#9df0b4',pink:'#ffb3cf',blue:'#a9d3ff',orange:'#ffc98a',purple:'#d7c0ff'};
 var BUL={dot:'•',default:'•',normal:'•',round:'•',star:'★',stars:'★',circle:'○',circles:'○',circular:'○',dash:'–',dashes:'–',arrow:'→',arrows:'→',tick:'✓',ticks:'✓',square:'▪',squares:'▪',number:'#',numbers:'#',numbered:'#'};
@@ -478,7 +478,7 @@ EV.wsTypist={
     if(!this.ready())return false;var k=({title:'title',h:'h',heading:'h',p:'p',text:'p',li:'li',bullet:'li',note:'note',sp:'sp',pb:'pb'})[kind]||'p';
     var b={k:k};if(k!=='sp'&&k!=='pb'){b.x=tyTidy(text,k);if(!b.x)return false;if(k==='p'||k==='li'){b.c=TY.pen;if(TY.bold)b.bd=1;if(TY.italic)b.it=1;if(TY.under)b.ul=1;}if(k==='li')b.b=TY.bul;}
     if(TY.b.length>=TYMAX){EV.toast('This notes sheet is full. Start a new set of notes for more.');return false;}
-    TY.b.push(b);TYR.length=0;this.show();tyChanged(TY.b.length-1);return true;},
+    TY.b.push(b);TYR.length=0;TYS=null;this.show();tyChanged(TY.b.length-1);return true;},
   pen:function(name){if(!this.ready()||!TYC[name])return false;TY.pen=TYC[name];queueSave();return true;},
   /* black headings are the default; "make the heading red" recolours the last one */
   colourLast:function(name){if(!this.ready()||!TYC[name])return false;for(var i=TY.b.length-1;i>=0;i--)if(TY.b[i].x){TY.b[i].c=TYC[name];tyChanged(i);return true;}return false;},
@@ -492,7 +492,9 @@ EV.wsTypist={
     if(best<0)return false;if(c)TY.b[best].hl=c;else delete TY.b[best].hl;tyChanged(best);return TY.b[best].x;},
   undo:function(){if(!this.ready()||!TY.b.length)return false;var b=TY.b.pop();TYR.push({i:TY.b.length,b:b});tyChanged();return b.x||true;},
   /* "put it back": the line that was just removed returns to where it was */
-  redo:function(){if(!this.ready()||!TYR.length)return false;var r=TYR.pop(),at=Math.min(r.i,TY.b.length);TY.b.splice(at,0,r.b);tyChanged(at);return r.b.x||true;},
+  redo:function(){if(!this.ready())return false;
+    if(TYS){TY.b=JSON.parse(TYS);TYS=null;TYR=[];tyChanged();return 'everything that was erased';} /* a big erase comes back whole */
+    if(!TYR.length)return false;var r=TYR.pop(),at=Math.min(r.i,TY.b.length);TY.b.splice(at,0,r.b);tyChanged(at);return r.b.x||true;},
   /* "delete line 3", "delete the line about osmosis" */
   remove:function(which){if(!this.ready())return false;var idx=this._pick(which||'last');if(!idx.length)return false;var b=TY.b.splice(idx[0],1)[0];TYR.push({i:idx[0],b:b});tyChanged(Math.max(0,idx[0]-1));return b.x||true;},
   /* "move it up" / "move it down": one place, past blank lines */
@@ -514,6 +516,8 @@ EV.wsTypist={
     if(which==='all')return lines;
     if(which==='first')return lines.length?[lines[0]]:[];
     if(which&&typeof which==='object'){
+      if(which.kind){var kk=which.kind;lines=lines.filter(function(li){return TY.b[li].k===kk;});}
+      if(which.last)return lines.slice(-which.last); /* "the last three lines" */
       if(which.n){var k=which.n>0?which.n-1:lines.length+which.n;return lines[k]!=null?[lines[k]]:[];}
       if(which.words){var ws=String(which.words).toLowerCase().split(/[^a-z0-9\u00c0-\uffff]+/).filter(function(x){return x.length>1;}),best=-1,bs=0;
         lines.forEach(function(li){var t=TY.b[li].x.toLowerCase(),sc=0;ws.forEach(function(x){if(t.indexOf(x)>=0)sc++;});if(sc&&sc>=bs){bs=sc;best=li;}}); /* the latest of the best matches */
@@ -543,6 +547,7 @@ EV.wsTypist={
     tyChanged(idx[idx.length-1]);return first||true;},
   /* "change it to …": new words for the last line, its style kept */
   replaceLast:function(text){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length)return false;var b=TY.b[idx[0]],x=tyTidy(text,b.k==='li'?'li':b.k);if(!x)return false;b.x=x;tyChanged(idx[0]);return x;},
+  lastKind:function(){if(!TY)return '';for(var i=TY.b.length-1;i>=0;i--)if(TY.b[i].x)return TY.b[i].k;return '';},
   hasTitle:function(){return !!(TY&&TY.b.some(function(b){return b.k==='title';}));},
   /* "capitalise the word london", "all caps nato": one word in the last few lines. mode: cap | upper | lower */
   wordCase:function(word,mode){if(!this.ready()||!word)return false;var re=new RegExp('(^|[^A-Za-z0-9])('+String(word).replace(/[^A-Za-z0-9-]/g,'')+')(?![A-Za-z0-9])','i'),seen=0;
@@ -550,9 +555,33 @@ EV.wsTypist={
       var at=b.x.toLowerCase().lastIndexOf(m[2].toLowerCase()),w=b.x.substr(at,m[2].length),nw=mode==='upper'?w.toUpperCase():mode==='lower'?w.toLowerCase():w.charAt(0).toUpperCase()+w.slice(1);
       b.x=b.x.slice(0,at)+nw+b.x.slice(at+w.length);tyChanged(i);return nw;}
     return false;},
+  /* "change the title to …", "change line 2 to …": new words for a chosen line, its style kept */
+  replaceAt:function(which,text){if(!this.ready())return false;var idx=this._pick(which||'last');if(!idx.length)return false;var b=TY.b[idx[idx.length-1]],x=tyTidy(text,b.k==='li'?'li':b.k);if(!x)return false;b.x=x;tyChanged(idx[idx.length-1]);return x;},
+  /* "add … to the end of it": more words on the last line */
+  appendLast:function(text){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length)return false;var b=TY.b[idx[0]],add=String(text||'').replace(/\s+/g,' ').trim();if(!add)return false;
+    b.x=(b.x.replace(/[.]+$/,'')+' '+add).slice(0,900);if(b.k==='p'&&/[A-Za-z0-9)\]]$/.test(b.x))b.x+='.';tyChanged(idx[0]);return b.x;},
+  /* "write that again": the last line once more */
+  repeatLast:function(){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length||TY.b.length>=TYMAX)return false;TY.b.push(JSON.parse(JSON.stringify(TY.b[idx[0]])));tyChanged(TY.b.length-1);return TY.b[idx[0]].x;},
   /* "bold on" / "bold off": the lines written from now on */
   bold:function(on){if(!this.ready())return false;TY.bold=on?1:0;queueSave();return true;},
-  clear:function(){if(!this.ready())return false;TY.b=[];tyChanged();return true;},
+  clear:function(){if(!this.ready())return false;TYS=JSON.stringify(TY.b);TY.b=[];tyChanged();return true;},
+  /* "erase everything except the title": keep the title (and the headings too when keep is 'h'); returns how many lines went */
+  clearExcept:function(keep){if(!this.ready())return 0;var before=TY.b.length,snap=JSON.stringify(TY.b),first=TY.b.filter(function(x){return x.x&&x.k!=='meta';})[0];
+    TY.b=TY.b.filter(function(b){return b.k==='title'||(keep==='h'&&b.k==='h')||(keep==='first'&&b===first);});
+    var gone=before-TY.b.length;if(gone){TYS=snap;tyChanged(0);}return gone;},
+  /* "erase the bullet points": the list written last (scope 'last'), or every line of that kind ('all') */
+  removeKind:function(kind,scope){if(!this.ready())return 0;var snap=JSON.stringify(TY.b),gone=0,i;
+    if(scope==='all'){var keep=TY.b.filter(function(b){return b.k!==kind;});gone=TY.b.length-keep.length;TY.b=keep;}
+    else{for(i=TY.b.length-1;i>=0&&TY.b[i].k!==kind;i--){} /* the last line of that kind, then back over its group */
+      for(;i>=0&&(TY.b[i].k===kind||TY.b[i].k==='sp');i--){if(TY.b[i].k===kind)gone++;TY.b.splice(i,1);}}
+    if(gone){TYS=snap;tyChanged();}return gone;},
+  /* "erase the last three lines" */
+  removeLast:function(count){if(!this.ready())return 0;var snap=JSON.stringify(TY.b),gone=0;
+    for(var i=TY.b.length-1;i>=0&&gone<count;i--){if(TY.b[i].k==='meta')continue;if(TY.b[i].x)gone++;TY.b.splice(i,1);}
+    if(gone){TYS=snap;tyChanged();}return gone;},
+  /* several points at once: "number one theory, number two advantages" */
+  addList:function(items,numbered){if(!this.ready())return 0;var self=this,c=0,old=TY.bul;if(numbered)TY.bul='#';
+    items.forEach(function(x){if(self.add('li',x))c++;});TY.bul=old;if(c)queueSave();return c;},
   count:function(){return TY?TY.b.length:0;},
   state:function(){return TY?{lines:TY.b.length,pen:TY.pen,bullet:TY.bul}:null;},
   savePdf:function(){if(this.ready())savePdf();},

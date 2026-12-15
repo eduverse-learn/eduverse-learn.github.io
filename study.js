@@ -417,7 +417,7 @@ function expClick(e) {
 }
 
 /* ------------------------------------------------------------------ the page ------------------------------------------------------------------ */
-var SECS = [['recordings', '🎙', 'Recordings', 'Record or upload a lesson. Knovo writes the notes.'], ['notes', '✍', 'Notes', 'Write, paste or dictate your own notes, or let Knovo write them.'], ['experiments', '🧪', 'Experiments', 'Design your own practical and share it.']];
+var SECS = [['recordings', '🎙', 'Recordings', 'Record or upload a lesson. Knovo writes the notes.'], ['notes', '✍', 'Workspace', 'Your place to write: a blank page, your own text, or notes Knovo writes for you. Type, draw or dictate.'], ['experiments', '🧪', 'Experiments', 'Design your own practical and share it.']];
 function counts() { var l = N() ? N().list() : [], r = l.filter(function (n) { return n.src === 'recording'; }).length, Lb = LAB(); return { recordings: r, notes: l.length - r, experiments: Lb && Lb.mine ? Lb.mine().length : 0 }; }
 function navHTML(sec) { var c = counts(); return SECS.map(function (x) { return '<a href="#study-' + x[0] + '" class="' + (x[0] === sec ? 'on' : '') + '"' + (x[0] === sec ? ' aria-current="page"' : '') + ' data-sec="' + x[0] + '"><span class="ic" aria-hidden="true">' + x[1] + '</span><b>' + x[2] + '</b><i>' + c[x[0]] + '</i></a>'; }).join(''); }
 /* on the Notes and Experiments sections: a line that says a recording is being written up, or is ready */
@@ -433,7 +433,7 @@ V.study = function (el, r) {
   if (!sec) sec = /^(recordings|notes|experiments)$/.test(saved) ? saved : 'recordings';
   try { localStorage.setItem('ev_study_sec', sec); } catch (e) { }
   var S3 = SECS.filter(function (x) { return x[0] === sec; })[0];
-  var h = '<div class="in page saPage"><div class="pageHead"><span class="eyebrow"><b>📒 Your own space</b></span><h1>Study area</h1><p class="sub">Three places, each with its own history: notes from your lesson recordings, the notes you write, and the experiments you design.</p></div>' +
+  var h = '<div class="in page saPage"><div class="pageHead"><span class="eyebrow"><b>📒 Your own space</b></span><h1>Study area</h1><p class="sub">Three places, each with its own history: Recordings turns a lesson into notes, Workspace is where you write, and Experiments is for practicals you design.</p></div>' +
     '<nav class="saNav" id="saNav" aria-label="Sections of the Study area">' + navHTML(sec) + '</nav><p class="saLead">' + esc(S3[3]) + '</p>';
   if (sec === 'recordings') h += '<section class="saCard hero" id="saRec" aria-live="polite"></section>' +
     '<div class="saH"><h2>Your recording notes</h2><span>Every set of notes Knovo has written from a recording. Saved on this device.</span></div><div class="saList" id="saNotes" data-kind="rec"></div>';
