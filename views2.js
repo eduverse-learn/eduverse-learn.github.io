@@ -295,7 +295,7 @@ V.store=function(el,r){
     tile('#papers','📄','Past papers','Topical past papers, subject by subject.','')+
     tile('#store-labs','🧪','Labs plans','Every lab is free. A plan lets you add your own past papers without a limit.','labs')+
     tile('#store-classrooms','🎓','Classrooms','Full courses from teachers: notes, recordings and workshops.','classrooms')+
-    tile('#store-notes','📚','Revision books','Short revision books with a one-page cheat sheet, sold subject by subject. From '+EV.money(2)+'.','notes')+
+    tile('#store-notes','📚','Revision books','Short revision books with a one-page cheat sheet, sold subject by subject. From '+EV.money(Math.min.apply(null,SP.map(function(p){return p.each;}).concat(SP.length?[]:[2.59])))+'.','notes')+
     tile('#store-basket','🛒','Your basket',n?n+' item'+(n===1?'':'s')+' · '+EV.money(EV.cartNet()):'Nothing in it yet.','basket')+'</div>';
   if(sec==='knovo')h+='<h2 class="h2" style="margin-top:30px;font-size:1.5rem">✦ Knovo plans</h2><p class="sub">1 credit = 1 Knovo message. A Live Lesson costs 10 credits, an image 3, and notes from a recording 3 for every 5 minutes after the free hour each day. Prices are in US dollars. Knovo Free (20 credits, refilled 5 hours after you start using them) needs no purchase.</p><div class="stList">'+PLANS.map(item).join('')+'</div><div class="row" style="margin-top:14px"><button class="btn sm" type="button" data-plans>Compare the plans</button></div>';
   var LABP=(window.EVLab&&EVLab.PLANS)||[];
