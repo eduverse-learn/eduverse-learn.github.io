@@ -110,14 +110,21 @@
     if (words.length < 3 || hit / words.length < 0.6) return txt; /* mostly the student's own words: leave them alone */
     return keep.join(' ');
   }
-  function say(t, force) {
-    if (dict && !force) return; /* the typist writes in silence */
+  function say(t, force, ask) {
+    if (dict && !force && !ask) return; /* the typist writes in silence, except when it asks you something */
     if ((!P.speak && !force) || !synth || !t) return;
     try { synth.cancel(); var u = new SpeechSynthesisUtterance(t), vc = pickVoice(); u.lang = 'en-GB'; if (vc) { try { u.voice = vc; u.lang = vc.lang; } catch (e) { } } u.rate = 1.03; quietUntil = Date.now() + Math.min(5000, 500 + t.length * 70);
       var set = {}; norm(t).split(' ').forEach(function (w) { if (w) set[w] = 1; }); spoke = { set: set, at: Date.now() + Math.max(4000, t.length * 90) }; /* until it has finished speaking */
       u.onend = u.onerror = function () { quietUntil = Date.now() + 300; spoke.at = Date.now(); }; synth.speak(u); setTimeout(function () { try { if (!synth.speaking && !synth.pending) quietUntil = Math.min(quietUntil, Date.now()); } catch (e) { } }, 450); } catch (e) { }
   }
-  function done(heard, what, speak) { var h = '<span class="h">Heard: “' + esc(heard) + '”</span>' + what; if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h, pending ? 30000 : (what.length > 220 ? 12000 : 4200)); say(speak || ''); }
+  /* the question in a reply, said aloud: "Did you mean to delete the last line?" */
+  function qSpeech(what) {
+    var t = String(what || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/[“”]/g, '').replace(/\s+/g, ' ').trim();
+    var qs = (t.match(/[^.?!]*\?/g) || []).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 8 && x.length <= 170; });
+    return qs.slice(-2).join(' ');
+  }
+  function done(heard, what, speak, ask) { var h = '<span class="h">Heard: “' + esc(heard) + '”</span>' + what; if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h, pending ? 30000 : (what.length > 220 ? 12000 : 4200));
+    var sp = speak || '', isAsk = false; if (ask) { sp = ask; isAsk = true; } else if (!sp) { var q = qSpeech(what); if (q) { sp = q; isAsk = true; } } say(sp, false, isAsk); }
   /* where the student is right now, in words: for Knovo, for the panel and for "where am I?" */
   var TABN = { overview: 'overview', notes: 'notes', library: 'practice', topics: 'topics', cards: 'flashcards', technique: 'exam technique', tools: 'study tools', classroom: 'classroom' };
   function where() {
@@ -304,7 +311,7 @@
   }
   function go(hash) { try { if (pending && pending.typist) pending = null; if (EV.wsIsOpen && EV.wsIsOpen()) { noteRes('ws'); dict = false; EV.closeWorkspace(); } EV.closePair && EV.closePair(); } catch (e) { } if (location.hash === hash) EV.render(); else location.hash = hash; window.scrollTo(0, 0); }
   function selection() { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s) return s; return Date.now() - lastSel.at < 90000 ? lastSel.t : ''; }
-  var TYHELP = '<b>Typist: things you can say</b><ul><li><b>Write:</b> just speak. “Title …”, “heading …”, “bullet …”, “sticky note …”, “new line”, “new page”, “write the date”.</li><li><b>Marks:</b> “comma”, “full stop”, “question mark”, “open bracket … close bracket”, “quote … unquote”, “capital A”, “NATO in capitals”, “x squared”.</li><li><b>Style:</b> “make it bold”, “make it a heading”, “make it red”, “underline it”, “centre it”, “highlight it”, “all caps”, “bold on / off”, “bullets on / off”, “numbered list”.</li><li><b>Any line:</b> “make line 2 bold”, “delete the first line”, “make the line about osmosis red”, “move it up”.</li><li><b>Lists:</b> “bullet points”, then each point; or “three bullet points” and then “in the first one write …”, “second is …”; or all at once: “number one theory, number two advantages”.</li><li><b>Long answers:</b> “long answer” keeps your sentences in one paragraph; “new paragraph”; “line by line” to go back. “Question 1 …”, “answer”, “part a …”.</li><li><b>Fix:</b> “delete that”, “put it back”, “change it to …”, “delete the last word”, “change divide to multiply”, “join that”, “capitalise the word london”.</li><li><b>Take your time:</b> “wait” or “let me think” and I keep waiting; a short pause then “and …” or “because …” carries on the same sentence.</li><li><b>Erase:</b> “erase the bullet points”, “erase the last two lines”, “erase everything except the title”, “erase everything”.</li><li><b>Check:</b> “read it back”, “read my notes”, “how many words”, “page 2”.</li><li><b>Finish:</b> “save as PDF”, “copy my notes”, “rename it to …”, “stop writing”.</li><li><b>Start and come back:</b> “open a new workspace” (I ask for the title first); if the typist closes by mistake, say “Hey Knovo” or “carry on writing” and I pick up where you stopped.</li></ul>';
+  var TYHELP = '<b>Typist: things you can say</b><ul><li><b>Write:</b> just speak. “Title …”, “heading …”, “bullet …”, “sticky note …”, “new line”, “new page”, “write the date”.</li><li><b>Marks:</b> “comma”, “full stop”, “question mark”, “open bracket … close bracket”, “quote … unquote”, “capital A”, “NATO in capitals”, “x squared”.</li><li><b>Style:</b> “make it bold”, “make it a heading”, “make it red”, “underline it”, “centre it”, “highlight it”, “all caps”, “bold on / off”, “bullets on / off”, “numbered list”.</li><li><b>Any line:</b> “make line 2 bold”, “delete the first line”, “make the line about osmosis red”, “move it up”.</li><li><b>Lists:</b> “bullet points”, then each point; or “three bullet points” and then “in the first one write …”, “second is …”; or all at once: “number one theory, number two advantages”.</li><li><b>Long answers:</b> “long answer” keeps your sentences in one paragraph; “new paragraph”; “line by line” to go back. “Question 1 …”, “answer”, “part a …”.</li><li><b>Fix:</b> “delete that”, “put it back”, “change it to …”, “delete the last word”, “change divide to multiply”, “join that”, “capitalise the word london”.</li><li><b>Take your time:</b> “wait” or “let me think” and I keep waiting; a short pause then “and …” or “because …” carries on the same sentence.</li><li><b>Erase:</b> “erase the bullet points”, “erase the last two lines”, “erase everything except the title”, “erase everything”.</li><li><b>Check:</b> “read it back”, “read my notes”, “how many words”, “page 2”.</li><li><b>Pages and the middle:</b> “previous page”, “go to page 2” (new lines then go at the end of that page), “after theory add advantage”, “write after the heading”, “go to the end”.</li><li><b>Finish:</b> “save as PDF”, “copy my notes”, “rename it to …”, “stop writing”.</li><li><b>Start and come back:</b> “open a new workspace” (I ask for the title first); if the typist closes by mistake, say “Hey Knovo” or “carry on writing” and I pick up where you stopped.</li></ul>';
   var HELP = '<b>Things you can say</b><ul><li>“Take me to the Store” · “Open my dashboard” · “Go to the labs”</li><li>“Open Accounting A Level past papers” · “Physics notes” · “Chemistry flashcards”</li><li>“Start Physics mock paper 1” · “Open the pendulum experiment”</li><li>“Open the calculator” · “Go back” · “Scroll down” · “Open settings”</li><li>Select some text, then “What does this mean?” · In the Workspace: “Use the box”, mark a part, “What does this mean?”</li><li>Ask a question: “What is diffusion?” · “Why is the sky blue?” (a short spoken answer, no credits)</li><li>“Open chapter 3 of Physics” · “Section 2” · “Next chapter” · “The chapter on kinematics”</li><li><b>Workspace:</b> on a page with a PDF, “Open this in the workspace” (side by side) · “Page 12” · “Next page” · “Contents” · “Find osmosis” · “Paper only” · “Just notes” · “Go back”</li><li>“Take me to the Study area” for your own notes, notes from a recording and your experiments</li><li>“Where am I?” · “Don’t speak” / “Speak again”</li><li><b>Typist:</b> “Open the workspace for Chemistry”, “Start writing”, then “title …”, “heading …”, “bullet …”, “use black”, “use star bullets”, “highlight this in yellow”, “sticky note …”, “make notes on …”, “undo”, “stop writing”</li><li>Any question: “Define acceleration” is answered from your EduVerse notes, flashcards and formula sheets for free; for Knovo’s AI say “yes” when asked, or start with “Ask Knovo …”</li><li>“Sign me out” · “Stop listening”</li></ul>';
 
 
@@ -444,6 +451,37 @@
     if (/title/.test(str)) return 'title';
     return 'last';
   }
+  /* the pages of the notes sheet, moved by voice: "previous page", "go to page 2", "back a page" */
+  function sheetPage(str, dictMode) {
+    var T = EV.wsTypist, m, what; if (!T || !T.ready() || (EV.wsHasPaper && EV.wsHasPaper())) return '';
+    str = String(str || '');
+    if ((m = /^(?:please |ok |okay |now )*(?:go |turn |flip |move |jump |take me |bring me |show me |show |open )?(?:back |on |over )?(?:to |onto )?(?:the |a )?(first|last|previous|prior|next|following|earlier|later) page(?: of (?:my |the )?(?:notes|sheet|workspace))?$/.exec(str))) what = /prev|prior|earlier/.test(m[1]) ? 'prev' : /next|following|later/.test(m[1]) ? 'next' : /first/.test(m[1]) ? 'first' : 'last';
+    else if (/^(?:please |ok |okay |now )*(?:go |turn |flip |move )?(?:back|backwards?) (?:one |a )?page$|^page (?:back|backwards?)$/.test(str)) what = 'prev';
+    else if (/^(?:please |ok |okay |now )*(?:go |turn |flip |move )?(?:forward|forwards|on) (?:one |a )?page$|^page (?:forward|forwards)$/.test(str)) what = 'next';
+    else if ((m = new RegExp('^(?:please |ok |okay |now )*(?:go |turn |flip |move |jump |take me |show me |show |open )?(?:to )?(?:the )?page (?:number |no )?(' + NUMW + ')(?: of (?:my |the )?(?:notes|sheet|workspace))?$').exec(str))) what = NW[m[1]] || parseInt(m[1], 10);
+    else return '';
+    var st = T.stats() || {}, pg;
+    if (what === 'next' && st.page >= st.pages) return dictMode ? '' : 'You are on the last page of your notes.';
+    if (what === 'prev' && st.page <= 1) return 'You are already on the first page.';
+    pg = T.page(what);
+    if (!pg || !pg.page) return 'Your notes have ' + ((pg && pg.total) || 1) + ' page' + (pg && pg.total > 1 ? 's' : '') + '.';
+    return '<b>Page ' + pg.page + '</b> of ' + pg.total + (pg.mid ? '. <b>New lines will now be added at the end of this page.</b> <span class="h">Say “go to the end” to write at the bottom of your notes again.</span>' : '.');
+  }
+  /* "bullet point theory", "the heading costs", "line 3", "the last point": which line of the notes is meant */
+  function refStructured(x) { return /^(?:(?:the|that|this|my) )*(?:last|previous|latest|final|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th)|title|heading|bullet point|bullet|point|line|sentence|paragraph|this|that|it|above)\b/.test(String(x || '')); }
+  function placeRef(str) {
+    var s = String(str || '').replace(/^(?:(?:the|that|this|my|your) )+/, '').trim(), m; if (!s) return null;
+    if (/^(?:last|previous|latest|final|above|one above|line above|it|this|that)(?: (?:line|point|bullet|bullet point|sentence|one|paragraph|thing|entry|word))?$/.test(s)) return 'last';
+    if (s === 'title') return 'title';
+    if (/^(?:heading|sub ?heading)$/.test(s)) return 'heading';
+    if (/^(?:last|previous|past) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) (?:lines|points|sentences|bullets|ones|things|entries)$/.test(s)) return lineRef('the ' + s);
+    if (new RegExp('^(?:' + ORDW + ') ').test(s) || new RegExp('\\b(?:line|point|bullet point|bullet|heading) (?:number |no )?(?:' + NUMW + ')$').test(s) || /^(?:second last|second to last|last but one|next to last) /.test(s)) return lineRef(s);
+    if ((m = /^(?:bullet point|bullet|point|list item|item)s? (.+)$/.exec(s))) return { words: m[1], kind: 'li' };
+    if ((m = /^(?:heading|sub ?heading) (.+)$/.exec(s))) return { words: m[1], kind: 'h' };
+    if ((m = /^(?:line|sentence|paragraph|part|text) (?:about |on |with |that says |saying |which says |containing |mentioning |starting with |that starts with |called |named |reading )?(.+)$/.exec(s))) return { words: m[1] };
+    return { words: s };
+  }
+  var STRAYBAD = /^(to|you|we|i|they|he|she|it|can|could|will|would|should|must|may|might|if|when|how|why|what|do|does|did|is|are|was|were|not|never|always|also|just|the|a|an|my|your|our|their|this|that|these|those|student|students|teacher|teachers|user|users|people|click|press|use|type|write|say)$/;
   function words0(x) { return String(x).split(' ').filter(Boolean).length; }
   function lineName(w, did) { return w === 'all' ? 'everything' : w === 'heading' ? 'the heading' : w === 'title' ? 'the title' : w && w.last ? 'the last ' + w.last + ' lines' : '“' + String(did).slice(0, 40) + '”'; }
   function styleCommand(t) {
@@ -557,6 +595,11 @@
     if (new RegExp('^(?:' + ERASE + '|undo|redo|make|change|move|bold|underline|highlight|put it back|bring it back|join|read)\\b').test(t)) t = t.replace(/(?: (?:na|naa|yaar|yar|bro|bhai|buddy|man|dude|mate|sir|miss|maam|teacher|pls|plz|thanks|thank you|ok|okay|right|quickly|fast|for me|will you|would you|can you|eh|lah|abeg|jare|innit|though|then|only|itself))+$/, '');
     var tr = repair(t); /* "alarm this line" was "remove this line" */
     if (tr !== t) { var Hr = H; for (var ri = 0; ri < REPAIR.length; ri++) { var rx = new RegExp(REPAIR[ri][0].source, 'i'); if (rx.test(Hr)) { Hr = Hr.replace(rx, REPAIR[ri][1]); break; } } H = norm(Hr) === tr ? Hr : tr; t = tr; }
+    /* "delete the last line, last three lines": said twice while changing its mind: the later one counts */
+    t = t.replace(new RegExp('^(' + ERASE + '(?: the)?) last (?:line|one|point|sentence|bullet),? (?:the )?(last (?:' + NUMW + ') (?:lines|points|sentences|bullets|ones|things))$'), '$1 $2');
+    /* "last client delete the last line": a few stray words, then a clear instruction */
+    var tx = new RegExp('^((?:[a-z]+ ){1,3})((?:delete|erase|remove|scratch|rub out) (?:the |that |this )?(?:last |previous |first )?(?:(?:' + NUMW + ') )?(?:lines?|points?|bullets?|bullet points?|sentences?|words?|headings?))(?: please)?$').exec(t);
+    if (tx && T.count() && !tx[1].trim().split(' ').some(function (w) { return STRAYBAD.test(w); })) { t = tx[2]; H = t; }
     /* "rub that out", "cross it out", "wipe everything off": the two halves of the verb are put together */
     t = t.replace(/\b(?:rub|wipe|cross|scratch|strike|blot|cut|take|chuck|throw|bin|clean|scrub|knock|leave|miss|drop) (it|that|this|them|everything|all|all of it|all of this|it all|the last (?:line|one|point|sentence)|that (?:line|point|one)|the (?:bullet points|bullets|points|headings|title|heading)) (?:out|off|away)\b/, 'erase $1');
     if (lead.test(t)) { t = t.replace(lead, ''); H = H.replace(/^(?:(?:and then|and also|and now|and|then|now|next up|after that|after this|under that|under it|below that|below it|underneath that|underneath|beneath that|also|ok so|okay so|so now|so|oops|whoops|oh no|oh|ah|sorry|wrong|wait|no no|no|actually|hang on|my bad|my mistake|i mean|kindly|quickly|ok|okay|alright|hey|listen)[\s,.!]+)+/i, ''); }
@@ -572,7 +615,7 @@
     if (/^(?:is|are) (?:it|this|that|they|my notes|the notes|my work|everything) (?:being )?saved$|^(?:did|do|will|have) you (?:save|saved|keep|kept) (?:it|this|that|them|my notes|the notes)$|^where (?:is|are) (?:it|this|they|my notes|the notes) saved$|^(?:will|would) (?:it|this|my notes) be (?:saved|lost|there)(?: later| tomorrow)?$|^(?:do|will) i lose (?:it|this|my notes)$/.test(t)) t = 'save';
     if (new RegExp('^' + ERASE + ' (?:it|that|this|that one|this one|the last one|that bit|that part|that thing|it out|that out|it off|that off)$').test(t)) t = 'delete that';
     function rest(re) { return spoken(H.replace(re, '')); }
-    function ok(msg) { done(heard, msg, ''); return true; }
+    function ok(msg, askText) { done(heard, msg, '', askText); return true; }
     if (/^(start|begin|resume|continue|commence|keep) (writing|typing|dictation|dictating|taking notes|noting|notes|the notes|note taking|transcribing|scribing|listening and (writing|typing))|^(take|write|type|note|jot|copy|transcribe) (notes|dictation|this down|it down|that down|down what i say|what i say|what i am saying|everything i say|my words|as i speak|while i speak)$|typist (mode|on)|be my (typist|scribe|writer|secretary|note taker)|^dictation( on| mode)?$|^(write|type) (what i say|for me)|^(write|type|typing|writing|you write|you type|(i (will )?)?(speak|dictate|talk|say it)( and)? you (write|type))$/.test(t)) { typistOn(heard); return true; }
     if (synth && synth.speaking && /^(stop|stop reading|stop it|stop now|quiet|enough|shush|ok stop|okay stop|thats enough|that is enough)$/.test(t.replace(/[’']/g, ''))) { try { synth.cancel(); } catch (e) { } return ok('<b>Stopped reading.</b>'); }
     if (/^(stop|end|finish|pause|quit|halt|cease|no more) (writing|typing|dictation|dictating|taking notes|noting|notes|the notes|the typist|typist|transcribing)|^(that is all|thats all|that will be all|done writing|done typing|done dictating|finished writing|dictation off|typist off|enough writing|pens? down|pause|done|i am done|im done|we are done|all done|its done|it is done|ok done|okay done|finish|finished|i am finished|im finished|thats it|that is it|ok thats it|completed|complete|stop|stop it|stop now|ok stop|okay stop|stop here|enough|thats enough|that is enough|bas|khatam|the end|end it|end here|over|i have finished|ive finished|nothing more|no more|that is everything|thats everything)$/.test(t)) { noteRes('said'); dict = false; paintTalk(); return ok('<b>Typist off.</b> Your notes are saved on this device. <span class="h">Say “carry on writing” to pick up where you stopped.</span>'); }
@@ -614,6 +657,28 @@
     if (/^(read (it|that|this) (back|out|aloud|out loud)( to me)?|read|read it|read this|read out|read it for me|read me that|read me the last line|tell me what (you|i) wrote|what have you written|what did you (get|hear)|read (back |out )?(the |my )?(last|previous) (line|sentence|point|one|bit)( back| out)?|read that|what did (you|i) (just )?(write|say|type|put)|say it back|repeat (that|it)|what was the last (line|thing))$/.test(t)) { var rl = T.read('last'); if (!rl) return ok('There is nothing written yet.'); done(heard, '<span class="h">The last line</span>' + esc(rl), ''); say(rl, true); return true; }
     if (/^(read (me )?(everything|it all|all of it|the whole (thing|page|lot)|my notes|the notes|all my notes|these notes|what i (have )?(wrote|written))( back| out| aloud| out loud| to me)*|read (out|back) (my|the|these) notes|read (it|them) all( back| out)?)$/.test(t)) { var ra = T.read('all'); if (!ra) return ok('There is nothing written yet.'); done(heard, '<b>Reading your notes.</b> Say “stop” to end it.', ''); say(ra.slice(0, 1800), true); return true; }
     if (/^how (many|much) (lines|words|pages|points)( are there| have i (written|got|done)| do i have| is that)?$|^how (much|many) have i (written|done)$|^(word|line|page) count$|^count (the |my )?(words|lines|pages)$/.test(t)) { var sx = T.stats(); return ok('<b>' + sx.lines + ' line' + (sx.lines === 1 ? '' : 's') + '</b>, ' + sx.words + ' word' + (sx.words === 1 ? '' : 's') + ', on ' + sx.pages + ' page' + (sx.pages === 1 ? '' : 's') + '. You are on page ' + sx.page + '.'); }
+    /* ---- writing in the middle: page moves, "after theory add advantage", "carry on after the heading", "go to the end" ---- */
+    if ((m = /^(.+?) (?:and |then |and then )(?:write|add|type|put|insert|continue|carry on|keep writing|start writing|say)(?: there| here| it there| it here| on it)?(?: (.+))?$/.exec(t)) && /\bpage\b/.test(m[1])) { var spc = sheetPage(m[1], dict); if (spc) { if (m[2]) return run((dict ? '' : 'write ') + m[2], viaWake); return ok(spc); } }
+    var spm = sheetPage(t, dict); if (spm) return ok(spm);
+    if (/^(?:please |ok |okay |now |and |then )*(?:(?:go|come|get|move|jump|scroll|take me|back)(?: back)? (?:to |down to )?(?:the )?(?:end|bottom|very end|very bottom)(?: of (?:the |my )?(?:notes|page|sheet|workspace|document))?|(?:write|type|add|continue|carry on|keep writing|start writing|resume)(?: writing| typing| adding)?(?: again)? (?:at|on|to|in|from) (?:the )?(?:end|bottom)(?: of (?:the |my )?(?:notes|page|sheet|workspace|document))?|(?:stop|end|finish|cancel) (?:inserting|the insert|writing in the middle|the cursor)|back to the (?:end|bottom))$/.test(t)) { T.page('last'); T.cursorEnd(); return ok('<b>Writing at the end of your notes.</b> New lines are added at the bottom again.'); }
+    var POSW = '(?:just |right )?(after|below|under|underneath|beneath|following|before|above|on top of|next to|beside)', KINDW = 'bullet point|bullet|point|list item|item|sub ?heading|heading|title|line|sentence|paragraph|sticky note|note|text', ADDW = '(?:make|add|write|put|insert|create|give|type|place|include|enter|draw|keep|set|start|begin)', CONN = '(?:known as|called|named|titled|saying|that says|which says|stating|about|as|reading|with the words|with the word|with)', LEADS = '^(?:please |ok |okay |now |and |then |so )*', PRE2 = '(?: me)?(?: in)?(?: one| another| a| an| the| some)?(?: new| more| next| extra| fresh| separate)?';
+    function kindOf(w) { return !w ? '' : /bullet|point|item/.test(w) ? 'li' : /heading/.test(w) ? 'h' : /title/.test(w) ? 'title' : /note/.test(w) ? 'note' : 'p'; }
+    function putNear(posw, refStr, kindW, text, structured) {
+      var before = /^(before|above|on top of)$/.test(posw), wh = placeRef(refStr), res = wh && text && T.insert(wh, before ? 'before' : 'after', kindOf(kindW), spoken(text));
+      if (res) return ok('<b>Added ' + (before ? 'before' : 'after') + ' “' + esc(String(res.after).slice(0, 40)) + '”:</b> ' + esc(res.x));
+      if (structured && text) return ok('I could not find “' + esc(refStr) + '” to put it ' + posw + ', so <b>nothing was typed</b>. Say “read my notes” to hear your lines.');
+      return null;
+    }
+    if ((m = new RegExp(LEADS + '(?:' + ADDW + ')' + PRE2 + ' (' + KINDW + ') ' + POSW + ' (.+?) ' + CONN + ' (.+)$').exec(t))) { var rc = putNear(m[2], m[3], m[1], m[4], refStructured(m[3])); if (rc !== null) return rc; }
+    if ((m = new RegExp(LEADS + POSW + ' (.+?) (?:then |you |we |i |please |can you |could you |should |can )*' + ADDW + PRE2 + ' (.+)$').exec(t))) {
+      var mk2 = new RegExp('^(?:(' + KINDW + ')(?: |$))?(?:' + CONN + ' )?(.+)$').exec(m[3]);
+      if (mk2) { var ra = putNear(m[1], m[2], mk2[1] || '', mk2[2], refStructured(m[2])); if (ra !== null) return ra; }
+    }
+    if ((m = new RegExp(LEADS + ADDW + PRE2 + ' (?:(' + KINDW + ') )?(?:' + CONN + ' )?(.+) ' + POSW + ' (.+)$').exec(t)) && refStructured(m[4])) { var rb = putNear(m[3], m[4], m[1] || '', m[2], true); if (rb !== null) return rb; }
+    if ((m = new RegExp(LEADS + '(?:continue|carry on|keep writing|keep typing|start writing|start typing|resume|go|move|write|type|add|put the cursor|set the cursor|cursor|start|begin|insert|stay|come)(?: writing| typing| adding| my notes)?(?: again)? (?:right |just )?(after|below|under|underneath|beneath|following|at the end of) (.+?)(?: please)?$').exec(t))) {
+      var cwh = placeRef(m[2]), cst = cwh && T.cursorAfter(cwh);
+      if (cst) return ok('<b>Writing after “' + esc(String(cst === true ? m[2] : cst).slice(0, 40)) + '”.</b> New lines go there. <span class="h">Say “go to the end” to write at the bottom again.</span>');
+    }
     if (/^(?:scroll|go|move|page|take me|come) (?:down|up|to the (?:top|bottom|end|start|beginning)|back up|to (?:top|bottom))(?: a bit| a little| please| of (?:the |my )?(?:page|notes))?$|^(?:top|bottom) of (?:the |my )?(?:page|notes)$/.test(t)) {
       var pgs = T.page(/\b(top|start|beginning)\b/.test(t) ? 'first' : /\b(bottom|end)\b/.test(t) ? 'last' : /\bup\b/.test(t) ? 'prev' : 'next'); return ok(pgs && pgs.page ? '<b>Page ' + pgs.page + '</b> of ' + pgs.total + ' of your notes' : 'Your notes have no more pages that way.');
     }
@@ -794,7 +859,7 @@
       var pm = /^(?:(beside|next to|alongside|by the side of|at the side of|on the (?:right|side)(?: of)?|to the (?:right|side)(?: of)?|near|by)|(?:above|below|under|underneath|over|on top of|after|before|at the (?:top|bottom|end)(?: of)?|here|there))(?: (?:these|those|the|this|that|my|them|it))?(?: (?:points?|bullets?|bullet points?|lines?|list|heading|title|notes?|page|sentence|paragraph))?[\s,.:]*(?:(?:saying|that says|which says|and write|write|with the words?|with|reading|and say)\b[\s:,]*)?/i.exec(nt0);
       if (pm && pm[0].trim()) { sideN = !!pm[1]; nt0 = nt0.slice(pm[0].length).trim(); }
       nt0 = nt0.replace(/^(?:(?:here|there|saying|that says|which says|says|reading|and write|write|with the words?)\b[\s:,]*)+/i, '').trim();
-      if (!nt0.replace(/[.\s]/g, '')) { pending = { note: 1, side: sideN, at: Date.now() }; return ok('<b>A sticky note' + (sideN ? ' beside those lines' : '') + '.</b> What should it say? Say the words now (or “cancel”).'); }
+      if (!nt0.replace(/[.\s]/g, '')) { pending = { note: 1, side: sideN, at: Date.now() }; return ok('<b>A sticky note' + (sideN ? ' beside those lines' : '') + '.</b> What should it say? Say the words now (or “cancel”).', 'What should the sticky note say?'); }
       T.note(spoken(nt0), sideN); return ok('<b>Sticky note</b> added' + (sideN ? ' beside those lines' : ''));
     }
 
@@ -823,14 +888,14 @@
     if (dict && !viaWake) {
       if (/^(?:please |now |and |also |then |ok |okay |no |oh )*(?:erase|delete|rub out|rub off|undo|backspace)\b/.test(t) || (new RegExp('^(?:please |now |and |also |then )*' + ERASE + '\\b').test(t) && /\b(written|wrote|typed|lines?|points?|bullets?|headings?|title|text|notes|words?|sentences?|everything|above|page|you|i told|i said)\b/.test(t)) || /\b(you|u) (have |ve )?(written|wrote|typed)\b|\bwhich i told\b|\b(that|what) i told you\b/.test(t))
       { var lastTxt = T.read('last');
-        if (lastTxt && new RegExp('^(?:please |now |and |also |then |ok |okay |no |oh )*(?:' + ERASE.slice(3, -1) + '|undo|backspace)\\b').test(t)) { pending = { del: 1, at: Date.now() }; return ok('I was not sure what to delete, so <b>nothing was typed</b>. Delete the last line, <b>“' + esc(String(lastTxt).slice(0, 60)) + '”</b>?' + actions('Yes, delete it', 'No, keep it')); }
+        if (lastTxt && new RegExp('^(?:please |now |and |also |then |ok |okay |no |oh )*(?:' + ERASE.slice(3, -1) + '|undo|backspace)\\b').test(t)) { pending = { del: 1, at: Date.now() }; return ok('I was not sure what to delete, so <b>nothing was typed</b>. Delete the last line, <b>“' + esc(String(lastTxt).slice(0, 60)) + '”</b>?' + actions('Yes, delete it', 'No, keep it'), 'I was not sure what to delete. Shall I delete the last line? Say yes or no.'); }
         return ok('That sounded like an instruction, but I did not understand it, so <b>nothing was typed</b>. Try “delete that”, “delete line 2”, “erase the bullet points” or “erase everything except the title”. Say “help” for the full list.'); }
       /* a very short sentence that ends by pointing at a line ("alarm this line") is almost never notes */
       var am = /^(?:[a-z]+ ){1,2}(?:this|that|the last|the|last|previous|that last|this last) (?:line|point|sentence|bullet|heading|title|word|one|paragraph|note|thing)$/.exec(t);
-      if (am && t.split(' ').length <= 5 && T.count() && !/^(read|see|note|learn|remember|study|revise|copy|draw|label|mark|check|explain|define|describe|state|name|use|answer|this|that|it|here|there|is|we|i|you|he|she|they|what|why|how|in|on|at|for|from|to|a|an|the|my|our|and|but|so|because|which|or)\b/.test(t)) { pending = { amb: 1, text: H, at: Date.now() }; return ok('I heard <b>“' + esc(H.slice(0, 50)) + '”</b>. Did you mean <b>delete the last line</b>? <span class="h">You can also say “bold it”, “underline it”, or “type it” if those were your notes.</span>' + actions('Yes, delete it', 'No, type it')); }
+      if (am && t.split(' ').length <= 5 && T.count() && !/^(read|see|note|learn|remember|study|revise|copy|draw|label|mark|check|explain|define|describe|state|name|use|answer|this|that|it|here|there|is|we|i|you|he|she|they|what|why|how|in|on|at|for|from|to|a|an|the|my|our|and|but|so|because|which|or)\b/.test(t)) { pending = { amb: 1, text: H, at: Date.now() }; return ok('I heard <b>“' + esc(H.slice(0, 50)) + '”</b>. Did you mean <b>delete the last line</b>? <span class="h">You can also say “bold it”, “underline it”, or “type it” if those were your notes.</span>' + actions('Yes, delete it', 'No, type it'), 'Did you mean delete the last line? Say yes, or say type it.'); }
       if (T.planned && T.planned() && T.lastKind() === 'li') { var fp = T.fillPoint(planSlot, spoken(capCue(H))); planSlot = 0; if (fp) return ok('<b>Point filled in</b>' + (leftLine(T) || ' <span class="h">all the points are filled</span>')); }
       var said = spoken(capCue(H)), now2 = Date.now(), sameDoc = lastDict.n === T.count() && lastDict.n > 0, first = (norm(said).split(' ')[0] || '');
-      if (dictKind === 'p' && !breakNext && said.indexOf('\n') < 0 && (longMode ? T.lastKind() === 'p' : sameDoc)) {
+      if (dictKind === 'p' && !breakNext && !T.cursorOn() && said.indexOf('\n') < 0 && (longMode ? T.lastKind() === 'p' : sameDoc)) {
         /* a long answer: the next sentence of the same paragraph */
         if (longMode) { var apd = T.appendLast(said, 'sentence'); if (apd) { lastDict = { n: T.count(), at: now2 }; return ok('<b>Written</b> <span class="h">same paragraph · say “new paragraph” for the next</span>'); } }
         /* the speaker paused in the middle of a sentence and carried on with "and …", "because …", "which …" */
@@ -940,6 +1005,7 @@
     if (/(stop|turn off|switch off|disable|deactivate|shut off|kill|end) (listening|voice|the voice|voice control|voice mode|voice commands|the mic|the microphone|your mic|your microphone|yourself)|^stop listening|^(mic|microphone|voice|voice control) off$|^(dont|do not) listen( to me| anymore| any more)?$/.test(t)) { set('on', 0); done(heard, 'Voice control is <b>off</b>. Turn it on again in ☰ → Settings.', 'Voice control is off.'); return true; }
     if (/^(dont|do not|stop|quit|no more) (speak|talk|read|say|reply|answer)(ing)?( to me| back| aloud| out loud| it out| anything)?$|^(be|stay|keep|remain) (quiet|silent|silence)$|^(silent|quiet|text only|no sound) mode$|^no (voice|talking|speaking|sound|audio)$|^(shush|shh+|hush|silence|quiet|shut up|zip it|text only|sound off|voice off|audio off|turn (your |the )?(sound|voice|audio) off|turn off (your |the )?(sound|voice|audio)|mute (your )?(voice|sound))$/.test(norm(heard.replace(/[’']/g, '')))) { set('speak', 0); done(heard, '<b>Okay, I will not speak.</b> I still listen and show what I do here.', ''); return true; }
     if (!(dict && /^(the )?(answer|ans)$/.test(t)) && /^(you can |please |start )?(speak|talk|speaking|talking|reply|answer)( again| to me| now| aloud| out loud| up)?$|^(voice|speaking|sound|audio) (back )?on$|^(turn (your |the )?(sound|voice|audio) on|turn on (your |the )?(sound|voice|audio)|unmute (your )?(voice|sound)|read (it|them|things) (out|aloud|out loud)|say it (aloud|out loud)|speak (to me|up))$/.test(t)) { set('speak', 1); done(heard, '<b>Speaking is on.</b>', 'I am speaking again.'); return true; }
+    if (EV.wsIsOpen && EV.wsIsOpen() && !(dict && !viaWake)) { var spm0 = sheetPage(t, false); if (spm0) { done(heard, spm0, ''); return true; } }
     if (EV.wsIsOpen && EV.wsIsOpen() && !(dict && !viaWake) && wsVoice(t, heard)) return true;
     /* "open a new workspace", "new notes called photosynthesis" */
     var nw = /^(?:please |can you |could you |now |ok |okay |and |then )*(?:(?:open|start|create|make|give me|i want|i need|begin|take|get|open up|bring|show me|show|let us start|lets start|let s start|take me to|go to)(?: me)? )?(?:a |an |the |one |my )?(?:new|fresh|another|brand new|clean|new blank|blank new|new empty|next|different|separate) (?:notes )?(?:workspace|work space|workspaces|notes|note ?pad|notebook|notes page|page of notes|document|notes file|sheet of notes|set of notes|blank notes)(?: (?:called|titled|named|with (?:the )?title|about|on|for|title|and call it|and title it) (.+))?$/.exec(t.replace(/[’']/g, ' ').replace(/\s+/g, ' '));
@@ -967,6 +1033,7 @@
       wsByVoice = 0;
       offerTypist(heard, (notesOnly || named || wsOpen ? '<b>Workspace open</b>' : '<b>There is no PDF on this page to open</b>, so here is a blank notes workspace') + (so ? ' for ' + esc(so.s.name) : '') + '.'); return true;
     }
+    if (EV.wsIsOpen && EV.wsIsOpen()) { var spm2 = sheetPage(t, dict); if (spm2) { done(heard, spm2, ''); return true; } } /* "previous page" turns the page; only "go back" closes the notes */
     if (EV.wsIsOpen && EV.wsIsOpen() && (BACKW.test(t) || /^(close|shut|exit|quit|leave)( (it|this|the workspace|workspace|the work ?space|this workspace|the notes|my notes))?$/.test(t))) { closeTop(); done(heard, '<b>Workspace closed.</b> You are back on ' + esc(where()), ''); return true; }
     var ty = typist(t, heard, viaWake); if (ty !== null) return ty;
     if (/\b(sign|log) ?(me )?(out|off)\b|\blogout\b|\bsignout\b|\blogoff\b|\bsign off\b|\b(switch|change) (my )?(account|user)\b|\bleave my account\b/.test(t)) { done(heard, '<b>Signing you out…</b>', 'Signing you out.'); setTimeout(function () { EV.closeDrawer && EV.closeDrawer(); EV.closeWorkspace && EV.wsIsOpen && EV.wsIsOpen() && EV.closeWorkspace(); EV.signOut(); }, 500); return true; }
@@ -1275,7 +1342,7 @@
     if (!wantCommand) { wantCommand = 1; muted = false; paintBtn(); armIdle(); start(); }
     bub.classList.remove('show'); pending = { resume: 1, at: Date.now() };
     paintTalk('<b>✍ Shall I carry on typing' + (same ? '' : ' in “' + esc(r.title) + '”') + '?</b><span class="h">' + (same ? 'I will pick up where you stopped.' : 'I will open those notes again, where you stopped.') + '</span>' + actions('Yes, carry on', 'No'));
-    if (P.on) say('Shall I carry on typing?');
+    if (P.on) say('Shall I carry on typing?', false, true);
     return true;
   }
   /* "open a new workspace": a fresh page of notes, and the first thing said is its title */
@@ -1290,7 +1357,7 @@
     if (title) { var tt = setTitle(T, title); paintTalk(hd + '<b>New notes:</b> “' + esc(tt) + '”. Just speak and I will write. <span class="h">“Stop writing” to end.</span>'); return true; }
     pending = { title: 1, at: Date.now() };
     paintTalk(hd + '<b>New notes are open.</b> ✍ <b>What is the title?</b> Say it now and I will write it at the top. <span class="h">Say “no title” to start writing straight away.</span>');
-    if (P.on) say('What is the title?');
+    if (P.on) say('What is the title?', false, true);
     return true;
   }
   function setTitle(T, said) {
@@ -1321,7 +1388,7 @@
     try { localStorage.setItem(offerKey(), '1'); } catch (e) { }
     var h = (heard ? '<span class="h">Heard: “' + esc(heard) + '”</span>' : '') + (lead ? lead + ' ' : '') + '<b>✍ Shall I be your typist?</b><span class="h">Say what you want written and I type it neatly on the Working sheet: titles, headings, bullet points, colours and highlights.</span>' + actions('Yes, be my typist', 'Not now');
     if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h, 30000);
-    if (P.on) say('Shall I be your typist?');
+    if (P.on) say('Shall I be your typist?', false, true);
   }
   /* the workspace closed with its own ✕ while the typist was writing */
   document.addEventListener('ev-ws-close', function (e) { var d = (e && e.detail) || {}; if (dict) { noteRes('ws', d.path, d.title); dict = false; setTimeout(function () { paintTalk(); }, 0); } if (pending && (pending.title || pending.typist)) pending = null; });

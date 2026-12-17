@@ -186,6 +186,7 @@ function resetKnovo(){
 
 /* ---------------- Working sheet ---------------- */
 var PG=null,cv,cx,tool='pen',color='#9ec1ff',cur=null,pageIdx=0,saveT=0;
+var curB=null,lastMid=null,insB=[]; /* curB: new lines go after this block (null = at the end); lastMid: the line last put in the middle of the notes */
 var RATIO=1.414;
 function initSheetUI(){
   cv=$('#shCv',root);cx=cv.getContext('2d');
@@ -209,6 +210,8 @@ function initSheetUI(){
   $('#shTyUndo',root).onclick=function(){EV.wsTypist.undo();};
   $('#shTyEdit',root).onclick=editText;
 }
+function paintCur(){var el=root&&$('#shTyIn',root);if(!el)return;var ok=TY&&curB&&TY.b.indexOf(curB)>=0&&TY.b.indexOf(curB)<TY.b.length-1;
+  el.placeholder=ok?'New lines go after “'+String(curB.x||'').slice(0,28)+'”. Say “go to the end” to write at the bottom again.':'Type a line, or say “Hey Knovo, start writing”';}
 function go(i){pageIdx=Math.max(0,Math.min(PG.length-1,i));$('#shPg',root).textContent='Page '+(pageIdx+1)+' of '+PG.length;paintSheet();$('#shWrap',root).scrollTop=0;}
 function sizeSheet(){
   if(!cv||!PG)return;var w=Math.max(200,Math.round(cv.getBoundingClientRect().width||$('#shWrap',root).clientWidth-20));
@@ -255,7 +258,7 @@ function saveNow(){
   keys.filter(function(k){return /^notes:/.test(k);}).slice(120).forEach(function(k){delete o.docs[k];});
   var ok=writeStore(o);var sv=$('#shSaved',root);if(sv)sv.textContent=ok?(has?'Saved on this device':''):'Could not save (storage full)';
 }
-function loadWork(){
+function loadWork(){curB=null;lastMid=null;
   var o=readStore(),d=o.docs&&o.docs[S.path];PG=(d&&d.pages&&d.pages.length)?d.pages:[[]];pageIdx=0;
   TY=(d&&d.typed&&Array.isArray(d.typed.b))?d.typed:tyNew();dirty=false;TYR=[];TYS=null;
   $('#shSaved',root).textContent=d?'Restored your saved working':'';go(0);
@@ -397,6 +400,7 @@ function tyDraw(ctx,w,pi){
   ctx.restore();
 }
 function tyChanged(bi){
+  if(bi==null||!TY||bi>=TY.b.length-1)lastMid=null;
   var lay=tyLayout(600);while(PG.length<lay.pages.length)PG.push([]);
   var pgTo=bi!=null&&lay.at[bi]!=null?lay.at[bi]:(lay.at.length?lay.at[lay.at.length-1]:pageIdx);
   go(Math.min(PG.length-1,pgTo));queueSave();
@@ -485,7 +489,23 @@ EV.wsTypist={
     if(!this.ready())return false;var k=({title:'title',h:'h',heading:'h',p:'p',text:'p',li:'li',bullet:'li',note:'note',sp:'sp',pb:'pb'})[kind]||'p';
     var b={k:k};if(k!=='sp'&&k!=='pb'){b.x=tyTidy(text,k);if(!b.x)return false;if(k==='p'||k==='li'){b.c=TY.pen;if(TY.bold)b.bd=1;if(TY.italic)b.it=1;if(TY.under)b.ul=1;}if(k==='li')b.b=TY.bul;}
     if(TY.b.length>=TYMAX){EV.toast('This notes sheet is full. Start a new set of notes for more.');return false;}
-    TY.b.push(b);TYR.length=0;TYS=null;this.show();tyChanged(TY.b.length-1);return true;},
+    var ci=curB?TY.b.indexOf(curB):-1,at;
+    if(ci>=0&&ci<TY.b.length-1){at=ci+1;TY.b.splice(at,0,b);curB=b;TYR.length=0;TYS=null;this.show();tyChanged(at);if(b.x){lastMid=b;insB.push(b);}paintCur();return true;}
+    curB=null;TY.b.push(b);TYR.length=0;TYS=null;this.show();tyChanged(TY.b.length-1);paintCur();return true;},
+  /* ---- writing in the middle: "after theory add advantage", "go to page 1 and write", "carry on after the heading" ---- */
+  cursorOn:function(){return !!(TY&&curB&&TY.b.indexOf(curB)>=0&&TY.b.indexOf(curB)<TY.b.length-1);},
+  cursorEnd:function(){curB=null;lastMid=null;paintCur();return true;},
+  cursorAfter:function(which){if(!this.ready())return false;var idx=this._pick(which);if(!idx.length)return false;var i=idx[idx.length-1];while(TY.b[i+1]&&TY.b[i].k==='li'&&TY.b[i+1].k==='li')i++;if(which&&which.kind==='li'){}curB=TY.b[i];lastMid=null;paintCur();tyChanged(i);return TY.b[i].x||true;},
+  /* put one new line next to another: where = 'after' | 'before' */
+  insert:function(which,where,kind,text){
+    if(!this.ready())return false;var idx=this._pick(which);if(!idx.length)return false;
+    if(TY.b.length>=TYMAX){EV.toast('This notes sheet is full. Start a new set of notes for more.');return false;}
+    var ref=TY.b[where==='before'?idx[0]:idx[idx.length-1]],k=({title:'title',h:'h',heading:'h',p:'p',text:'p',li:'li',bullet:'li',note:'note'})[kind]||(ref.k==='li'?'li':'p');
+    var b={k:k};b.x=tyTidy(text,k);if(!b.x)return false;
+    if(k==='p'||k==='li'){b.c=(ref.k===k&&ref.c)||TY.pen;if(TY.bold)b.bd=1;if(TY.italic)b.it=1;if(TY.under)b.ul=1;}
+    if(k==='li')b.b=(ref.k==='li'&&ref.b)||TY.bul;
+    var at=TY.b.indexOf(ref)+(where==='before'?0:1);
+    TY.b.splice(at,0,b);TYR.length=0;TYS=null;this.show();tyChanged(at);if(at<TY.b.length-1){lastMid=b;insB.push(b);}return {x:b.x,k:k,at:at,after:ref.x};},
   pen:function(name){if(!this.ready()||!TYC[name])return false;TY.pen=TYC[name];queueSave();return true;},
   /* black headings are the default; "make the heading red" recolours the last one */
   colourLast:function(name){if(!this.ready()||!TYC[name])return false;for(var i=TY.b.length-1;i>=0;i--)if(TY.b[i].x){TY.b[i].c=TYC[name];tyChanged(i);return true;}return false;},
@@ -497,7 +517,7 @@ EV.wsTypist={
       for(i=0;i<TY.b.length;i++){if(!TY.b[i].x)continue;var t=TY.b[i].x.toLowerCase(),sc=0;ws.forEach(function(x){if(t.indexOf(x)>=0)sc++;});if(sc>bs||(sc===bs&&sc>0)){bs=sc;best=i;}}}
     if(best<0)for(i=TY.b.length-1;i>=0;i--)if(TY.b[i].x){best=i;break;}
     if(best<0)return false;if(c)TY.b[best].hl=c;else delete TY.b[best].hl;tyChanged(best);return TY.b[best].x;},
-  undo:function(){if(!this.ready()||!TY.b.length)return false;var b=TY.b.pop();TYR.push({i:TY.b.length,b:b});tyChanged();return b.x||true;},
+  undo:function(){if(!this.ready()||!TY.b.length)return false;var mi=lastMid?TY.b.indexOf(lastMid):-1;if(mi>=0){var m=TY.b.splice(mi,1)[0];TYR.push({i:mi,b:m});if(curB===m)curB=TY.b[mi-1]||null;lastMid=(curB&&insB.indexOf(curB)>=0)?curB:null;tyChanged(Math.max(0,mi-1));return m.x||true;}var b=TY.b.pop();TYR.push({i:TY.b.length,b:b});tyChanged();return b.x||true;},
   /* "put it back": the line that was just removed returns to where it was */
   redo:function(){if(!this.ready())return false;
     if(TYS){TY.b=JSON.parse(TYS);TYS=null;TYR=[];tyChanged();return 'everything that was erased';} /* a big erase comes back whole */
@@ -516,13 +536,17 @@ EV.wsTypist={
   read:function(which){if(!this.ready())return '';var idx=this._pick(which||'last');return idx.map(function(i){return TY.b[i].x;}).join('. ');},
   stats:function(){if(!this.ready())return null;var t=TY.b.filter(function(b){return b.x&&b.k!=='meta';}),w=0;t.forEach(function(b){w+=b.x.split(/\s+/).filter(Boolean).length;});return {lines:t.length,words:w,pages:PG.length,page:pageIdx+1};},
   /* the sheet's own pages: a number, 'next', 'prev', 'first', 'last' */
-  page:function(what){if(!this.ready())return null;var k=what==='next'?pageIdx+1:what==='prev'?pageIdx-1:what==='first'?0:what==='last'?PG.length-1:Math.round(Number(what))-1;if(!(k>=0&&k<PG.length))return {page:0,total:PG.length};this.show();go(k);return {page:k+1,total:PG.length};},
+  page:function(what){if(!this.ready())return null;var k=what==='next'?pageIdx+1:what==='prev'?pageIdx-1:what==='first'?0:what==='last'?PG.length-1:Math.round(Number(what))-1;if(!(k>=0&&k<PG.length))return {page:0,total:PG.length};this.show();go(k);
+    var last=-1,lay=tyLayout(600);for(var bi=0;bi<TY.b.length;bi++)if(lay.at[bi]!=null&&lay.at[bi]<=k)last=bi;
+    curB=(k>=PG.length-1||last<0||last>=TY.b.length-1)?null:TY.b[last];lastMid=null;paintCur();
+    return {page:k+1,total:PG.length,mid:!!curB};},
   text:function(){return TY?tyToText(TY):'';},
   rename:function(title){title=String(title||'').replace(/\s+/g,' ').trim().slice(0,90);if(!this.ready()||!title)return false;S.title=title.charAt(0).toUpperCase()+title.slice(1);$('#wsTitle',root).textContent=S.title;queueSave();return S.title;},
   italic:function(on){if(!this.ready())return false;TY.italic=on?1:0;queueSave();return true;},
   underline:function(on){if(!this.ready())return false;TY.under=on?1:0;queueSave();return true;},
   /* which line an instruction is about: 'last' (default), 'heading', 'title' or 'all'; returns the indexes */
   _pick:function(which){var i,out=[],lines=[];
+    if(which==='last'||!which){var cbi=curB?TY.b.indexOf(curB):-1,mi=lastMid?TY.b.indexOf(lastMid):-1;if(cbi>=0&&cbi<TY.b.length-1&&curB.x&&curB.k!=='meta')return [cbi];if(mi>=0&&lastMid.x&&lastMid.k!=='meta')return [mi];}
     for(i=0;i<TY.b.length;i++)if(TY.b[i].x&&TY.b[i].k!=='meta')lines.push(i);
     if(which==='all')return lines;
     if(which==='first')return lines.length?[lines[0]]:[];
@@ -642,7 +666,7 @@ EV.wsTypist={
   repeatLast:function(){if(!this.ready())return false;var idx=this._pick('last');if(!idx.length||TY.b.length>=TYMAX)return false;TY.b.push(JSON.parse(JSON.stringify(TY.b[idx[0]])));tyChanged(TY.b.length-1);return TY.b[idx[0]].x;},
   /* "bold on" / "bold off": the lines written from now on */
   bold:function(on){if(!this.ready())return false;TY.bold=on?1:0;queueSave();return true;},
-  clear:function(){if(!this.ready())return false;TYS=JSON.stringify(TY.b);TY.b=[];tyChanged();return true;},
+  clear:function(){if(!this.ready())return false;TYS=JSON.stringify(TY.b);TY.b=[];curB=null;lastMid=null;tyChanged();paintCur();return true;},
   /* "erase everything except the title": keep the title (and the headings too when keep is 'h'); returns how many lines went */
   clearExcept:function(keep){if(!this.ready())return 0;var before=TY.b.length,snap=JSON.stringify(TY.b),first=TY.b.filter(function(x){return x.x&&x.k!=='meta';})[0];
     TY.b=TY.b.filter(function(b){return b.k==='title'||(keep==='h'&&b.k==='h')||(keep==='first'&&b===first);});
