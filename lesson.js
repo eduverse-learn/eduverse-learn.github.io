@@ -158,6 +158,7 @@
     if(msg&&window.toast)toast(msg);
   }
   window.knovoCloseLive=closeLive;
+  window.knovoLiveActive=function(){return !!L&&/^(teaching|paused|answering|waiting|loading)$/.test(L.state);}; /* used by backnav.js: ask before the phone Back button ends a lesson that is running */
   function liveVisibility(){ /* a hidden tab mutes speech in most browsers — pause instead of skipping ahead */
     if(document.hidden&&L&&L.state==="teaching")pauseLesson("paused while you were away — tap ▶ Play to continue");
   }
