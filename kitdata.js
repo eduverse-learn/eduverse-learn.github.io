@@ -85,7 +85,7 @@
   }
   var ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   function clean(s) {
-    s = String(s == null ? "" : s);
+    s = String(s == null ? "" : s).replace(/&(lt|gt|amp|quot|#39);/g, function (m, t) { return t === "lt" ? "<" : t === "gt" ? ">" : t === "amp" ? "&" : t === "quot" ? '"' : "'"; }); /* the kit text writes a few symbols as entities: show them as the symbol, safely */
     return s.replace(/<(\/?)(b|i|sup|sub)>/gi, "\u0001$1$2\u0002").replace(/<br\s*\/?>/gi, "\u0001br\u0002")
       .replace(/[&<>"']/g, function (c) { return ESC[c]; }).replace(/\u0001(\/?)(b|i|sup|sub|br)\u0002/g, function (_, sl, t) { return t === "br" ? "<br>" : "<" + sl + t + ">"; });
   }
