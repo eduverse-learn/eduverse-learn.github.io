@@ -117,7 +117,7 @@ function mount(box, t, o) {
     body('<div class="tpBox"><div class="tpTop"><span class="ttSmall">Question ' + (i + 1) + " of " + Q.length + "</span>" + timeHTML() + "</div>" + bar(i, Q.length) +
       '<fieldset class="tpOpts"><legend>' + esc(q.q) + "</legend><h2>" + esc(q.q) + "</h2>" +
       q.o.map(function (opt, j) { return '<label class="tpOpt"><input type="radio" name="tpO" value="' + j + '"' + (S.ans[i] === j ? " checked" : "") + "><b>" + "ABCD".charAt(j) + "</b><span>" + esc(opt) + "</span></label>"; }).join("") + "</fieldset>" +
-      '<div class="ttMsg" id="tpM" role="status"></div><div class="tpNav"><button class="btn ghost" type="button" id="tpPrev"' + (i === 0 ? " disabled" : "") + '>← Back</button><button class="btn gold" type="button" id="tpNext">' + (last ? "Finish" : "Next →") + "</button></div></div>");
+      '<div class="ttMsg" id="tpM" role="status"></div><div class="tpNav"><button class="btn ghost" type="button" id="tpPrev"' + (i === 0 ? " disabled" : "") + '>← Previous</button><button class="btn gold" type="button" id="tpNext">' + (last ? "Finish" : "Next →") + "</button></div></div>");
     var f = $('input[name="tpO"]', box); if (f && S.ans[i] == null) f.focus();
   }
   function runWritten() {

@@ -2,7 +2,7 @@
    Usage: node tests/gen-sql-rules.js   (rewrites the block between the BEGIN/END GENERATED RULES markers). */
 var fs = require("fs"), path = require("path");
 global.window = global; global.EV = {};
-require("../safety.js");
+require("../../safety.js");
 var S = EV._safety, out = [];
 function q(s) { if (s.indexOf("$r$") >= 0) throw new Error("bad $"); return "$r$" + s + "$r$"; }
 out.push("create or replace function public.eduverse_text_why(p text)");
@@ -34,7 +34,7 @@ out.push("  if exists (select 1 from regexp_matches(a, '(^|[^0-9.,])([0-9]{10,})
 out.push("  return null;");
 out.push("end $fn$;");
 var block = out.join("\n");
-var f = path.join(__dirname, "..", "server-changes", "user-tests.sql");
+var f = path.join(__dirname, "..", "user-tests.sql");
 var tpl = fs.readFileSync(path.join(__dirname, "sql-head.tpl"), "utf8");
 fs.writeFileSync(f, tpl.replace("-- BEGIN GENERATED RULES\n-- END GENERATED RULES", function () { return "-- BEGIN GENERATED RULES\n" + block + "\n-- END GENERATED RULES"; }));
 console.log("wrote", f, S.RULES.length, "rules");
