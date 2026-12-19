@@ -50,7 +50,7 @@ css.textContent =
   '.saNav a i{font-style:normal;flex:none;min-width:26px;text-align:center;font-size:.76rem;padding:3px 8px;border-radius:999px;background:var(--deck3);color:var(--dim)}' +
   '.saNav a.on{border-color:var(--goldline);background:linear-gradient(165deg,rgba(240,180,41,.13),rgba(240,180,41,.02)),var(--deck)}.saNav a.on i{background:var(--gold);color:#1a1300}' +
   '.saLead{color:var(--dim);font-size:.92rem;margin:8px 2px 16px}.saPage .saCard{max-width:980px}.saPage #saJob .saMsg{margin-bottom:14px}' +
-  '@media(max-width:620px){.saNav{gap:6px}.saNav a{flex-direction:column;gap:4px;padding:10px 4px;text-align:center}.saNav a b{flex:none;font-size:.82rem;max-width:100%}.saNav a .ic{font-size:1.2rem}}' +
+  '@media(max-width:620px){.saNav{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.saNav a{flex-direction:column;gap:4px;padding:12px 8px;text-align:center}.saNav a b{flex:none;font-size:.9rem;max-width:100%}.saNav a .ic{font-size:1.25rem}}' +
   '.saTabs{display:flex;gap:6px;flex-wrap:wrap}.saTabs button{border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);border-radius:999px;padding:7px 13px;font:inherit;font-size:.82rem;font-weight:700;cursor:pointer}.saTabs button.on{background:var(--gold);border-color:var(--gold);color:#1a1300}';
 document.head.appendChild(css);
 

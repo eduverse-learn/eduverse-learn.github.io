@@ -525,7 +525,7 @@ body.signedOut #eduChip{display:none!important}
 .subj .ic{font-size:1.5rem;line-height:1}
 .subj b{font-size:.95rem}
 .subj span{font-size:.74rem;color:var(--dim)}
-.subj .fav{position:absolute;top:10px;right:10px;border:0;background:transparent;font-size:1.05rem;color:var(--dim);padding:4px;line-height:1}
+.subj .fav{position:absolute;top:10px;right:10px;border:0;background:transparent;font-size:1.05rem;color:var(--dim);padding:4px;line-height:1}.subj .fav::after{content:"";position:absolute;inset:-9px}
 .subj .fav.on{color:var(--gold)}
 
 /* knovo showcase */
@@ -680,6 +680,7 @@ footer nav a:hover{color:var(--ivory)}
 .step span{font-size:.76rem;color:var(--dim)}
 @media(max-width:800px){.steps4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .paper,.paper>div,.paper p{min-width:0;overflow-wrap:anywhere}
+@media(max-width:560px){.paper{grid-template-columns:minmax(0,1fr);gap:6px}.paper .pn{white-space:normal}}
 .twoCol{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}
 @media(max-width:900px){.twoCol{grid-template-columns:minmax(0,1fr)}}
 
@@ -892,7 +893,7 @@ a.stTile:hover{border-color:var(--goldline);transform:translateY(-2px)}a.stTile:
 .dashTop{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 @media(max-width:900px){.dashTop{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.badge{padding:14px;border-radius:14px;border:1px solid var(--rim);background:var(--deck2);display:grid;gap:4px;opacity:.45;filter:grayscale(1)}
+.badge{padding:14px;border-radius:14px;border:1px solid var(--rim);background:var(--deck2);display:grid;gap:4px;opacity:.86;filter:grayscale(1)}.badge:not(.on) .e{opacity:.55}.badge:not(.on) b{color:#c3c8cf}.badge:not(.on) span{color:#a9b0b8}
 .badge.on{opacity:1;filter:none;border-color:var(--goldline);background:var(--goldsoft)}
 .badge .e{font-size:1.4rem}
 .badge b{font-size:.84rem}
@@ -946,7 +947,7 @@ a.stTile:hover{border-color:var(--goldline);transform:translateY(-2px)}a.stTile:
 .khead b{display:block;font-family:var(--display);font-size:1.02rem}
 .khead span.s{font-size:.72rem;color:var(--dim)}
 .modes{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
-.modes button{border:1px solid var(--rim);background:transparent;border-radius:999px;padding:6px 11px;font-size:.74rem;color:var(--dim)}
+.modes button{border:1px solid var(--rim);background:transparent;border-radius:999px;padding:6px 11px;min-height:40px;font-size:.74rem;color:var(--dim)}
 .modes button.on{color:var(--teal);border-color:var(--tealline);background:var(--tealsoft)}
 .log{flex:1;overflow:auto;padding:20px 16px;display:flex;flex-direction:column;gap:14px}
 .m{max-width:82%;padding:12px 15px;border-radius:16px;font-size:.9rem;line-height:1.6;overflow-wrap:anywhere}

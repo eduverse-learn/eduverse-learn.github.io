@@ -230,7 +230,7 @@ V.subjects=function(el){
   el.innerHTML=h;
   function paint(q){q=(q||'').toLowerCase();var out='';
     EV.LEVELS.forEach(function(L){var list=L.subjects.filter(function(o){return !q||(o.s.name+' '+o.s.code+' '+o.s.board+' '+plainTitle(L.title)).toLowerCase().indexOf(q)>=0;});if(!list.length)return;
-      out+='<section class="sect" style="padding-top:36px"><div class="hd"><h2 class="h2" style="font-size:1.5rem;margin:0">'+esc(L.meta.short||plainTitle(L.title))+'</h2><a class="small muted" href="#level-'+L.slug+'">Open '+esc(L.meta.short||'level')+' →</a></div><div class="subjGrid">'+list.map(function(o){return EV.subjCard(o,o.s.tag)}).join('')+'</div></section>';});
+      out+='<section class="sect" style="padding-top:36px"><div class="hd"><h2 class="h2" style="font-size:1.5rem;margin:0">'+esc(L.meta.short||plainTitle(L.title))+'</h2><a class="small muted" style="display:inline-block;padding:10px 0" href="#level-'+L.slug+'">Open '+esc(L.meta.short||'level')+' →</a></div><div class="subjGrid">'+list.map(function(o){return EV.subjCard(o,o.s.tag)}).join('')+'</div></section>';});
     $('#sList').innerHTML=out||'<div class="empty" style="margin-top:24px"><b>No subjects match "'+esc(q)+'"</b><span>Try a syllabus code such as 5054 or 9709.</span></div>';}
   $('#sSearch').addEventListener('input',function(){paint(this.value)});paint('');
 };
