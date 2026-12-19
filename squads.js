@@ -43,10 +43,12 @@ function paint(el) {
       '<div class="row">' + EV.shareBtn({ k: "squad", e: "👥", ey: "Study squad", b: n(total) + " XP", bs: sq.name, l: "My EduVerse squad earned " + n(total) + " XP this week (" + pct + "% of our goal).", a: "#2fe0cd" }).replace("btn sm", "btn") +
       (sq.is_owner ? '<label class="field" for="sqGoal" style="margin:0"><select id="sqGoal">' + [800, 1500, 2500, 4000, 6000].map(function (g) { return '<option value="' + g + '"' + (g === goal ? " selected" : "") + ">Goal " + n(g) + " XP</option>"; }).join("") + '</select></label>' : "") +
       '<button class="btn ghost" type="button" id="sqLeave">Leave squad</button></div><div class="small" id="sqMsg"></div></div>';
+    h += '<div id="chBox" style="margin-top:14px"></div>';
   }
   if (STATE.top.length) h += '<section class="sect" style="padding-top:22px"><div class="card stack"><h3>🏆 Top squads this week</h3>' + STATE.top.slice(0, 10).map(function (s, i) {
     return '<div class="sqMem"><span class="sqRank">' + (i + 1) + '</span><div><b>' + esc(s.name) + '</b><div class="small muted">' + s.members + ' member' + (s.members === 1 ? "" : "s") + '</div></div><b>' + n(s.weekly_xp) + ' XP</b></div>'; }).join("") + "</div></section>";
   el.innerHTML = h + "</div>"; wire(el);
+  if (sq && EV.challenge) EV.challenge.mount(el.querySelector('#chBox'));
 }
 function wire(el) {
   var root = el.firstChild || el;
