@@ -449,7 +449,8 @@
     "body.wkPrint .wkCard *{color-scheme:light}}";
   document.head.appendChild(css);
 
-  function back(label) { return '<a class="rmBack wkNo" href="#dashboard">← ' + esc(label || "Back to dashboard") + '</a>'; }
+  /* the site-wide Back button (backnav.js) already sits at the top of the page; this link is only a fallback */
+  function back(label) { return EV.backnav ? '' : '<a class="rmBack wkNo" href="#dashboard">← ' + esc(label || "Back to dashboard") + '</a>'; }
 
   V.remind = function (el) {
     var r = R(); trackTalk();
