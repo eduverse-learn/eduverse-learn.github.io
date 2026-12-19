@@ -86,6 +86,51 @@ function wire(el) {
   });
 }
 V.squad = function (el) { load(el); };
+/* a squad card on the dashboard: this week's progress, the running challenge, and links to the squad page */
+var DASH = { at: 0, sq: undefined, ch: null, err: "" };
+function dashBody() {
+  var sq = DASH.sq, h = '<div class="card stack"><div class="hd"><h3 style="font-size:1.3rem">👥 ' + (sq ? esc(sq.name) : "Study squads") + '</h3>' + (sq ? '<span class="pill gold">' + sq.members.length + ' / 5 members</span>' : "") + '</div>';
+  if (DASH.sq === undefined) return h + '<p class="small muted" style="margin:0">Loading your squad…</p></div>';
+  if (!sq) return h + '<p class="small muted" style="margin:0">Study with up to 5 friends. Everyone’s XP this week adds up to one shared goal, and you can set each other quiz challenges.</p>' +
+    '<div class="row"><a class="btn teal sm" href="#squad" id="sqDashGo">👥 Study squads</a></div></div>';
+  var total = 0; sq.members.forEach(function (m) { total += Number(m.xp) || 0; });
+  var goal = Number(sq.weekly_goal) || 1500, pct = Math.min(100, Math.round(100 * total / goal)), ch = DASH.ch, line = "";
+  if (ch && ch.active) {
+    var me = (ch.scores || []).filter(function (x) { return x.is_me; })[0];
+    line = '<p style="margin:0">⚔️ <b>' + esc(ch.title) + ' challenge</b> <span class="small muted">· ' + (ch.scores || []).length + ' of ' + ch.members + ' answered' + (me ? ' · you scored ' + me.score + ' / ' + me.total : '') + '</span></p>';
+  }
+  return h + '<div><div class="row" style="justify-content:space-between"><b>This week: ' + n(total) + ' / ' + n(goal) + ' XP</b><span class="small muted">' + pct + '%</span></div><div class="bar"><i style="width:' + pct + '%"></i></div></div>' + line +
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn ' + (ch && ch.active && !(ch.scores || []).some(function (x) { return x.is_me; }) ? 'gold' : 'teal') + ' sm" href="#squad" id="sqDashGo">' + (ch && ch.active && !(ch.scores || []).some(function (x) { return x.is_me; }) ? '⚔️ Take the challenge' : '👥 Open my squad') + '</a>' +
+    '<button class="btn sm" type="button" id="sqDashCopy">Copy invite</button></div></div>';
+}
+function dashPaint(el) { var box = el.querySelector("#sqDash"); if (box) box.innerHTML = dashBody(); }
+function dashLoad(el) {
+  if (DASH.sq !== undefined && Date.now() - DASH.at < 60000) { dashPaint(el); return; }
+  DASH.sq = DASH.sq === undefined ? undefined : DASH.sq; dashPaint(el);
+  rpc("eduverse_my_squad").then(function (sq) {
+    DASH.sq = sq && sq.members ? sq : null; DASH.at = Date.now();
+    if (!DASH.sq) { DASH.ch = null; dashPaint(el); return; }
+    return rpc("eduverse_challenge_current").then(function (c) { DASH.ch = c || null; }, function () { DASH.ch = null; }).then(function () { dashPaint(el); });
+  }, function () { DASH.sq = null; DASH.at = Date.now(); dashPaint(el); });
+}
+var origDash = V.dashboard;
+V.dashboard = function (el) {
+  origDash(el);
+  try {
+    if (!LV.hasSession() || !el || el.querySelector("#sqDash")) return;
+    var anchor = el.querySelector("#coachCard") || el.querySelector(".dashTop"); if (!anchor) return;
+    anchor.insertAdjacentHTML("afterend", '<section class="sect" id="sqDash" style="padding-top:18px"></section>');
+    dashLoad(el);
+    el.querySelector("#sqDash").addEventListener("click", function (e) {
+      if (!e.target.closest("#sqDashCopy") || !DASH.sq) return;
+      var txt = 'Join my EduVerse study squad "' + DASH.sq.name + '": open ' + siteUrl() + "#squad and enter the code " + DASH.sq.code;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { EV.toast("Invite copied. Paste it to your friends."); }, function () { EV.toast(txt); });
+      else EV.toast(txt);
+    });
+  } catch (e) { if (window.console) console.error(e); }
+};
+/* leaving or joining a squad on the squad page must show on the dashboard next time */
+var origLoad = load; load = function (el) { DASH.at = 0; DASH.sq = undefined; origLoad(el); };
 /* a link to squads on the Ranks page */
 var origRanks = V.ranks;
 V.ranks = function (el) {
