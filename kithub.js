@@ -34,6 +34,7 @@
       .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
   }
   function arr(x) { return Array.isArray(x) ? x : []; }
+  function num(x) { x = +x; return isFinite(x) && x >= 0 ? Math.floor(x) : 0; }
   function str(x) { return typeof x === "string" ? x : x == null ? "" : String(x); }
   function pair(x) { return Array.isArray(x) ? [str(x[0]), str(x[1])] : ["", str(x)]; }
   function $(s, r) { return (r || document).querySelector(s); }
@@ -519,7 +520,7 @@
   /* ------------------------------------------------------------------ decoded answers */
   function pointMarks(s) { var m = String(s).match(/\[(\d+)\]/g) || []; return m.reduce(function (a, x) { return a + (+x.replace(/\D/g, "")); }, 0); }
   function secDecoded(body, X) {
-    var items = arr(X.d.decoded && X.d.decoded.items), p = X.p, intro = str(X.d.decoded && X.d.decoded.intro), drafts = {}, filter = "";
+    var items = arr(X.d.decoded && X.d.decoded.items).filter(function (x) { return x && typeof x === "object"; }).map(function (x) { var o = Object.assign({}, x); o.marks = num(x.marks); o.weak_marks = num(x.weak_marks); return o; }), p = X.p, intro = str(X.d.decoded && X.d.decoded.intro), drafts = {}, filter = "";
     if (!items.length) { body.innerHTML = emptyBox("No decoded questions in this kit", "There is nothing to show here."); return; }
     var papers = []; items.forEach(function (it) { if (papers.indexOf(it.paper) < 0) papers.push(it.paper); });
     function list() {
@@ -670,15 +671,15 @@
 
   /* ------------------------------------------------------------------ mini mock exams (player is EV.kitMock) */
   function secMock(body, X) {
-    var fallback = arr(X.d.mock && X.d.mock.papers).map(function (pp, i) { return { index: i, title: str(pp.title), time: str(pp.time), marks: pp.marks, done: null }; });
+    var fallback = arr(X.d.mock && X.d.mock.papers).map(function (pp, i) { return { index: i, title: str(pp.title), time: str(pp.time), marks: num(pp.marks), done: null }; });
     if (!EV.kitMock || !EV.kitMock.open) { body.innerHTML = emptyBox("Mini mock exams are coming soon", "They are not switched on yet. Your recall deck and decoded answers are ready now.", '<a class="btn sm" href="#kit-' + esc(X.key) + '">Kit home</a>'); return; }
     body.innerHTML = '<div class="empty" role="status"><b>Loading your mock exams…</b></div>';
     var pr; try { pr = Promise.resolve(EV.kitMock.list ? EV.kitMock.list(X.key) : fallback); } catch (e) { pr = Promise.resolve(fallback); }
     pr.then(function (l) { return Array.isArray(l) && l.length ? l : fallback; }, function () { return fallback; }).then(function (l) {
       if (!body.isConnected) return;
       body.innerHTML = '<div class="stack"><p style="margin:0">Sit a paper against the clock, then see your marks and the mark scheme. Practise under real conditions when you can.</p>' + l.map(function (m, k) {
-        var idx = m.index != null ? m.index : k, dn = m.done;
-        return '<div class="card khKit" style="grid-template-columns:minmax(0,1fr) auto"><div class="stack" style="gap:6px"><h3 class="khPre">' + cl(m.title) + '</h3><div class="row" style="gap:6px">' + (m.time ? '<span class="pill">⏱ ' + cl(m.time) + "</span>" : "") + (m.marks ? '<span class="pill">' + m.marks + " marks</span>" : "") + (dn ? '<span class="pill ok">Best ' + esc(dn.best != null ? dn.best : "") + (dn.attempts ? " · " + plural(dn.attempts, "try", "tries") : "") + "</span>" : "") + '</div></div><button class="btn gold" type="button" data-p="' + idx + '">' + (dn ? "Try again" : "Start") + "</button></div>";
+        var idx = num(m.index != null ? m.index : k), dn = m.done;
+        return '<div class="card khKit" style="grid-template-columns:minmax(0,1fr) auto"><div class="stack" style="gap:6px"><h3 class="khPre">' + cl(m.title) + '</h3><div class="row" style="gap:6px">' + (m.time ? '<span class="pill">⏱ ' + cl(m.time) + "</span>" : "") + (num(m.marks) ? '<span class="pill">' + num(m.marks) + " marks</span>" : "") + (dn ? '<span class="pill ok">Best ' + esc(dn.best != null ? dn.best : "") + (num(dn.attempts) ? " · " + plural(num(dn.attempts), "try", "tries") : "") + "</span>" : "") + '</div></div><button class="btn gold" type="button" data-p="' + idx + '">' + (dn ? "Try again" : "Start") + "</button></div>";
       }).join("") + note(esc(PRACTICE)) + "</div>";
       $$("[data-p]", body).forEach(function (b) { b.onclick = function () { EV.kitMock.open(X.key, +b.getAttribute("data-p")); }; });
     });
