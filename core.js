@@ -711,7 +711,7 @@ EV.kSend=function(conv,text,att){
   }).then(function(r){md.innerHTML=EV.md(r.text);conv.turns.push({role:'assistant',content:r.text});
     var acts=document.createElement('div');acts.className='acts';
     var asked='';for(var qi=conv.turns.length-2;qi>=0;qi--)if(conv.turns[qi].role==='user'){asked=String(conv.turns[qi].content).split('\n')[0].slice(0,160);break;}
-    acts.innerHTML='<button type="button" data-k="Give me an exam-style answer to that, worth full marks.">Exam answer</button><button type="button" data-k="Test me with one quick question on this.">Test me</button><button type="button" data-kflash>Make flashcards</button><button type="button" data-lesson="'+esc(asked)+'">✨ Live Lesson</button>';
+    acts.innerHTML='<button type="button" data-k="Give me an exam-style answer to that, worth full marks.">Exam answer</button><button type="button" data-k="Test me with one quick question on this.">Test me</button><button type="button" data-kflash>Make flashcards</button><button type="button" data-lesson="'+esc(asked)+'">✨ Live Lesson</button>'+(EV.klangActs?EV.klangActs():'');
     a.appendChild(acts);
   }).catch(function(e){
     if(asked)conv.turns.pop();
