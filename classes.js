@@ -1,0 +1,516 @@
+/* EduVerse · classes.js: teacher classes. Needs server-changes/classes.sql (and server-changes/user-tests.sql for "My tests").
+   A verified educator makes a class (6-letter code), students join with the code, the teacher gives the class one of their own
+   tests and sees every student's score. Teachers see a student's FIRST NAME, scores and times only. Scores are worked out in the
+   student's browser (like squad challenges): it is classwork practice, not an exam.
+   Pages: #classes (teacher's classes / the student's classes) and #classes-<id> (one class: assign, results, roster).
+   Uses these from the "My tests" feature, each one guarded: EV.tests.pick(cb), EV.tests.play(key, {onFinish}), EV.textOk(str). */
+(function () {
+"use strict";
+var EV = window.EV, LV = window.EVLive;
+if (!EV || !LV || !LV.rpc) return;
+var $ = EV.$, esc = EV.esc, V = EV.views;
+var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+var LEVELS = ["O Level", "IGCSE", "A Level", "Edexcel IAL", "Other"];
+
+/* ------------------------------------------------------------------ server calls */
+function rpc(name, body) {
+  return LV.rpc(name, body || {}).catch(function (e) {
+    var missing = e.status === 404 || e.code === "PGRST202" || /could not find|schema cache/i.test(e.message || "");
+    var x = new Error(missing ? "setup" : (e.message || "Something went wrong")); x.setup = missing; throw x;
+  });
+}
+function isTeacher() { return !!(LV.isEducator && LV.isEducator()); }
+
+/* ------------------------------------------------------------------ small helpers */
+function siteUrl() { return location.origin + location.pathname.replace(/index\.html$/, ""); }
+function mmss(s) { s = Math.max(0, Math.round(Number(s) || 0)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+function num(x) { x = Number(x) || 0; return Math.round(x * 10) / 10; }
+function pct(score, total) { return total > 0 ? Math.round(1000 * Number(score) / Number(total)) / 10 : 0; }
+function when(iso) {
+  var d = new Date(iso); if (isNaN(d)) return "";
+  try { return d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) { return d.toString().slice(0, 21); }
+}
+function kindName(k) { return k === "mcq" ? "Multiple choice" : k === "written" ? "Written" : k === "cards" ? "Cards" : "Test"; }
+function badText(str) {
+  if (!str || !EV.textOk) return "";
+  var r; try { r = EV.textOk(str); } catch (e) { return ""; }
+  return r && r.ok === false ? "That has something that is not allowed on EduVerse" + (r.why ? " (" + r.why + ")" : "") + ". Please change it." : "";
+}
+function copyText(txt, okMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { EV.toast(okMsg); }, function () { EV.toast(txt); });
+  else EV.toast(txt);
+}
+function inviteText(c) { return 'Join my EduVerse class "' + c.name + '": open ' + siteUrl() + "#classes and enter the code " + c.code; }
+function localNow() { var d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
+function setupBox(what) { return '<div class="empty"><b>' + what + ' are almost ready</b><span>The classes database step has not been finished yet. Please check back soon.</span></div>'; }
+/* tap twice to confirm (used for leaving, removing, archiving) */
+function armed(btn, label, run) {
+  if (btn.dataset.sure) { delete btn.dataset.sure; run(); return; }
+  var old = btn.textContent; btn.dataset.sure = "1"; btn.textContent = label;
+  setTimeout(function () { if (btn.isConnected && btn.dataset.sure) { delete btn.dataset.sure; btn.textContent = old; } }, 4000);
+}
+
+/* ------------------------------------------------------------------ styles (one block, added once) */
+(function () {
+  if (document.getElementById("clsCss")) return;
+  var s = document.createElement("style"); s.id = "clsCss";
+  s.textContent =
+    ".clsCode{font:700 1.5rem var(--mono,monospace);letter-spacing:.22em;color:var(--gold)}" +
+    ".clsTabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}" +
+    ".clsTabs button{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--rim2);background:transparent;color:var(--dim);font:600 .86rem var(--body);cursor:pointer}" +
+    ".clsTabs button[aria-selected=true]{color:var(--gold);border-color:var(--goldline);background:var(--goldsoft)}" +
+    ".clsForm{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:end}" +
+    ".clsForm.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.clsForm .wide{grid-column:1/-1}" +
+    ".clsJoin{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.clsJoin .field{flex:1;min-width:140px}" +
+    ".clsJoin input{text-transform:uppercase;letter-spacing:.2em;font-family:var(--mono,monospace)}" +
+    ".clsAs{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--rim);border-radius:12px;background:var(--deck2)}" +
+    ".clsAs.done{border-color:rgba(94,227,154,.35)}.clsAs>div{min-width:0}.clsAs b{overflow-wrap:anywhere}" +
+    ".clsTblWrap{overflow-x:auto;border:1px solid var(--rim);border-radius:12px;max-width:100%}" +
+    ".clsTbl{border-collapse:collapse;width:100%;font-size:.82rem}" +
+    ".clsTbl th,.clsTbl td{padding:9px 11px;border-bottom:1px solid var(--rim);text-align:left;vertical-align:top;white-space:nowrap}" +
+    ".clsTbl thead th{font-size:.72rem;color:var(--dim);font-weight:700;background:var(--deck2);white-space:normal;min-width:96px;max-width:170px}" +
+    ".clsTbl th:first-child,.clsTbl td:first-child{position:sticky;left:0;background:var(--deck);z-index:1;min-width:92px;font-weight:700}.clsTbl thead th:first-child{background:var(--deck2)}" +
+    ".clsTbl tfoot td,.clsTbl tfoot th{border-bottom:0;background:var(--deck2);color:var(--dim)}" +
+    ".clsTbl small{color:var(--dim);font-weight:500}.clsNo{color:var(--dim);font-style:italic}.clsLow{color:var(--bad)}" +
+    ".clsPage .btn,#clsDash .btn{min-height:40px}.clsList{display:grid;gap:10px}.clsMem{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rim)}" +
+    ".clsNote{border-left:3px solid var(--goldline);padding:2px 0 2px 12px;margin:0}" +
+    "@media(max-width:700px){.clsForm{grid-template-columns:minmax(0,1fr)}.clsForm.two{grid-template-columns:minmax(0,1fr)}.clsAs .btn{width:100%}}";
+  document.head.appendChild(s);
+})();
+
+/* ------------------------------------------------------------------ shared state */
+var S = { mode: "", list: undefined, det: null, mine: undefined, err: "", seq: 0, busy: false, form: {}, pick: null, sort: "name" };
+/* a short-lived copy of "my classes" for the dashboard card */
+var DASH = { at: 0, mine: undefined, setup: false, email: "" };
+var FIELDS = ["clsName", "clsLevel", "clsSubject", "asDue", "asNote", "clsJoinCode"];
+function keep(el) { FIELDS.forEach(function (id) { var n = el.querySelector("#" + id); if (n) S.form[id] = n.value; }); }
+function restore(el) { FIELDS.forEach(function (id) { var n = el.querySelector("#" + id); if (n && S.form[id] != null) n.value = S.form[id]; }); }
+function clearFields(el, ids) { ids.forEach(function (id) { var n = el.querySelector("#" + id); if (n) n.value = ""; S.form[id] = ""; }); }
+function say(el, t, bad) { var m = el.querySelector("#clsMsg"); if (!m) { EV.toast(t); return; } m.textContent = t; m.style.color = bad ? "var(--bad)" : ""; }
+function errText(e) { return e.setup ? "Classes are not ready yet." : (e.message || "Something went wrong."); }
+/* a different account on the same page (sign out, sign in): forget everything the last one saw */
+function sameUser() {
+  var e = (LV.user() || {}).email || "";
+  if (e === DASH.email) return;
+  DASH.email = e; DASH.mine = undefined; DASH.at = 0; DASH.setup = false;
+  S.list = undefined; S.mine = undefined; S.det = null; S.pick = null; S.form = {}; S.mode = ""; S.asked = false; S.sel = "";
+}
+function myClasses(force) {
+  sameUser();
+  if (!force && DASH.mine !== undefined && Date.now() - DASH.at < 60000) return Promise.resolve(DASH.mine);
+  return rpc("eduverse_my_classes").then(function (r) { DASH.mine = Array.isArray(r) ? r : []; DASH.at = Date.now(); DASH.setup = false; return DASH.mine; },
+    function (e) { if (e.setup) DASH.setup = true; DASH.mine = e.setup ? null : DASH.mine; DASH.at = Date.now(); throw e; });
+}
+function forgetDash() { DASH.at = 0; }
+
+/* ------------------------------------------------------------------ joining and leaving (page and dashboard) */
+function join(code, done) {
+  code = String(code || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) { EV.toast("A class code has 6 letters and numbers."); return; }
+  if (S.busy) return; S.busy = true;
+  rpc("eduverse_class_join", { p_code: code }).then(function (r) {
+    S.busy = false;
+    if (!r) { EV.toast("No class has that code. Check it and try again."); return; }
+    forgetDash(); S.form.clsJoinCode = "";
+    EV.toast("🎉 You joined " + r.name + "!"); if (done) done(r);
+  }, function (e) { S.busy = false; EV.toast(e.setup ? "Classes are not ready yet." : e.message); });
+}
+
+/* ------------------------------------------------------------------ doing an assignment */
+function doAssignment(a, cls, after) {
+  if (!EV.tests || !EV.tests.play) { EV.toast("My tests is not available yet. Please try again soon."); return; }
+  if (!a || !a.test_key) { EV.toast("This test cannot be opened right now. Ask your teacher."); return; }
+  var sent = false;
+  EV.tests.play(a.test_key, { onFinish: function (r) {
+    if (sent) return; sent = true;
+    r = r || {};
+    if (!(Number(r.total) >= 1)) { EV.toast("That test had no marked questions, so nothing was handed in."); return; }
+    rpc("eduverse_class_submit", { p_assignment: a.id, p_score: Number(r.score) || 0, p_total: Math.round(Number(r.total)), p_secs: Math.max(0, Math.round(Number(r.secs) || 0)) }).then(function (res) {
+      forgetDash();
+      EV.toast(res && res.late ? "✓ Handed in to " + (cls && cls.teacher || "your teacher") + ". It is marked late." : "✓ Handed in to " + (cls && cls.teacher || "your teacher") + ".");
+      if (after) after();
+    }, function (e) { forgetDash(); EV.toast(e.setup ? "Classes are not ready yet." : e.message); if (after) after(); });
+  } });
+}
+
+/* ------------------------------------------------------------------ CSV */
+function csvCell(v) {
+  v = String(v == null ? "" : v);
+  if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; /* a spreadsheet would run it as a formula otherwise */
+  return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+function table(det) {
+  var as = (det.assignments || []).slice().reverse(), roster = det.roster || [], by = {};
+  (det.results || []).forEach(function (r) { by[r.mid + "|" + r.aid] = r; });
+  var rows = roster.map(function (s) {
+    var cells = as.map(function (a) { return by[s.mid + "|" + a.id] || null; });
+    var done = cells.filter(Boolean), avg = done.length ? done.reduce(function (t, r) { return t + pct(r.score, r.total); }, 0) / done.length : null;
+    return { mid: s.mid, name: s.name, cells: cells, done: done.length, avg: avg === null ? null : Math.round(avg * 10) / 10 };
+  });
+  var cols = as.map(function (a, i) {
+    var got = rows.map(function (r) { return r.cells[i]; }).filter(Boolean);
+    return { a: a, n: got.length, avg: got.length ? Math.round(got.reduce(function (t, r) { return t + pct(r.score, r.total); }, 0) / got.length * 10) / 10 : null };
+  });
+  return { as: as, rows: rows, cols: cols };
+}
+function sortRows(rows, how) {
+  var r = rows.slice();
+  function a(x) { return x.avg === null ? -1 : x.avg; }
+  if (how === "high") r.sort(function (x, y) { return a(y) - a(x) || x.name.localeCompare(y.name); });
+  else if (how === "low") r.sort(function (x, y) { return (x.avg === null ? 999 : x.avg) - (y.avg === null ? 999 : y.avg) || x.name.localeCompare(y.name); });
+  else if (how === "missing") r.sort(function (x, y) { return (x.done - x.cells.length) - (y.done - y.cells.length) || x.name.localeCompare(y.name); });
+  else r.sort(function (x, y) { return x.name.localeCompare(y.name); });
+  return r;
+}
+function csvFor(det, how) {
+  var t = table(det), head = ["Student"].concat(t.as.map(function (a) { return a.title; }), ["Average %"]), out = [head];
+  sortRows(t.rows, how || "name").forEach(function (r) {
+    out.push([r.name].concat(r.cells.map(function (c) { return c ? num(c.score) + "/" + c.total + (c.late ? " (late)" : "") : "not done"; }), [r.avg === null ? "" : r.avg]));
+  });
+  out.push(["Class average"].concat(t.cols.map(function (c) { return c.avg === null ? "" : c.avg + "%"; }), [""]));
+  return out.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n") + "\r\n";
+}
+function download(name, text) {
+  var blob = new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" }), url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = name; a.style.display = "none"; document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+}
+function fileName(det) { return "class-" + String(det["class"].name || "results").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) + "-results.csv"; }
+
+/* ------------------------------------------------------------------ the page */
+function head(sub) {
+  return '<div class="pageHead"><span class="eyebrow"><b>Classes</b></span><h1>' + (S.mode === "teach" || S.sel ? "Teacher classes" : "My classes") + '</h1><p class="sub">' + sub + "</p></div>";
+}
+function shell(el, sub, inner) {
+  var tabs = "";
+  if (isTeacher() && !S.sel) tabs = '<div class="clsTabs" role="tablist" aria-label="Classes view"><button type="button" role="tab" data-mode="teach" aria-selected="' + (S.mode === "teach") + '">🎓 Classes I teach</button><button type="button" role="tab" data-mode="learn" aria-selected="' + (S.mode === "learn") + '">🏫 Classes I joined</button></div>';
+  keep(el);
+  el.innerHTML = '<div class="in page clsPage">' + head(sub) + tabs + '<div style="margin-top:14px" id="clsBody">' + inner + "</div></div>";
+  restore(el);
+  wire(el);
+}
+function gate(el) {
+  if (!LV.hasSession()) { el.innerHTML = '<div class="in page clsPage">' + head("Classes link a teacher with their students.") + '<div class="empty"><b>Sign in to use classes</b><span>Join a class with a code, or make one if you are a verified educator.</span><a class="btn gold sm" href="#signin">Sign in</a></div></div>'; return false; }
+  return true;
+}
+V.classes = function (el, r) {
+  regNav(); sameUser();
+  var sel = r && r.id && UUID.test(r.id) ? r.id : "";
+  if (sel !== S.sel) { S.pick = null; S.form.asDue = ""; S.form.asNote = ""; }
+  S.sel = sel;
+  if (!gate(el)) return;
+  /* someone who signed up as an educator: ask once whether they are verified, then draw again */
+  if (!isTeacher() && (LV.user() || {}).role === "teacher" && LV.educatorStatus && !S.asked) {
+    S.asked = true; LV.educatorStatus().then(function () { if (isTeacher() && live(el)) EV.render(); }, function () { });
+  }
+  if (!isTeacher()) S.mode = "learn"; else if (S.sel) S.mode = "teach"; else if (!S.mode) S.mode = "teach";
+  S.err = "";
+  if (S.sel) return loadDetail(el);
+  if (S.mode === "teach") return loadTeach(el);
+  loadLearn(el);
+};
+function live(el) { return el.isConnected && EV.route && EV.route.name === "classes"; }
+
+/* ---- teacher: the list of classes ---- */
+function loadTeach(el) {
+  var q = ++S.seq; S.list = undefined; paintTeach(el);
+  rpc("eduverse_teacher_classes").then(function (r) { if (q !== S.seq) return; S.list = Array.isArray(r) ? r : []; paintTeach(el); },
+    function (e) { if (q !== S.seq) return; S.list = null; S.err = e.setup ? "setup" : e.message; paintTeach(el); });
+}
+function classCard(c) {
+  return '<div class="card stack"><div class="hd"><h3>' + esc(c.name) + '</h3><span class="pill gold">' + c.students + " / 60 students</span></div>" +
+    '<p class="small muted" style="margin:0">' + [c.level, c.subject].filter(Boolean).map(esc).join(" · ") + (c.level || c.subject ? " · " : "") + c.open_assignments + " open assignment" + (Number(c.open_assignments) === 1 ? "" : "s") + "</p>" +
+    '<div class="row" style="justify-content:space-between"><div><div class="small muted">Class code</div><div class="clsCode">' + esc(c.code) + "</div></div>" +
+    '<div class="row"><button class="btn sm" type="button" data-copy="' + esc(c.id) + '">Copy invite</button><a class="btn gold sm" href="#classes-' + esc(c.id) + '" data-open="' + esc(c.id) + '">Open class</a></div></div></div>';
+}
+function paintTeach(el) {
+  if (!live(el)) return;
+  var sub = "Make a class, give it one of your tests and see everyone's scores. Students share only their first name with you.";
+  if (S.err === "setup") { shell(el, sub, setupBox("Classes")); return; }
+  if (S.err) { shell(el, sub, '<div class="empty"><b>Could not load your classes</b><span>' + esc(S.err) + '</span><button class="btn gold sm" type="button" id="clsRetry">Try again</button></div>'); return; }
+  if (S.list === undefined) { shell(el, sub, '<div class="empty" role="status"><b>Loading your classes…</b></div>'); return; }
+  var open = (S.list || []).filter(function (c) { return !c.archived; }), arch = (S.list || []).filter(function (c) { return c.archived; });
+  var h = '<div class="card stack"><h3>Make a class</h3><p class="small muted" style="margin:0">You get a 6-letter code to give your students. You can have up to 10 classes, with up to 60 students each.</p>' +
+    '<div class="clsForm"><label class="field" for="clsName">Class name<input id="clsName" maxlength="40" autocomplete="off" placeholder="For example: 10B Chemistry"></label>' +
+    '<label class="field" for="clsLevel">Level (optional)<select id="clsLevel"><option value="">Not set</option>' + LEVELS.map(function (l) { return "<option>" + l + "</option>"; }).join("") + "</select></label>" +
+    '<label class="field" for="clsSubject">Subject (optional)<input id="clsSubject" maxlength="40" autocomplete="off" placeholder="For example: Chemistry"></label>' +
+    '<button class="btn gold" type="button" id="clsCreate">Create class</button></div><div class="small" id="clsMsg" role="status" aria-live="polite"></div></div>';
+  h += '<section class="clsList" style="margin-top:14px">' + (open.length ? open.map(classCard).join("") : '<div class="empty"><b>No classes yet</b><span>Make your first class above, then share its code.</span></div>') + "</section>";
+  if (arch.length) h += '<details style="margin-top:14px"><summary class="small" style="cursor:pointer;min-height:40px;display:flex;align-items:center">Archived classes (' + arch.length + ")</summary><div class=\"clsList\">" +
+    arch.map(function (c) { return '<div class="card stack"><div class="hd"><h3>' + esc(c.name) + '</h3><span class="pill">Archived</span></div><div class="row"><a class="btn sm" href="#classes-' + esc(c.id) + '">See results</a><button class="btn sm" type="button" data-restore="' + esc(c.id) + '">Restore class</button></div></div>'; }).join("") + "</div></details>";
+  shell(el, sub, h);
+}
+
+/* ---- teacher: one class ---- */
+function loadDetail(el) {
+  var q = ++S.seq; S.det = null; S.err = "";
+  el.innerHTML = '<div class="in page clsPage">' + head("") + '<div class="empty" role="status"><b>Loading your class…</b></div></div>';
+  rpc("eduverse_class_detail", { p_class: S.sel }).then(function (r) { if (q !== S.seq) return; S.det = r; paintDetail(el); },
+    function (e) { if (q !== S.seq) return; S.det = null; S.err = e.setup ? "setup" : e.message; paintDetail(el); });
+}
+function summary(t, roster) {
+  if (!roster.length) return '<p class="small muted" style="margin:0">No students have joined yet. Share the class code.</p>';
+  if (!t.as.length) return '<p class="small muted" style="margin:0">Give the class a test to see results here.</p>';
+  var none = t.rows.filter(function (r) { return r.done === 0; }), low = t.rows.filter(function (r) { return r.avg !== null && r.avg < 40; });
+  return '<div class="stack" style="gap:6px"><p style="margin:0"><b>Not started yet:</b> ' + (none.length ? esc(none.map(function (r) { return r.name; }).join(", ")) : "nobody 🎉") + "</p>" +
+    '<p style="margin:0"><b>Finding it hard (under 40%):</b> ' + (low.length ? esc(low.map(function (r) { return r.name + " (" + Math.round(r.avg) + "%)"; }).join(", ")) : "nobody") + "</p></div>";
+}
+function resultsTable(det) {
+  var t = table(det);
+  if (!t.as.length || !t.rows.length) return "";
+  var rows = sortRows(t.rows, S.sort);
+  var h = '<div class="card stack"><div class="hd"><h3>Results</h3><div class="row"><label class="field" for="clsSort" style="margin:0"><span class="sr">Sort students</span><select id="clsSort">' +
+    [["name", "Sort: name A to Z"], ["high", "Sort: highest average"], ["low", "Sort: lowest average"], ["missing", "Sort: most not done"]].map(function (o) { return '<option value="' + o[0] + '"' + (S.sort === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
+    '</select></label><button class="btn sm" type="button" id="clsCsv">⬇ Download CSV</button></div></div>' +
+    '<div class="clsTblWrap" role="region" aria-label="Class results table" tabindex="0"><table class="clsTbl"><thead><tr><th scope="col">Student</th>' +
+    t.as.map(function (a) { return '<th scope="col">' + esc(a.title) + (a.due_at ? "<br><small>due " + esc(when(a.due_at)) + "</small>" : "") + (a.closed ? '<br><small>closed</small>' : "") + "</th>"; }).join("") + '<th scope="col">Average</th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      return "<tr><th scope=\"row\">" + esc(r.name) + "</th>" + r.cells.map(function (c) {
+        return c ? "<td><b" + (pct(c.score, c.total) < 40 ? ' class="clsLow"' : "") + ">" + num(c.score) + "/" + c.total + "</b> <small>" + mmss(c.secs) + "</small>" + (c.late ? ' <span class="pill bad">Late</span>' : "") + "</td>" : '<td><span class="clsNo">not done</span></td>';
+      }).join("") + "<td>" + (r.avg === null ? '<span class="clsNo">–</span>' : "<b" + (r.avg < 40 ? ' class="clsLow"' : "") + ">" + Math.round(r.avg) + "%</b>") + "</td></tr>";
+    }).join("") + "</tbody><tfoot><tr><th scope=\"row\">Class average</th>" + t.cols.map(function (c) { return "<td>" + (c.avg === null ? "–" : "<b>" + Math.round(c.avg) + "%</b>") + " <small>· " + c.n + " of " + t.rows.length + " done</small></td>"; }).join("") + "<td></td></tr></tfoot></table></div>" +
+    '<p class="small muted" style="margin:0">Scores are worked out in the student\'s browser. They are classwork practice, not exam marks. Times are shown as minutes:seconds.</p></div>';
+  return h;
+}
+function paintDetail(el) {
+  if (!live(el) || !S.sel) return;
+  var sub = "";
+  if (S.err === "setup") { shell(el, sub, setupBox("Classes")); return; }
+  if (S.err) { shell(el, sub, '<div class="empty"><b>Could not open this class</b><span>' + esc(S.err) + '</span><a class="btn gold sm" href="#classes">Back to my classes</a></div>'); return; }
+  var d = S.det, c = d["class"], roster = d.roster || [], t = table(d), h = "";
+  var back = EV.backnav && EV.backnav.parent ? "" : '<div class="row" style="margin-bottom:12px"><a class="btn ghost sm" href="#classes">← All my classes</a></div>';
+  h += back + '<div class="card stack"><div class="hd"><h3 style="font-size:1.4rem">🏫 ' + esc(c.name) + '</h3><span class="pill gold">' + roster.length + ' / 60 students</span></div>' +
+    '<p class="small muted" style="margin:0">' + [c.level, c.subject].filter(Boolean).map(esc).join(" · ") + (c.archived ? " · Archived" : "") + "</p>" +
+    '<div class="row" style="justify-content:space-between"><div><div class="small muted">Class code</div><div class="clsCode">' + esc(c.code) + '</div></div><button class="btn sm" type="button" id="clsCopy">Copy invite</button></div>' +
+    summary(t, roster) +
+    '<div class="row"><button class="btn ghost sm" type="button" id="clsArchive">' + (c.archived ? "Restore class" : "Archive class") + '</button></div><div class="small" id="clsMsg" role="status" aria-live="polite"></div></div>';
+  if (!c.archived) {
+    var pickLabel = S.pick ? esc(S.pick.title) + ' <span class="small muted">· ' + esc(kindName(S.pick.kind)) + (S.pick.questions ? " · " + S.pick.questions + " questions" : "") + "</span>" : '<span class="muted">No test chosen yet</span>';
+    h += '<div class="card stack" style="margin-top:14px"><h3>Give the class a test</h3><p class="small muted" style="margin:0">Choose one of your own tests from My tests. Students do it on EduVerse and you see their scores below.</p>' +
+      '<div class="row" style="gap:10px"><button class="btn teal" type="button" id="asPick">📚 Choose one of my tests</button><span id="asPicked" aria-live="polite">' + pickLabel + "</span></div>" +
+      '<div class="clsForm two"><label class="field" for="asDue">Due date and time (optional)<input id="asDue" type="datetime-local" min="' + localNow() + '"></label>' +
+      '<label class="field" for="asNote">Note for students (optional)<input id="asNote" maxlength="200" autocomplete="off" placeholder="For example: Do this before Friday\'s lesson"></label></div>' +
+      '<div class="row"><button class="btn gold" type="button" id="asGo"' + (S.pick ? "" : " disabled") + '>Give to class</button></div></div>';
+  }
+  h += '<div class="card stack" style="margin-top:14px"><h3>Assignments</h3>' + ((d.assignments || []).length ? '<div class="clsList">' + d.assignments.map(function (a) {
+    var col = t.cols.filter(function (x) { return x.a.id === a.id; })[0];
+    return '<div class="clsAs"><div><b>' + esc(a.title) + '</b> <span class="pill">' + esc(kindName(a.kind)) + "</span>" + (a.closed ? ' <span class="pill">Closed</span>' : "") +
+      '<div class="small muted">' + (a.due_at ? "Due " + esc(when(a.due_at)) : "No due date") + " · " + (col ? col.n : 0) + " of " + roster.length + " done" + (col && col.avg !== null ? " · average " + Math.round(col.avg) + "%" : "") + "</div>" +
+      (a.note ? '<p class="small clsNote">' + esc(a.note) + "</p>" : "") + '</div><button class="btn sm" type="button" data-close="' + esc(a.id) + '" data-to="' + (a.closed ? "0" : "1") + '">' + (a.closed ? "Open again" : "Close assignment") + "</button></div>";
+  }).join("") + "</div>" : '<p class="small muted" style="margin:0">Nothing has been given out yet.</p>') + "</div>";
+  h += '<div style="margin-top:14px">' + resultsTable(d) + "</div>";
+  h += '<div class="card stack" style="margin-top:14px"><h3>Students</h3><p class="small muted" style="margin:0">You see first names only. Students can leave the class whenever they like.</p>' +
+    (roster.length ? roster.map(function (s) { return '<div class="clsMem"><span>' + esc(s.name) + '</span><button class="btn ghost sm" type="button" data-rm="' + esc(s.mid) + '" aria-label="Remove ' + esc(s.name) + ' from the class">Remove</button></div>'; }).join("") : '<p class="small muted" style="margin:0">Nobody has joined yet. Share the code <b>' + esc(c.code) + "</b>.</p>") + "</div>";
+  shell(el, sub, h);
+}
+function refreshDetail(el) {
+  if (!S.sel) return;
+  rpc("eduverse_class_detail", { p_class: S.sel }).then(function (r) { S.det = r; paintDetail(el); }, function (e) { say(el, errText(e), true); });
+}
+
+/* ---- student: the classes I joined ---- */
+function loadLearn(el) {
+  var q = ++S.seq; S.mine = undefined; S.err = ""; paintLearn(el);
+  myClasses(true).then(function (r) { if (q !== S.seq) return; S.mine = r; paintLearn(el); },
+    function (e) { if (q !== S.seq) return; S.mine = null; S.err = e.setup ? "setup" : e.message; paintLearn(el); });
+}
+function status(a) {
+  var m = a.mine, over = a.due_at && new Date(a.due_at).getTime() < Date.now();
+  if (m) return { cls: "done", pill: m.late ? '<span class="pill bad">Handed in late</span>' : '<span class="pill ok">Done</span>', text: "You scored <b>" + num(m.score) + " / " + m.total + "</b> (" + Math.round(pct(m.score, m.total)) + "%) in " + mmss(m.secs) };
+  if (a.closed) return { cls: "", pill: '<span class="pill">Closed</span>', text: "Your teacher closed this one" };
+  if (over) return { cls: "", pill: '<span class="pill bad">Overdue</span>', text: "It was due " + esc(when(a.due_at)) + ". You can still do it and it will be marked late." };
+  return { cls: "", pill: '<span class="pill gold">To do</span>', text: a.due_at ? "Due " + esc(when(a.due_at)) : "No due date" };
+}
+function paintLearn(el) {
+  if (!live(el)) return;
+  var sub = "Join your teacher's class with the code they give you. Your teacher sees your first name, your scores and how long you took. Never your email.";
+  if (S.err === "setup") { shell(el, sub, setupBox("Classes")); return; }
+  if (S.err) { shell(el, sub, '<div class="empty"><b>Could not load your classes</b><span>' + esc(S.err) + '</span><button class="btn gold sm" type="button" id="clsRetry">Try again</button></div>'); return; }
+  if (S.mine === undefined) { shell(el, sub, '<div class="empty" role="status"><b>Loading your classes…</b></div>'); return; }
+  var h = '<div class="card stack"><h3>Join a class</h3><div class="clsJoin"><label class="field" for="clsJoinCode">Class code<input id="clsJoinCode" maxlength="6" placeholder="ABC123" autocomplete="off"></label><button class="btn teal" type="button" id="clsJoinGo">Join</button></div>' +
+    '<p class="small muted" style="margin:0">Class work is practice: your score is worked out in your browser and shared with your teacher. It is not an exam.</p></div>';
+  if (!S.mine.length) h += '<div class="empty" style="margin-top:14px"><b>You are not in a class yet</b><span>Ask your teacher for the 6-letter code.</span></div>';
+  S.mine.forEach(function (c) {
+    var open = (c.assignments || []).filter(function (a) { return !a.mine && !a.closed; }).sort(function (x, y) { return (x.due_at ? new Date(x.due_at).getTime() : 9e15) - (y.due_at ? new Date(y.due_at).getTime() : 9e15); }), rest = (c.assignments || []).filter(function (a) { return a.mine || a.closed; });
+    function row(a) {
+      var st = status(a);
+      return '<div class="clsAs ' + st.cls + '"><div><b>' + esc(a.title) + "</b> " + st.pill + ' <span class="pill">' + esc(kindName(a.kind)) + "</span>" +
+        '<div class="small muted">' + st.text + "</div>" + (a.note ? '<p class="small clsNote">' + esc(a.note) + "</p>" : "") + "</div>" +
+        (!a.mine && !a.closed ? '<button class="btn gold sm" type="button" data-do="' + esc(a.id) + '">Do it now</button>' : "") + "</div>";
+    }
+    h += '<div class="card stack" style="margin-top:14px"><div class="hd"><h3 style="font-size:1.3rem">🏫 ' + esc(c.name) + '</h3><span class="pill teal">Teacher: ' + esc(c.teacher) + "</span></div>" +
+      '<p class="small muted" style="margin:0">' + [c.level, c.subject].filter(Boolean).map(esc).join(" · ") + "</p>" +
+      ((c.assignments || []).length ? '<div class="clsList">' + open.map(row).join("") + rest.map(row).join("") + "</div>" : '<p class="small muted" style="margin:0">Your teacher has not given the class a test yet.</p>') +
+      '<div class="row"><button class="btn ghost sm" type="button" data-leave="' + esc(c.id) + '">Leave this class</button></div></div>';
+  });
+  h += '<div class="small" id="clsMsg" role="status" aria-live="polite" style="margin-top:10px"></div>';
+  shell(el, sub, h);
+}
+
+/* ---- clicks ---- */
+function wire(el) {
+  var root = el.firstChild || el;
+  if (root.__clsWired) return; root.__clsWired = true;
+  root.addEventListener("click", function (e) {
+    var t = e.target, b;
+    if ((b = t.closest("[data-mode]"))) { S.mode = b.dataset.mode; if (S.mode === "teach") loadTeach(el); else loadLearn(el); return; }
+    if (t.closest("#clsRetry")) { if (S.sel) loadDetail(el); else if (S.mode === "teach") loadTeach(el); else loadLearn(el); return; }
+    if (t.closest("#clsCreate")) { createClass(el); return; }
+    if ((b = t.closest("[data-copy]"))) { var c = (S.list || []).filter(function (x) { return x.id === b.dataset.copy; })[0]; if (c) copyText(inviteText(c), "Invite copied. Paste it to your students."); return; }
+    if ((b = t.closest("[data-restore]"))) { rpc("eduverse_class_archive", { p_class: b.dataset.restore, p_archived: false }).then(function () { EV.toast("Class restored."); loadTeach(el); }, function (er) { EV.toast(errText(er)); }); return; }
+    if (t.closest("#clsCopy") && S.det) { copyText(inviteText(S.det["class"]), "Invite copied. Paste it to your students."); return; }
+    if ((b = t.closest("#clsArchive"))) {
+      var arch = !S.det["class"].archived; /* true: we are archiving it now */
+      armed(b, arch ? "Tap again to archive" : "Tap again to restore", function () {
+        rpc("eduverse_class_archive", { p_class: S.sel, p_archived: arch }).then(function () { EV.toast(arch ? "Class archived." : "Class restored."); S.pick = null; refreshDetail(el); }, function (er) { say(el, errText(er), true); });
+      }); return;
+    }
+    if (t.closest("#asPick")) { pickTest(el); return; }
+    if (t.closest("#asGo")) { assign(el); return; }
+    if ((b = t.closest("[data-close]"))) { rpc("eduverse_class_assignment_close", { p_id: b.dataset.close, p_closed: b.dataset.to === "1" }).then(function () { refreshDetail(el); }, function (er) { say(el, errText(er), true); }); return; }
+    if ((b = t.closest("[data-rm]"))) {
+      armed(b, "Tap again to remove", function () { rpc("eduverse_class_remove_student", { p_class: S.sel, p_mid: b.dataset.rm }).then(function () { EV.toast("Student removed."); refreshDetail(el); }, function (er) { say(el, errText(er), true); }); }); return;
+    }
+    if (t.closest("#clsCsv") && S.det) { download(fileName(S.det), csvFor(S.det, S.sort)); EV.toast("Results downloaded."); return; }
+    if (t.closest("#clsJoinGo")) { join(($("#clsJoinCode", el) || {}).value, function () { loadLearn(el); }); return; }
+    if ((b = t.closest("[data-do]"))) {
+      var cls, as; (S.mine || []).forEach(function (c) { (c.assignments || []).forEach(function (a) { if (a.id === b.dataset["do"]) { cls = c; as = a; } }); });
+      doAssignment(as, cls, function () { if (live(el) && !S.sel && S.mode === "learn") loadLearn(el); }); return;
+    }
+    if ((b = t.closest("[data-leave]"))) {
+      armed(b, "Tap again to leave", function () { rpc("eduverse_class_leave", { p_class: b.dataset.leave }).then(function () { forgetDash(); EV.toast("You left the class."); loadLearn(el); }, function (er) { say(el, errText(er), true); }); }); return;
+    }
+  });
+  root.addEventListener("change", function (e) { if (e.target.id === "clsSort") { S.sort = e.target.value; keep(el); paintDetail(el); } });
+  root.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "clsJoinCode") { e.preventDefault(); join(e.target.value, function () { loadLearn(el); }); } });
+}
+function createClass(el) {
+  if (S.busy) return;
+  var name = ($("#clsName", el).value || "").trim(), level = $("#clsLevel", el).value, subject = ($("#clsSubject", el).value || "").trim();
+  if (name.length < 2) { say(el, "Give your class a name (2 to 40 characters).", true); return; }
+  var bad = badText(name) || badText(subject); if (bad) { say(el, bad, true); return; }
+  S.busy = true;
+  rpc("eduverse_class_create", { p_name: name, p_level: level, p_subject: subject }).then(function (r) {
+    S.busy = false; clearFields(el, ["clsName", "clsSubject", "clsLevel"]); EV.toast("🏫 Class created. Share the code " + (r && r.code || "") + ".");
+    if (r && r.id) { location.hash = "classes-" + r.id; } else loadTeach(el);
+  }, function (e) { S.busy = false; say(el, errText(e), true); });
+}
+function pickTest(el) {
+  if (!EV.tests || !EV.tests.pick) { say(el, "My tests is not available yet. Please try again soon.", true); return; }
+  EV.tests.pick(function (t) {
+    if (!t) return;
+    if (t.kind === "sheet") { EV.toast("A revision sheet has no score. Choose a test or a set of cards."); return; }
+    S.pick = { id: t.id, title: t.title, kind: t.kind, questions: Array.isArray(t.questions) ? t.questions.length : Number(t.questions) || 0 };
+    keep(el); if (live(el)) paintDetail(el);
+    var g = $("#asGo", el); if (g) g.focus();
+  });
+}
+function assign(el) {
+  if (S.busy || !S.pick) return;
+  var due = ($("#asDue", el).value || ""), note = ($("#asNote", el).value || "").trim(), dueIso = null;
+  if (due) { var d = new Date(due); if (isNaN(d) || d.getTime() < Date.now() - 60000) { say(el, "That due date has already passed. Choose a later one.", true); return; } dueIso = d.toISOString(); }
+  var bad = badText(note); if (bad) { say(el, bad, true); return; }
+  S.busy = true; var btn = $("#asGo", el); if (btn) btn.disabled = true;
+  rpc("eduverse_class_assign", { p_class: S.sel, p_test: S.pick.id, p_due: dueIso, p_note: note }).then(function () {
+    S.busy = false; var title = S.pick.title; S.pick = null; clearFields(el, ["asDue", "asNote"]);
+    EV.toast("✓ " + title + " is now with the class."); refreshDetail(el);
+  }, function (e) { S.busy = false; if (btn) btn.disabled = false; say(el, errText(e), true); });
+}
+
+/* ------------------------------------------------------------------ dashboard card (same wrapping pattern as squads.js) */
+function nextTask(list) {
+  var all = [];
+  (list || []).forEach(function (c) { (c.assignments || []).forEach(function (a) { if (!a.mine && !a.closed) all.push({ c: c, a: a }); }); });
+  all.sort(function (x, y) { var dx = x.a.due_at ? new Date(x.a.due_at).getTime() : 9e15, dy = y.a.due_at ? new Date(y.a.due_at).getTime() : 9e15; return dx - dy; });
+  return { next: all[0] || null, count: all.length };
+}
+function dashBody() {
+  var list = DASH.mine, h = '<div class="card stack"><div class="hd"><h3 style="font-size:1.3rem">🏫 My class</h3>' + (list && list.length ? '<span class="pill gold">' + list.length + (list.length === 1 ? " class" : " classes") + "</span>" : "") + "</div>";
+  if (list === undefined) return h + '<p class="small muted" style="margin:0" role="status">Loading your classes…</p></div>';
+  var nt = nextTask(list);
+  if (!list || !list.length) h += '<p class="small muted" style="margin:0">Does your teacher use EduVerse? Enter the 6-letter class code to join. Your teacher sees your first name and your scores only.</p>';
+  else {
+    h += list.slice(0, 3).map(function (c) { return '<p style="margin:0"><b>' + esc(c.name) + '</b> <span class="small muted">· Teacher ' + esc(c.teacher) + "</span></p>"; }).join("") + (list.length > 3 ? '<p class="small muted" style="margin:0">and ' + (list.length - 3) + " more</p>" : "");
+    if (nt.next) {
+      var a = nt.next.a, over = a.due_at && new Date(a.due_at).getTime() < Date.now();
+      h += '<div class="clsAs"><div><span class="small muted">Next up' + (nt.count > 1 ? " · " + nt.count + " to do" : "") + "</span><div><b>" + esc(a.title) + '</b></div><div class="small ' + (over ? "" : "muted") + '"' + (over ? ' style="color:var(--bad)"' : "") + ">" + (a.due_at ? (over ? "Overdue, it was due " : "Due ") + esc(when(a.due_at)) : "No due date") + "</div></div>" +
+        '<button class="btn gold sm" type="button" data-cdo="' + esc(a.id) + '">Do it now</button></div>';
+    } else h += '<p style="margin:0">✅ You are all caught up. Nothing is waiting for you.</p>';
+  }
+  h += '<div class="clsJoin"><label class="field" for="clsDJoin">Join a class<input id="clsDJoin" maxlength="6" placeholder="ABC123" autocomplete="off"></label><button class="btn teal sm" type="button" id="clsDJoinGo">Join</button></div>' +
+    '<div class="row"><a class="btn sm" href="#classes" id="clsDashGo">' + (list && list.length ? "Open my classes" : "About classes") + "</a></div>" +
+    '<p class="small muted" style="margin:0">Class work is practice, not an exam.</p></div>';
+  return h;
+}
+function dashPaint(el) {
+  var box = el.querySelector("#clsDash"); if (!box) return;
+  if (DASH.setup) { box.remove(); return; }
+  var keepVal = box.querySelector("#clsDJoin"), v = keepVal ? keepVal.value : "";
+  box.innerHTML = dashBody(); var n = box.querySelector("#clsDJoin"); if (n && v) n.value = v;
+}
+function dashLoad(el, force) {
+  if (!force && DASH.mine !== undefined && Date.now() - DASH.at < 60000) { dashPaint(el); return; }
+  dashPaint(el);
+  myClasses(true).then(function () { dashPaint(el); }, function (e) { if (!e.setup) DASH.mine = DASH.mine === undefined ? [] : DASH.mine; dashPaint(el); });
+}
+var origDash = V.dashboard;
+V.dashboard = function (el) {
+  origDash(el);
+  try {
+    sameUser();
+    if (!LV.hasSession() || !el || el.querySelector("#clsDash") || DASH.setup) return;
+    var anchor = el.querySelector("#sqDash") || el.querySelector("#coachCard") || el.querySelector(".dashTop"); if (!anchor) return;
+    anchor.insertAdjacentHTML("afterend", '<section class="sect" id="clsDash" style="padding-top:18px"></section>');
+    dashLoad(el);
+    var box = el.querySelector("#clsDash");
+    box.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-cdo]");
+      if (b) { var cls, as; (DASH.mine || []).forEach(function (c) { (c.assignments || []).forEach(function (a) { if (a.id === b.dataset.cdo) { cls = c; as = a; } }); }); doAssignment(as, cls, function () { if (box.isConnected) dashLoad(el, true); }); return; }
+      if (e.target.closest("#clsDJoinGo")) { join(($("#clsDJoin", box) || {}).value, function () { dashLoad(el, true); }); }
+    });
+    box.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "clsDJoin") { e.preventDefault(); join(e.target.value, function () { dashLoad(el, true); }); } });
+  } catch (e) { if (window.console) console.error(e); }
+};
+
+/* ------------------------------------------------------------------ links: educator page, ☰ menu */
+var origEdu = V.educator;
+if (origEdu) V.educator = function (el, r) {
+  origEdu(el, r);
+  try {
+    var head0 = el.querySelector(".pageHead");
+    if (isTeacher() && head0 && !el.querySelector("#clsEduLink")) head0.insertAdjacentHTML("beforeend", '<div class="row" style="margin-top:12px"><a class="btn gold sm" id="clsEduLink" href="#classes">🏫 My classes</a></div>');
+  } catch (e) { if (window.console) console.error(e); }
+};
+var origDrawer = EV.renderDrawer;
+if (origDrawer) EV.renderDrawer = function () {
+  var out = origDrawer.apply(this, arguments);
+  try {
+    var grid = document.querySelector("#drawer .dGrid");
+    if (grid && !grid.querySelector("#dClasses") && LV.hasSession()) grid.insertAdjacentHTML("beforeend", '<a href="#classes" data-dclose id="dClasses"><span>🏫</span>' + (isTeacher() ? "My classes" : "My class") + "</a>");
+  } catch (e) { }
+  return out;
+};
+
+/* ------------------------------------------------------------------ the page address #classes-<id> and the Back button */
+var parse0 = EV.parse;
+EV.parse = function () {
+  var h = (location.hash || "").slice(1), m = /^classes-([0-9a-f-]{36})$/i.exec(h);
+  if (m && UUID.test(m[1])) return { name: "classes", id: m[1].toLowerCase() };
+  return parse0.apply(this, arguments);
+};
+var navDone = false;
+function regNav() {
+  if (navDone || !EV.backnav || !EV.backnav.parent) return;
+  navDone = true;
+  EV.backnav.parent("classes", function (r) {
+    if (r && r.id) return { to: "#classes", label: "My classes", force: true };
+    return isTeacher() ? { to: "#educator", label: "Educator area" } : { to: "#dashboard", label: "Dashboard" };
+  });
+  if (EV.backnav.title) EV.backnav.title("classes", function (r) { return r && r.id ? "Class" : "My classes"; });
+  if (EV.backnav.key) EV.backnav.key("classes", function (r) { return "classes" + (r && r.id ? ":" + r.id : ""); });
+}
+regNav();
+
+/* a small handle for the tests and for other pages */
+EV.classes = { csv: csvFor, csvCell: csvCell, table: table, open: function (id) { EV.go(id ? "classes-" + id : "classes"); } };
+})();
