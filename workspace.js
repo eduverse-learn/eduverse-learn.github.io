@@ -136,6 +136,7 @@ function build(){
     paper.style.flexBasis=(Math.max(.2,Math.min(.8,p))*100)+'%';sizeSheet();});
   function endDrag(){div._d=0;div.classList.remove('drag');split.classList.remove('drag');}
   div.addEventListener('pointerup',endDrag);div.addEventListener('pointercancel',endDrag);
+  div.addEventListener('dblclick',function(){paper.style.flexBasis=(split.classList.contains('stack')||mq.matches)?(mq.matches?'40%':'48%'):'56%';sizeSheet();});
   div.addEventListener('keydown',function(e){var cur=parseFloat(paper.style.flexBasis)||56,k=e.key;
     if(k==='ArrowLeft'||k==='ArrowUp')cur-=3;else if(k==='ArrowRight'||k==='ArrowDown')cur+=3;else return;
     paper.style.flexBasis=Math.max(20,Math.min(80,cur))+'%';sizeSheet();e.preventDefault();});
