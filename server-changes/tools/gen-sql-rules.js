@@ -1,0 +1,40 @@
+/* Builds the generated block of server-changes/user-tests.sql (function eduverse_text_why) from safety.js.
+   Usage: node tests/gen-sql-rules.js   (rewrites the block between the BEGIN/END GENERATED RULES markers). */
+var fs = require("fs"), path = require("path");
+global.window = global; global.EV = {};
+require("../../safety.js");
+var S = EV._safety, out = [];
+function q(s) { if (s.indexOf("$r$") >= 0) throw new Error("bad $"); return "$r$" + s + "$r$"; }
+out.push("create or replace function public.eduverse_text_why(p text)");
+out.push("returns text language plpgsql stable set search_path = public, pg_temp as $fn$");
+out.push("declare a text; b text; c text; r record; allow text[] := array[" + S.ALLOW.map(function (x) { return q(x); }).join(", ") + "];");
+out.push("  ph text; why_ text;");
+out.push("begin");
+out.push("  a := lower(normalize(left(coalesce(p, ''), 20000), NFKC));");
+out.push("  a := regexp_replace(a, '[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\uFEFF\\u00AD]', '', 'g');");
+out.push("  a := regexp_replace(a, '[\\u2018\\u2019\\u02BC]', '''', 'g');");
+out.push("  a := regexp_replace(a, '[[:space:]]+', ' ', 'g');");
+out.push("  if btrim(a) = '' then return null; end if;");
+out.push("  foreach ph in array allow loop a := replace(a, ph, ' '); end loop;");
+out.push("  c := translate(a, '013457@$', 'oieastas');");
+out.push("  c := regexp_replace(c, '([a-z])!([a-z])', '\\1i\\2', 'g');");
+out.push("  b := c;");
+out.push("  for r in select (regexp_matches(b, '(?:^|[^a-z])((?:[a-z][ ._*-]){2,}[a-z])(?![a-z])', 'g'))[1] as run loop");
+out.push("    b := replace(b, r.run, regexp_replace(r.run, '[ ._*-]', '', 'g'));");
+out.push("  end loop;");
+out.push("  b := regexp_replace(b, '([a-z])\\1{2,}', '\\1\\1', 'g');");
+out.push("  c := regexp_replace(c, '([a-z])\\1{2,}', '\\1\\1', 'g');");
+out.push("  for r in select * from (values");
+out.push(S.RULES.map(function (x) { return "    (" + q(x[0]) + ", " + q(x[1]) + ", " + q(x[2]) + ")"; }).join(",\n"));
+out.push("  ) as t(v, g, re) loop");
+out.push("    if r.v = 'a' then if a ~* r.re then return r.g; end if;");
+out.push("    elsif c ~* r.re or (b <> c and b ~* r.re) then return r.g; end if;");
+out.push("  end loop;");
+out.push("  if exists (select 1 from regexp_matches(a, '(^|[^0-9.,])([0-9]{10,})', 'g') mm where mm[2] !~ '^[1-9][0-9]{0,2}0{6,}$') then return 'contact'; end if;");
+out.push("  return null;");
+out.push("end $fn$;");
+var block = out.join("\n");
+var f = path.join(__dirname, "..", "user-tests.sql");
+var tpl = fs.readFileSync(path.join(__dirname, "sql-head.tpl"), "utf8");
+fs.writeFileSync(f, tpl.replace("-- BEGIN GENERATED RULES\n-- END GENERATED RULES", function () { return "-- BEGIN GENERATED RULES\n" + block + "\n-- END GENERATED RULES"; }));
+console.log("wrote", f, S.RULES.length, "rules");

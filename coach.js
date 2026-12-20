@@ -86,7 +86,8 @@
       h += t.act === 'talk' ? '<button type="button" class="coachRow" data-talkquiz="' + esc(t.ref || '') + '" style="' + st + '">' + inner + '</button>' : '<a class="coachRow" href="' + t.href + '" style="' + st + '">' + inner + '</a>';
     });
     h += '</div>' + (all ? '<p style="margin:10px 0 0;color:var(--ok)"><b>🎉 Plan complete.</b> That is a proper day of revision. Come back tomorrow for a new one.</p>' :
-      '<div class="row" style="margin-top:10px"><button class="btn sm" type="button" id="coachKnovo">✦ Ask Knovo to adjust my plan</button></div>') + '</div></section>';
+      '<div class="row" style="margin-top:10px"><button class="btn sm" type="button" id="coachKnovo">✦ Ask Knovo to adjust my plan</button></div>') +
+      '<div class="row" style="margin-top:' + (all ? '12' : '8') + 'px"><a class="btn sm" style="min-height:40px" href="#remind" id="coachCal">📅 Add to my calendar</a><a class="btn sm" style="min-height:40px" href="#week" id="coachWeek">📄 My week</a></div></div></section>';
     return h;
   }
 

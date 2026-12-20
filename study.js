@@ -44,13 +44,13 @@ css.textContent =
   '.saItem .top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.saItem .top b{font-size:1rem;min-width:0;overflow-wrap:anywhere}.saItem .first{color:var(--dim);font-size:.84rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
   '.saItem .meta{display:flex;gap:6px;flex-wrap:wrap}.saItem input.inp{max-width:420px}' +
   '.saH{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:34px 0 14px}.saH h2{font-size:1.5rem;font-weight:800;margin:0}.saH span{color:var(--dim);font-size:.84rem}' +
-  '.saNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 6px}' +
+  '.saNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 6px}' +
   '.saNav a{display:flex;align-items:center;gap:10px;min-width:0;padding:14px 16px;border-radius:16px;border:1px solid var(--rim);background:var(--deck);color:var(--dim);text-decoration:none;font-weight:700;transition:border-color .15s,background .15s}' +
   '.saNav a:hover{border-color:var(--rim2);color:var(--ivory)}.saNav a .ic{font-size:1.35rem;flex:none}.saNav a b{flex:1;min-width:0;font-size:1.02rem;color:var(--ivory);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
   '.saNav a i{font-style:normal;flex:none;min-width:26px;text-align:center;font-size:.76rem;padding:3px 8px;border-radius:999px;background:var(--deck3);color:var(--dim)}' +
   '.saNav a.on{border-color:var(--goldline);background:linear-gradient(165deg,rgba(240,180,41,.13),rgba(240,180,41,.02)),var(--deck)}.saNav a.on i{background:var(--gold);color:#1a1300}' +
   '.saLead{color:var(--dim);font-size:.92rem;margin:8px 2px 16px}.saPage .saCard{max-width:980px}.saPage #saJob .saMsg{margin-bottom:14px}' +
-  '@media(max-width:620px){.saNav{gap:6px}.saNav a{flex-direction:column;gap:4px;padding:10px 4px;text-align:center}.saNav a b{flex:none;font-size:.82rem;max-width:100%}.saNav a .ic{font-size:1.2rem}}' +
+  '@media(max-width:620px){.saNav{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.saNav a{flex-direction:column;gap:4px;padding:12px 8px;text-align:center}.saNav a b{flex:none;font-size:.9rem;max-width:100%}.saNav a .ic{font-size:1.25rem}}' +
   '.saTabs{display:flex;gap:6px;flex-wrap:wrap}.saTabs button{border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);border-radius:999px;padding:7px 13px;font:inherit;font-size:.82rem;font-weight:700;cursor:pointer}.saTabs button.on{background:var(--gold);border-color:var(--gold);color:#1a1300}';
 document.head.appendChild(css);
 
@@ -417,8 +417,8 @@ function expClick(e) {
 }
 
 /* ------------------------------------------------------------------ the page ------------------------------------------------------------------ */
-var SECS = [['recordings', '🎙', 'Recordings', 'Record or upload a lesson. Knovo writes the notes.'], ['notes', '✍', 'Workspace', 'Your place to write: a blank page, your own text, or notes Knovo writes for you. Type, draw or dictate.'], ['experiments', '🧪', 'Experiments', 'Design your own practical and share it.']];
-function counts() { var l = N() ? N().list() : [], r = l.filter(function (n) { return n.src === 'recording'; }).length, Lb = LAB(); return { recordings: r, notes: l.length - r, experiments: Lb && Lb.mine ? Lb.mine().length : 0 }; }
+var SECS = [['recordings', '🎙', 'Recordings', 'Record or upload a lesson. Knovo writes the notes.'], ['notes', '✍', 'Workspace', 'Your place to write: a blank page, your own text, or notes Knovo writes for you. Type, draw or dictate.'], ['experiments', '🧪', 'Experiments', 'Design your own practical and share it.'], ['create', '📝', 'Create', 'My tests & sheets: make your own multiple-choice tests, written tests, flashcards and revision sheets. Keep them private or share them with everyone.']];
+function counts() { var l = N() ? N().list() : [], r = l.filter(function (n) { return n.src === 'recording'; }).length, Lb = LAB(); return { recordings: r, notes: l.length - r, experiments: Lb && Lb.mine ? Lb.mine().length : 0, create: EV.tests && EV.tests.mineCount ? EV.tests.mineCount() : 0 }; }
 function navHTML(sec) { var c = counts(); return SECS.map(function (x) { return '<a href="#study-' + x[0] + '" class="' + (x[0] === sec ? 'on' : '') + '"' + (x[0] === sec ? ' aria-current="page"' : '') + ' data-sec="' + x[0] + '"><span class="ic" aria-hidden="true">' + x[1] + '</span><b>' + x[2] + '</b><i>' + c[x[0]] + '</i></a>'; }).join(''); }
 /* on the Notes and Experiments sections: a line that says a recording is being written up, or is ready */
 function jobLine() {
@@ -430,19 +430,21 @@ function jobLine() {
 }
 V.study = function (el, r) {
   var sec = r && r.sec, saved = ''; try { saved = localStorage.getItem('ev_study_sec') || ''; } catch (e) { }
-  if (!sec) sec = /^(recordings|notes|experiments)$/.test(saved) ? saved : 'recordings';
+  if (!sec) sec = /^(recordings|notes|experiments|create)$/.test(saved) ? saved : 'recordings';
   try { localStorage.setItem('ev_study_sec', sec); } catch (e) { }
   var S3 = SECS.filter(function (x) { return x[0] === sec; })[0];
-  var h = '<div class="in page saPage"><div class="pageHead"><span class="eyebrow"><b>📒 Your own space</b></span><h1>Study area</h1><p class="sub">Three places, each with its own history: Recordings turns a lesson into notes, Workspace is where you write, and Experiments is for practicals you design.</p></div>' +
+  var h = '<div class="in page saPage"><div class="pageHead"><span class="eyebrow"><b>📒 Your own space</b></span><h1>Study area</h1><p class="sub">Four places: Recordings turns a lesson into notes, Workspace is where you write, Experiments is for practicals you design, and Create is where you make your own tests and sheets.</p></div>' +
     '<nav class="saNav" id="saNav" aria-label="Sections of the Study area">' + navHTML(sec) + '</nav><p class="saLead">' + esc(S3[3]) + '</p>';
   if (sec === 'recordings') h += '<section class="saCard hero" id="saRec" aria-live="polite"></section>' +
     '<div class="saH"><h2>Your recording notes</h2><span>Every set of notes Knovo has written from a recording. Saved on this device.</span></div><div class="saList" id="saNotes" data-kind="rec"></div>';
   else if (sec === 'notes') h += '<div id="saJob">' + jobLine() + '</div><section class="saCard" id="saWrite">' + writeHTML() + '</section>' +
     '<div class="saH"><h2>Your notes</h2><span>Everything you have written, pasted, dictated or asked Knovo to write. Saved on this device.</span></div><div class="saList" id="saNotes" data-kind="own"></div>';
+  else if (sec === 'create') h += '<div id="saCreate"></div>';
   else h += '<div id="saJob">' + jobLine() + '</div><div id="saExp">' + expHTML() + '</div>';
   el.innerHTML = h + subList() + '</div>';
   var root = el.firstElementChild, rec = $('#saRec', root), write = $('#saWrite', root), notes = $('#saNotes', root);
   if (rec) paintRec(rec); if (notes) paintNotes(notes);
+  if (sec === 'create' && EV.tests && EV.tests.mountMine) EV.tests.mountMine($('#saCreate', root));
   /* listeners go on this page's own element: #view itself is reused for every page */
   root.addEventListener('click', function (e) {
     if (rec && rec.contains(e.target)) return recClick(e, rec);
