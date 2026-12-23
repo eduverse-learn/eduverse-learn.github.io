@@ -83,7 +83,18 @@
     for (i = 0; i < tryT.length; i++) {
       t = tryT[i]; if (t < 1 || t > 4) continue;
       pool = Q.cards.filter(function (c) { return c.d === t && !Q.used[c.key]; });
-      if (pool.length) { var fresh = pool.filter(function (c) { return !EV.cardKnown(c.key); }); pool = fresh.length ? fresh : pool; return pool[Math.floor(Math.random() * pool.length)]; }
+      if (pool.length) {
+        var fresh = pool.filter(function (c) { return !EV.cardKnown(c.key); });
+        /* fresh.js: a card from an earlier Talk quiz does not come back until every card of this level has been asked */
+        if (EV.fresh && EV.fresh.pick) {
+          try {
+            var num = function (c) { return Q.cards.indexOf(c); };
+            var got = EV.fresh.pick(Q.o, 1, { tiers: [t], spread: false, avoid: Q.cards.filter(function (c) { return Q.used[c.key]; }).map(num), prefer: fresh.map(num) });
+            var card = Q.cards[got[0]]; if (card && card.d === t && !Q.used[card.key]) return card;
+          } catch (e) { }
+        }
+        pool = fresh.length ? fresh : pool; return pool[Math.floor(Math.random() * pool.length)];
+      }
     }
     return null;
   }

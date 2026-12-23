@@ -62,6 +62,7 @@
     var sqName = sq ? textOf(sq, "h3").replace(/^👥\s*/, "") : "", sqPct = sq ? (/(\d+)%/.exec(sq.textContent || "") || [])[1] : "", sqGo = sq ? textOf(sq, "#sqDashGo") : "";
     var inSquad = !!(sq && sq.querySelector("#sqDashCopy")), chal = /Take the challenge/i.test(sqGo);
     out.push({ ic: "👥", t: inSquad ? sqName : "Study squads", s: inSquad ? "This week " + (sqPct || "0") + "% of the goal" : "Study with up to 5 friends", href: "#squad", dot: chal ? "Challenge waiting" : "", id: "dlSquad" });
+    if (EV.friends) { var fi = EV.friends.inbox ? (EV.friends.inbox() || {}) : {}, rq = Number(fi.requests) || 0; out.push({ ic: "🤝", t: "Friends", s: "Add friends and challenge them", href: "#friends", dot: rq ? rq + " request" + (rq === 1 ? "" : "s") : "", id: "dlFriends" }); }
     if (EV.duel) out.push({ ic: "⚔️", t: "1v1 duel", s: "Race a friend on 7 questions", href: "#duel", id: "dlDuel" });
     var todo = cls ? [].filter.call(cls.querySelectorAll("button"), function (b) { return /Do it now/i.test(b.textContent); }).length : 0;
     var inClass = !!(cls && /Open my classes/i.test(cls.textContent || ""));
@@ -118,5 +119,7 @@
       }
     } catch (e) { if (window.console) console.error(e); }
   };
+  /* a new friend request arrives while the dashboard is open: refresh the shortcut badge */
+  document.addEventListener("ev-friends", function () { var v = document.getElementById("view"); if (v) { try { tidy(v); } catch (e) { } } });
   EV.dashLayout = { tidy: tidy };
 })();

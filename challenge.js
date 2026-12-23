@@ -24,6 +24,8 @@
   /* choose the questions: a spread from easy to hard, as indexes into the subject's deck */
   function choose(o, n) {
     var cs = EV.cardsFor(o), by = { 1: [], 2: [], 3: [], 4: [] };
+    /* fresh.js: cards this student has not been asked yet come first, and none comes back before all the others */
+    if (EV.fresh && EV.fresh.pick) { try { var fp = EV.fresh.pick(o, n); if (fp.length === Math.min(n, cs.length)) return { picks: fp, deck: cs.length }; } catch (e) { } }
     cs.forEach(function (c, i) { (by[c.d] || by[1]).push(i); });
     var want = { 1: Math.round(n * 0.25), 2: Math.round(n * 0.3), 3: Math.round(n * 0.3), 4: 0 }; want[4] = Math.max(0, n - want[1] - want[2] - want[3]);
     var pick = [];
@@ -107,6 +109,7 @@
     ask(); P.leave = leave;
     function ask() {
       var q = P.qs[P.i];
+      if (EV.fresh && EV.fresh.seen) { try { EV.fresh.seen(o, c.picks[P.i]); } catch (e) { } }   /* this card now counts as shown on this device */
       document.getElementById('chIn').innerHTML = '<div class="chHud"><span>Question <b>' + (P.i + 1) + '</b> of ' + P.qs.length + '</span><span>Level <b>' + TIERS[q.d] + '</b></span></div><div class="chCard"><p class="chTp">' + esc(q.tp || c.title) + '</p><p class="chQ">' + esc(q.q) + '</p><label class="sr" for="chA" style="position:absolute;left:-9999px">Your answer</label><textarea id="chA" placeholder="Type your answer. Include the key facts." autocomplete="off"></textarea><button class="go" type="button" id="chGo">' + (P.i + 1 >= P.qs.length ? 'Finish' : 'Next') + '</button></div>';
       var a = document.getElementById('chA'); a.focus();
       document.getElementById('chGo').onclick = function () { var v = a.value.trim(), r = EV.judge(v, q.a); P.res.push({ q: q, said: v, v: r.verdict, miss: r.missing }); P.i++; if (P.i >= P.qs.length) done(); else ask(); };
