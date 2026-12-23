@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://junaidbintahir1-lgtm.github.io/Edu-Verse/sitemap.xml
+Sitemap: https://eduverse-learn.github.io/sitemap.xml

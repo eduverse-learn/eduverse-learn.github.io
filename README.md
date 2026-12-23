@@ -28,4 +28,4 @@ then open `http://localhost:8767/index.html`.
 
 GitHub Pages serves the `main` branch (Settings → Pages → branch `main`, folder `/`):
 
-https://junaidbintahir1-lgtm.github.io/Edu-Verse/
+https://eduverse-learn.github.io/
