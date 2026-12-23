@@ -487,15 +487,15 @@
           t: "context", l: "Textbook knowledge is half the marks: the rest are for using the case and deciding."
         },
         {
-          a: "A bank loan must be repaid with interest, but ownership is not shared. Selling shares means no repayments, but a new investor would get votes and part of the profit. The family wants to keep full control, so shares do not suit them, and their steady orders should bring in enough cash to meet the loan repayments.",
+          a: "A bank loan must be repaid with interest, but ownership is not shared. Selling shares means no repayments, but a new investor would get votes and part of the profit. The family wants to keep full control, which a new shareholder would reduce. The company's steady orders bring in regular cash, which would help with loan repayments.",
           g: [1, 1, 1, 0],
           w: [
             "A correct point about a bank loan.",
             "A correct point about selling shares.",
             "The family's wish for control and the steady orders are both used.",
-            "The answer leans towards the loan but never says 'they should choose the loan'."
+            "Both options are weighed against the case, but the answer stops without choosing one: there is no recommendation."
           ],
-          t: "partial", l: "Write the recommendation as a plain sentence: do not leave the examiner to guess it."
+          t: "partial", l: "After weighing the options, write your choice as a plain sentence: 'I recommend...'."
         },
         {
           a: "A loan means paying interest, but the family would still own all of the company. Selling shares avoids repayments, but the new investor would share control and profits. Because the family wants to keep full control, and steady orders mean the repayments can be met, I recommend the bank loan.",

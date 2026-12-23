@@ -52,15 +52,15 @@
       ],
       s: [
         {
-          a: "% change in quantity = 80 ÷ 800 = 10%\n% change in price = 0.5 ÷ 2 = 25%\nPED = 25 ÷ 10 = 2.5\nDemand is elastic.",
-          g: [1, 1, 0, 0],
+          a: "% change in quantity = 80 ÷ 800 × 100 = 10%\n% change in price = 0.50 ÷ 2.50 × 100 = 20%\nPED = 10 ÷ 20 = 0.5\nDemand is inelastic.",
+          g: [1, 0, 0, 1],
           w: [
             "10% is correct.",
-            "25% is correct.",
-            "The formula is upside down: it is the change in quantity divided by the change in price.",
-            "With the correct value of 0.4, demand is inelastic."
+            "The change in price was divided by the new price: it must be divided by the starting price, $2.00, which gives 25%.",
+            "0.5 is not the PED, because the price change is wrong.",
+            "Inelastic is the right description, and it also fits the student's own value."
           ],
-          t: "wrong", l: "PED is the change in quantity over the change in price: quantity goes on top."
+          t: "method", l: "A percentage change is always measured from the starting value, not the new one."
         },
         {
           a: "% change in quantity demanded = (720 − 800) ÷ 800 × 100 = −10%\n% change in price = (2.50 − 2.00) ÷ 2.00 × 100 = 25%\nPED = −10 ÷ 25 = −0.4\nThis is between 0 and −1, so demand is price inelastic.",
@@ -395,12 +395,12 @@
       ],
       s: [
         {
-          a: "Multiplier = 1 ÷ MPC = 1 ÷ 0.8 = 1.25\nRise in income = 1.25 × 50 = $62.5 million",
+          a: "Multiplier = 1 ÷ MPC = 1 ÷ 0.8 = 1.25\nRise in income = 50 ÷ 1.25 = $40 million",
           g: [0, 0, 0],
           w: [
             "The formula divides by 1 minus the MPC (the share that is not spent), not by the MPC.",
             "The multiplier is 5, not 1.25.",
-            "$62.5 million is not the rise in income."
+            "The injection should be multiplied by the multiplier, and $40 million is less than the investment itself."
           ],
           t: "wrong", l: "The multiplier uses what leaks out of spending: 1 − MPC."
         },

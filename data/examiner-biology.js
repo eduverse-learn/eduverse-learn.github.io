@@ -199,15 +199,15 @@
           t: "full", l: "Parents, gametes, offspring, ratio: one line each in a genetic diagram."
         },
         {
-          a: "Parents: TT × tt\nGametes: T and t\nOffspring: all Tt, so all the plants are tall.",
+          a: "Tall is dominant, so most of the plants will be tall.\nRatio = 2 : 1",
           g: [0, 0, 0, 0],
           w: [
-            "Heterozygous means Tt: these parents are both homozygous.",
-            "With the wrong parents, each one gives only one kind of gamete, not T and t.",
-            "The offspring should be TT, Tt, Tt and tt.",
-            "'All tall' is not the 3 : 1 ratio."
+            "No parent genotypes are written.",
+            "No gametes are shown.",
+            "No offspring genotypes are worked out.",
+            "2 : 1 is a guess, and it is wrong: the cross gives 3 tall to 1 dwarf."
           ],
-          t: "wrong", l: "One misread word (heterozygous) can cost every mark: underline it first."
+          t: "working", l: "Asked for a genetic diagram, an answer with no diagram has nothing an examiner can credit."
         }
       ]
     },

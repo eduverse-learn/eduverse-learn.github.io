@@ -100,9 +100,9 @@ var tc = ((256 - 75) >>> 0).toString(2).padStart(8, "0"); inScheme("cs10", "-75 
 eq("cs10", "10110101 as a signed byte", -128 + 32 + 16 + 4 + 1, -75);
 
 /* ---------------- Economics */
-eq("ec02", "% change in quantity", (720 - 800) / 800 * 100, -10); eq("ec02", "% change in price", (2.5 - 2) / 2 * 100, 25); inScheme("ec02", "PED", -10 / 25, "\u22120.4"); inItem("ec02", "slip 25 / 10", 25 / 10, "2.5");
+eq("ec02", "% change in quantity", (720 - 800) / 800 * 100, -10); eq("ec02", "% change in price", (2.5 - 2) / 2 * 100, 25); inScheme("ec02", "PED", -10 / 25, "\u22120.4"); eq("ec02", "slip: 0.50 / 2.50", 0.5 / 2.5 * 100, 20); inItem("ec02", "slip PED 10 / 20", 10 / 20, "10 ÷ 20 = 0.5");
 inScheme("ec06", "unemployed", 25 - 23.5, "1.5 million"); inScheme("ec06", "rate", 1.5 / 25 * 100, "6%"); inItem("ec06", "slip", r(1.5 / 23.5 * 100, 1), "6.4%"); inItem("ec06", "share employed", 23.5 / 25 * 100, "94%");
-eq("ec10", "multiplier", r(1 / (1 - 0.8), 9), 5); inScheme("ec10", "rise in income", 5 * 50, "$250 million"); inItem("ec10", "slip 1 / 0.8", 1 / 0.8, "1.25"); inItem("ec10", "slip 1.25 x 50", 62.5, "$62.5 million");
+eq("ec10", "multiplier", r(1 / (1 - 0.8), 9), 5); inScheme("ec10", "rise in income", 5 * 50, "$250 million"); inItem("ec10", "slip 1 / 0.8", 1 / 0.8, "1.25"); inItem("ec10", "slip 50 / 1.25", 50 / 1.25, "$40 million");
 
 /* ---------------- Business */
 inScheme("bu02", "contribution", 8 - 3, "$5"); inScheme("bu02", "break-even", 2000 / (8 - 3), "400 candles"); inItem("bu02", "slip", 2000 * 5, "10 000 candles"); eq("bu02", "40 candles cover", 40 * 5, 200);
@@ -115,7 +115,7 @@ inScheme("ac03", "year 1", 0.25 * 20000, "$5000"); inScheme("ac03", "net book va
 inScheme("ac05", "bank statement balance", 4200 + 650 - 300, "$4550"); inItem("ac05", "slip", 4200 - 650 + 300, "$3850"); inItem("ac05", "partial", 4200 + 650, "$4850");
 inScheme("ac06", "cost of sales", 8000 + 52000 - 10000, "$50 000"); inScheme("ac06", "gross profit", 90000 - 50000, "$40 000"); inItem("ac06", "slip", 8000 + 52000 + 10000, "70 000"); inItem("ac06", "own figure", 90000 - 70000, "$20 000");
 inScheme("ac09", "appropriations", 4000 + 2000 + 9000, "$15 000"); inScheme("ac09", "residual", 60000 - 15000, "$45 000"); inScheme("ac09", "Asif", 45000 * 3 / 5, "$27 000"); inScheme("ac09", "Bina", 45000 * 2 / 5, "$18 000");
-inItem("ac09", "equal split", 45000 / 2, "$22 500"); inItem("ac09", "slip", 60000 + 15000, "75 000"); eq("ac09", "3/5 of 75 000", 75000 * 3 / 5, 45000); eq("ac09", "2/5 of 75 000", 75000 * 2 / 5, 30000);
+inItem("ac09", "equal split", 45000 / 2, "$22 500"); inItem("ac09", "slip", 60000 + 15000, "75 000"); inItem("ac09", "slip 2/5 of 75 000", 75000 * 2 / 5, "$30 000"); inItem("ac09", "slip 3/5 of 75 000", 75000 * 3 / 5, "= $45 000");
 inScheme("ac11", "price variance", r((4.00 - 3.80) * 520, 2), "$104"); inItem("ac11", "slip", r(0.20 * 500, 2), "$100");
 
 /* ---------------- Pakistan Studies */

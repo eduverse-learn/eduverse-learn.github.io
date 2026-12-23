@@ -352,13 +352,13 @@
           t: "method", l: "Underline the ratio in the question so that it is used at the end."
         },
         {
-          a: "Interest and salary = 4000 + 2000 + 9000 = 15 000\nResidual profit = 60 000 + 15 000 = 75 000\nAsif = 3/5 × 75 000 = $45 000\nBina = 2/5 × 75 000 = $30 000",
+          a: "Interest and salary = 4000 + 2000 + 9000 = 15 000\nResidual profit = 60 000 + 15 000 = 75 000\nAsif = 2/5 × 75 000 = $30 000\nBina = 3/5 × 75 000 = $45 000",
           g: [1, 0, 0, 0],
           w: [
             "The total of $15 000 is correct.",
             "It must be taken away from the profit, not added to it.",
-            "$45 000 is not Asif's share.",
-            "$30 000 is not Bina's share."
+            "The ratio is the wrong way round as well: Asif has the 3 in 3 : 2.",
+            "Bina has the 2 in 3 : 2, so her share is the smaller one."
           ],
           t: "wrong", l: "Interest and salaries are paid out of the profit: they reduce what is left to share."
         },
