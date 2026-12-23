@@ -259,7 +259,8 @@ EV.flashLoaded=function(){
   if(had||!EV.ready)return;
   var r=EV.route||{},a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
   var busy=document.querySelector('.sheet.open,.modal.open,.modal.on,#tqRoot:not([hidden]),#chRoot,#pvRoot:not([hidden]),.ttOver,#knovoLiveModal');
-  if(!typing&&!busy&&/^(dashboard|subject|level|subjects|home|qualifications|kit|formulas|squad|insights|study)$/.test(r.name||''))EV.render();
+  /* this happens a moment after the first page is drawn, so drawing it again is safe on any page (many pages list subjects that have cards) */
+  if(!typing&&!busy&&!/^(mock|kitmock|duelgo|lab|tplay|tmake|knovo|signin|newpassword|admin)$/.test(r.name||''))EV.render();
 };
 EV.cardIndex=function(){if(cardIdx)return cardIdx;cardIdx={};EV.SUBJ.forEach(function(o){EV.cardsFor(o).forEach(function(c){cardIdx[c.key]={ref:o.ref,d:c.d};});});return cardIdx;};
 EV.tierStats=function(o){var s=[0,0,0,0,0].map(function(){return {total:0,known:0};});EV.cardsFor(o).forEach(function(c){s[c.d].total++;if(EV.cardKnown(c.key))s[c.d].known++;});return s;};
