@@ -1506,7 +1506,7 @@
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         var r = ev.results[i], txt = String(r[0].transcript || '').trim(); if (!txt) continue;
         if (coach.on) { coachHeard(r, txt); continue; } /* the "Say Hey Knovo" test takes what is heard */
-        if (capture) { if (r.isFinal) { txt = unEcho(txt).trim(); if (txt) { try { capture.fn(txt); } catch (e) { } } } else if (capture.partial) { try { capture.partial(txt); } catch (e) { } } continue; }
+        if (capture) { if (r.isFinal) { /* only strip Knovo's own words while it is still speaking or has just stopped: an answer that repeats words from the question is a real answer */ if (Date.now() - spoke.at < 1200) txt = unEcho(txt).trim(); if (txt) { try { capture.fn(txt); } catch (e) { } } } else if (capture.partial) { try { capture.partial(txt); } catch (e) { } } continue; }
         if (r.isFinal) { txt = unEcho(txt).trim(); if (!txt) continue; } /* it was only Knovo's own voice */
         var n = ' ' + norm(txt) + ' ', w = wakeIn(n);
         /* the recogniser's second or third guess may have the name right when its first guess does not */
