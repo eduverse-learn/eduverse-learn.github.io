@@ -1233,9 +1233,7 @@ body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only sit
 
 <div class="toast" id="toast" role="status"></div>
 
-<script src="vendor/three-r128.min.js"></script>
 <script src="data/site-data.js"></script>
-<script src="data/flashcards.js"></script>
 <script src="data/pastpapers.js"></script>
 <script src="data/notes-kit.js"></script>
 <script src="data/notes-maths.js"></script>
@@ -1285,6 +1283,9 @@ body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only sit
 <script src="kitmock.js"></script>
 <script src="kithub.js"></script>
 <script src="formulas.js"></script>
+<script src="dashlayout.js"></script>
+<script src="twins.js"></script>
+<script src="duel.js"></script>
 <script src="pairview.js"></script>
 <script src="labs-kit.js"></script>
 <script src="labs.js"></script>
@@ -1299,5 +1300,6 @@ EVLive.adoptLink().catch(function(){return null;}).then(function(r){
 /* Offline support and "install app". The worker always tries the network first, so updates show at once. */
 if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol)){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
 </script>
+<script src="data/flashcards.js" defer></script>
 <script src="tools/calc-widget.js" defer></script>
 </body></html>

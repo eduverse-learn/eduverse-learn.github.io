@@ -234,6 +234,8 @@ function glowTexture(inner,outer){
   g.addColorStop(0,inner);g.addColorStop(1,outer);x.fillStyle=g;x.fillRect(0,0,256,256);return new THREE.CanvasTexture(c);
 }
 
+var threeP=null;
+EV.loadThree=function(){if(typeof THREE!=='undefined')return Promise.resolve();if(threeP)return threeP;threeP=new Promise(function(res,rej){var sc=document.createElement('script');sc.src='vendor/three-r128.min.js';sc.onload=function(){res();};sc.onerror=function(){threeP=null;rej(new Error('three'));};document.head.appendChild(sc);});return threeP;};
 function mountEarth(stage,onReady,hooks){
   if(typeof THREE==='undefined')return null;
   var probe=document.createElement('canvas');if(!(probe.getContext('webgl')||probe.getContext('experimental-webgl')))return null;
@@ -402,19 +404,24 @@ EV.mountHero=function(root,st){
   layout();
 
   /* ---- Earth ---- */
-  var dragSeen=false;
-  earth=mountEarth(stage,function(){stage.classList.add('ready');layout();},{
+  var dragSeen=false,gone=false;
+  function startEarth(){return mountEarth(stage,function(){stage.classList.add('ready');layout();},{
     diameter:diameter,layout:function(){layoutSoon();},
     fail:function(){stage.classList.add('nogl');},
     dragged:function(){if(!dragSeen){dragSeen=true;hint.classList.add('gone');}},
     mouse:function(e){var r=stage.getBoundingClientRect();stage.style.setProperty('--mx',((e.clientX-r.left)/r.width*2-1).toFixed(3));stage.style.setProperty('--my',((e.clientY-r.top)/r.height*2-1).toFixed(3));},
     leave:function(){stage.style.setProperty('--mx',0);stage.style.setProperty('--my',0);},
     chip:function(x,y,hid,depth){chip.style.transform='translate3d('+(x-18).toFixed(1)+'px,'+(y-18).toFixed(1)+'px,0)';chip.style.opacity=hid?'0':'1';chip.style.pointerEvents=hid?'none':'auto';}
-  });
+  });}
+  /* the 3D library is big, so it is fetched only when this page is shown; the flat Earth shows until it arrives */
+  if(typeof THREE==='undefined'&&EV.loadThree){
+    stage.classList.add('nogl');
+    EV.loadThree().then(function(){if(gone||!stage.isConnected)return;earth=startEarth();if(earth){stage.classList.remove('nogl');earth.setFocus(0);}},function(){});
+  }else earth=startEarth();
   if(!earth){stage.classList.add('nogl');}
   if(earth)earth.setFocus(0);
   if(!window.matchMedia('(pointer: fine)').matches)hint.classList.add('gone');
   var cu=EV.countUps($('.statsBand'));
-  return function(){clearInterval(cards._mk);cards.destroy();if(earth)earth.destroy();if(ro2)ro2.disconnect();else window.removeEventListener('resize',layoutSoon);cancelAnimationFrame(rafL);cu();};
+  return function(){gone=true;clearInterval(cards._mk);cards.destroy();if(earth)earth.destroy();if(ro2)ro2.disconnect();else window.removeEventListener('resize',layoutSoon);cancelAnimationFrame(rafL);cu();};
 };
 })();
