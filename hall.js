@@ -120,7 +120,8 @@
       function (e) { if (e.setup) { fail(e); return; } SRV.note = e.message || ""; say(SRV.note, true); });
   }
   function beat() {
-    var c = cur(); if (!c || c.phase !== "focus" || !can() || SRV.err === "setup" || SRV.beating) return;
+    var c = cur(); if (!c || c.phase !== "focus" || !can() || SRV.err === "setup") return;
+    if (SRV.beating && now() - SRV.beatAt < 30000) return;       /* one at a time (a beat that never comes back does not block the next for ever) */
     SRV.beating = true; SRV.beatAt = now();
     rpc("eduverse_hall_beat", { p_paused: !!c.pausedAt }).then(function (st) {
       SRV.beating = false; take(st);
@@ -131,8 +132,9 @@
     if (!can() || SRV.err === "setup") return;
     rpc("eduverse_hall_leave").then(take, function (e) { if (e.setup) fail(e); });
   }
-  /* after the first answer of a visit: a session that runs on the account but not on this device is shown here too;
-     one that the server still holds after this device ended it is closed */
+  /* after the first answer of a visit: a session that runs on the account but not on this device (it was started on
+     another device) is shown here too. A session on the server is NEVER ended from here just because this device does not
+     know it: it may belong to another device, and one that nobody keeps alive ends by itself after about 3 minutes. */
   function reconcile() {
     var me = SRV.st && SRV.st.me, c = cur(), h = H(); if (!me) return;
     if (me.in && !c) {
@@ -140,7 +142,7 @@
       if (first && plan >= MIN && done < plan * 60 && !(h.endedAt && now() - h.endedAt < 240000)) {
         h.cur = { id: String(now()), t0: now() - done * 1000, len: plan * 60, brk: 0, ref: me.ref || "", show: me.show_subject !== false, paused: 0, pausedAt: me.paused ? now() : 0, phase: "focus" };
         save(); keeper(); paintTimer(); paintRoom(); say("Your focus session is still running.", false);
-      } else leaveServer();
+      }
     } else if (c && c.phase === "focus" && !c.pausedAt && !me.in) enterServer();
     SRV.booted = true;
   }
