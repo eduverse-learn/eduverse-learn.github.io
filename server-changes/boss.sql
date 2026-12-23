@@ -32,6 +32,11 @@
 --   So the most a forged account can do is 4,500 damage a day. The boss gives NO XP and no Knovo credits: a forged
 --   run wins a place on one monthly table and a badge picture, nothing else. To look at one month's runs:
 --     select * from public.boss_runs order by at desc limit 200;
+--   One more thing to know: every account that does damage makes the boss a little bigger (see the numbers below).
+--   Somebody who made many accounts only to do one weak run each could make a month harder to win. Each such
+--   account needs its own confirmed email, and suspending an account takes it off the tables, but the health it
+--   added stays. If that ever happens, lower hp_player below and run this file again: it is used for the students
+--   who join after that.
 --
 -- Privacy
 --   Other students only ever see a first name (letters only), a player code and a damage number. Never an email,
