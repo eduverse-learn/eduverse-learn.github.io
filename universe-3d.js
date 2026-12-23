@@ -108,8 +108,8 @@
 
     "#if TYPE==2", /* ice: uP = cracks, broken ground, frost-cap latitude, craters */
     "float lines(vec3 d){vec3 p=d*uQ.x+uSeed;vec3 w=vec3(fbm3(p*.7+vec3(3.,0.,0.)),fbm3(p*.7+vec3(0.,13.,0.)),fbm3(p*.7+vec3(0.,0.,29.)));p+=w*1.3;",
-    " float a=1.-smoothstep(0.,.045,abs(gn(p))),b=1.-smoothstep(0.,.04,abs(gn(p*2.3+vec3(7.)))),c=1.-smoothstep(0.,.06,abs(gn(p*5.1+vec3(17.))));",
-    " float reg=smoothstep(-.25,.2,fbm3(d*1.3+uSeed+vec3(33.)));return clamp((a+b*.75+c*.4)*reg*uP.x,0.,1.);}",
+    " float a=1.-smoothstep(0.,.03,abs(gn(p))),b=1.-smoothstep(0.,.024,abs(gn(p*2.3+vec3(7.)))),c=1.-smoothstep(0.,.03,abs(gn(p*5.1+vec3(17.))));",
+    " float reg=smoothstep(-.12,.3,fbm3(d*1.3+uSeed+vec3(33.)));float reg2=smoothstep(0.,.3,fbm3(d*2.1+uSeed+vec3(77.)));return clamp((a+b*.6*reg2+c*.25*reg2)*(.25+.75*reg)*uP.x,0.,1.);}",
     "float H(vec3 d){return -lines(d)*.14+fbm(d*5.+uSeed)*.06*uP.y+fbm3(d*22.+uSeed)*.025;}",
     "Surf surf(vec3 d){Surf s;float l=lines(d);float n=fbm(d*2.5+uSeed);float ch=smoothstep(.1,.45,fbm(d*5.+uSeed+vec3(40.)))*uP.y;",
     " vec3 col=mix(uPal[0],uPal[1],smoothstep(-.25,.35,n));col=mix(col,uPal[3],ch*.5);col*=.92+.16*fbm3(d*24.+uSeed);col=mix(col,uPal[2],l*.85);",
@@ -136,7 +136,7 @@
     "#if TYPE==4", /* desert: uP = dune size, canyons, frost-cap latitude, dark rock */
     "float dunes(vec3 d){vec3 p=d*uP.x+uSeed;p+=fbm3(p*.25)*2.5;float a=abs(sin(p.x+p.y*2.3+fbm3(p*.5)*4.));return pow(1.-a,2.);}",
     "float cany(vec3 d){vec3 p=d*2.1+uSeed+vec3(80.);p+=vec3(fbm3(p+vec3(1.,0.,0.)),fbm3(p+vec3(0.,9.,0.)),fbm3(p+vec3(0.,0.,17.)))*.9;",
-    " float a=1.-smoothstep(0.,.07,abs(gn(p))),b=1.-smoothstep(0.,.05,abs(gn(p*2.6+vec3(5.))));return clamp(a+b*.6,0.,1.)*uP.y;}",
+    " float a=1.-smoothstep(0.,.04,abs(gn(p))),b=1.-smoothstep(0.,.026,abs(gn(p*2.6+vec3(5.))));float reg=smoothstep(-.15,.25,fbm3(d*1.4+uSeed+vec3(44.)));return clamp(a+b*.5*reg,0.,1.)*(.35+.65*reg)*uP.y;}",
     "float H(vec3 d){float base=fbm(d*2.4+uSeed);float mesa=smoothstep(.05,.2,base)*.12;return base*.3+mesa+rid(d*5.+uSeed)*.16*smoothstep(-.1,.3,base)+dunes(d)*.022-cany(d)*.24+fbm3(d*30.+uSeed)*.02;}",
     "Surf surf(vec3 d){Surf s;float n=fbm(d*2.+uSeed),n2=fbm(d*4.3+uSeed+vec3(30.)),ca=cany(d),du=dunes(d);",
     " vec3 col=mix(uPal[1],uPal[2],smoothstep(-.3,.3,n));col=mix(col,uPal[3],smoothstep(.05,.45,n2)*.75);col=mix(col,uPal[0],smoothstep(.2,.5,fbm(d*1.5+uSeed+vec3(60.)))*uP.w);",
@@ -205,7 +205,7 @@
     " vec3 col=alb*sunC*dif*sh*1.18;",
     " col*=mix(vec3(1.,.66,.42),vec3(1.),smoothstep(-.02,.34,nlg)*uAir*alive+(1.-uAir*alive));",
     " float sm=max(clamp((.5-S.a)*2.,0.,1.),uGloss)*alive,lm=clamp((S.a-.5)*2.,0.,1.);",
-    " vec3 Hh=normalize(L+V);float nh=max(dot(Nn,Hh),0.);col+=sunC*(pow(nh,320.)*1.6+pow(nh,46.)*.2+pow(nh,9.)*.05)*sm*uSpec*day*sh;",
+    " vec3 Hh=normalize(L+V);float nh=max(dot(Nn,Hh),0.);col+=sunC*(pow(nh,420.)*1.05+pow(nh,60.)*.16+pow(nh,10.)*.045)*sm*uSpec*day*sh;",
     " float c=0.;",
     "#ifdef CLOUDS",
     " vec2 cuv=vec2(vUv.x+uCloudRot,vUv.y);c=texture2D(tC,cuv).r*uCloud*smoothstep(.1,.7,life);",
@@ -480,8 +480,8 @@
     function small() { return W < 640; }
     function sysPitch() { return small() ? .5 : .4; }
     /* computers and tablets see the whole system; a phone starts closer (the planets would be dots) and can pinch out to see it all */
-    function sysFit() { var a = avail(), Rm = (o.extent || 12) + 1.5, p = sysPitch(), dh = Rm * H / (tanV * a.w * .95), dv = Rm * (Math.sin(p) + .14) * H / (tanV * a.h * .92); return Math.max(dh, dv); }
-    function sysDist() { return sysFit() * (small() && model.length > 3 ? .6 : 1); }
+    function sysFit() { var a = avail(), Rm = (o.extent || 12) + .8, p = sysPitch(), dh = Rm * H / (tanV * a.w * .95), dv = Rm * (Math.sin(p) + .14) * H / (tanV * a.h * .92); return Math.max(dh, dv); }
+    function sysDist() { return sysFit() * (small() && model.length > 4 ? .72 : 1); }
     function sysMax() { return sysFit() * 1.1; }
     function reff(P) { return P.p.R * (P.p.ring ? P.p.ring.outer * .8 : 1); }
     function focusDist(P) { var a = avail(), px = .6 * Math.min(a.w, a.h) / 2; return reff(P) * (H / 2) / (tanV * px); }
@@ -493,7 +493,7 @@
       fly = { t: 0, dur: dur, to: to, from: cam.tgt.clone(), y0: cam.yaw, y1: cam.yaw + wrapPi(yaw - cam.yaw), p0: cam.pitch, p1: pitch, d0: cam.dist, d1: dist, user: false }; goalDist = dist; vel.yaw = vel.pitch = 0; kick();
     }
     function focus(i, instant) {
-      var prev = planets[foc]; foc = planets[i] ? i : -1; selT = -1; userFoc = false; var P = planets[foc];
+      var prev = planets[foc]; foc = planets[i] ? i : -1; selT = -1; userFoc = false; var P = planets[foc]; if (P) P.lastAng = null;
       if (prev && prev !== P) { prev.spinTo = null; if (prev.hi) { var h = prev.hi; prev.hi = null; if (prev.base && prev.base.S) useSet(prev, prev.base); freeSet(h); } }
       var dur;
       if (P) {
@@ -588,7 +588,7 @@
     /* ---- per frame ---- */
     var last = performance.now(), wq = new THREE.Quaternion(), wv = new THREE.Vector3(), pv = new THREE.Vector3(), Pl = [], Mk = [], msAvg = 16, slow = 0, fast = 0, warm = 0, floorScale = .5, lastStep = 0;
     function updateWorld() {
-      planets.forEach(function (P) { var p = P.p; P.ang = p.phase + sim * p.omega; P.pivot.position.set(Math.cos(P.ang) * p.orbit, 0, Math.sin(P.ang) * p.orbit); });
+      planets.forEach(function (P) { var p = P.p; P.ang = p.phase + sim * p.omega + (p.wob || 0) * Math.sin(sim * (p.wobF || 0) + (p.wobP || 0)); P.pivot.position.set(Math.cos(P.ang) * p.orbit, 0, Math.sin(P.ang) * p.orbit); });
       scene.updateMatrixWorld(true);
       planets.forEach(function (P) { P.pivot.getWorldPosition(P.pos); });
     }
@@ -602,7 +602,7 @@
       });
       updateWorld();
       /* while a planet is in focus the camera goes round the star with it, so the sunlight stays where it was */
-      if (foc >= 0 && !reduced) cam.yaw -= dt * planets[foc].p.omega;
+      if (foc >= 0 && !reduced) { var F0 = planets[foc]; if (F0.lastAng != null && F0.lastFoc === foc) cam.yaw -= F0.ang - F0.lastAng; F0.lastAng = F0.ang; F0.lastFoc = foc; }
       if (fly) {
         fly.t = Math.min(1, fly.t + dt / fly.dur); var e = ease(fly.t), to = fly.to >= 0 ? planets[fly.to].pos : wv.set(0, 0, 0);
         cam.tgt.lerpVectors(fly.from, to, e);

@@ -208,19 +208,21 @@
     if (K.ring) { p.ring = { inner: 1.32 + r() * .1, outer: 2.05 + r() * .2, seed: (seed ^ 0x51ed) >>> 0, pal: vr.ring || [[.85, .8, .7], [.6, .55, .45]] }; p.tilt = (r() < .5 ? -1 : 1) * (.32 + r() * .2); }
     var nm = K.moons[0] + Math.floor(r() * (K.moons[1] - K.moons[0] + 1)), base = p.ring ? p.ring.outer * 1.16 : 1.65;
     for (var i = 0; i < nm; i++) p.moons.push({ r: R * (.085 + r() * .07) * (K.type === 1 ? .7 : 1), dist: R * (base + i * .42 + r() * .12), speed: (.22 + r() * .12) / (1 + i * .5), phase: r() * TAU, incl: (r() - .5) * .5, seed: (seed + 31 * (i + 1)) >>> 0 });
-    p.ext = Math.max(R * (p.ring ? p.ring.outer : 1), p.moons.length ? R + (p.moons[p.moons.length - 1].dist - R) * .4 : 0);
     return p;
   }
-  /* inner rocky worlds, living worlds in the middle, giants and ice outside, like a real system */
+  /* Inner rocky worlds, living worlds in the middle, giants and ice outside, like a real system.
+     The orbits are packed close so the planets are big on the screen. That is safe because every planet goes round the
+     star in the same time (each one only speeds up and slows down a little, like on an oval orbit), and neighbours start
+     137 degrees apart, so two planets never meet. */
   function layout(ps) {
     ps.sort(function (a, b) { return a.rank - b.rank || (a.seed % 1000) - (b.seed % 1000); });
-    var rr = 4.7;
+    var rr = 0;
     ps.forEach(function (p, i) {
-      rr += p.ext + (i ? 1.05 : 0); p.orbit = rr; rr += p.ext; p.idx = i;
-      var r = rng(p.seed ^ 0x77aa); p.omega = .03 * Math.pow(8 / p.orbit, 1.5); p.phase = (i * 2.399963 + .6 + r() * .8) % TAU;
-      p.incl = (r() - .5) * .09; p.node = r() * TAU;
+      var prev = ps[i - 1]; rr = i ? rr + 1.15 * Math.max(prev.R, p.R) + .4 + (prev.ring || p.ring ? .35 : 0) : 3.9 + p.R; p.orbit = rr; p.idx = i;
+      var r = rng(p.seed ^ 0x77aa); p.omega = .02; p.phase = (i * 2.399963 + .6) % TAU; p.wob = .06 + r() * .1; p.wobF = .011 + r() * .012; p.wobP = r() * TAU;
+      p.incl = (r() - .5) * .07; p.node = r() * TAU;
     });
-    return rr;
+    var last = ps[ps.length - 1]; return last ? last.orbit + last.R * (last.ring ? last.ring.outer : 1.2) : 8;
   }
   function topicsOf(p) {
     var T = []; try { T = EV.insights.topics(p.ref) || []; } catch (e) { T = []; }
