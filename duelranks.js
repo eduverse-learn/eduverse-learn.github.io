@@ -61,7 +61,7 @@
     ".drNote{font-size:.84rem;color:var(--dim);line-height:1.55;margin:0}" +
     ".drPod{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end}.drPodCard{display:grid;gap:6px;justify-items:center;text-align:center;padding:14px 8px 12px;border-radius:16px;border:1px solid var(--rim);background:var(--deck2);min-width:0}" +
     ".drPodCard.p1{border-color:var(--goldline);background:var(--goldsoft);padding-top:22px}.drPodCard .m{font-size:1.7rem;line-height:1}.drPodCard .e{font-family:var(--display);font-weight:800;font-size:1.35rem;line-height:1}.drPodCard small{color:#a9b0b8;font-size:.74rem;line-height:1.35}.drPodCard.me{outline:2px solid var(--gold);outline-offset:-2px}" +
-    ".drPodCard .pfChip,.drPodCard .drChip{max-width:100%}.drPodCard .pfChip small{display:none}@media(max-width:520px){.drPodCard .pfChip{padding:4px 10px;justify-content:center}.drPodCard .pfChip .pfDot{display:none}}" +
+    ".drPodCard .pfChip,.drPodCard .drChip{max-width:100%}.drPodCard .pfChip small{display:none}@media(max-width:520px){.drPodCard .pfChip{padding:4px 8px;gap:6px;justify-content:center}.drPodCard .pfChip .pfDot{display:none}}" +
     ".drTbl{table-layout:fixed}.drTbl th,.drTbl td{vertical-align:middle;padding:6px 8px}.drTbl th:first-child,.drTbl td:first-child{width:3.2em;text-align:center}.drTbl .cR{width:5em;text-align:right;font-variant-numeric:tabular-nums}.drTbl .cW{width:7.6em;text-align:right;white-space:nowrap}" +
     ".drTbl td.cR b{font-size:.98rem}.drTbl td.cW small{display:block;color:var(--dim);font-size:.74rem}.drTbl tr.me td{background:var(--goldsoft)}" +
     ".drChip{display:inline-flex;align-items:center;gap:8px;min-height:40px;max-width:100%;padding:0 12px 0 4px;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--ivory);font:inherit;font-weight:600;cursor:pointer;text-align:left}" +
@@ -90,9 +90,15 @@
     s.wait.then(function () { repaint(sc); try { document.dispatchEvent(new CustomEvent("ev-duelranks", { detail: { scope: sc } })); } catch (e) { } });
     return s.wait;
   }
+  /* the player's online status (friends.js draws the mark; the word is there for screen readers). Nothing when the server sent none. */
+  function statusHTML(r) {
+    var P = EV.profile, st = r && r.status;
+    if (!st || !P || typeof P.dotHTML !== "function" || typeof P.statusWord !== "function" || !P.statusWord(st)) return "";
+    return P.dotHTML(st) + '<span class="sr"> · ' + esc(P.statusWord(st)) + "</span>";
+  }
   function chip(r) {
     var nm = String(r.name || "Student"), h = String(r.handle || "");
-    var inner = '<span class="d" aria-hidden="true">' + esc(nm.charAt(0).toUpperCase()) + '</span><span class="n">' + esc(nm) + "</span>";
+    var inner = '<span class="d" aria-hidden="true">' + esc(nm.charAt(0).toUpperCase()) + '</span><span class="n">' + esc(nm) + "</span>" + statusHTML(r);
     return h && EV.profile ? '<button type="button" class="drChip" data-profile="' + esc(h) + '" title="Open profile">' + inner + "</button>" : '<span class="drChip">' + inner + "</span>";
   }
   function playHTML(sc) {

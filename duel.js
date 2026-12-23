@@ -14,18 +14,26 @@
    (4 seconds in the lobby and on the results page; never while the tab is hidden), and eduverse_duel_queue_poll every
    2 seconds while looking for an opponent.
    Marks are worked out in the browser, so no duel ever gives XP.
-   Pages: #duel (start), #duel-ranked (looking for an opponent) and #duel-<CODE>.
+   Add a friend: one tap in the top bar of a running duel (the countdown and every question) sends a friend request
+   without opening anything, without stopping the clock and without taking the keyboard out of the answer box; the
+   other player's bar turns into "Accept" on their next check. The results page has the same button.
+   Review: every finished match gets "Review this match" (each question, the model answer, my own typed answer and mark,
+   the other player's MARK only, who was faster when both were right), "Add my misses to Mistakes" and "Ask Knovo to
+   explain". The last 20 matches are kept on this device (EV.ST.duelLog) and can be opened again from "Recent matches"
+   at #duel-review-<CODE> with no server call.
+   Pages: #duel (start), #duel-ranked (looking for an opponent), #duel-<CODE> and #duel-review-<CODE>.
    Other code can use: EV.duel.open(), EV.duel.startHTML() (a small "1v1 duel" button to place anywhere),
    EV.duel.ranked(mode, refs, rated) (mode "subject" or "general", refs = subject refs as strings, rated default true),
    EV.duel.friendDuel(ref, n) (makes a friend duel lobby without leaving the page; gives a Promise of its code) and
    EV.duel.busy() (true in the queue, a countdown or a running duel). A running duel is also marked by #duRoot and body.duOpen.
-   It uses, when they are loaded: EV.profile.open(handle), EV.profile.miniHTML(mini), EV.friends.list(), EV.fresh.pick(). */
+   It uses, when they are loaded: EV.profile.open(handle), EV.profile.miniHTML(mini), EV.profile.presenceHTML(),
+   EV.friends.list(), EV.fresh.pick(). */
 (function () {
   "use strict";
   var EV = window.EV, LV = window.EVLive; if (!EV || !LV || !LV.rpc || !EV.judge) return;
   var ST = EV.ST, esc = EV.esc, V = EV.views;
   var QSECS = 25, FAST = 1500, SLOW = 4000, COUNTS = [5, 7, 10], CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/, HANDLE_RE = /^[A-HJ-NP-Z2-9]{8}$/, REF_RE = /^[a-z0-9][a-z0-9/_-]{0,59}$/;
-  var RK_N = 7, RK_NEED = 12, QPOLL = 2000, NUDGE = 60000, GIVEUP = 300000, GUARD = 1500, ACK = 1300;
+  var RK_N = 7, RK_NEED = 12, QPOLL = 2000, NUDGE = 60000, GIVEUP = 300000, GUARD = 1500, ACK = 1300, LOG_MAX = 20;
   var D = null;                                   /* the duel page that is open now */
   var NEW = { ref: "", n: 7, busy: false };       /* the "challenge a friend" form */
   var Q = null, ASK = null, RESUME = null;        /* the "looking for an opponent" page, and what it was asked to look for */
@@ -127,6 +135,42 @@
     if (list.length > 10) list.length = 10;
     if (EV.save) EV.save();
   }
+  /* ---- the last 20 finished matches, kept on this device only (EV.ST.duelLog), so a review can be opened again with no server call.
+     One entry: { c code, t when, mode, rated, ref, title, nm (the other player's first name), w ("w" | "l" | "t"), me, th (points), n, tb,
+     myMs, thMs, why, eb, ea, de (rating before, after, change), sb, sa (subject rating), added (my misses were put in Mistakes),
+     qs: [ { q, a, sub, ref, i, sd (sudden death), m (my mark), o (their mark), s (what I typed), mt, ot (milliseconds each took) } ] }.
+     It never holds anything the other player typed: that text never reaches this device. ---- */
+  function logList() { return (Array.isArray(ST.duelLog) ? ST.duelLog : []).filter(function (x) { return x && CODE_RE.test(x.c || "") && Array.isArray(x.qs); }); }
+  function logFind(code) { return logList().filter(function (x) { return x.c === code; })[0] || null; }
+  function logSave(rec) {
+    var list = logList(), old = list.filter(function (x) { return x.c === rec.c; })[0];
+    if (old) {       /* the same match seen again (the page was opened a second time): keep the date, the "added" mark and what I typed */
+      rec.t = old.t || rec.t; rec.added = old.added || rec.added;
+      rec.qs.forEach(function (q, k) { var o = old.qs[k]; if (q.s == null && o && typeof o.s === "string") q.s = o.s; });
+      list = list.filter(function (x) { return x !== old; });
+    }
+    list.unshift(rec); list.sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
+    if (list.length > LOG_MAX) list.length = LOG_MAX;
+    ST.duelLog = list; if (EV.save) EV.save();
+    return rec;
+  }
+  function clip(t, n) { t = String(t == null ? "" : t); return t.length > n ? t.slice(0, n - 1) + "…" : t; }
+  function numOrNull(x) { return x === undefined || x === null || isNaN(Number(x)) ? null : Number(x); }
+  function buildRec(s, why) {
+    var qs = qsOf(s) || [], mine = said(s.code), me = s.me || {}, th = s.them, tb = Number(s.tiebreak) || 0, n = Number(s.n) || qs.length, e = myElo(s), picks = s.picks || [];
+    return {
+      c: s.code, t: Date.now(), mode: isRandom(s) ? s.mode : "friend", rated: !!s.rated, ref: s.mode === "general" ? "general" : s.ref, title: titleOf(s),
+      nm: th ? String(th.name || "") : "", w: s.winner === "me" ? "w" : s.winner === "tie" ? "t" : "l", me: Number(me.score) || 0, th: th ? Number(th.score) || 0 : null,
+      n: n, tb: tb, myMs: me.done ? Number(me.ms) || 0 : null, thMs: th && th.done ? Number(th.ms) || 0 : null, why: clip(why, 200),
+      eb: e ? numOrNull(e.before) : null, ea: e ? numOrNull(e.after) : null, de: e ? Number(e.delta) || 0 : null, sb: e ? numOrNull(e.scope_before) : null, sa: e ? numOrNull(e.scope_after) : null, added: 0,
+      qs: qs.map(function (q, k) {
+        var pk = picks[k], gen = pk && typeof pk === "object";
+        return { q: clip(q.q, 500), a: clip(q.a, 800), sub: q.sub || "", ref: gen ? pk.ref : s.ref, i: gen ? pk.i : pk, sd: tb && k >= n - tb ? 1 : 0,
+          m: numOrNull((me.marks || [])[k]), o: th ? numOrNull((th.marks || [])[k]) : null, s: numOrNull((me.marks || [])[k]) !== null && typeof mine[k] === "string" ? clip(mine[k], 400) : null,
+          mt: numOrNull((me.q_ms || [])[k]), ot: th ? numOrNull((th.q_ms || [])[k]) : null };
+      })
+    };
+  }
   function said(code) { try { var a = JSON.parse(sessionStorage.getItem("ev_duel_said_" + code) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function saveSaid(code, a) { try { sessionStorage.setItem("ev_duel_said_" + code, JSON.stringify(a)); } catch (e) { } }
 
@@ -175,17 +219,32 @@
     "@keyframes duPing{0%{transform:scale(.25);opacity:.9}100%{transform:scale(1);opacity:0}}@media(prefers-reduced-motion:reduce){.duRadar i{animation:none;opacity:.35}.duRadar i:nth-child(2){inset:18px}.duRadar i:nth-child(3){inset:36px}}" +
     ".duQSay{margin:0;font-size:1.05rem;font-weight:600}.duQTime{margin:0;color:var(--dim);font-variant-numeric:tabular-nums}.duQTime b{color:var(--ivory)}.duNudge{display:grid;gap:10px;justify-items:center;padding:12px;border-radius:12px;border:1px solid var(--goldline);background:var(--goldsoft);width:100%;box-sizing:border-box}.duNudge p{margin:0}" +
     ".duElo{display:grid;gap:6px;padding:12px 14px;border-radius:12px;border:1px solid var(--goldline);background:var(--goldsoft)}.duElo.duFun{border-color:var(--tealline);background:var(--tealsoft)}.duEloNums{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-family:var(--display);font-weight:800;font-size:1.5rem}.duEloNums .duWas{color:var(--dim);font-weight:600}.duElo p{margin:0;font-size:.86rem}" +
-    ".duTieTag{font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)!important;font-weight:700}";
+    ".duTieTag{font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)!important;font-weight:700}" +
+    /* add a friend during a duel: one small control beside the live bar, and a short line that fades */
+    ".duBarRow{display:flex;align-items:center;gap:10px;min-width:0}.duBarRow #duBar{flex:1;min-width:0}#duFr{flex:none;display:flex;align-items:center}#duFr:empty{display:none}" +
+    ".duFrBtn{font:inherit;font-size:.78rem;font-weight:700;line-height:1.2;min-height:40px;min-width:44px;padding:4px 12px;border-radius:12px;border:1px solid var(--tealline);background:var(--tealsoft);color:var(--teal);cursor:pointer;text-align:center}" +
+    ".duFrBtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.duFrBtn.duFrAcc{border-color:var(--goldline);background:var(--goldsoft);color:var(--gold)}.duFrBtn.duFrOff{border-color:var(--rim2);background:transparent;color:#a9b0b8}.duFrBtn[disabled]{cursor:default}" +
+    ".duFrSt{display:inline-block;font-size:.76rem;font-weight:700;line-height:1.25;color:var(--ok);text-align:center}@media(max-width:480px){.duFrBtn{max-width:5.4em;padding:4px 8px}.duFrSt{max-width:5.4em}}" +
+    ".duFrMsg{margin:0;font-size:.8rem;line-height:1.35;color:var(--ok);transition:opacity .7s}.duFrMsg:empty{display:none}.duFrMsg.duBad{color:var(--warn)}.duFrMsg.duOut{opacity:0}@media(prefers-reduced-motion:reduce){.duFrMsg{transition:none}}" +
+    ".btn.duCapped{border-color:var(--rim2);background:transparent;color:#a9b0b8}.duChT .pfPres{margin-top:2px;font-size:.76rem}" +
+    /* the review of a match */
+    ".duRevSum{margin:0;font-size:1rem;line-height:1.5;font-weight:600}.duRev .duFast{color:#b9c0c8;font-size:.84rem}.duRev .duSd{color:var(--gold);font-weight:700}.duRev .row{margin-top:2px}" +
+    ".duRecList{display:grid;gap:8px}";
   function css() { if (document.getElementById("duStyle")) return; var st = document.createElement("style"); st.id = "duStyle"; st.textContent = CSS; document.head.appendChild(st); }
   css();
 
   /* ------------------------------------------------------------------ profile chips ------------------------------------------------------------------ */
   function played(n) { n = Number(n) || 0; return n === 1 ? "1 ranked duel" : n + " ranked duels"; }
-  function chipHTML(c, isMe) {
+  /* the other player's online status as a mark and a word (drawn by friends.js); "" when there is none to show */
+  function presHTML(status) {
+    var P = EV.profile; if (!status || !P || typeof P.presenceHTML !== "function") return "";
+    try { return P.presenceHTML({ status: status }, {}) || ""; } catch (e) { return ""; }
+  }
+  function chipHTML(c, isMe, status) {
     if (!c || !HANDLE_RE.test(c.handle || "")) return "";
     var lv = c.xp != null && EV.level ? " · Level " + EV.level(Number(c.xp) || 0) : "";
     var inner = '<span class="duAv" aria-hidden="true">' + esc(String(c.name || "S").charAt(0).toUpperCase()) + '</span><span class="duChT"><b>' + esc(c.name || "Student") + (isMe ? " (you)" : "") +
-      "</b><small>Rating " + (Number(c.elo) || 1000) + lv + "</small><small>" + played(c.games) + (c.rank ? " · #" + Number(c.rank) : "") + "</small></span>";
+      "</b><small>Rating " + (Number(c.elo) || 1000) + lv + "</small><small>" + played(c.games) + (c.rank ? " · #" + Number(c.rank) : "") + "</small>" + (isMe ? "" : presHTML(status)) + "</span>";
     return canProfile() ? '<button type="button" class="duChip' + (isMe ? " duMe" : "") + '" data-prof="' + esc(c.handle) + '" aria-label="See the profile of ' + esc(c.name || "this player") + '">' + inner + "</button>"
       : '<div class="duChip' + (isMe ? " duMe" : "") + '">' + inner + "</div>";
   }
@@ -198,7 +257,10 @@
     });
   }
   function vsHTML(s) {
-    var a = chipHTML(s.me && s.me.card, true), b = chipHTML(s.them && s.them.card, false);
+    /* in a countdown the other player is in THIS duel: "In a duel" would say nothing new, so it reads "Online".
+       A player who has hidden their status ("offline") gets no mark here: they are plainly present. */
+    var st = s.them && s.them.status, shown = st === "duel" ? "online" : st === "offline" ? "" : st;
+    var a = chipHTML(s.me && s.me.card, true), b = chipHTML(s.them && s.them.card, false, shown);
     return a && b ? '<div class="duVs">' + a + '<span class="duVsX" aria-hidden="true">VS</span>' + b + "</div>" : "";
   }
 
@@ -219,19 +281,24 @@
       "<li><b>Not ranked</b> is the same game just for fun: your rating does not change.</li>" +
       "<li>Duels with a friend are never ranked.</li></ul>";
   }
+  /* "Recent matches": the finished matches kept on this device (each opens its review again), and duels that are still open */
   function recentHTML() {
-    var list = (Array.isArray(ST.duels) ? ST.duels : []).filter(function (x) { return x && CODE_RE.test(x.c || ""); });
-    if (!list.length) return '<p class="duNote">Your duels on this device will show here.</p>';
-    return list.map(function (x) {
+    var log = logList(), inLog = {}, rows = [];
+    log.forEach(function (x) { inLog[x.c] = 1; rows.push({ c: x.c, t: x.t, r: x.ref, n: x.n, w: x.w, me: x.me, th: x.th == null ? 0 : x.th, nm: x.nm, rk: x.mode === "friend" ? 0 : x.rated ? 1 : 2, de: x.de, log: true }); });
+    (Array.isArray(ST.duels) ? ST.duels : []).forEach(function (x) { if (x && CODE_RE.test(x.c || "") && !inLog[x.c]) rows.push(x); });
+    rows.sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
+    if (!rows.length) return '<p class="duNote">Your matches on this device will show here.</p>';
+    return '<div class="duRecList" id="duRecList">' + rows.slice(0, LOG_MAX + 4).map(function (x) {
       var nm = nameOfRef(x.r), age = Date.now() - (x.t || 0), line;
       if (x.w) line = (x.w === "w" ? "You won" : x.w === "l" ? "You lost" : "A tie") + " · " + pts(x.me) + " to " + pts(x.th) + (x.nm ? " against " + esc(x.nm) : "");
       else line = age < 30 * 60000 ? "Not finished yet" : "Not finished";
       if (x.rk === 1) line += " · Ranked" + (x.w && typeof x.de === "number" ? " (" + (x.de > 0 ? "+" : "") + x.de + ")" : "");
       else if (x.rk === 2) line += " · Not ranked";
-      var open = (x.w && age < 24 * 3600000) || (!x.w && age < 30 * 60000);
+      var open = !x.log && ((x.w && age < 24 * 3600000) || (!x.w && age < 30 * 60000));
       return '<div class="duRec"><div><b>' + esc(nm) + '</b><small>' + line + " · " + (x.n || 7) + " questions · " + esc(new Date(x.t || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "short" })) + "</small></div>" +
-        (open ? '<a class="btn sm" href="#duel-' + esc(x.c) + '" aria-label="Open the ' + esc(nm) + ' duel">Open</a>' : "") + "</div>";
-    }).join("");
+        (x.log ? '<a class="btn sm" href="#duel-review-' + esc(x.c) + '" data-review="' + esc(x.c) + '" aria-label="Review the ' + esc(nm) + " match" + (x.nm ? " against " + esc(x.nm) : "") + '">Review</a>'
+          : open ? '<a class="btn sm" href="#duel-' + esc(x.c) + '" aria-label="Open the ' + esc(nm) + ' duel">Open</a>' : "") + "</div>";
+    }).join("") + "</div>";
   }
   function switchHTML(name) {
     var r = ratedPref();
@@ -319,7 +386,7 @@
       '<label class="field" for="duCode">Duel code<input id="duCode" maxlength="6" placeholder="ABC234" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase"></label>' +
       '<div class="row"><button class="btn teal" type="button" id="duJoinCode">Open the duel</button></div><p class="duMsg" id="duCodeMsg" role="status" aria-live="polite"></p></div></div>' +
       '<div class="card stack" style="margin-top:14px"><h3>How a duel works</h3>' + howHTML() + '<h4 class="duH4">Random opponents</h4>' + howRandomHTML() + NOXP + "</div>" +
-      '<div class="card stack" style="margin-top:14px"><h3>My recent duels</h3>' + recentHTML() + "</div></div>";
+      '<div class="card stack" style="margin-top:14px" id="duRecent"><h3>Recent matches</h3><p class="duNote">My recent duels are kept on this device only, the last ' + LOG_MAX + ". Tap Review to see the questions and answers of a match again.</p>" + recentHTML() + "</div></div>";
     el.innerHTML = h;
     var page = el.firstChild;
     function msg(id, t, bad) { var m = $(id, page); if (m) { m.textContent = t; m.className = "duMsg" + (bad ? " duBad" : ""); } }
@@ -526,7 +593,7 @@
     var code = String(r.code || "").toUpperCase();
     el.innerHTML = '<div class="in page duPage"><div id="duBody"></div><p class="duMsg" id="duNet" role="status" aria-live="polite"></p></div>';
     if (!LV.hasSession()) { $("#duBody", el).innerHTML = '<div class="empty"><b>Sign in to play this duel</b><span>Duels use your EduVerse account.</span><a class="btn gold sm" href="#signin">Sign in</a></div>'; return; }
-    D = { code: code, el: el, s: null, off: 0, rtt: 0, synced: false, t: 0, fails: 0, busy: false, alive: true, doneAt: 0, html: null, P: null, act: false, note: NOTE[code] || "", cards: {}, friends: null, pos: null, fr: "" };
+    D = { code: code, el: el, s: null, off: 0, rtt: 0, synced: false, t: 0, fails: 0, busy: false, alive: true, doneAt: 0, html: null, P: null, act: false, note: NOTE[code] || "", cards: {}, friends: null, pos: null, fr: null, cap: "", frBusy: false, frWas: false, rec: null };
     delete NOTE[code];
     EV.cleanup = stop;
     if (!CODE_RE.test(code)) { D.gone = true; paint(); return; }
@@ -583,6 +650,10 @@
     if (s == null) { d.gone = true; paint(); return; }
     if (d.s && Number(s.now_ms) < Number(d.s.now_ms)) return;     /* an older answer that arrived late */
     keepCards(d, s);
+    if (s.role !== "visitor" && s.state !== "playing") d.cap = capNow(s);
+    if (d.P && s.them && s.them.friend === "received" && d.s && d.s.them && d.s.them.friend !== "received" && !d.fr) {       /* the other player has just asked */
+      frSay(d, s.them.name + " sent you a friend request.", false); live(s.them.name + " sent you a friend request. The Accept button is in the top bar.");
+    }
     d.s = s; d.gone = false;
     if (s.state === "done" && !d.doneAt) d.doneAt = Date.now();
     paint();
@@ -659,27 +730,201 @@
       (e.scope_after != null ? '<p id="duEloSub">' + esc(titleOf(s)) + " rating: " + e.scope_before + " → " + e.scope_after + "</p>" : "") +
       (pos ? '<p id="duPos">' + pos + ' <a href="#ranks">See the leaderboard</a></p>' : "") + "</div>";
   }
+  /* ------------------------------------------------------------------ add the other player as a friend (during and after a match) ------------------------------------------------------------------ */
+  function maxFriends() { return (EV.friends && Number(EV.friends.MAX)) || 10; }
+  /* how I stand with the other player: "friend", "sent" (I asked), "received" (they asked), "none", or "" when the server does not say.
+     The server's word wins; for a few seconds after my own tap my own result is used, so an older answer cannot flip the button back. */
+  function relOf(d) {
+    var th = d.s && d.s.them, sv = th ? th.friend : undefined, f = d.fr;
+    if (f && (sv === f.v || (sv !== undefined && Date.now() - f.at > 6000))) d.fr = f = null;
+    if (sv === "friend") return "friend";
+    if (f) return f.v;
+    return sv === "sent" || sv === "received" || sv === "none" ? sv : "";
+  }
+  /* why a request cannot be sent: "me" / "them" (that player already has the most friends allowed), "x" (not possible, no reason given), "" (it can).
+     The server only says this outside the questions, so the last answer is kept while they run. */
+  function capNow(s) {
+    if (s.add_cap === "me" || s.add_cap === "them") return s.add_cap;
+    if (s.can_add === false && (s.state === "done" || s.add_cap !== undefined)) return "x";
+    return "";
+  }
+  function capText(cap, name) { return cap === "me" ? "You already have " + maxFriends() + " friends. Remove one to add another." : name + " already has " + maxFriends() + " friends, so they cannot add another yet."; }
+  function frWho(d) {
+    var s = d.s, th = s && s.role !== "visitor" && s.them, c = th && th.card;
+    if (!c || !HANDLE_RE.test(c.handle || "") || (s.me && s.me.card && s.me.card.handle === c.handle)) return null;
+    return { handle: c.handle, name: String(th.name || "this player") };
+  }
+  /* the small control beside the live bar of a running duel */
+  function frCtlHTML(d) {
+    var w = frWho(d), rel = w ? relOf(d) : ""; if (!w || !rel) return "";
+    if (rel === "friend") return d.frWas ? '<span class="duFrSt" id="duFrSt" data-fr="friend">Friends ✓</span>' : "";       /* friends before the match: nothing to show */
+    d.frWas = true;
+    if (rel === "sent") return '<span class="duFrSt" id="duFrSt" data-fr="sent">Request sent ✓</span>';
+    var cap = d.cap === "me" || d.cap === "them", busy = d.frBusy ? " disabled" : "";
+    if (rel === "received") return '<button type="button" class="duFrBtn duFrAcc' + (cap ? " duFrOff" : "") + '" id="duFrGo" data-fr="received"' + (cap ? ' aria-disabled="true"' : "") + busy + ' aria-label="Accept the friend request from ' + esc(w.name) + '">Accept ✓</button>';
+    if (d.cap === "x") return "";
+    return '<button type="button" class="duFrBtn' + (cap ? " duFrOff" : "") + '" id="duFrGo" data-fr="none"' + (cap ? ' aria-disabled="true"' : "") + busy + ' aria-label="Add ' + esc(w.name) + ' as a friend">＋ Add friend</button>';
+  }
+  /* the same on the results page, as a full button */
   function friendBtnHTML(s) {
-    var th = s.them, c = th && th.card, d = D; if (!c || !HANDLE_RE.test(c.handle || "")) return "";
-    var st = th.friend === "friend" ? "friend" : (d.fr || th.friend || "");
-    if (st === "friend") return '<span class="pill ok" id="duFrState">✓ Friends</span>';
-    if (st === "sent") return '<span class="pill" id="duFrState">Friend request sent</span>';
-    if (!s.can_add) return "";
-    return '<button class="btn teal" type="button" id="duAddFr">' + (st === "received" ? "Accept " + esc(th.name) + "’s friend request" : "Add " + esc(th.name) + " as a friend") + "</button>";
+    var d = D, w = frWho(d), rel = w ? relOf(d) : ""; if (!w || !rel) return "";
+    if (rel === "friend") return '<span class="pill ok" id="duFrState">✓ Friends</span>';
+    if (rel === "sent") return '<span class="pill" id="duFrState">Friend request sent ✓</span>';
+    var cap = d.cap === "me" || d.cap === "them";
+    if (d.cap === "x") return "";
+    return '<button class="btn ' + (cap ? "duCapped" : "teal") + '" type="button" id="duAddFr"' + (cap ? ' aria-disabled="true"' : "") + (d.frBusy ? " disabled" : "") + ">" +
+      (rel === "received" ? "Accept " + esc(w.name) + "’s friend request" : "Add " + esc(w.name) + " as a friend") + "</button>";
+  }
+  /* a short line about the friend request. In a running duel it sits under the live bar and fades; it never covers the question. */
+  function frSay(d, text, bad) {
+    var el = d.P ? document.getElementById("duFrMsg") : null;
+    if (!el) {
+      if (bad) { d.note = text; d.html = null; paint(); } else EV.toast(text);
+      return;
+    }
+    clearTimeout(d.frT1); clearTimeout(d.frT2);
+    el.textContent = text; el.className = "duFrMsg" + (bad ? " duBad" : "");
+    d.frT1 = setTimeout(function () { el.classList.add("duOut"); }, 4200);
+    d.frT2 = setTimeout(function () { el.textContent = ""; el.className = "duFrMsg"; }, 5000);
+  }
+  function frRedraw(d) { if (d !== D) return; if (d.P) bar(); else { d.html = null; paint(); } }
+  /* one tap: send the request (or accept theirs). Nothing opens, the clock keeps running, the answer box keeps the keyboard. */
+  function frTap() {
+    var d = D, w = d && frWho(d); if (!w || d.frBusy) return;
+    var rel = relOf(d); if (rel !== "none" && rel !== "received") return;
+    if (d.cap === "me" || d.cap === "them") { frSay(d, capText(d.cap, w.name), true); return; }
+    d.frBusy = true; d.note = ""; frRedraw(d);
+    call("eduverse_friend_request", { p_handle: w.handle }).then(function (r) {
+      d.frBusy = false; if (d !== D) return;
+      d.fr = { v: r && r.state === "friend" ? "friend" : "sent", at: Date.now() };
+      frSay(d, d.fr.v === "friend" ? "You and " + w.name + " are now friends." : "Friend request sent to " + w.name + ".", false);
+      frRedraw(d);
+    }, function (er) {
+      d.frBusy = false; if (d !== D) return;
+      var m = er.setup ? "Friends are almost ready. The database step has not been finished yet." : (er.message || "Something went wrong");
+      if (/already friends/i.test(m)) { d.fr = { v: "friend", at: Date.now() }; m = "You and " + w.name + " are already friends."; }
+      else if (/^You already have \d+ friends/i.test(m)) d.cap = "me";
+      else if (/already has \d+ friends/i.test(m)) d.cap = "them";
+      frSay(d, m, true); frRedraw(d);
+      if (!d.P) poll();
+    });
+  }
+
+  /* ------------------------------------------------------------------ review of a finished match ------------------------------------------------------------------ */
+  function secsText(ms) { return (Math.round(Number(ms) / 100) / 10).toFixed(1) + " s"; }
+  function missed(rec) { return rec.qs.map(function (q, k) { return q.m === 0 ? k : -1; }).filter(function (k) { return k >= 0; }); }
+  /* who was faster on one question, when both got it right and the server timed both: "me", "them", "same" or "" */
+  function faster(q) {
+    if (!(q.m >= 1) || !(q.o >= 1) || q.mt == null || q.ot == null) return "";
+    return Math.abs(q.mt - q.ot) < 100 ? "same" : q.mt < q.ot ? "me" : "them";
+  }
+  /* "You got 5 of 7. Bilal got 4. You were faster on 3." */
+  function sumLine(rec) {
+    var n = rec.qs.length, nm = rec.nm || "Your opponent";
+    function got(key) {
+      var r = 0, h = 0; rec.qs.forEach(function (q) { if (q[key] >= 1) r++; else if (q[key] > 0) h++; });
+      return r + (h ? " and " + h + " half right" : "");
+    }
+    var fm = 0, ft = 0; rec.qs.forEach(function (q) { var f = faster(q); if (f === "me") fm++; else if (f === "them") ft++; });
+    return "You got " + got("m") + " of " + n + "." + (rec.th == null ? "" : " " + esc(nm) + " got " + got("o") + ".") +
+      (fm ? " You were faster on " + fm + "." : "") + (ft ? " " + esc(nm) + " was faster on " + ft + "." : "");
+  }
+  function reviewHTML(rec, note) {
+    if (!rec || !rec.qs.length) return "";
+    var nm = rec.nm || "Your opponent", has = rec.th != null, miss = missed(rec), any = rec.qs.some(function (q) { return q.m != null && q.m < 1; });
+    function pill(who, m) { return m == null ? '<span class="pill">' + who + ": no answer</span>" : '<span class="pill ' + (m >= 1 ? "ok" : m > 0 ? "gold" : "bad") + '">' + who + ": " + mIcon(+m) + " " + mWord(+m) + "</span>"; }
+    var h = '<div class="card stack" style="margin-top:14px" id="duReview"><h3>Review this match</h3><p class="duRevSum" id="duRevSum">' + sumLine(rec) + "</p>";
+    if (miss.length || rec.added) h += '<div class="row" id="duRevActs">' + (rec.added ? '<span class="pill ok" id="duRevDone">✓ Added to your Mistakes</span>'
+      : '<button class="btn teal" type="button" id="duRevAdd">' + (miss.length === 1 ? "Add my 1 miss to Mistakes" : "Add my " + miss.length + " misses to Mistakes") + "</button>") +
+      '<a class="btn ghost sm" id="duRevOpen" href="#mistakes" style="min-height:40px;display:inline-flex;align-items:center">Open Mistakes</a></div>';
+    h += '<p class="duMsg" id="duRevMsg" role="status" aria-live="polite">' + esc(note || "") + "</p>";
+    if (any) h += '<p class="duNote" id="duRevCredits">“Ask Knovo to explain” sends that question to Knovo. Each one uses your Knovo credits.</p>';
+    h += rec.qs.map(function (q, k) {
+      var f = faster(q), tag = (q.sub ? esc(q.sub) : "") + (q.sd ? (q.sub ? " · " : "") + '<span class="duSd">Sudden death</span>' : "");
+      return '<div class="duRev" data-k="' + k + '"><p><b>' + (k + 1) + ". " + esc(q.q) + "</b></p>" + (tag ? '<p class="small muted">' + tag + "</p>" : "") +
+        '<div class="duPills">' + pill("You", q.m) + (has ? pill(esc(nm), q.o) : "") + "</div>" +
+        (f ? '<p class="duFast">⚡ ' + (f === "same" ? "You both took " + secsText(q.mt) + "." : f === "me" ? "You were faster: " + secsText(q.mt) + " against " + secsText(q.ot) + "." : esc(nm) + " was faster: " + secsText(q.ot) + " against your " + secsText(q.mt) + ".") + "</p>" : "") +
+        (q.m != null && typeof q.s === "string" ? '<p class="duMine">You wrote: ' + esc(q.s || "(nothing)") + "</p>" : "") +
+        "<p>Answer: " + esc(q.a) + "</p>" +
+        (q.m != null && q.m < 1 ? '<div class="row"><button class="btn sm" type="button" data-rev-ask="' + k + '" aria-label="Ask Knovo to explain question ' + (k + 1) + '">✦ Ask Knovo to explain</button></div>' : "") + "</div>";
+    }).join("") + "</div>";
+    return h;
+  }
+  /* the two buttons of a review. Returns true when the click was one of them. */
+  function revClick(e, rec, root) {
+    var t = e.target, b; if (!rec) return false;
+    function msg(text) { var m = $("#duRevMsg", root); if (m) m.textContent = text; if (D && D.rec === rec) D.revMsg = text; }
+    if (t.closest("#duRevAdd")) {
+      var miss = missed(rec); if (rec.added || !miss.length) return true;
+      rec.added = 1;       /* once only: the same miss must not be counted twice */
+      miss.forEach(function (k) {
+        var q = rec.qs[k];
+        try { EV.attempt({ id: "duel:" + q.ref + ":" + q.i, ref: EV.BYREF[q.ref] ? q.ref : null, q: q.q, a: q.a, src: "1v1 duel" }, false); } catch (x) { if (window.console) console.error(x); }
+      });
+      logSave(rec);
+      var btn = $("#duRevAdd", root), next = $("#duRevOpen", root);
+      if (btn) btn.outerHTML = '<span class="pill ok" id="duRevDone">✓ Added to your Mistakes</span>';
+      if (next) try { next.focus({ preventScroll: true }); } catch (x) { }
+      msg(miss.length === 1 ? "1 question was added to your Mistakes notebook." : miss.length + " questions were added to your Mistakes notebook.");
+      return true;
+    }
+    if ((b = t.closest("[data-rev-ask]"))) {
+      var q2 = rec.qs[+b.getAttribute("data-rev-ask")]; if (!q2) return true;
+      if (!EV.askKnovo) { msg("Knovo is not ready yet. Please try again in a moment."); return true; }
+      EV.askKnovo("Explain this question from my 1v1 duel in simple steps, say what a full answer needs, then ask me one quick question to check I understand.\n\nQuestion: " + q2.q + "\nModel answer: " + q2.a +
+        (typeof q2.s === "string" && q2.s ? "\nMy answer: " + q2.s : "\nI did not answer it."), "1v1 duel review. Question: " + q2.q + " | Model answer: " + q2.a);
+      return true;
+    }
+    return false;
+  }
+  function ratingHTML(rec) {
+    if (rec.mode === "friend") return "";
+    if (!rec.rated) return '<div class="duElo duFun" id="duElo"><p><b>🎈 Not ranked: your rating did not change.</b></p></div>';
+    if (rec.eb == null || rec.ea == null) return "";
+    var dl = Number(rec.de) || 0;
+    return '<div class="duElo" id="duElo"><div class="small muted">🏆 Ranked: your duel rating</div><div class="duEloNums" aria-hidden="true"><span class="duWas">' + rec.eb + '</span><span>→</span><span>' + rec.ea + '</span><span class="pill ' + (dl > 0 ? "ok" : dl < 0 ? "bad" : "") + '">' + (dl > 0 ? "+" : "") + dl + "</span></div>" +
+      '<p class="sr">Your rating went from ' + rec.eb + " to " + rec.ea + (dl ? ", " + (dl > 0 ? "up " : "down ") + Math.abs(dl) : ", no change") + ".</p>" +
+      (rec.sa != null && rec.sb != null ? "<p>" + esc(rec.title) + " rating: " + rec.sb + " → " + rec.sa + "</p>" : "") + "</div>";
+  }
+  /* #duel-review-<CODE>: a finished match from this device's copy. It asks the server nothing. */
+  V.duelrev = function (el, r) {
+    stop(); qStop();
+    var code = String((r && r.code) || "").toUpperCase(), rec = logFind(code);
+    if (!rec) {
+      el.innerHTML = '<div class="in page duPage"><div class="pageHead"><span class="eyebrow"><b>1v1 duel</b></span><h1>Match review</h1></div><div class="empty" id="duRevGone"><b>This match is not saved on this device</b><span>Only the last ' + LOG_MAX + ' matches played on this device are kept.</span><a class="btn gold sm" href="#duel">Back to duels</a></div></div>';
+      return;
+    }
+    var nm = rec.nm || (rec.mode === "friend" ? "Your friend" : "Your opponent"), n = rec.n || rec.qs.length;
+    var title = rec.w === "w" ? "You won! 🏆" : rec.w === "t" ? (rec.mode === "friend" ? "It was a tie" : "It was a draw") : esc(nm) + " won this one";
+    var when = new Date(rec.t || Date.now()).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    function row(who, score, ms, win) {
+      return '<div class="duScore' + (win ? " duWin" : "") + '"><span aria-hidden="true">' + (win ? "🏆" : "⚔️") + "</span><div><b>" + who + '</b><div class="small muted">' + (ms != null ? "Time " + mmss(ms) : "Did not finish") + '</div></div><span class="duPts">' + pts(score) + " / " + n + "</span></div>";
+    }
+    el.innerHTML = '<div class="in page duPage"><div class="pageHead"><span class="eyebrow"><b>' + (rec.mode === "friend" ? "1v1 duel" : rec.rated ? "Ranked duel" : "Not-ranked duel") + ' · saved on this device</b></span><h1>' + title + '</h1><p class="sub" id="duRevAbout">' + esc(rec.title || nameOfRef(rec.ref)) + " · " + n + " questions · " + esc(when) + "</p></div>" +
+      '<div class="card stack" id="duRevTop">' + (rec.mode === "friend" ? "" : '<div class="row" id="duKindRow">' + kindPill(!!rec.rated) + "</div>") + row("You", rec.me, rec.myMs, rec.w === "w") + (rec.th != null ? row(esc(nm), rec.th, rec.thMs, rec.w === "l") : "") +
+      (rec.why ? '<p class="duNote">' + esc(rec.why) + "</p>" : "") + ratingHTML(rec) +
+      '<div class="row"><a class="btn gold" href="#duel">Back to duels</a></div><p class="duNote">This is the copy saved on this device.</p></div>' +
+      (reviewHTML(rec) || '<div class="card stack" style="margin-top:14px"><p class="duNote">The questions of this match could not be kept on this device.</p></div>') + "</div>";
+    el.firstChild.addEventListener("click", function (e) { revClick(e, rec, el); });
+  };
+
+  /* one plain sentence about how the match was decided ("" when the points say it all) */
+  function whyText(s) {
+    var th = s.them, me = s.me, n = s.n, w = s.winner, rnd = isRandom(s), name = th ? th.name : (rnd ? "Your opponent" : "Your friend"), tb = Number(s.tiebreak) || 0;
+    if (!th) return rnd ? "Your opponent is no longer in this duel." : "Your friend is no longer in this duel.";
+    if (me.left) return s.rated ? "You left the duel, so it counts as a loss." : "You left this duel. It was not ranked, so nothing changes.";
+    if (th.left) return name + " left the duel, so the win is yours.";
+    if (me.done && !th.done) return name + " left before the end, so the win is yours.";
+    if (!me.done && th.done) return "You did not finish, so " + name + " takes this one.";
+    if (!me.done && !th.done) return "Time ran out before either of you finished.";
+    if (Number(me.score) === Number(th.score) && w !== "tie") return tb ? "Still level after " + tb + " extra question" + (tb === 1 ? "" : "s") + ", so the faster player wins." : "The points are equal, so the faster player wins.";
+    if (w === "tie") return rnd ? "Same points and the same time, even after " + tb + " extra question" + (tb === 1 ? "" : "s") + ". A draw." : "Same points and the same time. Play again to settle it.";
+    if (tb) return "It was a tie after " + (n - tb) + " questions, so sudden death decided it.";
+    return "";
   }
   function resultsHTML(s) {
-    var th = s.them, me = s.me, n = s.n, w = s.winner, rnd = isRandom(s), name = th ? th.name : (rnd ? "Your opponent" : "Your friend"), title, why = "";
-    var qs = qsOf(s) || [], mine = said(s.code), tb = Number(s.tiebreak) || 0;
+    var th = s.them, me = s.me, n = s.n, w = s.winner, rnd = isRandom(s), name = th ? th.name : (rnd ? "Your opponent" : "Your friend"), title, why = esc(whyText(s));
     title = w === "me" ? "You won! 🏆" : w === "tie" ? (rnd ? "It is a draw!" : "It is a tie!") : esc(name) + " won this one";
-    if (!th) why = rnd ? "Your opponent is no longer in this duel." : "Your friend is no longer in this duel.";
-    else if (me.left) why = s.rated ? "You left the duel, so it counts as a loss." : "You left this duel. It was not ranked, so nothing changes.";
-    else if (th.left) why = esc(name) + " left the duel, so the win is yours.";
-    else if (me.done && !th.done) why = esc(name) + " left before the end, so the win is yours.";
-    else if (!me.done && th.done) why = "You did not finish, so " + esc(name) + " takes this one.";
-    else if (!me.done && !th.done) why = "Time ran out before either of you finished.";
-    else if (Number(me.score) === Number(th.score) && w !== "tie") why = tb ? "Still level after " + tb + " extra question" + (tb === 1 ? "" : "s") + ", so the faster player wins." : "The points are equal, so the faster player wins.";
-    else if (w === "tie") why = rnd ? "Same points and the same time, even after " + tb + " extra question" + (tb === 1 ? "" : "s") + ". A draw." : "Same points and the same time. Play again to settle it.";
-    else if (tb) why = "It was a tie after " + (n - tb) + " questions, so sudden death decided it.";
     function row(nm, p, isMe) {
       return '<div class="duScore' + ((isMe && w === "me") || (!isMe && w === "them") ? " duWin" : "") + '"><span aria-hidden="true">' + ((isMe && w === "me") || (!isMe && w === "them") ? "🏆" : "⚔️") + "</span><div><b>" + nm + '</b><div class="small muted">' +
         (p.done ? "Time " + mmss(p.ms) : "Answered " + p.idx + " of " + n) + '</div></div><span class="duPts">' + pts(p.score) + " / " + n + "</span></div>";
@@ -692,19 +937,9 @@
     else rm = '<div class="row"><button class="btn gold" type="button" id="duRematch">Rematch</button>' + fb + '<a class="btn ghost" href="#duel">Back</a></div>';
     var h = headHTML(title, esc(titleOf(s)) + " · " + n + " questions", s) +
       '<div class="card stack">' + (rnd ? '<div class="row" id="duKindRow">' + kindPill(!!s.rated) + "</div>" : "") + row("You", me, true) + (th ? row(esc(name), th, false) : "") + (why ? '<p class="duNote">' + why + "</p>" : "") + eloHTML(s) +
-      (rnd && th && th.card && canProfile() ? '<div class="row">' + chipHTML(th.card, false) + "</div>" : "") + rm +
+      (th && th.card && canProfile() && (rnd || th.status) ? '<div class="row" id="duOppChip">' + chipHTML(th.card, false, th.status) + "</div>" : "") + rm +
       '<p class="duMsg' + (D.note ? " duBad" : "") + '" id="duSay" role="status" aria-live="polite">' + esc(D.note) + "</p>" + noXp(s) + "</div>";
-    if (qs.length) {
-      h += '<div class="card stack" style="margin-top:14px"><h3>The questions</h3>' + qs.map(function (q, k) {
-        var a = (me.marks || [])[k], b = th ? (th.marks || [])[k] : undefined;
-        function pill(who, m) { return m === undefined ? '<span class="pill">' + who + ": no answer</span>" : '<span class="pill ' + (m >= 1 ? "ok" : m > 0 ? "gold" : "bad") + '">' + who + ": " + mIcon(+m) + " " + mWord(+m) + "</span>"; }
-        return '<div class="duRev"><p><b>' + (k + 1) + ". " + esc(q.q) + "</b></p>" + (q.sub || (tb && k >= n - tb) ? '<p class="small muted">' + esc(q.sub || "") + (tb && k >= n - tb ? (q.sub ? " · " : "") + "Sudden death" : "") + "</p>" : "") +
-          '<div class="duPills">' + pill("You", a) + (th ? pill(esc(name), b) : "") + "</div>" +
-          (a !== undefined && typeof mine[k] === "string" ? '<p class="duMine">You wrote: ' + esc(mine[k] || "(nothing)") + "</p>" : "") +
-          "<p>Answer: " + esc(q.a) + "</p></div>";
-      }).join("") + "</div>";
-    }
-    return h;
+    return h + reviewHTML(D.rec, D.revMsg);
   }
   function paint() {
     var d = D; if (!d || !d.alive) return; var s = d.s, body = $("#duBody", d.el), net = $("#duNet", d.el); if (!body) return;
@@ -725,6 +960,7 @@
         var patch = { r: s.ref, n: s.n, w: s.winner === "me" ? "w" : s.winner === "tie" ? "t" : "l", me: Number(s.me.score), th: s.them ? Number(s.them.score) : 0, nm: s.them ? s.them.name : "" };
         if (isRandom(s)) { patch.rk = s.rated ? 1 : 2; if (e) patch.de = Number(e.delta) || 0; }
         remember(s.code, patch);
+        try { d.rec = logSave(buildRec(s, whyText(s))); } catch (x) { d.rec = null; if (window.console) console.error(x); }   /* the copy for "Review this match" and "Recent matches" */
         if (isRandom(s)) { ME.at = 0; }                 /* my rating may have changed: the start page asks again */
         if (s.rated && s.elo) rpc("eduverse_duel_top", { p_scope: "general", p_limit: 1 }).then(function (t) { if (d !== D || !t || !t.me || !t.me.pos) return; d.pos = { pos: Number(t.me.pos), total: Number(t.total) || 0 }; paint(); }, function () { });
       }
@@ -746,6 +982,8 @@
   function onClick(e) {
     var d = D, t = e.target, pb; if (!d) return;
     if ((pb = t.closest("[data-prof]"))) { openProfile(pb.getAttribute("data-prof")); return; }
+    if (d.rec && revClick(e, d.rec, d.el)) return;
+    if (t.closest("#duAddFr")) { frTap(); return; }
     if (t.closest("#duRetry")) { d.err = ""; d.html = null; paint(); poll(); return; }
     if (t.closest("#duReload")) { location.reload(); return; }
     if (t.closest("#duCopy")) { var inp = $("#duLink", d.el); if (inp) try { inp.select(); } catch (x) { } copyText(linkOf(d.code), "Link copied. Send it to your friend."); return; }
@@ -776,14 +1014,6 @@
       var last = ST.duelLast || {}, refs = s1.mode === "general" ? (last.mode === "general" && Array.isArray(last.refs) && last.refs.length ? last.refs : Object.keys(s1.decks || {})) : [s1.ref];
       ranked(s1.mode, refs, !!s1.rated); return;
     }
-    if (t.closest("#duAddFr")) {
-      var c = d.s && d.s.them && d.s.them.card, who = d.s && d.s.them ? d.s.them.name : "this player"; if (!c) return;
-      act("eduverse_friend_request", { p_handle: c.handle }, function (r) {
-        d.fr = r && r.state === "friend" ? "friend" : "sent"; d.html = null; paint();
-        EV.toast(d.fr === "friend" ? "You and " + who + " are now friends." : "Friend request sent to " + who + ".");
-      });
-      return;
-    }
     if (t.closest("#duRematch")) {
       var s0 = d.s, o = s0 && deckOf(s0); if (!o) { d.note = "Reload the page to get the newest EduVerse, then try again."; d.html = null; paint(); return; }
       var ch = pickQs(o, s0.n, s0.picks || []);
@@ -801,7 +1031,7 @@
       var qs = qsOf(s), rnd = isRandom(s);
       if (!qs || qs.length !== s.n) return false;
       var root = document.createElement("div"); root.id = "duRoot"; root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", rnd ? (s.rated ? "Ranked duel" : "Not-ranked duel") : "1v1 duel"); root.tabIndex = -1;
-      root.innerHTML = '<div class="duTop"><div class="duTopIn"><div class="duHead"><b>⚔️ ' + esc(titleOf(s)) + "</b>" + (rnd ? kindPill(!!s.rated) : "") + '<span id="duOpp"></span><button type="button" id="duX">Leave</button></div><div id="duBar"></div></div></div>' +
+      root.innerHTML = '<div class="duTop"><div class="duTopIn"><div class="duHead"><b>⚔️ ' + esc(titleOf(s)) + "</b>" + (rnd ? kindPill(!!s.rated) : "") + '<span id="duOpp"></span><button type="button" id="duX">Leave</button></div><div class="duBarRow"><div id="duBar"></div><div id="duFr"></div></div><p class="duFrMsg" id="duFrMsg" role="status" aria-live="polite"></p></div></div>' +
         '<div class="duMain" id="duMain"></div><div class="duFoot" id="duFoot" hidden></div><p class="sr" id="duLive" role="status" aria-live="polite"></p>';
       var old = document.getElementById("duRoot"); if (old) old.remove();
       document.body.appendChild(root); document.body.classList.add("duOpen");
@@ -811,8 +1041,16 @@
       root.addEventListener("click", function (e) {
         var pb = e.target.closest("[data-prof]"); if (pb) { openProfile(pb.getAttribute("data-prof")); return; }
         if (e.target.closest("#duGo")) { submit(false); return; }
+        if (e.target.closest("#duFrGo")) {
+          frTap();
+          var box = document.getElementById("duA");       /* the keyboard stays in the answer box */
+          if (box && document.activeElement !== box) try { box.focus({ preventScroll: true }); } catch (x) { }
+          return;
+        }
         if (e.target.closest("#duX")) leave();
       });
+      /* a tap on "Add friend" must not take the keyboard away from the answer the student is typing */
+      root.addEventListener("mousedown", function (e) { if (e.target.closest("#duFrGo") && document.getElementById("duA")) e.preventDefault(); });
       root.addEventListener("keydown", function (e) {
         if (e.key === "Enter" && e.target.id === "duA" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(false); return; }
         if (e.key !== "Tab") return;       /* keep the keyboard inside the duel */
@@ -880,6 +1118,12 @@
     if (h !== P.barHtml) { P.barHtml = h; box.innerHTML = h; }
     var opp = document.getElementById("duOpp"), c = th && th.card, oh = c && HANDLE_RE.test(c.handle || "") && canProfile() ? '<button type="button" class="duOppBtn" data-prof="' + esc(c.handle) + '" aria-label="See the profile of ' + esc(th.name) + '">👤 ' + esc(th.name) + "</button>" : "";
     if (opp && oh !== P.oppHtml) { P.oppHtml = oh; opp.innerHTML = oh; }
+    var fbox = document.getElementById("duFr"), fh = frCtlHTML(d);
+    if (fbox && fh !== P.frHtml) {
+      var hadFocus = fbox.contains(document.activeElement);
+      P.frHtml = fh; fbox.innerHTML = fh;
+      if (hadFocus) { var nf = document.getElementById("duFrGo") || document.getElementById("duA") || P.root; try { nf.focus({ preventScroll: true }); } catch (x) { } }
+    }
     if (th && th.idx !== P.theirIdx) { if (P.theirIdx >= 0) live(th.name + " has answered " + th.idx + " of " + n + " and has " + pts(th.score) + " points."); P.theirIdx = th.idx; }
     if (th && th.away && !th.done && !P.saidAway) { P.saidAway = true; live(gone); }
   }
@@ -983,16 +1227,18 @@
     var h = (location.hash || "").slice(1), m;
     if (h === "duel") return { name: "duel" };
     if (h === "duel-ranked") return { name: "duelq" };
+    if ((m = /^duel-review-([A-Za-z0-9]{6})$/.exec(h))) return { name: "duelrev", code: m[1].toUpperCase() };
     if ((m = /^duel-([A-Za-z0-9]{1,12})$/.exec(h))) return { name: "duelgo", code: m[1].toUpperCase() };
     return parse0.apply(this, arguments);
   };
   var ctx0 = EV.ctx;
-  if (ctx0) EV.ctx = function () { var c = ctx0.apply(this, arguments), n = EV.route && EV.route.name; if (n === "duel" || n === "duelgo" || n === "duelq") c.label = "1v1 duel"; return c; };
+  if (ctx0) EV.ctx = function () { var c = ctx0.apply(this, arguments), n = EV.route && EV.route.name; if (n === "duel" || n === "duelgo" || n === "duelq" || n === "duelrev") c.label = "1v1 duel"; return c; };
   if (EV.backnav) {
     var up = function () { return { to: "#squad", label: "Study squads" }; };
     EV.backnav.parent("duel", up); EV.backnav.parent("duelgo", up); EV.backnav.parent("duelq", function () { return { to: "#duel", label: "1v1 duel", force: true }; });
     EV.backnav.title("duel", function () { return "1v1 duel"; }); EV.backnav.title("duelgo", function () { return "1v1 duel"; }); EV.backnav.title("duelq", function () { return "1v1 duel"; });
     EV.backnav.key("duelgo", function () { return "duel"; }); EV.backnav.key("duelq", function () { return "duel"; });
+    EV.backnav.parent("duelrev", function () { return { to: "#duel", label: "1v1 duel", force: true }; }); EV.backnav.title("duelrev", function () { return "Match review"; }); EV.backnav.key("duelrev", function () { return "duel"; });
     /* the phone's Back button asks before leaving a running duel */
     EV.backnav.overlay({ id: "duel", isOpen: function () { return !!document.getElementById("duRoot"); }, close: leave });
   }
@@ -1020,5 +1266,5 @@
     var s = D && D.alive && D.s;
     return !!(s && s.role !== "visitor" && (s.state === "countdown" || s.state === "playing"));
   }
-  EV.duel = { open: function () { EV.go("duel"); }, startHTML: startHTML, choose: choose, state: function () { return D; }, queue: function () { return Q; }, ranked: ranked, friendDuel: friendDuel, busy: busy };
+  EV.duel = { open: function () { EV.go("duel"); }, startHTML: startHTML, choose: choose, state: function () { return D; }, queue: function () { return Q; }, ranked: ranked, friendDuel: friendDuel, busy: busy, log: logList };
 })();
