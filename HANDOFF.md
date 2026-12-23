@@ -96,7 +96,7 @@ are Supabase, Google Fonts, the contact-form service (formsubmit.co) and, for ph
   and then reads the PDF from a **private GitHub repository** named in its secrets (`PAPERS_REPO`,
   `PAPERS_TOKEN`). If that function is not connected, the private Supabase Storage bucket `paid-papers` is tried
   (read rule: `eduverse_can_read_paid`). **No paid PDF is in this public repository**: the private repository
-  is `junaidbintahir1-lgtm/eduverse-papers`, with the same folder and file names as the `paid/…` paths. To add
+  is `eduverse-learn/eduverse-papers`, with the same folder and file names as the `paid/…` paths. To add
   a paid paper, upload it there and add its entry to `site-data.js`; never add it to this repository.
 - **Sign-in:** Supabase email + password through `live.js`, stored under `ev_auth_token`, `ev_auth_refresh`,
   `ev_auth_expires` and `ev_auth_user`. Sign-up keeps the classic
