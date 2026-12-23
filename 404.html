@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Page not found · EduVerse</title>
+<script>
+/* Links made for the old address had "/Edu-Verse/" in them. Send those to the same page at the new address. */
+(function () {
+  var p = location.pathname, m = /^\/Edu-Verse(\/.*)?$/i.exec(p);
+  if (m) { var rest = (m[1] || "/").replace(/\/index\.html$/i, "/"); location.replace(rest + location.search + location.hash); }
+})();
+</script>
+<style>
+html,body{height:100%;margin:0}
+body{background:#05070a;color:#eceee8;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;place-items:center;padding:24px;box-sizing:border-box}
+main{max-width:460px;text-align:center}
+h1{font-size:1.7rem;margin:0 0 8px}
+p{color:#a9b0b8;margin:0 0 20px}
+a.btn{display:inline-block;background:#f0b429;color:#1a1300;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:999px}
+a.btn:focus-visible{outline:3px solid #2de2c8;outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+<h1>This page is not here</h1>
+<p>The link may be old, or the address may have a small mistake. Everything on EduVerse starts from the home page.</p>
+<a class="btn" href="/">Go to EduVerse</a>
+</main>
+</body>
+</html>
