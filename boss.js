@@ -654,7 +654,7 @@
       if (changed()) { fire("ev-boss"); fire("ev-ranks"); }
       $("#bsMain", f.root).innerHTML = '<div class="bsIn"><div class="bsEnd"><h2>' + (r.killing ? "The final blow!" : "Attack finished") + '</h2><div class="bsBig">' + num(r.damage) + "</div><p>damage" + (r.killing ? ". " + esc(bossOf(f.key).short) + " is beaten!" : ".") + "</p></div></div>";
       live((r.killing ? "The final blow! " : "Attack finished. ") + num(r.damage) + " damage.");
-      if (r.killing && f.art) f.art.defeat();
+      if (r.killing) { f.down = true; hud(); if (f.art) f.art.defeat(); }
       after(f.still ? 900 : (r.killing ? 2800 : 1500), done);
     }, function (e) {
       if (F !== f) return; f.sending = false;
