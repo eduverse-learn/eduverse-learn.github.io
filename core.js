@@ -249,6 +249,18 @@ EV.TIERS=[
 EV.cardsFor=function(o){return (o.s.flash||[]).map(function(c,i){return {q:c.q,a:c.a,d:c.d||1,tp:c.tp||'',key:'fc2:'+o.ref+'#'+i};});};
 EV.cardKnown=function(key){var c=ST.cards[key];return !!c&&c.lv>=2;}; /* known = got it twice in a row-ish (level 2 or more) */
 var cardIdx=null;
+/* The flashcard file is large, so it loads after the first page is drawn (index.html loads it with "defer").
+   When it arrives, every subject gets its cards and the page in view is drawn again if it shows card numbers. */
+EV.flashReady=!!window.EV_FLASH;
+EV.flashLoaded=function(){
+  var F=window.EV_FLASH||{};if(!EV.SUBJ||!EV.SUBJ.length){EV.flashReady=true;return;}
+  var had=EV.flashReady;EV.SUBJ.forEach(function(o){o.s.flash=F[o.ref]||[];});cardIdx=null;EV.flashReady=true;
+  try{document.dispatchEvent(new CustomEvent('ev-flash'));}catch(e){}
+  if(had||!EV.ready)return;
+  var r=EV.route||{},a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  var busy=document.querySelector('.sheet.open,.modal.open,.modal.on,#tqRoot:not([hidden]),#chRoot,#pvRoot:not([hidden]),.ttOver,#knovoLiveModal');
+  if(!typing&&!busy&&/^(dashboard|subject|level|subjects|home|qualifications|kit|formulas|squad|insights|study)$/.test(r.name||''))EV.render();
+};
 EV.cardIndex=function(){if(cardIdx)return cardIdx;cardIdx={};EV.SUBJ.forEach(function(o){EV.cardsFor(o).forEach(function(c){cardIdx[c.key]={ref:o.ref,d:c.d};});});return cardIdx;};
 EV.tierStats=function(o){var s=[0,0,0,0,0].map(function(){return {total:0,known:0};});EV.cardsFor(o).forEach(function(c){s[c.d].total++;if(EV.cardKnown(c.key))s[c.d].known++;});return s;};
 /* tell the student the moment an achievement is earned (the first run only records what is already earned) */
