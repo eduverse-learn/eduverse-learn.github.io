@@ -103,8 +103,8 @@ var dBack=null;
 EV.openDrawer=function(){
   if(drawerOpen())return;
   EV.closeBell();if(EV.nav&&EV.nav.close)EV.nav.close();
-  /* on a phone the group of the open page starts open, the others closed */
-  DOPEN={};var w=EV.nav&&ST.profile?EV.nav.where():null;if(w&&w.cat)DOPEN[w.cat]=true;
+  /* on a phone the group of the open page starts open, the other categories closed */
+  DOPEN={more:true};var w=EV.nav&&ST.profile?EV.nav.where():null;if(w&&w.cat)DOPEN[w.cat]=true; /* More (Home, the tour …) is short and was always in sight: it starts open too */
   dBack=document.activeElement;
   var d=$('#drawer');d.scrollTop=0;EV.renderDrawer();d.classList.add('open');d.setAttribute('aria-hidden','false');$('#drawerScrim').classList.add('on');expand(true);
   setTimeout(function(){if(!drawerOpen())return;var c=d.querySelector('.dClose');if(c)c.focus();},300);
@@ -132,9 +132,15 @@ $('#drawer').addEventListener('click',function(e){
   if(e.target.closest('[data-voicetest]')&&EV.voice){EV.voice.test();return;}
   if(e.target.closest('[data-lb]')){var on2=!EVLive.lbOptIn();EVLive.setLbOptIn(on2);EV.renderDrawer();EV.toast(on2?'You now appear on the XP leaderboard':'You are hidden from the XP leaderboard. Your XP still counts for you.');if(EV.route.name==='ranks')EV.render();}
 });
-/* the arrow keys move through the pages of the menu, as in the drop-downs */
+/* the arrow keys move through the pages of the menu, as in the drop-downs; Tab stays inside the menu while it is open */
 $('#drawer').addEventListener('keydown',function(e){
-  var k=e.key;if(k!=='ArrowDown'&&k!=='ArrowUp')return;
+  var k=e.key;
+  if(k==='Tab'&&drawerOpen()){
+    var f=$$('#drawer a[href],#drawer button:not([disabled]),#drawer input,#drawer select').filter(function(x){return x.offsetParent!==null;});
+    if(f.length){var first=f[0],last=f[f.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
+    return;
+  }
+  if(k!=='ArrowDown'&&k!=='ArrowUp')return;
   var cur=e.target.closest&&e.target.closest('#dNav .nmItem, #dNav .nmCatB');if(!cur)return;
   var all=$$('#dNav .nmItem, #dNav .nmCatB').filter(function(x){return x.offsetParent!==null;}),i=all.indexOf(cur);if(i<0)return;
   e.preventDefault();var to=all[(i+(k==='ArrowDown'?1:all.length-1))%all.length];if(to)to.focus();

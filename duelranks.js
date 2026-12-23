@@ -295,9 +295,9 @@
      entry's html() gives what is already there (the entry may have repainted its own box first), and when it does
      change, the focus and the scroll position are kept. */
   var DRAWING = false, FOCUSABLE = "a[href],button,select,input,textarea,[tabindex]";
-  function drawExtra(name, e) {
+  function drawExtra(name, e, quiet) {
     var p = document.getElementById(panelId(name)); if (!p || !p.isConnected || DRAWING) return;
-    DRAWING = true;
+    DRAWING = true; var put = false;
     try {
       var h = null;
       try { h = e.html(); } catch (x) { h = null; if (window.console) console.error(x); }
@@ -309,12 +309,14 @@
         if (tmp.innerHTML !== p.innerHTML) {
           var act = document.activeElement, inside = !!(act && p.contains(act)), id = inside ? act.id : "", key = inside && act.getAttribute ? act.getAttribute("data-k") : "";
           var idx = inside ? [].indexOf.call(p.querySelectorAll(FOCUSABLE), act) : -1, tag = inside ? act.tagName : "", y = window.scrollY, x0 = window.scrollX;
-          p.innerHTML = h;
+          p.innerHTML = h; put = true;
           if (inside) { var again = (id && document.getElementById(id)) || (key && p.querySelector('[data-k="' + key + '"]')) || p.querySelectorAll(FOCUSABLE)[idx]; if (again && p.contains(again) && (id || key || again.tagName === tag) && !again.disabled) try { again.focus({ preventScroll: true }); } catch (x) { } }
           if (window.scrollY !== y) window.scrollTo(x0, y);
         }
       }
-      try { if (typeof e.onShow === "function") e.onShow(p); } catch (x) { if (window.console) console.error(x); }
+      /* onShow: when the tab is shown, and after its content was put in again. Not for a redraw that changed nothing
+         (an entry that fires "ev-ranks" from its own onShow would otherwise go round for ever). */
+      if (!quiet || put) { try { if (typeof e.onShow === "function") e.onShow(p); } catch (x) { if (window.console) console.error(x); } }
     } finally { DRAWING = false; }
   }
   function showExtra(name, e, force) {
@@ -387,19 +389,19 @@
     if (signedIn()) { load("general", false); loadSquad(false); }
   }
   /* another part says its numbers changed (or it has just added its tab): draw the open tab again */
-  var evT = 0;
+  var evT = 0, evAt = 0;
   function onRanksEvent() {
-    evT = 0;
+    evT = 0; evAt = Date.now();
     if (!document.getElementById("rkTabs") || !EV.route || EV.route.name !== "ranks") return;
     try {
       var list = tabList(), sig = list.map(function (t) { return t[0] + "\u0001" + t[1]; }).join("\u0002");
       if (sig !== TABSIG) { EV.render(); return; }                    /* a tab was added or taken away: build the row again */
       var cur = list.filter(function (t) { return t[0] === TAB.cur; })[0];
-      if (cur && cur[2] && !(XS[cur[0]] && XS[cur[0]].wait)) drawExtra(cur[0], cur[2]);
+      if (cur && cur[2] && !(XS[cur[0]] && XS[cur[0]].wait)) drawExtra(cur[0], cur[2], true);
     } catch (e) { if (window.console) console.error(e); }
   }
   /* several events in a row (or one fired while a tab is being drawn) make one redraw */
-  document.addEventListener("ev-ranks", function () { if (!evT) evT = setTimeout(onRanksEvent, 0); });
+  document.addEventListener("ev-ranks", function () { if (!evT) evT = setTimeout(onRanksEvent, Math.max(0, 200 - (Date.now() - evAt))); });   /* at once, then at most five times a second */
   var ranks0 = V.ranks;
   if (typeof ranks0 === "function") V.ranks = function (el) {
     var out = ranks0.apply(this, arguments);
