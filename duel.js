@@ -391,7 +391,7 @@
     if (EV.friends) friendsList().then(function (fl) {
       var box = document.getElementById("duFriends"); if (!box || !page.isConnected || !fl) return;
       box.innerHTML = '<h4 class="duH4">Your friends</h4>' + (fl.length ? '<p class="duNote">Choose the subject and questions above, then challenge a friend. They get the invitation on their screen.</p>' + friendRowsHTML(fl, "data-chal", "Challenge")
-        : '<p class="duNote">You have no friends on EduVerse yet. Add some on the <a href="#friends">Friends page</a> to challenge them here.</p>');
+        : '<p class="duNote">You have no friends on EduVerse yet. Add some to challenge them here.</p><div class="row"><a class="btn sm" href="#friends" style="min-height:40px;display:inline-flex;align-items:center">🤝 Open the Friends page</a></div>');
     });
     if (FOCUS) { var f = $(FOCUS, page); FOCUS = ""; if (f) try { f.scrollIntoView({ block: "center" }); f.focus({ preventScroll: true }); } catch (e) { } }
   };
