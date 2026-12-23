@@ -7,10 +7,21 @@
       The box fills itself in when the server answers; the clicks are handled here.
    2. The Ranks page (V.ranks in views2.js) is drawn by the old code first, so nothing is lost, and then put in order:
         "Your position" (three cards: XP rank, duel rating and position, my squad)
-        tabs  ⚔️ Duels (shown first once the student has played a rated duel) · ⭐ XP · 👥 Squads
+        tabs  ⚔️ Duels (shown first once the student has played a rated duel) · ⭐ XP · 👥 Squads · then one tab for every
+        entry in EV.ranksExtra
       The XP tab holds everything the old page had: the four number boxes, the season card with its countdown and
       rewards, the XP leaderboard with its opt-in states and "Sync & refresh", "How XP is earned" and "Fair rankings".
       views2.js itself is not changed.
+      The page is LEADERBOARDS ONLY: the shortcut buttons under the heading (Study squads, Friends, 1v1 duel) are gone
+      (those pages are in the menus), and "Play a ranked duel" shows here only until the student has a place.
+   3. EV.ranksExtra: a list other parts push to, one more leaderboard tab each:
+        EV.ranksExtra = EV.ranksExtra || [];
+        EV.ranksExtra.push({ id: "week", label: "🗓️ This week", order: 20,
+          load: function () { return aPromise; },     (optional) called when the tab is first shown
+          html: function () { return "<div>…</div>"; },  what the tab shows (called again after load and on "ev-ranks")
+          onShow: function (el) { } });                 (optional) el is the tab's panel, after html() is in it
+      Fire document.dispatchEvent(new CustomEvent("ev-ranks")) when your numbers changed: the open tab is drawn again.
+      An entry that throws shows a short "could not be shown" note in its own tab and never breaks the page.
    Other code can use: EV.duelRanks.html(scope), EV.duelRanks.load(scope, force), EV.duelRanks.tab(name). */
 (function () {
   "use strict";
@@ -49,9 +60,10 @@
     ".rkCard:hover{border-color:var(--rim2)}.rkCard:focus-visible,.rkTabs button:focus-visible,.drChip:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.rkCard.on{border-color:var(--goldline);background:var(--goldsoft)}" +
     ".rkCard .k{font-size:.7rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#a9b0b8}.rkCard .v{font-family:var(--display);font-weight:800;font-size:1.7rem;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rkCard.on .v{color:var(--gold)}.rkCard .s{font-size:.8rem;color:#a9b0b8;line-height:1.4}" +
     "@media(max-width:700px){.rkPos{grid-template-columns:minmax(0,1fr);gap:8px}.rkCard{grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:10px 14px}.rkCard .k{grid-column:1}.rkCard .s{grid-column:1}.rkCard .v{grid-column:2;grid-row:1 / span 2;font-size:1.35rem;max-width:44vw}}" +
-    ".rkTabs{display:flex;gap:4px;padding:5px;border-radius:999px;border:1px solid var(--rim2);background:var(--deck);margin:18px 0 16px;width:max-content;max-width:100%}" +
+    ".rkTabs{display:flex;gap:4px;padding:5px;border-radius:999px;border:1px solid var(--rim2);background:var(--deck);margin:18px 0 16px;width:max-content;max-width:100%;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}.rkTabs::-webkit-scrollbar{display:none}" +
+    ".rkTabs.rkMany button{flex:0 0 auto}.rkTabs button:focus-visible{outline-offset:-3px}" +
     ".rkTabs button{flex:1 1 auto;min-height:44px;padding:0 20px;border-radius:999px;border:0;background:transparent;color:#a9b0b8;font-weight:700;font-size:.9rem;white-space:nowrap;cursor:pointer}.rkTabs button[aria-selected=true]{background:var(--ivory);color:var(--void)}" +
-    "@media(max-width:480px){.rkTabs{width:100%}.rkTabs button{padding:0 8px}}" +
+    "@media(max-width:480px){.rkTabs{width:100%}.rkTabs button{padding:0 8px}.rkTabs.rkMany{border-radius:18px}.rkTabs.rkMany button{padding:0 14px}}" +
     ".rkPanel[hidden]{display:none!important}.rkPanel>.lbHero{margin-top:0}.rkPanel:focus{outline:none}.rkLinks .btn.sm,.rkPanel .btn.sm{min-height:40px}" +
     /* the duel leaderboard */
     ".drBox{display:grid;gap:14px;min-width:0}.drBox .btn{white-space:normal;text-align:center;line-height:1.25}.drBox .btn.sm{min-height:40px}.drBox .field select{min-height:44px}" +
@@ -121,7 +133,7 @@
     return '<label class="field">Leaderboard for<select class="drScope"><option value="general"' + (sc === "general" ? " selected" : "") + ">General (all subjects)</option>" +
       refs.map(function (r) { return '<option value="' + esc(r) + '"' + (r === sc ? " selected" : "") + ">" + esc(scopeName(r)) + "</option>"; }).join("") + "</select></label>";
   }
-  function inner(sc) {
+  function inner(sc, lean) {
     var s = slot(sc), d = s.data, h;
     h = '<div class="card stack"><div class="drHead"><div><h3 style="font-size:1.3rem">⚔️ Duel leaderboard</h3><p class="drNote">' + (sc === "general" ? "Every ranked duel counts here, whatever the subject." : "Ranked duels in " + esc(scopeName(sc)) + " only.") + "</p></div>" + pickerHTML(sc) + "</div>";
     if (!signedIn()) return h + '<div class="empty" style="padding:28px"><b>Sign in to see the duel leaderboard</b><span>Duels use your EduVerse account.</span><a class="btn gold sm" href="#signin">Sign in</a></div></div>';
@@ -132,7 +144,7 @@
     /* my own row, always on top, with my real position even when it is far below the list */
     if (me && Number(me.games) > 0) h += '<div class="drMe" aria-label="Your position"><span class="drPosBig">' + (me.pos ? "#" + num(me.pos) : "—") + '</span><div><b>You</b><small>' + (me.pos ? "Place " + num(me.pos) + " of " + num(d.total) : "Not placed yet") + " · " + games(me.games) + " · " + wld(me, true) + '</small></div><span class="drEloBig">' + num(me.elo) + "<small>rating</small></span></div>";
     else h += '<div class="drMe drMeNew" aria-label="Your position"><span class="drPosBig">—</span><div><b>You are not on this leaderboard yet</b><small>Play one ranked duel' + (sc === "general" ? "" : " in " + esc(scopeName(sc))) + ' to get your place. Everyone starts at 1000.</small></div><span class="drEloBig">' + num((me && me.elo) || 1000) + "<small>rating</small></span></div>";
-    h += playHTML(sc);
+    if (!(lean && me && Number(me.games) > 0)) h += playHTML(sc);      /* on the Ranks page: only until the student has a place */
     if (!top.length) return h + '<div class="empty drEmpty" style="padding:28px"><b>Nobody is ranked here yet</b><span>' + (sc === "general" ? "Be the first: play a ranked duel and your name goes on top." : "Be the first to play a ranked duel in " + esc(scopeName(sc)) + ".") + "</span></div></div>" + howHTML();
     h += "</div>";
     var pod = top.slice(0, 3), rest = top.slice(3), medals = ["🥇", "🥈", "🥉"];
@@ -148,16 +160,17 @@
     h += '<div class="row drCount" style="justify-content:space-between"><span class="drNote">' + num(d.total) + " player" + (d.total === 1 ? "" : "s") + " ranked" + (d.total > top.length ? " · the top " + top.length + " are listed" : "") + '</span><button type="button" class="btn sm drRetry">↻ Refresh</button></div>';
     return h + howHTML();
   }
-  function html(scope) {
+  function html(scope, lean) {
     css(); var sc = scope || CUR || "general";
     var s = slot(sc); if (s.data === undefined || s.err || Date.now() - s.at > 60000) setTimeout(function () { load(sc, false); }, 0);
-    return '<div class="drBox" data-scope="' + esc(sc) + '">' + inner(sc) + "</div>";
+    return '<div class="drBox"' + (lean ? ' data-lean="1"' : "") + ' data-scope="' + esc(sc) + '">' + inner(sc, !!lean) + "</div>";
   }
+  function leanBox(b) { return !!(b && b.hasAttribute("data-lean")); }
   function repaint(sc) {
     [].forEach.call(document.querySelectorAll(".drBox"), function (b) {
       if (b.getAttribute("data-scope") !== sc) return;
       var act = document.activeElement, cls = act && b.contains(act) ? (act.classList.contains("drScope") ? ".drScope" : act.classList.contains("drRetry") ? ".drRetry" : act.classList.contains("drPlay") ? ".drPlay" : act.classList.contains("drToggle") ? ".drToggle" : "") : "";
-      b.innerHTML = inner(sc);
+      b.innerHTML = inner(sc, leanBox(b));
       if (cls) { var again = b.querySelector(cls); if (again) try { again.focus({ preventScroll: true }); } catch (e) { } }
     });
     if (sc === "general") posPaint();
@@ -177,7 +190,7 @@
   document.addEventListener("change", function (e) {
     var sel = e.target && e.target.closest && e.target.closest(".drScope"); if (!sel) return;
     var box = sel.closest(".drBox"); if (!box) return;
-    CUR = sel.value || "general"; box.setAttribute("data-scope", CUR); box.innerHTML = inner(CUR);
+    CUR = sel.value || "general"; box.setAttribute("data-scope", CUR); box.innerHTML = inner(CUR, leanBox(box));
     var again = box.querySelector(".drScope"); if (again) try { again.focus({ preventScroll: true }); } catch (x) { }
     load(CUR, false);
   });
@@ -193,11 +206,11 @@
       if (!ALL && tb) try { tb.scrollIntoView({ block: "nearest" }); } catch (x) { }
       return;
     }
-    if (t.closest(".drRetry")) { var s = slot(sc); s.err = ""; s.data = undefined; box.innerHTML = inner(sc); load(sc, true); }
+    if (t.closest(".drRetry")) { var s = slot(sc); s.err = ""; s.data = undefined; box.innerHTML = inner(sc, leanBox(box)); load(sc, true); }
   });
 
   /* ------------------------------------------------------------------ the Ranks page ------------------------------------------------------------------ */
-  var TAB = { cur: "", chosen: false }, SQ = { sq: undefined, top: [], err: "", at: 0, wait: null };
+  var TAB = { cur: "", chosen: false }, SQ = { sq: undefined, top: [], err: "", at: 0, wait: null }, SQMAX = 10;
   function loadSquad(force) {
     if (!signedIn()) return Promise.resolve();
     if (SQ.wait) return SQ.wait;
@@ -228,7 +241,7 @@
     if (SQ.err === "setup") { sv = "—"; ss = "Squads are almost ready"; }
     else if (SQ.sq === undefined) { sv = "…"; ss = "Loading your squad"; }
     else if (sq) { var t = squadTotals(sq); sv = esc(sq.name); ss = "This week " + num(t.total) + " / " + num(t.goal) + " XP · " + t.pct + "%"; }
-    else { sv = "No squad yet"; ss = "Study with up to 5 friends"; }
+    else { sv = "No squad yet"; ss = "Study with up to " + SQMAX + " friends"; }
     return cardHTML("xp", "⭐ XP rank", x.rank ? "#" + num(x.rank) : "—", num(x.total) + " XP · Level " + x.level + (x.hidden ? " · hidden from the leaderboard" : x.ready ? "" : " · on this device"), "rkPosXp") +
       cardHTML("duels", "⚔️ Duel rating", dv, ds, "rkPosDuel") + cardHTML("squads", "👥 My squad", sv, ss, "rkPosSquad");
   }
@@ -241,11 +254,10 @@
     if (SQ.sq === undefined) return '<div class="empty" style="padding:28px"><b>Loading the squads…</b></div>';
     if (sq) {
       var t = squadTotals(sq);
-      h += '<div class="card stack" id="rkMySquad"><div class="hd"><h3 style="font-size:1.3rem">👥 ' + esc(sq.name) + '</h3><span class="pill gold">' + (sq.members || []).length + ' / 5 members</span></div>' +
+      h += '<div class="card stack" id="rkMySquad"><div class="hd"><h3 style="font-size:1.3rem">👥 ' + esc(sq.name) + '</h3><span class="pill gold">' + (sq.members || []).length + " / " + Math.max(SQMAX, (sq.members || []).length) + ' members</span></div>' +
         '<div><div class="row" style="justify-content:space-between"><b>This week: ' + num(t.total) + " / " + num(t.goal) + ' XP</b><span class="small muted">' + t.pct + '%</span></div><div class="bar"><i style="width:' + t.pct + '%"></i></div></div>' +
-        (sq.members || []).map(function (m, i) { return '<div class="sqMem' + (m.is_me ? " me" : "") + '"><span class="sqRank">' + (i + 1) + "</span><div><b>" + esc(m.name) + (m.is_me ? " (you)" : "") + "</b></div><b>" + num(m.xp) + " XP</b></div>"; }).join("") +
-        '<div class="row"><a class="btn teal sm" href="#squad">👥 Open my squad</a></div></div>';
-    } else h += '<div class="card stack" id="rkMySquad"><h3 style="font-size:1.3rem">👥 Study squads</h3><p class="small muted" style="margin:0">Make a squad of up to 5 friends. Everyone’s XP this week adds up to one shared goal, and you can set each other quiz challenges.</p><div class="row"><a class="btn teal sm" href="#squad">👥 Create or join a squad</a></div></div>';
+        (sq.members || []).map(function (m, i) { return '<div class="sqMem' + (m.is_me ? " me" : "") + '"><span class="sqRank">' + (i + 1) + "</span><div><b>" + esc(m.name) + (m.is_me ? " (you)" : "") + "</b></div><b>" + num(m.xp) + " XP</b></div>"; }).join("") + "</div>";
+    } else h += '<div class="card stack" id="rkMySquad"><h3 style="font-size:1.3rem">👥 Study squads</h3><p class="small muted" style="margin:0">You are not in a squad yet, so you have no place here. A squad is up to ' + SQMAX + ' friends: everyone’s XP this week adds up to one shared goal. Make or join one in the menu: Squads → My squad.</p></div>';
     h += '<div class="card stack" id="rkTopSquads" style="margin-top:14px"><h3>🏆 Top squads this week</h3>' + (SQ.top.length ? SQ.top.slice(0, 10).map(function (s, i) {
       return '<div class="sqMem"><span class="sqRank">' + (i + 1) + "</span><div><b>" + esc(s.name) + '</b><div class="small muted">' + s.members + " member" + (s.members === 1 ? "" : "s") + "</div></div><b>" + num(s.weekly_xp) + " XP</b></div>"; }).join("")
       : '<p class="small muted" style="margin:0">No squad has earned XP this week yet. Weeks start on Monday.</p>') +
@@ -254,13 +266,81 @@
   }
   function squadPaint() { var p = document.getElementById("rkPanelSquads"); if (!p || !p.isConnected) return; var h = squadHTML(); if (p.__h !== h) { p.__h = h; p.innerHTML = h; } }
   var TABS = [["duels", "⚔️ Duels"], ["xp", "⭐ XP"], ["squads", "👥 Squads"]];
+  /* ---- more leaderboards from other parts (EV.ranksExtra) ---- */
+  EV.ranksExtra = Array.isArray(EV.ranksExtra) ? EV.ranksExtra : [];
+  var XS = {};                                  /* entry id -> { at, wait } */
+  function xid(e) { return String(e.id).replace(/[^A-Za-z0-9_-]/g, ""); }
+  function extras() {
+    var seen = {}, out = [];
+    (Array.isArray(EV.ranksExtra) ? EV.ranksExtra : []).forEach(function (e, i) {
+      try {
+        if (!e || typeof e !== "object" || e.id == null || !xid(e) || seen[xid(e)] || typeof e.html !== "function") return;
+        seen[xid(e)] = 1; out.push({ e: e, id: xid(e), label: String(e.label == null ? e.id : e.label), order: Number(e.order) || 0, i: i });
+      } catch (x) { }
+    });
+    return out.sort(function (a, b) { return a.order - b.order || a.i - b.i; });
+  }
+  /* every tab now: [name, label, entry or null] */
+  function tabList() { return TABS.map(function (t) { return [t[0], t[1], null]; }).concat(extras().map(function (x) { return ["x-" + x.id, x.label, x.e]; })); }
+  /* "duels" / "xp" / "squads", or the id of an EV.ranksExtra entry ("week"), to the tab's own name; "" when there is no such tab */
+  function tabName(id, list) {
+    id = String(id == null ? "" : id); list = list || tabList();
+    if (list.some(function (t) { return t[0] === id; })) return id;
+    var x = "x-" + id.replace(/[^A-Za-z0-9_-]/g, "");
+    return list.some(function (t) { return t[0] === x; }) ? x : "";
+  }
+  function panelId(name) { return name.indexOf("x-") === 0 ? "rkPanelX-" + name.slice(2) : "rkPanel" + name.charAt(0).toUpperCase() + name.slice(1); }
+  function failHTML() { return '<div class="empty rkXFail" style="padding:28px"><b>This leaderboard could not be shown</b><span>Something went wrong while drawing it. The other leaderboards still work.</span><button class="btn gold sm" type="button" data-rkxretry>Try again</button></div>'; }
+  /* Draws one extra tab. Safe to call again and again while the tab is open: nothing in the page is touched when the
+     entry's html() gives what is already there (the entry may have repainted its own box first), and when it does
+     change, the focus and the scroll position are kept. */
+  var DRAWING = false, FOCUSABLE = "a[href],button,select,input,textarea,[tabindex]";
+  function drawExtra(name, e, quiet) {
+    var p = document.getElementById(panelId(name)); if (!p || !p.isConnected || DRAWING) return;
+    DRAWING = true; var put = false;
+    try {
+      var h = null;
+      try { h = e.html(); } catch (x) { h = null; if (window.console) console.error(x); }
+      if (h == null || typeof h === "object") { if (!p.querySelector(".rkXFail")) { p.__h = ""; p.innerHTML = failHTML(); } return; }
+      h = String(h);
+      if (p.__h !== h) {
+        p.__h = h;
+        var tmp = document.createElement("div"); tmp.innerHTML = h;
+        if (tmp.innerHTML !== p.innerHTML) {
+          var act = document.activeElement, inside = !!(act && p.contains(act)), id = inside ? act.id : "", key = inside && act.getAttribute ? act.getAttribute("data-k") : "";
+          var idx = inside ? [].indexOf.call(p.querySelectorAll(FOCUSABLE), act) : -1, tag = inside ? act.tagName : "", y = window.scrollY, x0 = window.scrollX;
+          p.innerHTML = h; put = true;
+          if (inside) { var again = (id && document.getElementById(id)) || (key && p.querySelector('[data-k="' + key + '"]')) || p.querySelectorAll(FOCUSABLE)[idx]; if (again && p.contains(again) && (id || key || again.tagName === tag) && !again.disabled) try { again.focus({ preventScroll: true }); } catch (x) { } }
+          if (window.scrollY !== y) window.scrollTo(x0, y);
+        }
+      }
+      /* onShow: when the tab is shown, and after its content was put in again. Not for a redraw that changed nothing
+         (an entry that fires "ev-ranks" from its own onShow would otherwise go round for ever). */
+      if (!quiet || put) { try { if (typeof e.onShow === "function") e.onShow(p); } catch (x) { if (window.console) console.error(x); } }
+    } finally { DRAWING = false; }
+  }
+  function showExtra(name, e, force) {
+    var st = XS[name] || (XS[name] = { at: 0, wait: null }), p = document.getElementById(panelId(name)); if (!p) return;
+    if (st.wait) { if (!p.firstChild) p.innerHTML = '<div class="empty rkXWait" style="padding:28px"><b>Loading this leaderboard…</b></div>'; return; }
+    if (typeof e.load !== "function" || (!force && Date.now() - st.at < 30000)) { drawExtra(name, e); return; }
+    var w; try { w = e.load(); } catch (x) { w = null; if (window.console) console.error(x); }
+    st.at = Date.now();
+    if (!w || typeof w.then !== "function") { drawExtra(name, e); return; }
+    if (!p.firstChild) p.innerHTML = '<div class="empty rkXWait" style="padding:28px"><b>Loading this leaderboard…</b></div>';
+    st.wait = w; var done = function () { st.wait = null; if (TAB.cur === name) drawExtra(name, e); };
+    w.then(done, done);
+  }
   function setTab(name, focus) {
-    if (!TABS.some(function (t) { return t[0] === name; })) return;
+    var list = tabList(); if (!list.some(function (t) { return t[0] === name; })) return;
     TAB.cur = name;
-    TABS.forEach(function (t) {
-      var b = document.getElementById("rkTab-" + t[0]), p = document.getElementById("rkPanel" + t[0].charAt(0).toUpperCase() + t[0].slice(1)), on = t[0] === name;
-      if (b) { b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1; if (on && focus) try { b.focus({ preventScroll: true }); } catch (e) { } }
+    list.forEach(function (t) {
+      var b = document.getElementById("rkTab-" + t[0]), p = document.getElementById(panelId(t[0])), on = t[0] === name;
+      if (b) {
+        b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1;
+        if (on) { if (focus) try { b.focus({ preventScroll: true }); } catch (e) { } var bar = b.parentNode; if (bar && bar.scrollWidth > bar.clientWidth + 2) { var bb = bar.getBoundingClientRect(), tb = b.getBoundingClientRect(); if (tb.left < bb.left + 8) bar.scrollLeft += tb.left - bb.left - 8; else if (tb.right > bb.right - 8) bar.scrollLeft += tb.right - bb.right + 8; } }
+      }
       if (p) p.hidden = !on;
+      if (on && t[2] && p) showExtra(t[0], t[2], false);
     });
     [].forEach.call(document.querySelectorAll("#rkPos .rkCard"), function (c) { c.classList.toggle("on", c.getAttribute("data-rktab") === name); });
     var box = document.getElementById("rkPos"); if (box) box.__h = "";
@@ -270,41 +350,58 @@
     if (TAB.chosen || TAB.cur === "duels" || !(ST.social && ST.social.rated) || !document.getElementById("rkTabs")) return;
     setTab("duels", false);
   }
+  function tabsHTML(list) {
+    return list.map(function (t) { return '<button type="button" role="tab" id="rkTab-' + t[0] + '" data-rktab="' + t[0] + '" aria-controls="' + panelId(t[0]) + '" aria-selected="false" tabindex="-1">' + esc(t[1]) + "</button>"; }).join("");
+  }
+  var TABSIG = "";
   function rebuild(el) {
     css();
     var page = el.querySelector(".in.page"); if (!page || page.querySelector("#rkTabs")) return;
     var head = page.querySelector(".pageHead"), hero = page.querySelector(".lbHero"), sects = [].filter.call(page.children, function (c) { return c.tagName === "SECTION"; });
     if (!head || !hero || !sects.length) return;             /* not the page we know: leave it as it is */
-    if (!TAB.cur) TAB.cur = ST.social && ST.social.rated ? "duels" : "xp";
-    /* links under the heading: squads.js put "Study squads" there; friends and duels join it */
+    var list = tabList(); TABSIG = list.map(function (t) { return t[0] + "\u0001" + t[1]; }).join("\u0002");
+    /* another part asked for one tab ("See the full table" in the Arena sets EV.ranksWant = "week"): open it, once */
+    if (EV.ranksWant != null) { var want = tabName(EV.ranksWant, list); EV.ranksWant = null; if (want) { TAB.cur = want; TAB.chosen = true; } }
+    if (!TAB.cur || !list.some(function (t) { return t[0] === TAB.cur; })) TAB.cur = ST.social && ST.social.rated ? "duels" : "xp";
+    /* leaderboards only: the shortcut that squads.js puts under the heading is taken away (Squads is in the menu) */
     var sql = head.querySelector("#sqLink"), row = sql ? sql.parentNode : null;
-    if (!row) { row = document.createElement("div"); row.className = "row"; row.style.marginTop = "12px"; head.appendChild(row); }
-    row.classList.add("rkLinks");
-    if (V.friends && !row.querySelector("#rkFriends")) row.insertAdjacentHTML("beforeend", '<a class="btn sm" id="rkFriends" href="#friends">🤝 Friends</a>');
-    if (V.duel && !row.querySelector("#rkDuel")) row.insertAdjacentHTML("beforeend", '<a class="btn sm" id="rkDuel" href="#duel">⚔️ 1v1 duel</a>');
+    if (sql) { sql.remove(); if (row && row !== head && !row.children.length) row.remove(); }
     var top = document.createElement("div"); top.id = "rkTop";
     top.innerHTML = '<p class="rkH" id="rkPosH">Your position</p><div class="rkPos" id="rkPos" role="group" aria-labelledby="rkPosH"></div>' +
-      '<div class="rkTabs" id="rkTabs" role="tablist" aria-label="Leaderboards">' + TABS.map(function (t) { return '<button type="button" role="tab" id="rkTab-' + t[0] + '" data-rktab="' + t[0] + '" aria-controls="rkPanel' + t[0].charAt(0).toUpperCase() + t[0].slice(1) + '" aria-selected="false" tabindex="-1">' + t[1] + "</button>"; }).join("") + "</div>" +
-      '<div class="rkPanel" id="rkPanelDuels" role="tabpanel" aria-labelledby="rkTab-duels" tabindex="-1" hidden></div>' +
-      '<div class="rkPanel" id="rkPanelXp" role="tabpanel" aria-labelledby="rkTab-xp" tabindex="-1" hidden></div>' +
-      '<div class="rkPanel" id="rkPanelSquads" role="tabpanel" aria-labelledby="rkTab-squads" tabindex="-1" hidden></div>';
+      '<div class="rkTabs' + (list.length > 3 ? " rkMany" : "") + '" id="rkTabs" role="tablist" aria-label="Leaderboards">' + tabsHTML(list) + "</div>" +
+      list.map(function (t) { return '<div class="rkPanel" id="' + panelId(t[0]) + '" role="tabpanel" aria-labelledby="rkTab-' + t[0] + '" tabindex="-1" hidden></div>'; }).join("");
     head.insertAdjacentElement("afterend", top);
     var xp = top.querySelector("#rkPanelXp");
     xp.appendChild(hero); sects.forEach(function (s) { xp.appendChild(s); });          /* everything the old page drew, in the same order */
-    top.querySelector("#rkPanelDuels").innerHTML = html(CUR);
+    top.querySelector("#rkPanelDuels").innerHTML = html(CUR, true);
     var pos = top.querySelector("#rkPos"); pos.__h = posHTML(); pos.innerHTML = pos.__h;
     squadPaint(); setTab(TAB.cur, false);
     top.addEventListener("click", function (e) {
       var b = e.target.closest("[data-rktab]"); if (b) { TAB.chosen = true; setTab(b.getAttribute("data-rktab"), b.getAttribute("role") === "tab"); return; }
-      if (e.target.closest("#rkSqRetry")) { SQ.sq = undefined; SQ.err = ""; squadPaint(); loadSquad(true); }
+      if (e.target.closest("#rkSqRetry")) { SQ.sq = undefined; SQ.err = ""; squadPaint(); loadSquad(true); return; }
+      if (e.target.closest("[data-rkxretry]")) { var cur = tabList().filter(function (t) { return t[0] === TAB.cur; })[0]; if (cur && cur[2]) { var p = document.getElementById(panelId(cur[0])); if (p) { p.__h = ""; p.innerHTML = ""; } showExtra(cur[0], cur[2], true); } }
     });
     top.querySelector("#rkTabs").addEventListener("keydown", function (e) {
-      var i = TABS.map(function (t) { return t[0]; }).indexOf(TAB.cur), n = TABS.length, to = -1;
+      var names = tabList().map(function (t) { return t[0]; }), i = names.indexOf(TAB.cur), n = names.length, to = -1;
       if (e.key === "ArrowRight") to = (i + 1) % n; else if (e.key === "ArrowLeft") to = (i + n - 1) % n; else if (e.key === "Home") to = 0; else if (e.key === "End") to = n - 1;
-      if (to < 0) return; e.preventDefault(); TAB.chosen = true; setTab(TABS[to][0], true);
+      if (to < 0) return; e.preventDefault(); TAB.chosen = true; setTab(names[to], true);
     });
     if (signedIn()) { load("general", false); loadSquad(false); }
   }
+  /* another part says its numbers changed (or it has just added its tab): draw the open tab again */
+  var evT = 0, evAt = 0;
+  function onRanksEvent() {
+    evT = 0; evAt = Date.now();
+    if (!document.getElementById("rkTabs") || !EV.route || EV.route.name !== "ranks") return;
+    try {
+      var list = tabList(), sig = list.map(function (t) { return t[0] + "\u0001" + t[1]; }).join("\u0002");
+      if (sig !== TABSIG) { EV.render(); return; }                    /* a tab was added or taken away: build the row again */
+      var cur = list.filter(function (t) { return t[0] === TAB.cur; })[0];
+      if (cur && cur[2] && !(XS[cur[0]] && XS[cur[0]].wait)) drawExtra(cur[0], cur[2], true);
+    } catch (e) { if (window.console) console.error(e); }
+  }
+  /* several events in a row (or one fired while a tab is being drawn) make one redraw */
+  document.addEventListener("ev-ranks", function () { if (!evT) evT = setTimeout(onRanksEvent, Math.max(0, 200 - (Date.now() - evAt))); });   /* at once, then at most five times a second */
   var ranks0 = V.ranks;
   if (typeof ranks0 === "function") V.ranks = function (el) {
     var out = ranks0.apply(this, arguments);
@@ -314,7 +411,9 @@
 
   EV.duelRanks = {
     html: html, load: load, refresh: function (scope) { return load(scope || CUR, true); },
-    tab: function (name) { TAB.chosen = true; setTab(name, false); },
+    /* name: "duels", "xp", "squads" or the id of an EV.ranksExtra entry. Works before the Ranks page is drawn too. */
+    tab: function (name) { var n = tabName(name); if (!n) return false; TAB.chosen = true; if (EV.ranksWant != null && tabName(EV.ranksWant) === n) EV.ranksWant = null; setTab(n, false); return true; },
+    tabs: function () { return tabList().map(function (t) { return t[0]; }); },
     state: function () { return { tab: TAB.cur, scope: CUR, top: TOP, squad: SQ }; }
   };
 })();

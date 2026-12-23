@@ -3,6 +3,8 @@
    PAGES
    A quiet "← Back" link is placed at the top-left of every inner page. It is not drawn on Home, Dashboard, the
    sign-in pages, the Labs pages that already have their own breadcrumb trail, or a timed mock that is running.
+   On a page that has the row of sub-pages above it (a page of the Dashboard, Study, Arena or Squads category) it is
+   only drawn when the student came from a page outside that category: the row already takes them around inside it.
    Where does it go?
      1. To the page the student came from, if that was another EduVerse page. A small history of the pages visited
         is kept in sessionStorage (max 30, no loops: arriving at a page we already came from drops the pages above it,
@@ -85,7 +87,7 @@
   TITLE.topic = function () { return 'Topics'; };
   TITLE.technique = function () { return 'Exam technique'; };
   TITLE.mistakes = function () { return 'Mistakes'; };
-  TITLE.plan = function () { return 'Exam plan'; };
+  TITLE.plan = function () { return 'Plan'; };
   TITLE.mock = function () { return 'Mock exams'; };
   TITLE.papers = function () { return 'Past papers'; };
   TITLE.paperSubj = function () { return 'Past papers'; };
@@ -138,6 +140,16 @@
     var P = parentOf(r); if (P === null) return null;
     var k = keyOf(r), prev = stack[stack.length - 2];
     if (P && P.force) return P;
+    /* A page with the row of sub-pages above it (navmenu.js: Dashboard, Study, Arena, Squads) already shows where it
+       belongs and how to move around. Back is only drawn there when the student came from a page OUTSIDE that category. */
+    var N = EV.nav, fam = N && N.where && EV.subnav && EV.subnav.family ? EV.subnav.family(r) : null;
+    if (fam) {
+      var from = prev && prev.h && prev.k !== k && stack[stack.length - 1] && stack[stack.length - 1].k === k ? prev : null;
+      if (!from) return null;
+      var fromCat = N.where({ name: String(from.k).split(':')[0] }).cat;
+      if (fromCat === fam.id) return null;
+      return { to: from.h, label: from.l };
+    }
     if (prev && prev.h && prev.k !== k && stack[stack.length - 1] && stack[stack.length - 1].k === k) return { to: prev.h, label: prev.l };
     return P || DASH();
   }
@@ -148,7 +160,12 @@
     var v = $('#view'); if (!v) return;
     var r = EV.route || {}, t = wanted(r), old = $('.evBack', v);
     document.body.classList.toggle('evHasBar', !!t);
-    if (!t) { if (old) old.remove(); return; }
+    if (!t) {
+      if (old) old.remove();
+      /* under the row of sub-pages a page's own small "← Back to my dashboard" link is not needed either */
+      try { if (EV.subnav && EV.subnav.family && EV.subnav.family(r) && EV.ST && EV.ST.profile) { var h0 = host(v); if (h0) [].forEach.call(h0.children, function (c) { if (c.tagName === 'A' && c.classList.contains('crumb')) c.hidden = true; }); } } catch (e) { }
+      return;
+    }
     var to = String(t.to || '#dashboard'), label = String(t.label || ''), sig = to + '|' + label, h = host(v);
     if (!h) { if (old) old.remove(); return; }
     if (old && old.parentNode === h && h.firstElementChild === old && old.getAttribute('data-sig') === sig) return;
