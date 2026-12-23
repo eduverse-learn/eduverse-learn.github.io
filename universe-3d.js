@@ -316,6 +316,8 @@
     var renderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: !(coarse && (window.devicePixelRatio || 1) >= 2), alpha: false, stencil: false, powerPreference: "high-performance" }); } catch (e) { return null; }
     var gl = renderer.getContext(); if (!gl) return null;
+    /* a computer that draws WebGL without a graphics card (a software renderer) starts on Low: building the planets is slow there */
+    try { var dbg = gl.getExtension("WEBGL_debug_renderer_info"), who = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ""); if (auto && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(who)) level = "low"; } catch (e) { }
     var maxTex = renderer.capabilities.maxTextureSize || 2048, maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
     var canvas = renderer.domElement; canvas.className = "uvGL"; canvas.setAttribute("aria-hidden", "true"); host.innerHTML = ""; host.appendChild(canvas);
     renderer.setClearColor(0x010207, 1);
@@ -343,17 +345,23 @@
       function add(job) {
         job.rt = new THREE.WebGLRenderTarget(job.w, job.h, { minFilter: job.mips === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
         job.rt.texture.anisotropy = job.aniso || 1; rts.push(job.rt);
-        job.tiles = Math.max(1, Math.round(job.w * job.h / 49152)); job.k = 0; job.dead = false; queue.push(job); total++; return job;
+        job.y = 0; job.dead = false; queue.push(job); total++; return job;
       }
-      function strip(j) {
-        var m = mat(j.type), u = m.uniforms, pr = j.params || {}, th = Math.ceil(j.h / j.tiles), y = j.k * th, hh = Math.min(th, j.h - y);
+      /* one strip of rows. How many rows is learned from how long the last strip took, so one strip costs about the
+         same time on a fast and on a slow graphics card and a frame is never held up for long. */
+      var pxCost = {};                                   /* milliseconds per pixel, per kind of surface, measured */
+      function strip(j, target) {
+        var m = mat(j.type), u = m.uniforms, pr = j.params || {}, key = j.type + ":" + j.pass, cost = pxCost[key] || 2e-4, rows = Math.max(2, Math.min(j.h - j.y, Math.round(target / (cost * j.w)))), y = j.y;
         u.uSeed.value.set(pr.sv[0], pr.sv[1], pr.sv[2]); (pr.pal || []).forEach(function (c, i) { if (i < 6) u.uPal.value[i].set(c[0], c[1], c[2]); });
         var P = pr.P || [0, 0, 0, 0], Qq = pr.Q || [0, 0, 0, 0]; u.uP.value.set(P[0], P[1], P[2], P[3]); u.uQ.value.set(Qq[0], Qq[1], Qq[2], Qq[3]); u.uPass.value = j.pass; u.uEps.value = Math.max(.0025, 1.3 * PI / j.h);
-        mesh.material = m; j.rt.scissorTest = true; j.rt.scissor.set(0, y, j.w, hh); j.rt.viewport.set(0, 0, j.w, j.h);
-        j.rt.texture.generateMipmaps = j.mips !== false && j.k === j.tiles - 1;
+        mesh.material = m; j.rt.scissorTest = true; j.rt.scissor.set(0, y, j.w, rows); j.rt.viewport.set(0, 0, j.w, j.h);
+        j.rt.texture.generateMipmaps = j.mips !== false && y + rows >= j.h;
+        var t0 = performance.now();
         renderer.setRenderTarget(j.rt); renderer.render(scn, cam);
-        try { renderer.readRenderTargetPixels(j.rt, 0, y, 1, 1, px); } catch (e) { }           /* waits for the graphics card, so the time budget is real */
+        try { renderer.readRenderTargetPixels(j.rt, 0, y, 1, 1, px); } catch (e) { }           /* waits for the graphics card, so the time is real */
         renderer.setRenderTarget(null);
+        var per = Math.max(2e-7, (performance.now() - t0) / (rows * j.w)); pxCost[key] = pxCost[key] ? pxCost[key] * .5 + per * .5 : per;
+        j.y += rows;
       }
       return {
         add: add, pending: function () { return queue.length; }, total: function () { return total; }, done: function () { return done; },
@@ -361,8 +369,8 @@
         step: function (budget) {
           var t0 = performance.now(), did = false;
           while (queue.length && performance.now() - t0 < budget) {
-            var j = queue[0]; strip(j); did = true;
-            if (++j.k >= j.tiles) { queue.shift(); done++; j.rt.scissorTest = false; try { j.done(j.rt); } catch (e) { if (window.console) console.error(e); } }
+            var j = queue[0]; strip(j, Math.max(2, budget * .6)); did = true;
+            if (j.y >= j.h) { queue.shift(); done++; j.rt.scissorTest = false; try { j.done(j.rt); } catch (e) { if (window.console) console.error(e); } }
           }
           return did;
         },
@@ -581,7 +589,10 @@
     }
     on(canvas, "pointerup", up); on(canvas, "pointercancel", up);
     on(canvas, "pointerleave", function (e) { if (e.pointerType === "mouse" && hoverI !== -1) { hoverI = -1; if (hooks.hover) hooks.hover(-1); } });
+    var wheelAt = 0, wheelPage = false;
+    on(window, "wheel", function (e) { var now = performance.now(); if (now - wheelAt > 350) wheelPage = e.target !== canvas; wheelAt = now; }, { passive: true, capture: true });
     on(canvas, "wheel", function (e) {
+      if (wheelPage) return;                                                    /* the student is scrolling the page, not zooming */
       var f = Math.exp(clamp(e.deltaY * (e.deltaMode === 1 ? 18 : 1), -260, 260) * .0016), nd = clampDist(goalDist * f);
       if (Math.abs(nd - goalDist) < goalDist * 1e-3) return;                 /* at the end of the zoom: let the page scroll */
       e.preventDefault(); goalDist = nd; if (fly) fly.d1 = nd; if (foc < 0) userSys = true; else userFoc = true; idleAt = performance.now() + 4000; kick();

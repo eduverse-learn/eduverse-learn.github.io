@@ -22,7 +22,8 @@
    universe-3d.js   the WebGL scene. Fetched only when this page is opened (with vendor/three-r128.min.js, through
                     EV.loadThree), never on other pages.
 
-   SAVED ON THE DEVICE   EV.ST.universe = { refs:[subject refs, 1 to 10], q:'auto'|'high'|'low', wb:1 once a planet was fully mastered }
+   SAVED ON THE DEVICE   EV.ST.universe = { refs:[subject refs, 1 to 10], q:'auto'|'high'|'low', hint:1 once the student has
+                         flown to a planet (the "drag to look around" line is then not shown again), wb:1 once a planet was fully mastered }
    No server, no Knovo credits, no external requests.
 
    Public: EV.universe.open() · .refs() · .model() · .info() (numbers used by the tests) */
@@ -33,7 +34,6 @@
   function S() { return EV.ST; }
   var DAY = 864e5, MAXP = 10, RW = 512, RH = 256, AW = 256, AH = 128, PI = Math.PI, TAU = PI * 2;
   var STATE = { none: "Not started", early: "Early days", red: "Needs work", amber: "Getting there", green: "Strong" };
-  var LOOK = { none: "dark, bare rock", early: "a few dim lights", red: "a red, restless glow", amber: "patches of life", green: "alive and bright" };
   /* the same small shapes the Weak topics page uses, so colour is never the only signal */
   var SHAPE = {
     none: '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2.4"/>',
