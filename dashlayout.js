@@ -5,7 +5,8 @@
       set EV.FOUNDING_OPEN = true and add the server check when the owner starts it);
    2. takes the cards that are not about progress off the dashboard (squad, class, revision kits, tests and sheets) and
       replaces them with ONE row of shortcuts that still shows when something is waiting (a squad challenge, class work);
-   3. moves the achievement wheel to the bottom.
+   3. puts the achievement wheel directly under Achievements, and folds the separate Exam countdown plan card into one
+      line inside Today's plan (the two cards looked like two different plans).
    The hidden cards stay in the page as the source of the live numbers for the shortcuts, so their own files are unchanged. */
 (function () {
   "use strict";
@@ -19,6 +20,7 @@
     ".dlChip .ic{font-size:1.15rem;flex:none}.dlChip small{display:block;font-weight:500;font-size:.74rem;color:var(--dim,#a9b0b8);line-height:1.2}" +
     ".dlChip .dot{flex:none;font-style:normal;font-size:.72rem;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--gold,#f0b429);color:#1a1300}" +
     ".dlChip.hot{border-color:var(--goldline,#8a6d12);background:var(--goldsoft,rgba(240,180,41,.1))}" +
+    ".dlExam{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:44px;padding:9px 14px;border-radius:12px;border:1px dashed var(--rim2,rgba(255,255,255,.18));color:var(--ivory,#eceee8);text-decoration:none;font-size:.9rem;line-height:1.4}.dlExam:hover{border-color:var(--goldline,#8a6d12)}.dlExam:focus-visible{outline:2px solid var(--gold,#f0b429);outline-offset:3px}.dlExam .go{margin-left:auto;font-weight:700;color:var(--gold,#f0b429);white-space:nowrap}" +
     ".dlH{font-size:.74rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dim,#a9b0b8);margin:0 0 10px;font-weight:700}" +
     ".badge.soon{opacity:1;filter:none;border-style:dashed;border-color:var(--tealline,#1f7a6e);background:var(--tealsoft,rgba(45,226,200,.07))}.badge.soon b{color:var(--ivory,#eceee8)!important}.badge.soon span{color:#b9c0c8!important}" +
     ".badge.soon .nw{color:var(--teal,#2de2c8)}" +
@@ -81,15 +83,27 @@
     }
     var h = chips(el); if (box.__h !== h) { box.__h = h; box.innerHTML = h; }
   }
+  /* the achievement wheel sits directly under Achievements */
   function wheelLast(el) {
-    var page = el.querySelector(".in.page") || el.firstElementChild, w = null;
+    var w = null, ach = sectionOf(el, ".badges");
     [].forEach.call(el.querySelectorAll("section.sect"), function (s) { if (!w && !s.id && /Achievement wheel/i.test((s.querySelector("h3") || {}).textContent || "")) w = s; });
-    if (w && page && page.lastElementChild !== w) page.appendChild(w);
+    if (w && ach && ach.nextElementSibling !== w) ach.insertAdjacentElement("afterend", w);
+  }
+  /* "Exam countdown plan" and "Today's plan" looked like two plans. The exam plan is now one line inside Today's plan. */
+  function examLine(el) {
+    var card = el.querySelector("a.plDash"), coach = el.querySelector("#coachCard .card"); if (!card || !coach) return;
+    var sec = card.closest("section.sect"); if (sec) sec.style.display = "none";
+    var h3 = textOf(card, "h3"), pill = textOf(card, ".pill"), has = /Exam plan ·/.test(h3);
+    var txt = has ? h3.replace(/^📅\s*Exam plan ·\s*/, "") + (pill ? " · " + pill : "") : "Have an exam coming? Add the date and get a day-by-day plan up to it.";
+    var html = '<span aria-hidden="true">📅</span><span>' + (has ? "<b>Exam plan:</b> " : "") + esc(txt) + '</span><span class="go">' + (has ? "Open exam plan" : "Add my exam date") + " →</span>";
+    var line = coach.querySelector("#dlExam");
+    if (!line) { line = document.createElement("a"); line.id = "dlExam"; line.className = "dlExam"; line.href = "#plan"; var hd = coach.querySelector(".hd"); if (hd) hd.insertAdjacentElement("afterend", line); else coach.insertBefore(line, coach.firstChild); }
+    if (line.__h !== html) { line.__h = html; line.innerHTML = html; }
   }
 
   function tidy(el) {
     if (!el || !el.isConnected || !EV.route || EV.route.name !== "dashboard" || !el.querySelector(".dashTop")) return;
-    css(); achievements(el); wheelLast(el); links(el);
+    css(); achievements(el); wheelLast(el); examLine(el); links(el);
   }
   var orig = V.dashboard;
   V.dashboard = function (el) {
