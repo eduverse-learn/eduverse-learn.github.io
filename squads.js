@@ -48,9 +48,10 @@ var CSS =
 function css() { if (document.getElementById("sqStyle")) return; var st = document.createElement("style"); st.id = "sqStyle"; st.textContent = CSS; document.head.appendChild(st); }
 function onPage(el) { return !!(el && el.isConnected && EV.route && EV.route.name === "squad" && el.querySelector("#sqBody")); }
 
-function load(el) {
-  STATE.err = ""; STATE.sq = undefined;
-  paint(el);
+/* keep = an action on the page has just finished: the squad stays on screen while it is read again (no flash, no jump) */
+function load(el, keep) {
+  STATE.err = "";
+  if (!(keep && STATE.sq)) { STATE.sq = undefined; paint(el); }
   Promise.all([rpc("eduverse_my_squad"), rpc("eduverse_squad_top").catch(function () { return []; })]).then(function (r) {
     STATE.sq = r[0] || null; STATE.top = Array.isArray(r[1]) ? r[1] : []; paint(el);
   }, function (e) { STATE.sq = null; STATE.err = e.setup ? "setup" : (e.message || "Could not load squads."); paint(el); });
@@ -186,14 +187,16 @@ function paint(el) {
     h += hallSection(sq);
   }
   h += topHTML();
+  var act = document.activeElement, fid = act && body.contains(act) ? act.id : "";
   body.innerHTML = h;
+  if (fid) { var back = document.getElementById(fid); if (back && body.contains(back)) try { back.focus({ preventScroll: true }); } catch (e) { } }
   var hb = body.querySelector("#sqHallBox"); if (hb) hb.__h = hb.innerHTML ? hallHTML(sq) : "";
   var mb = body.querySelector("#sqMembers"); if (mb) mb.__h = membersHTML(sq);
   if (sq && EV.challenge) EV.challenge.mount(body.querySelector('#chBox'));
 }
 function wire(el) {
   if (el.__sqWired) return; el.__sqWired = 1;
-  function run(p, okMsg) { if (STATE.busy) return; STATE.busy = true; p.then(function (r) { STATE.busy = false; if (okMsg) EV.toast(okMsg); load(el); return r; }, function (e) { STATE.busy = false; EV.toast(e.setup ? "Squads are not ready yet." : (e.message || "Something went wrong")); }); }
+  function run(p, okMsg) { if (STATE.busy) return; STATE.busy = true; p.then(function (r) { STATE.busy = false; if (okMsg) EV.toast(okMsg); load(el, true); return r; }, function (e) { STATE.busy = false; EV.toast(e.setup ? "Squads are not ready yet." : (e.message || "Something went wrong")); }); }
   el.addEventListener("click", function (e) {
     var t = e.target; if (!onPage(el) || !t.closest) return;
     var j = t.closest("[data-sqjump]");
@@ -286,7 +289,7 @@ V.dashboard = function (el) {
   } catch (e) { if (window.console) console.error(e); }
 };
 /* leaving or joining a squad on the squad page must show on the dashboard next time */
-var origLoad = load; load = function (el) { DASH.at = 0; DASH.sq = undefined; origLoad(el); };
+var origLoad = load; load = function () { DASH.at = 0; DASH.sq = undefined; origLoad.apply(null, arguments); };
 /* a link to squads on the Ranks page */
 var origRanks = V.ranks;
 V.ranks = function (el) {

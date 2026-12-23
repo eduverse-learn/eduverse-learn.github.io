@@ -1,6 +1,7 @@
 -- EduVerse Study hall: a live, silent study room with a focus timer.
 -- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 -- Run it AFTER duels-ranked.sql (friends, player codes, online status) and squads.sql (study squads).
+-- Run squads-10.sql too (before or after this file): the Squads page then knows the squad size from the server.
 -- It does not replace or change any function or table of another file. It only CALLS the helpers of duels-ranked.sql
 -- (sign-in and suspension check, first names, player codes, friendships, online status, the limit counter).
 --
@@ -194,7 +195,7 @@ returns jsonb language plpgsql security definer set search_path = public, pg_tem
 declare cfg jsonb := public.eduverse_hall__cfg(); v_now timestamptz := public.eduverse_hall__now();
         v_today date := public.eduverse_hall__day(public.eduverse_hall__now()); v_week date; v_live timestamptz;
         s public.hall_sessions%rowtype; v_in boolean; v_days jsonb; v_today_secs integer; v_week_secs integer;
-        v_best integer; v_streak integer; v_sid uuid; v_room jsonb; v_all integer; v_squad jsonb; v_members jsonb; v_max integer;
+        v_best integer; v_streak integer; v_sid uuid; v_room jsonb; v_all integer; v_squad jsonb; v_members jsonb; v_max integer; v_squad_secs integer;
 begin
   v_week := date_trunc('week', v_today::timestamp)::date;
   v_live := v_now - make_interval(secs => (cfg ->> 'gap_secs')::integer);
@@ -237,7 +238,7 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object('handle', m.handle, 'name', m.name, 'week_min', m.secs / 60, 'is_me', m.is_me,
              'xp', m.xp, 'status', m.status, 'studying', m.studying) order by m.secs desc, m.name, m.handle), '[]'::jsonb),
            coalesce(sum(m.secs), 0)::integer
-      into v_members, v_week_secs
+      into v_members, v_squad_secs
       from (select a.handle, public.eduverse_ranked__name(sm.user_id) as name, sm.user_id = p_me as is_me,
                    public.eduverse_hall__shown_secs(sm.user_id, v_week) as secs,
                    coalesce((select sum(x.xp) from public.xp_entries x where x.user_id = sm.user_id and x.awarded_at >= date_trunc('week', now())), 0)::integer as xp,
@@ -247,10 +248,8 @@ begin
               from public.squad_members sm left join public.duel_accounts a on a.user_id = sm.user_id
              where sm.squad_id = v_sid
                and not exists (select 1 from public.account_bans b where b.user_id = sm.user_id)) m;
-    select jsonb_build_object('name', q.name, 'week_min', v_week_secs / 60, 'max', v_max, 'members', v_members) into v_squad
+    select jsonb_build_object('name', q.name, 'week_min', v_squad_secs / 60, 'max', v_max, 'members', v_members) into v_squad
       from public.squads q where q.id = v_sid;
-    -- v_week_secs was reused for the squad: read my own week again
-    select coalesce(sum(d.secs), 0)::integer into v_week_secs from public.hall_days d where d.user_id = p_me and d.day >= v_week and d.day <= v_today;
   end if;
 
   return jsonb_build_object(

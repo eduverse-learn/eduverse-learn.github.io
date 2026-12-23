@@ -46,7 +46,9 @@
   function keyAdd(key, n) { var p = String(key).split("-"); return dayKey(new Date(+p[0], +p[1] - 1, +p[2] + n, 12).getTime()); }
   function keyDow(key) { var p = String(key).split("-"); return new Date(+p[0], +p[1] - 1, +p[2], 12).getDay(); }
   function timeOfDay(t) { try { return new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { var d = new Date(t); return d.getHours() + ":" + pad(d.getMinutes()); } }
-  function subject(ref) { var o = ref && EV.BYREF && EV.BYREF[ref]; return o ? (o.s.name + " " + (o.s.code || "")).trim() : ""; }
+  /* the hall offers school subjects only (O Level, IGCSE, A Level, Edexcel IAL): no SAT, ACT or IELTS */
+  function school(o) { return !!o && !/^(sat|act|ielts)(\/|$)/i.test(String(o.ref || "")) && !/^(sat|act|ielts)$/i.test(String(o.lk || "")); }
+  function subject(ref) { var o = ref && EV.BYREF && EV.BYREF[ref]; return school(o) ? (o.s.name + " " + (o.s.code || "")).trim() : ""; }
   function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
   function fire() { try { document.dispatchEvent(new CustomEvent("ev-hall")); } catch (e) { } }
   function onPage() { return !!(EV.route && EV.route.name === "hall" && document.getElementById("hlPage")); }
@@ -176,8 +178,10 @@
     var h = H(), c = cur(); if (!c || c.phase !== "focus") return;
     at = at || now();
     var secs = early ? Math.floor(elapsed(c, at)) : c.len, counted = !early || secs >= FIN, dup = false;
+    /* two tabs of this device may both see the end: the first one counts it, the other takes over what the first saved */
     try { dup = localStorage.getItem("ev_hall_fin") === String(c.id); if (!dup) localStorage.setItem("ev_hall_fin", String(c.id)); } catch (e) { }
-    if (!dup) {                                                /* another tab of this device may have counted it already */
+    if (dup) { c.dup = (c.dup || 0) + 1; if (c.dup <= 6) { setTimeout(fromStore, 350); return; } }
+    {
       var k = dayKey(at), d = h.days[k] || (h.days[k] = { s: 0, n: 0 }); d.s = (Number(d.s) || 0) + secs;
       if (counted) { d.n = (Number(d.n) || 0) + 1; h.done++; EV.ST.focusDone = (EV.ST.focusDone || 0) + 1; }
       var keys = Object.keys(h.days).sort(); while (keys.length > 120) delete h.days[keys.shift()];
@@ -303,7 +307,7 @@
     }).join("") + "</div></fieldset>";
   }
   function subjectOptions(sel) {
-    var all = (EV.SUBJ || []).slice(), rec = (EV.ST.recent || []).map(function (r) { return EV.BYREF[r]; }).filter(Boolean);
+    var all = (EV.SUBJ || []).filter(school), rec = (EV.ST.recent || []).map(function (r) { return EV.BYREF[r]; }).filter(school);
     function opt(o) { return '<option value="' + esc(o.ref) + '"' + (o.ref === sel ? " selected" : "") + ">" + esc(subject(o.ref)) + "</option>"; }
     var rest = all.filter(function (o) { return rec.indexOf(o) < 0; }).sort(function (a, b) { return subject(a.ref) < subject(b.ref) ? -1 : 1; });
     return '<option value="">I would rather not say</option>' + (rec.length ? '<optgroup label="My subjects">' + rec.map(opt).join("") + "</optgroup>" : "") + (rest.length ? '<optgroup label="' + (rec.length ? "All other subjects" : "Subjects") + '">' + rest.map(opt).join("") + "</optgroup>" : "");
@@ -313,7 +317,7 @@
   function fromPref() {
     var p = H().pref;
     if (p.len >= MIN && p.len <= MAX) { if (p.custom || (p.len !== 25 && p.len !== 50)) { UI.custom = true; UI.mins = p.len; } else { UI.custom = false; UI.len = p.len; } }
-    UI.brk = p.brk === 5 || p.brk === 10 ? p.brk : 0; UI.ref = p.ref && EV.BYREF && EV.BYREF[p.ref] ? p.ref : ""; UI.show = p.show !== false;
+    UI.brk = p.brk === 5 || p.brk === 10 ? p.brk : 0; UI.ref = p.ref && EV.BYREF && school(EV.BYREF[p.ref]) ? p.ref : ""; UI.show = p.show !== false;
   }
   function timerHTML() {
     var c = cur(), h;
@@ -498,10 +502,12 @@
   /* ------------------------------------------------------------------ site-wide: keep a running session alive ------------------------------------------------------------------ */
   document.addEventListener("visibilitychange", function () { if (document.hidden) return; if (cur()) { tick(); if (onPage()) { paintRoom(); paintMine(); } } });
   window.addEventListener("hashchange", function () { setTimeout(function () { if (!onPage()) stopPage(); chip(); title(); }, 0); });
-  window.addEventListener("storage", function (e) {            /* another tab of this device started, paused or ended the session */
-    if (e.key !== STORE || !e.newValue) return;
-    try { var o = JSON.parse(e.newValue); if (o && o.hall && typeof o.hall === "object" && JSON.stringify(o.hall) !== JSON.stringify(EV.ST.hall || {})) { EV.ST.hall = o.hall; keeper(); paintTimer(); paintRoom(); paintMine(); title(); } } catch (x) { }
-  });
+  /* another tab of this device started, paused or ended the session: this tab shows the same */
+  function adopt(raw) {
+    try { var o = JSON.parse(raw); if (o && o.hall && typeof o.hall === "object" && JSON.stringify(o.hall) !== JSON.stringify(EV.ST.hall || {})) { EV.ST.hall = o.hall; fromPref(); keeper(); paintTimer(); paintRoom(); paintMine(); title(); chip(); } } catch (x) { }
+  }
+  function fromStore() { try { var raw = localStorage.getItem(STORE); if (raw) adopt(raw); } catch (e) { } }
+  window.addEventListener("storage", function (e) { if (e.key === STORE && e.newValue) adopt(e.newValue); });
   function boot() { var c = cur(); if (!c) return; keeper(); tick(); if (c.phase === "focus" && can()) load(true); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(boot, 600); }); else setTimeout(boot, 600);
 
