@@ -225,9 +225,9 @@
   }
   function levelTag(p, q) { return q.lv === "a" ? (p.aName || "A Level") : (p.oName || "O Level / IGCSE"); }
   function questionCard(p, q, n, of) {
-    return '<section class="card exQ" aria-labelledby="exQh"><div class="exQtop"><span class="eyebrow"><b>' + esc(p.title) + "</b> · " + esc(levelTag(p, q)) + " · " + esc(q.topic) + "</span>" +
+    return '<section class="card exQ" aria-labelledby="exQc"><div class="exQtop"><span class="eyebrow"><b>' + esc(p.title) + "</b> · " + esc(levelTag(p, q)) + " · " + esc(q.topic) + "</span>" +
       '<span class="pill gold exMarks">' + plural(q.m, "mark") + "</span></div>" +
-      '<h2 class="exH" id="exQh" tabindex="-1">' + (n ? "Answer " + n + " of " + of + ": the question" : "The question") + "</h2>" +
+      '<h2 class="exH" id="exQc">The question</h2>' +
       '<p class="exQtext">' + multi(q.q) + "</p></section>";
   }
   function paper(label, text, mine) {
@@ -398,7 +398,8 @@
     var it = find(p, c.keys[c.i]);
     if (!it) { X.cur = null; save(); UI.view = "home"; drawHome(el); return; } /* the set changed since this round began */
     var q = it.q, s = it.s, n = c.i + 1, of = c.keys.length, A = roundAcc(c);
-    var h = '<div class="exBar"><div><span class="eyebrow"><b>You are the examiner</b> · ' + esc(p.title) + "</span>" + dots(c, p) + "</div>" +
+    var h = '<div class="pageHead exHeadSm"><span class="eyebrow"><b>You are the examiner</b> · ' + esc(p.title) + '</span><h1 id="exQh" tabindex="-1">Answer ' + n + " of " + of + "</h1></div>" +
+      '<div class="exBar"><div>' + dots(c, p) + "</div>" +
       '<div class="exBarR">' + (A.n ? '<span class="pill" id="exRunAcc">This round: ' + A.pts + " of " + (2 * A.n) + " points (" + A.acc + "%)</span>" : "") +
       '<button class="btn ghost" type="button" id="exLeave">Leave the round</button></div></div>';
     h += questionCard(p, q, n, of) + paper("Sample answer", s.a);
@@ -566,7 +567,8 @@
     if (!O.id) O.id = pickOwn(p, O);
     var q = ownQ(p, O);
     if (!q) { UI.own = null; UI.view = S().cur ? "home-force" : "home"; drawHome(el); return; }
-    var h = '<div class="exBar"><div><span class="eyebrow"><b>Mark my own answer</b> · ' + esc(p.title) + '</span></div><div class="exBarR"><button class="btn ghost" type="button" id="exOwnLeave">Back to the subjects</button></div></div>' + questionCard(p, q, 0, 0);
+    var h = '<div class="pageHead exHeadSm"><span class="eyebrow"><b>Mark my own answer</b> · ' + esc(p.title) + '</span><h1 id="exQh" tabindex="-1">' + (O.ph === "write" ? "Write your answer" : O.ph === "self" ? "Now mark your answer" : "Your answer, marked") + "</h1></div>" +
+      '<div class="exBar"><div></div><div class="exBarR"><button class="btn ghost" type="button" id="exOwnLeave">Back to the subjects</button></div></div>' + questionCard(p, q, 0, 0);
     if (O.ph === "write") {
       h += '<form class="card exScheme" id="exOwnForm" novalidate><label class="exLegend" for="exOwnText">Your answer</label><p class="small muted">Write it as you would in the exam. The mark scheme stays hidden until you finish. Your answer stays on this device.</p>' +
         '<textarea id="exOwnText" class="exArea" rows="7" maxlength="' + ownRoom(p, q) + '" spellcheck="true" aria-describedby="exOwnMsg">' + esc(O.text) + "</textarea>" +
@@ -683,6 +685,7 @@
     s.textContent = [
       ".exPage{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}",
       ".exPage .pageHead{padding-bottom:6px}",
+      ".exPage .exHeadSm{padding-bottom:0;gap:6px}.exPage .exHeadSm h1{font-size:clamp(1.6rem,3.6vw,2.2rem);letter-spacing:-.02em}.exPage .exHeadSm h1:focus{outline:none}.exPage .exHeadSm h1:focus-visible{outline:2px solid var(--gold);outline-offset:4px}",
       ".exSr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}",
       ".exH{font-family:var(--display);font-size:1.25rem;font-weight:800;line-height:1.15;margin:0}.exH:focus{outline:none}.exH:focus-visible,#exSumH:focus-visible{outline:2px solid var(--gold);outline-offset:4px}",
       ".exH2{font-family:var(--display);font-size:clamp(1.35rem,2.6vw,1.8rem);font-weight:800;margin:0 0 4px}.exH3{font-size:1rem;font-weight:700;margin:18px 0 8px}",
@@ -704,7 +707,7 @@
       ".exHowGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}.exHowGrid h3{margin:0}.exHowGrid p{margin:0}.exHow a{color:var(--teal)}",
       ".exResume{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-color:var(--tealline)}",
       ".exBar{display:flex;gap:12px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}.exBarR{display:flex;gap:10px;align-items:center;flex-wrap:wrap}",
-      ".exDots{list-style:none;display:flex;gap:8px;padding:0;margin:8px 0 0}",
+      ".exDots{list-style:none;display:flex;gap:8px;padding:0;margin:0}",
       ".exDot{width:34px;height:34px;border-radius:50%;border:1px solid var(--rim2);display:grid;place-items:center;font-size:.82rem;font-weight:700;color:var(--dim)}",
       ".exDot.now{border-color:var(--gold);color:var(--gold)}.exDot.ok{background:var(--oksoft);border-color:rgba(94,227,154,.5);color:var(--ok)}.exDot.part{background:var(--goldsoft);border-color:var(--goldline);color:var(--gold)}.exDot.miss{background:var(--badsoft);border-color:rgba(255,107,107,.5);color:var(--bad)}",
       ".exQ{display:grid;gap:10px}.exQtop{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}.exQtext{font-size:1.05rem;line-height:1.6;margin:0;overflow-wrap:anywhere}",
