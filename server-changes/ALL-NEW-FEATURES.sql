@@ -1542,6 +1542,10 @@ grant execute on function public.eduverse_duel_create(text, jsonb, integer, text
 --   * A not-ranked random duel is the same game (the server chooses the questions, the same clock, sudden death) but it
 --     changes no rating, is never on the leaderboard, and leaving it costs nothing.
 --   * Friend duels made with a link keep working exactly as before and are NEVER rated.
+--   * Online status: next to a player's name the site shows "Online", "In a duel", "Away" or "Offline". Only friends see
+--     how long ago a friend was last here. Any student can switch their own status off (they then look "Offline" to all).
+--   * Add a friend during a duel: the duel tells each player how they stand with the other while the questions run.
+--   * Match review: the server notes how long each answer took, so the review can say who was faster on a question.
 --
 -- =================================================================================================================
 -- FAIR PLAY: WHAT THIS CAN AND CANNOT STOP. Please read.
@@ -1565,6 +1569,8 @@ grant execute on function public.eduverse_duel_create(text, jsonb, integer, text
 --   Other students only ever see a first name (letters only), a player code, a level, a rating and results.
 --   Never an email, a surname or an account id. A student must agree once before their first ranked duel
 --   ("Other students will see your first name and rating"); the answer is kept in duel_accounts.ranked_ok_at.
+--   Online status is one of four words and nothing more. The minutes ("last seen 3 hours ago") go only to friends.
+--   A student who switches their status off (duel_accounts.show_status = false) is "Offline" to everyone, friends too.
 --
 -- It needs these, which the site already has: auth.users, public.profiles, public.account_bans, the tables of
 -- duels.sql, and (for the XP shown on a profile card) public.xp_entries. Without xp_entries the card shows 0 XP.
@@ -1605,7 +1611,11 @@ returns jsonb language sql immutable set search_path = public, pg_temp as $$
     'q_secs',          25,    -- seconds for each question
     'q_floor_ms',      1200,  -- an answer faster than this (milliseconds) is counted as missed (random-opponent duels)
     'n',               7,     -- questions in a ranked duel
-    'countdown',       8      -- seconds between "matched" and the first question
+    'countdown',       8,     -- seconds between "matched" and the first question
+    'online_secs',     130,   -- "Online": the site was open in the last 2 minutes (and 10 seconds to spare, because the
+                              --   site only checks in about once a minute and the time is written at most once a minute)
+    'away_secs',       900,   -- "Away": not in the last 2 minutes but in the last 15; longer than that is "Offline"
+    'duel_secs',       30     -- "In a duel": in a countdown or a running duel, and on that page in the last 30 seconds
   )
 $$;
 
@@ -1619,6 +1629,8 @@ create table if not exists public.duel_accounts (
   last_seen timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
+-- true = other students may see this student's online status; false = they look "Offline" to everyone
+alter table public.duel_accounts add column if not exists show_status boolean not null default true;
 
 -- One row for each (student, scope). scope is 'general' or a subject such as 'olevel/phys5054'.
 create table if not exists public.duel_ratings (
@@ -1733,6 +1745,7 @@ alter table public.duels add column if not exists tb_at timestamptz;    -- when 
 alter table public.duels add column if not exists tb_ms0 jsonb;         -- each seat's time when it was added
 alter table public.duel_players add column if not exists q_at timestamptz;      -- when this player's last answer arrived
 alter table public.duel_players add column if not exists left_at timestamptz;   -- the player left a ranked duel
+alter table public.duel_players add column if not exists q_ms jsonb not null default '[]'::jsonb;   -- how long each answer took (milliseconds, the server's clock)
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'duels_mode_check' and conrelid = 'public.duels'::regclass) then
     alter table public.duels add constraint duels_mode_check check (mode in ('friend', 'subject', 'general'));
@@ -1813,11 +1826,41 @@ begin
   return v;
 end $$;
 
--- Notes that the student is using the site (at most one write a minute). Friends see "active N minutes ago".
+-- Notes that the student is using the site (at most one write a minute). The online status is worked out from this.
+-- It is called by everything the site asks while it is open: the inbox check (about once a minute), the search for an
+-- opponent, the duel itself, profile cards, the friends list and the leaderboard.
 create or replace function public.eduverse_ranked__touch(p_user uuid)
 returns void language sql security definer set search_path = public, pg_temp as $$
   update public.duel_accounts set last_seen = clock_timestamp()
    where user_id = p_user and last_seen < clock_timestamp() - interval '60 seconds'
+$$;
+
+-- A player's online status as OTHER students see it. One of four words, never a time:
+--   duel     in a countdown or a running duel right now (and on that page in the last 30 seconds)
+--   online   the site was open in the last 2 minutes
+--   away     not in the last 2 minutes, but in the last 15
+--   offline  longer ago than that, OR the student has switched their status off
+create or replace function public.eduverse_ranked__status(p_user uuid)
+returns text language sql stable security definer set search_path = public, pg_temp as $$
+  select case
+    when a.user_id is null or not a.show_status then 'offline'
+    when exists (select 1 from public.duel_players p join public.duels d on d.id = p.duel_id
+                  where p.user_id = p_user and p.left_at is null and d.state in ('countdown', 'playing')
+                    and p.last_seen > clock_timestamp() - make_interval(secs => (c.cfg ->> 'duel_secs')::integer)) then 'duel'
+    when a.last_seen > clock_timestamp() - make_interval(secs => (c.cfg ->> 'online_secs')::integer) then 'online'
+    when a.last_seen > clock_timestamp() - make_interval(secs => (c.cfg ->> 'away_secs')::integer) then 'away'
+    else 'offline' end
+    from (select public.eduverse_ranked__cfg() as cfg) c
+    left join public.duel_accounts a on a.user_id = p_user
+$$;
+
+-- How many minutes ago a player was last here. ONLY for friends: every function that returns it checks the friendship.
+-- Null when the student has switched their status off, or has been away for more than 30 days.
+create or replace function public.eduverse_ranked__seen_min(p_user uuid)
+returns integer language sql stable security definer set search_path = public, pg_temp as $$
+  select case when not a.show_status or a.last_seen < now() - interval '30 days' then null
+              else greatest(0, floor(extract(epoch from (clock_timestamp() - a.last_seen)) / 60))::integer end
+    from public.duel_accounts a where a.user_id = p_user
 $$;
 
 -- The server's own XP total for a student (0 when the XP table is not there).
@@ -2185,14 +2228,19 @@ begin
 end $$;
 
 -- The whole duel as the caller should see it. A visitor (not one of the two players) only gets what the join screen needs.
--- New: rated, mode, tiebreak, each player's card, the rating change when a ranked duel is finished, and (finished duels)
--- whether the caller could add the other player as a friend.
+-- New: rated, mode, tiebreak, each player's card, and the rating change when a ranked duel is finished.
+-- Friends: them.friend says how the caller stands with the other player (friend, sent, received, none) in EVERY state,
+-- so "Add friend" works during a duel and turns into "Accept" on the other screen. While the questions run that is the
+-- only extra look-up (this is asked every 1.5 seconds). In the lobby, the countdown and on the results it also says
+-- whether a request is possible (can_add), who is at the limit of friends if not (add_cap: 'me' or 'them'), and the
+-- other player's online status (them.status). A finished duel also carries how long each answer took (q_ms).
 create or replace function public.eduverse_duel__view(p_id uuid)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare d public.duels%rowtype; me public.duel_players%rowtype; th public.duel_players%rowtype; m public.duel_matches%rowtype;
         cfg jsonb := public.eduverse_ranked__cfg();
         v_now timestamptz := clock_timestamp(); v_n integer; v_exp boolean; v_rc text; v_win text; v_them jsonb; v_me jsonb;
         v_full boolean; v_out jsonb; v_elo jsonb; v_rel text; v_can boolean; v_pair integer; v_mc jsonb; v_tc jsonb;
+        v_cap text; v_max integer := (cfg ->> 'friends_max')::integer;
 begin
   select * into d from public.duels where id = p_id;
   if d.id is null then return null; end if;
@@ -2215,8 +2263,21 @@ begin
       'marks', th.marks, 'done', th.finished_at is not null and th.idx >= v_n,
       'here', th.last_seen > v_now - interval '12 seconds', 'away', th.last_seen < v_now - interval '30 seconds',
       'left', th.left_at is not null, 'card', v_tc);
+    v_rel := public.eduverse_ranked__rel(me.user_id, th.user_id);
+    v_them := v_them || jsonb_build_object('friend', v_rel);
+    if v_full then
+      if v_rel in ('none', 'received') then
+        v_cap := case when public.eduverse_ranked__friend_count(me.user_id) >= v_max then 'me'
+                      when public.eduverse_ranked__friend_count(th.user_id) >= v_max then 'them' end;
+      end if;
+      v_can := v_rel in ('none', 'received') and v_tc is not null and v_cap is null
+               and not exists (select 1 from public.account_bans b where b.user_id = th.user_id);
+      v_them := v_them || jsonb_build_object('status', public.eduverse_ranked__status(th.user_id));
+    end if;
   end if;
   if d.state = 'done' then
+    v_me := v_me || jsonb_build_object('q_ms', me.q_ms);
+    if th.user_id is not null then v_them := v_them || jsonb_build_object('q_ms', th.q_ms); end if;
     if d.rated then select * into m from public.duel_matches where duel_id = p_id; end if;
     if m.result is not null then
       v_win := case when m.result = 'draw' then 'tie' when (m.result = 'a') = (m.a = auth.uid()) then 'me' else 'them' end;
@@ -2239,14 +2300,8 @@ begin
     select r.code into v_rc from public.duels r
      where r.code = d.rematch_code and r.state = 'lobby' and r.created_at > v_now - interval '30 minutes'
        and (r.creator = auth.uid() or r.opponent is null or r.opponent = auth.uid());
-    if th.user_id is not null then
-      v_rel := public.eduverse_ranked__rel(me.user_id, th.user_id);
-      v_can := v_rel in ('none', 'received') and v_tc is not null
-               and not exists (select 1 from public.account_bans b where b.user_id = th.user_id)
-               and public.eduverse_ranked__friend_count(me.user_id) < (cfg ->> 'friends_max')::integer
-               and public.eduverse_ranked__friend_count(th.user_id) < (cfg ->> 'friends_max')::integer;
-      v_them := v_them || jsonb_build_object('friend', v_rel);
-      if d.rated then v_pair := greatest(0, (cfg ->> 'pair_day')::integer - public.eduverse_ranked__pair_count(me.user_id, th.user_id)); end if;
+    if th.user_id is not null and d.rated then
+      v_pair := greatest(0, (cfg ->> 'pair_day')::integer - public.eduverse_ranked__pair_count(me.user_id, th.user_id));
     end if;
   end if;
   v_out := jsonb_build_object('now_ms', (extract(epoch from v_now) * 1000)::bigint, 'code', d.code,
@@ -2256,7 +2311,7 @@ begin
     'me', v_me, 'them', v_them, 'winner', v_win, 'rematch_code', v_rc, 'rematch_mine', coalesce(d.rematch_by = auth.uid(), false));
   return v_out || jsonb_build_object('rated', d.rated, 'mode', d.mode, 'tiebreak', d.tiebreak, 'n_base', v_n - d.tiebreak,
     'decks', d.decks, 'tb_ms', case when d.tb_at is null then null else (extract(epoch from d.tb_at) * 1000)::bigint end,
-    'q_secs', (cfg ->> 'q_secs')::integer, 'elo', v_elo, 'can_add', coalesce(v_can, false), 'pair_left', v_pair,
+    'q_secs', (cfg ->> 'q_secs')::integer, 'elo', v_elo, 'can_add', coalesce(v_can, false), 'add_cap', v_cap, 'pair_left', v_pair,
     'players', jsonb_build_array(jsonb_build_object('is_me', true, 'card', v_mc)) ||
                case when th.user_id is null then '[]'::jsonb else jsonb_build_array(jsonb_build_object('is_me', false, 'card', v_tc)) end);
 end $$;
@@ -2289,11 +2344,13 @@ end $$;
 -- New for duels against a random opponent: the server keeps the marks it already has and only takes the new ones; an answer that arrives
 -- faster than 1.2 seconds after its question opened (by the server's clock) is counted as missed; and the time of a
 -- sudden-death question is counted from the moment that question opened, so waiting for the other player costs nothing.
+-- It also notes how long each answer took (q_ms), from the moment its question opened to the moment the answer arrived,
+-- by the server's clock. The review of a finished duel uses it to say who was faster. It never changes a result.
 create or replace function public.eduverse_duel_progress(p_code text, p_idx integer, p_marks jsonb, p_ms integer)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_code text := upper(btrim(coalesce(p_code, ''))); d public.duels%rowtype; me public.duel_players%rowtype;
         v_n integer; v_el integer; v_ms integer; v_score numeric; v_marks jsonb; v_open timestamptz; v_fast boolean; v_base integer;
-        v_floor numeric;
+        v_floor numeric; v_took integer; v_qms jsonb;
 begin
   if auth.uid() is null then raise exception 'Sign in required'; end if;
   if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
@@ -2313,15 +2370,20 @@ begin
   if exists (select 1 from jsonb_array_elements(p_marks) e where (e #>> '{}')::numeric not in (0, 0.5, 1)) then raise exception 'The progress was not valid.'; end if;
   if p_ms is null or p_ms < 0 then raise exception 'The progress was not valid.'; end if;
   if p_idx <= me.idx then return public.eduverse_duel__view(d.id); end if;  -- an old or repeated message: nothing changes
+  -- when did the question this player is answering open? (the start, their last answer, or the sudden-death moment)
+  v_open := greatest(d.starts_at, coalesce(me.q_at, d.starts_at));
+  if d.mode <> 'friend' and d.tb_at is not null and me.idx >= v_n - 1 then v_open := greatest(v_open, d.tb_at); end if;
+  -- how long the new answer took. More than one answer arrives together only after a lost message: they share the time.
+  v_took := least(600000, greatest(0, floor(extract(epoch from (clock_timestamp() - v_open)) * 1000)))::integer;
+  select coalesce(jsonb_agg(case when g <= me.idx then coalesce(me.q_ms -> (g - 1), 'null'::jsonb)
+                                 else to_jsonb(v_took / (p_idx - me.idx)) end order by g), '[]'::jsonb) into v_qms
+    from generate_series(1, p_idx) g;
   if d.mode = 'friend' then
     if me.idx > 0 and (select jsonb_agg(t.e order by t.o) from jsonb_array_elements(p_marks) with ordinality as t(e, o) where t.o <= me.idx) is distinct from me.marks then
       raise exception 'The progress was not valid.'; end if;
     v_marks := p_marks;
   else
-    -- when did the question this player is answering open? (the start, their last answer, or the sudden-death moment)
     v_floor := (public.eduverse_ranked__cfg() ->> 'q_floor_ms')::numeric / 1000.0;
-    v_open := greatest(d.starts_at, coalesce(me.q_at, d.starts_at));
-    if d.tb_at is not null and me.idx >= v_n - 1 then v_open := greatest(v_open, d.tb_at); end if;
     v_fast := clock_timestamp() < v_open + make_interval(secs => v_floor * (p_idx - me.idx));
     select me.marks || coalesce(jsonb_agg(case when v_fast then to_jsonb(0) else t.e end order by t.o), '[]'::jsonb) into v_marks
       from jsonb_array_elements(p_marks) with ordinality as t(e, o) where t.o > me.idx;
@@ -2337,7 +2399,7 @@ begin
     v_ms := greatest(me.ms, least(greatest(p_ms, v_el - 15000, 0), v_el + 3000));
   end if;
   update public.duel_players
-     set idx = p_idx, marks = v_marks, score = v_score, ms = least(v_ms, 3600000), q_at = clock_timestamp(),
+     set idx = p_idx, marks = v_marks, score = v_score, ms = least(v_ms, 3600000), q_at = clock_timestamp(), q_ms = v_qms,
          finished_at = case when p_idx >= v_n then clock_timestamp() else null end
    where duel_id = d.id and user_id = auth.uid();
   perform public.eduverse_duel__tick(d.id);
@@ -2437,6 +2499,7 @@ create or replace function public.eduverse_duel_queue_poll()
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_me uuid := public.eduverse_ranked__gate(); q public.duel_queue%rowtype; v_code text; v_waited integer;
 begin
+  perform public.eduverse_ranked__touch(v_me);       -- a student who is searching is online
   perform pg_advisory_xact_lock(hashtext('eduverse-duel-queue'));
   select * into q from public.duel_queue where user_id = v_me;
   if q.user_id is null then return jsonb_build_object('state', 'none', 'waited', 0); end if;
@@ -2465,6 +2528,7 @@ end $$;
 
 -- The duel leaderboard. p_scope: 'general' or a subject such as 'olevel/phys5054'. At most 100 rows.
 -- Only students with at least one ranked duel in that scope are on it. First names only.
+-- Each row also carries the player's online status (one of four words, never a time).
 create or replace function public.eduverse_duel_top(p_scope text default 'general', p_limit integer default 100)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_me uuid := public.eduverse_ranked__gate(); v_scope text := lower(btrim(coalesce(p_scope, 'general')));
@@ -2472,10 +2536,12 @@ declare v_me uuid := public.eduverse_ranked__gate(); v_scope text := lower(btrim
 begin
   if v_scope !~ '^[a-z0-9][a-z0-9/_-]{0,59}$' then raise exception 'That leaderboard was not found.'; end if;
   perform public.eduverse_ranked__ensure(v_me);
+  perform public.eduverse_ranked__touch(v_me);
   select count(*) into v_total from public.duel_ratings r
    where r.scope = v_scope and r.games >= 1 and not exists (select 1 from public.account_bans b where b.user_id = r.user_id);
   select coalesce(jsonb_agg(jsonb_build_object('pos', t.pos, 'handle', a.handle, 'name', public.eduverse_ranked__name(t.user_id),
-           'elo', t.elo, 'games', t.games, 'wins', t.wins, 'losses', t.losses, 'draws', t.draws, 'is_me', t.user_id = v_me) order by t.pos), '[]'::jsonb)
+           'elo', t.elo, 'games', t.games, 'wins', t.wins, 'losses', t.losses, 'draws', t.draws, 'is_me', t.user_id = v_me,
+           'status', public.eduverse_ranked__status(t.user_id)) order by t.pos), '[]'::jsonb)
     into v_top
     from (select r.user_id, r.elo, r.games, r.wins, r.losses, r.draws,
                  row_number() over (order by r.elo desc, r.games desc, r.user_id) as pos
@@ -2495,9 +2561,13 @@ end $$;
 
 -- A player's card. With no code: the caller's own card (which also says whether they agreed to ranked play).
 -- rank is the player's place on the general ladder and rank_total how many players are on it ("#12 of 340").
+-- status is the player's online status (duel, online, away, offline). last_seen_min (minutes since they were last here)
+-- is there ONLY when the caller is that player's friend. The caller's own card has show_status (their own switch) and
+-- its status is what other students see.
 create or replace function public.eduverse_profile_card(p_handle text default null)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_me uuid := public.eduverse_ranked__gate(); v_who uuid; r public.duel_ratings%rowtype; v jsonb; v_top jsonb; v_joined timestamptz;
+        v_rel text;
 begin
   perform public.eduverse_ranked__ensure(v_me);
   perform public.eduverse_ranked__touch(v_me);
@@ -2507,44 +2577,48 @@ begin
     from (select s.scope, s.elo, s.games from public.duel_ratings s
            where s.user_id = v_who and s.scope <> 'general' and s.games >= 1 order by s.games desc, s.elo desc limit 3) t;
   select u.created_at into v_joined from auth.users u where u.id = v_who;
+  v_rel := public.eduverse_ranked__rel(v_me, v_who);
   v := public.eduverse_ranked__card(v_who, true) || jsonb_build_object(
     'wins', coalesce(r.wins, 0), 'losses', coalesce(r.losses, 0), 'draws', coalesce(r.draws, 0),
     'peak', coalesce(r.peak, (public.eduverse_ranked__cfg() ->> 'start')::integer), 'streak', coalesce(r.streak, 0),
     'joined', to_char(coalesce(v_joined, now()) at time zone 'UTC', 'YYYY-MM'), 'top_subjects', v_top,
     'rank_total', (select count(*) from public.duel_ratings t where t.scope = 'general' and t.games >= 1
                       and not exists (select 1 from public.account_bans b where b.user_id = t.user_id))::integer,
-    'is_me', v_who = v_me, 'friend', public.eduverse_ranked__rel(v_me, v_who));
+    'is_me', v_who = v_me, 'friend', v_rel, 'status', public.eduverse_ranked__status(v_who));
   if v_who = v_me then
-    v := v || jsonb_build_object('ranked_ok', exists (select 1 from public.duel_accounts a where a.user_id = v_me and a.ranked_ok_at is not null));
+    v := v || jsonb_build_object('ranked_ok', exists (select 1 from public.duel_accounts a where a.user_id = v_me and a.ranked_ok_at is not null),
+           'show_status', coalesce((select a.show_status from public.duel_accounts a where a.user_id = v_me), true));
+  elsif v_rel = 'friend' then
+    v := v || jsonb_build_object('last_seen_min', public.eduverse_ranked__seen_min(v_who));
   end if;
   return v;
 end $$;
 
--- My friends, the requests waiting for me, and the requests I have sent.
+-- My friends, the requests waiting for me, and the requests I have sent. Every player in the three lists has an online
+-- status. Only friends have last_seen_min (and not when that friend has switched their status off).
 create or replace function public.eduverse_friends()
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_me uuid := public.eduverse_ranked__gate(); v_fr jsonb; v_in jsonb; v_out jsonb;
 begin
   perform public.eduverse_ranked__ensure(v_me);
   perform public.eduverse_ranked__touch(v_me);
-  select coalesce(jsonb_agg(t.card || jsonb_build_object('since', t.since,
-             'last_seen_min', case when t.seen is null or t.seen < now() - interval '30 days' then null
-                                   else greatest(0, floor(extract(epoch from (clock_timestamp() - t.seen)) / 60))::integer end)
+  select coalesce(jsonb_agg(t.card || jsonb_build_object('since', t.since, 'last_seen_min', public.eduverse_ranked__seen_min(t.id),
+             'status', public.eduverse_ranked__status(t.id))
            order by t.card ->> 'name', t.card ->> 'handle'), '[]'::jsonb) into v_fr
-    from (select public.eduverse_ranked__card(o.id, false) as card, f.accepted_at as since,
-                 (select a.last_seen from public.duel_accounts a where a.user_id = o.id) as seen
+    from (select public.eduverse_ranked__card(o.id, false) as card, f.accepted_at as since, o.id
             from public.duel_friends f cross join lateral (select case when f.a = v_me then f.b else f.a end as id) o
            where f.state = 'friends' and (f.a = v_me or f.b = v_me)
              and not exists (select 1 from public.account_bans b where b.user_id = o.id)) t
    where t.card is not null;
-  select coalesce(jsonb_agg(t.card || jsonb_build_object('at', t.at) order by t.at desc), '[]'::jsonb) into v_in
-    from (select public.eduverse_ranked__card(f.asked_by, false) as card, f.created_at as at
+  select coalesce(jsonb_agg(t.card || jsonb_build_object('at', t.at, 'status', public.eduverse_ranked__status(t.id)) order by t.at desc), '[]'::jsonb) into v_in
+    from (select public.eduverse_ranked__card(f.asked_by, false) as card, f.created_at as at, f.asked_by as id
             from public.duel_friends f
            where f.state = 'pending' and (f.a = v_me or f.b = v_me) and f.asked_by <> v_me
              and not exists (select 1 from public.account_bans b where b.user_id = f.asked_by)) t
    where t.card is not null;
-  select coalesce(jsonb_agg(t.card || jsonb_build_object('at', t.at) order by t.at desc), '[]'::jsonb) into v_out
-    from (select public.eduverse_ranked__card(case when f.a = v_me then f.b else f.a end, false) as card, f.created_at as at
+  select coalesce(jsonb_agg(t.card || jsonb_build_object('at', t.at, 'status', public.eduverse_ranked__status(t.id)) order by t.at desc), '[]'::jsonb) into v_out
+    from (select public.eduverse_ranked__card(case when f.a = v_me then f.b else f.a end, false) as card, f.created_at as at,
+                 case when f.a = v_me then f.b else f.a end as id
             from public.duel_friends f
            where f.state = 'pending' and f.asked_by = v_me) t
    where t.card is not null;
@@ -2654,8 +2728,22 @@ begin
   on conflict (from_user, to_user) do update set code = excluded.code, title = excluded.title, created_at = excluded.created_at, expires_at = excluded.expires_at;
 end $$;
 
+-- "Show when I am online": the student's own switch. Off = they look "Offline" to everyone (friends too) and nobody
+-- sees when they were last here. Returns the new setting and the status other students now see.
+create or replace function public.eduverse_presence_set(p_show boolean)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate(); v_show boolean := coalesce(p_show, true);
+begin
+  perform public.eduverse_ranked__ensure(v_me);
+  delete from public.duel_ranked_log where at < now() - interval '2 days';
+  perform public.eduverse_ranked__limit(v_me, 'presence', 30, interval '10 minutes',
+    'You have changed this a lot. Please wait a few minutes and try again.');
+  update public.duel_accounts set show_status = v_show, last_seen = clock_timestamp() where user_id = v_me;
+  return jsonb_build_object('show_status', v_show, 'status', public.eduverse_ranked__status(v_me));
+end $$;
+
 -- The light check the site makes about once a minute: how many friend requests are waiting, and the challenges
--- from friends that can still be joined.
+-- from friends that can still be joined. It is also what keeps a student "Online" while the site is open.
 create or replace function public.eduverse_friend_inbox()
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_me uuid := public.eduverse_ranked__gate(); v_req integer; v_ch jsonb;
@@ -2682,6 +2770,7 @@ end $$;
 -- =================================================================================================================
 revoke execute on function public.eduverse_ranked__cfg(), public.eduverse_ranked__gate(), public.eduverse_ranked__name(uuid),
   public.eduverse_ranked__newhandle(), public.eduverse_ranked__ensure(uuid), public.eduverse_ranked__touch(uuid), public.eduverse_ranked__xp(uuid),
+  public.eduverse_ranked__status(uuid), public.eduverse_ranked__seen_min(uuid),
   public.eduverse_ranked__pos(uuid, text), public.eduverse_ranked__card(uuid, boolean), public.eduverse_ranked__who(text),
   public.eduverse_ranked__rel(uuid, uuid), public.eduverse_ranked__friend_count(uuid),
   public.eduverse_ranked__limit(uuid, text, integer, interval, text), public.eduverse_ranked__elo(integer, integer, numeric, integer),
@@ -2692,9 +2781,9 @@ revoke execute on function public.eduverse_duel_state(text), public.eduverse_due
   public.eduverse_duel_forfeit(text), public.eduverse_duel_queue_join(text, jsonb, integer, boolean, boolean), public.eduverse_duel_queue_poll(),
   public.eduverse_duel_queue_leave(), public.eduverse_duel_top(text, integer), public.eduverse_profile_card(text), public.eduverse_friends(),
   public.eduverse_friend_request(text), public.eduverse_friend_respond(text, boolean), public.eduverse_friend_remove(text),
-  public.eduverse_friend_challenge(text, text), public.eduverse_friend_inbox() from public, anon;
+  public.eduverse_friend_challenge(text, text), public.eduverse_friend_inbox(), public.eduverse_presence_set(boolean) from public, anon;
 grant execute on function public.eduverse_duel_state(text), public.eduverse_duel_progress(text, integer, jsonb, integer),
   public.eduverse_duel_forfeit(text), public.eduverse_duel_queue_join(text, jsonb, integer, boolean, boolean), public.eduverse_duel_queue_poll(),
   public.eduverse_duel_queue_leave(), public.eduverse_duel_top(text, integer), public.eduverse_profile_card(text), public.eduverse_friends(),
   public.eduverse_friend_request(text), public.eduverse_friend_respond(text, boolean), public.eduverse_friend_remove(text),
-  public.eduverse_friend_challenge(text, text), public.eduverse_friend_inbox() to authenticated;
+  public.eduverse_friend_challenge(text, text), public.eduverse_friend_inbox(), public.eduverse_presence_set(boolean) to authenticated;
