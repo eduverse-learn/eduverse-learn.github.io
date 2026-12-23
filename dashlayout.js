@@ -69,6 +69,7 @@
     var kits = EV.kit && EV.kit.books ? EV.kit.books().length : 0;
     if (EV.kit) out.push({ ic: "📘", t: "Revision kits", s: kits ? kits + " book" + (kits === 1 ? "" : "s") + " with decks and mini mocks" : "Interactive Exam Kits", href: "#kit", id: "dlKit" });
     if (EV.tests) out.push({ ic: "🧪", t: "Tests & sheets", s: "Make your own or try others", href: "#study-create", id: "dlTests" });
+    if (EV.invite) { var iv = EV.invite.stats ? EV.invite.stats() : null, wait = EV.invite.pending ? EV.invite.pending() : 0; out.push({ ic: "🎁", t: "Invite friends", s: iv && iv.reward ? "You both get " + iv.reward + " Knovo credits" : "You both get bonus Knovo credits", href: "#invite", dot: wait ? wait + " joined" : "", id: "dlInvite" }); }
     if (EV.views.formulas) out.push({ ic: "ƒ", t: "Formula sheets", s: "Every subject, searchable", href: "#formulas", id: "dlForm" });
     return '<p class="dlH">More places to study</p><div class="dlLinks">' + out.map(function (c) {
       return '<a class="dlChip' + (c.dot ? " hot" : "") + '" id="' + c.id + '" href="' + c.href + '"><span class="ic" aria-hidden="true">' + c.ic + '</span><span><span>' + esc(c.t) + '</span><small>' + esc(c.s) + '</small></span>' + (c.dot ? '<i class="dot">' + esc(c.dot) + "</i>" : "") + "</a>";
