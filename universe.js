@@ -425,7 +425,7 @@
       ".uvDock{left:4px;right:8px;top:54px;bottom:auto;gap:4px}.uvDock .uvMoreB{padding:0;font-size:1.05rem}.uvHint{left:8px;right:8px;top:112px;bottom:auto}.uvPl b{font-size:.64rem}.uvPl span{font-size:.66rem}" +
       ".uvPanel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:var(--uvPeek,200px);overflow:hidden;border-radius:18px;padding:0 14px 14px;gap:12px;transition:max-height .35s cubic-bezier(.2,.8,.2,1)}" +
       ".uvPanel.uvOpen{max-height:min(80%,600px);overflow:auto}.uvPanel.uvHalf{max-height:52%;overflow:auto}.uvPanel h2{font-size:1.25rem}.uvRingW{width:64px;height:64px}.uvRingW b{font-size:1.1rem}.uvMk .l{max-width:170px}" +
-      ".uvGrip{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:40px;cursor:pointer;color:#cfd5dc;font-size:.76rem;font-weight:600;position:sticky;top:0;background:linear-gradient(180deg,rgba(11,15,21,.98) 70%,transparent);z-index:2}" +
+      ".uvGrip{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:40px;cursor:pointer;color:#cfd5dc;font-size:.76rem;font-weight:600;position:sticky;top:0;background:#0b0f15;z-index:2;border-radius:18px 18px 0 0}" +
       ".uvGrip::before{content:'';width:38px;height:4px;border-radius:9px;background:rgba(255,255,255,.4)}.uvGrip:focus-visible{outline:2px solid var(--gold);outline-offset:-3px;border-radius:12px}" +
       ".uv2Note{bottom:auto;top:112px;max-width:calc(100% - 24px)}}" +
       "@media(prefers-reduced-motion:reduce){.uvPanel,.uvVeil,.uvHint,.uvPl{transition:none}.uvSpin{animation:none}}";
@@ -474,7 +474,9 @@
     p.then(function () { }, function () { }).then(function () { if (m.gone) return; build(m); paint(m); mount(m); });
   }
   function build(m) {
-    var ps = m.refs.map(makePlanet).filter(Boolean); m.extent = layout(ps); ps.forEach(function (p) { topicsOf(p); }); m.planets = ps; m.focus = -1; m.sel = null; badgeCheck(m);
+    var ps = m.refs.map(makePlanet).filter(Boolean), seen = {}; m.extent = layout(ps);
+    ps.forEach(function (p) { seen[p.name] = (seen[p.name] || 0) + 1; });
+    ps.forEach(function (p) { p.label = seen[p.name] > 1 ? p.name + " (" + (p.o.lk === "olevel" ? "O Level" : p.o.lk === "alevel" ? "A Level" : p.o.lk === "alevel_edx" ? "IAL" : p.code) + ")" : p.name; }); ps.forEach(function (p) { topicsOf(p); }); m.planets = ps; m.focus = -1; m.sel = null; badgeCheck(m);
   }
   function badgeCheck(m) { var u = state(); if (!u.wb && m.planets.some(function (p) { return p.full; })) { u.wb = 1; EV.save(); if (EV.checkBadges) try { EV.checkBadges(); } catch (e) { } } }
   function totals(m) {
@@ -488,14 +490,14 @@
   function nextStep(m) {
     var best = null;
     m.planets.forEach(function (p) { if (p.weak[0] && (!best || p.weak[0].mastery < best.t.mastery)) best = { p: p, t: p.weak[0] }; });
-    if (best) return { p: best.p, t: best.t, head: "Fix your weakest region", text: best.t.name + " on " + best.p.name + " is at " + best.t.mastery + "%. A few flashcards will calm it down.", btn: "Go to " + best.t.name };
+    if (best) return { p: best.p, t: best.t, head: "Fix your weakest region", text: best.t.name + " on " + best.p.label + " is at " + best.t.mastery + "%. A few flashcards will calm it down.", btn: "Go to " + best.t.name };
     m.planets.forEach(function (p) { if (p.soft[0] && (!best || p.soft[0].mastery < best.t.mastery)) best = { p: p, t: p.soft[0] }; });
-    if (best) return { p: best.p, t: best.t, head: "Make a region strong", text: best.t.name + " on " + best.p.name + " is getting there (" + best.t.mastery + "%). A little more and it lights up fully.", btn: "Go to " + best.t.name };
+    if (best) return { p: best.p, t: best.t, head: "Make a region strong", text: best.t.name + " on " + best.p.label + " is getting there (" + best.t.mastery + "%). A little more and it lights up fully.", btn: "Go to " + best.t.name };
     var dark = m.planets.filter(function (p) { return p.T.length && !p.started; })[0];
-    if (dark) return { p: dark, t: null, head: "Land on a new world", text: "Nothing is lit on " + dark.name + " yet. Try a few flashcards and watch the first region wake up.", btn: "Fly to " + dark.name };
+    if (dark) return { p: dark, t: null, head: "Land on a new world", text: "Nothing is lit on " + dark.label + " yet. Try a few flashcards and watch the first region wake up.", btn: "Fly to " + dark.label };
     var any = m.planets.filter(function (p) { return p.T.length && p.counts.none; }).sort(function (a, b) { return b.lit - a.lit; })[0];
-    if (any) return { p: any, t: null, head: "Light up a new region", text: any.name + " still has " + plural(any.counts.none, "dark region") + ". Pick one and start.", btn: "Fly to " + any.name };
-    var top = m.planets[0]; return top ? { p: top, t: null, head: "Keep your worlds alive", text: "Everything is lit. Revise now and then so nothing fades.", btn: "Fly to " + top.name } : null;
+    if (any) return { p: any, t: null, head: "Light up a new region", text: any.label + " still has " + plural(any.counts.none, "dark region") + ". Pick one and start.", btn: "Fly to " + any.label };
+    var top = m.planets[0]; return top ? { p: top, t: null, head: "Keep your worlds alive", text: "Everything is lit. Revise now and then so nothing fades.", btn: "Fly to " + top.label } : null;
   }
 
   /* ---------- drawing the HTML parts ---------- */
@@ -511,22 +513,22 @@
   function paint(m) { paintChips(m); paintLabels(m); paintPanel(m); paintBelow(m); paintTop(m); }
   function paintTop(m) {
     var p = m.planets[m.focus], b = q(m, "#uvBackB"), w = q(m, "#uvWhere"), u = state(), qb = q(m, "#uvQ"), h = q(m, "#uvHint");
-    b.hidden = !p; w.textContent = p ? p.name + " · " + p.kindName : (m.planets.length ? "Your star system · " + plural(m.planets.length, "planet") : "Your star system");
+    b.hidden = !p; w.textContent = p ? p.label + " · " + p.kindName : (m.planets.length ? "Your star system · " + plural(m.planets.length, "planet") : "Your star system");
     var low = m.quality === "low"; qb.innerHTML = '<span aria-hidden="true">' + (low ? "◔" : "◕") + '</span> <span><span class="tx">Quality: </span>' + (m.is2d ? "2D" : low ? "Low" : "High") + '</span>';
     qb.setAttribute("aria-pressed", low ? "false" : "true"); qb.setAttribute("aria-label", m.is2d ? "This device shows the 2D version" : "Picture quality: " + (low ? "Low" : "High") + ". Press to change."); qb.disabled = !!m.is2d;
     h.textContent = m.is2d ? "" : coarse() ? "Drag to look around · pinch to zoom · tap a planet" : "Drag to look around · scroll to zoom · click a planet";
     if (u.hint || !m.planets.length) h.classList.add("uvGone");
   }
-  function chipLabel(p) { return p.name + (p.code ? " " + p.code : "") + ", " + p.kindName + ": " + p.lit + " percent lit" + (p.weak.length ? ", " + plural(p.weak.length, "topic") + " " + (p.weak.length === 1 ? "needs" : "need") + " work" : "") + ". Fly to this planet."; }
+  function chipLabel(p) { return p.label + (p.code ? " " + p.code : "") + ", " + p.kindName + ": " + p.lit + " percent lit" + (p.weak.length ? ", " + plural(p.weak.length, "topic") + " " + (p.weak.length === 1 ? "needs" : "need") + " work" : "") + ". Fly to this planet."; }
   function paintChips(m) {
     var ul = q(m, "#uvChips");
     ul.innerHTML = m.planets.map(function (p, i) {
-      return '<li><button type="button" class="uvChip" data-i="' + i + '" aria-pressed="' + (m.focus === i) + '" aria-label="' + esc(chipLabel(p)) + '"><canvas width="68" height="68" aria-hidden="true"></canvas><span>' + esc(p.name) + '</span><span class="pc">' + p.lit + '%</span>' + (p.weak.length ? '<span class="wkd" aria-hidden="true">⚠ ' + p.weak.length + '</span>' : '') + '</button></li>';
+      return '<li><button type="button" class="uvChip" data-i="' + i + '" aria-pressed="' + (m.focus === i) + '" aria-label="' + esc(chipLabel(p)) + '"><canvas width="68" height="68" aria-hidden="true"></canvas><span>' + esc(p.label) + '</span><span class="pc">' + p.lit + '%</span>' + (p.weak.length ? '<span class="wkd" aria-hidden="true">⚠ ' + p.weak.length + '</span>' : '') + '</button></li>';
     }).join("");
     Array.prototype.forEach.call(ul.querySelectorAll("canvas"), function (c, i) { disc(c, m.planets[i], .6 + i); });
   }
   function paintLabels(m) {
-    var h = "", sm = narrow(); m.planets.forEach(function (p, i) { h += '<div class="uvPl" data-i="' + i + '"><b>' + esc(p.name) + '</b><span>' + p.lit + '%' + (sm ? '' : ' lit') + (p.weak.length ? ' · <span class="wk">⚠ ' + p.weak.length + (sm ? '' : ' weak') + '</span>' : '') + '</span></div>'; });
+    var h = "", sm = narrow(); m.planets.forEach(function (p, i) { h += '<div class="uvPl" data-i="' + i + '"><b>' + esc(p.label) + '</b><span>' + p.lit + '%' + (sm ? '' : ' lit') + (p.weak.length ? ' · <span class="wk">⚠ ' + p.weak.length + (sm ? '' : ' weak') + '</span>' : '') + '</span></div>'; });
     var f = m.planets[m.focus]; if (f) f.T.forEach(function (t, i) { h += '<div class="uvMk s-' + t.state + (m.sel === t.id ? " uvSel" : "") + '" data-t="' + esc(t.id) + '"><span class="d"></span><span class="l">' + ICON[t.state] + '<i>' + esc(t.name) + '</i></span></div>'; });
     m.labels.innerHTML = h;
     m.plEls = Array.prototype.slice.call(m.labels.querySelectorAll(".uvPl")); m.mkEls = Array.prototype.slice.call(m.labels.querySelectorAll(".uvMk"));
@@ -600,7 +602,7 @@
         var c = p.counts;
         return '<li class="uvRow"><canvas width="88" height="88" aria-hidden="true"></canvas><div class="nm"><b>' + esc(p.name) + (p.code ? ' <span class="small muted">' + esc(p.code) + '</span>' : '') + '</b><span>' + esc(p.kindName) + ' · ' + esc(p.level) + '</span></div>' +
           '<div class="mid"><div class="bar" role="img" aria-label="' + p.lit + ' percent lit"><i style="width:' + p.lit + '%"></i></div><div class="st">' + p.lit + '% lit · ' + c.green + ' strong · ' + c.red + ' need work · ' + c.none + ' not started</div></div>' +
-          '<button type="button" class="btn sm" data-fly="' + i + '" aria-label="Fly to ' + esc(p.name) + '">Fly there</button></li>';
+          '<button type="button" class="btn sm" data-fly="' + i + '" aria-label="Fly to ' + esc(p.label) + '">Fly there</button></li>';
       }).join("") + '</ul></section>';
     }
     b.innerHTML = h;
@@ -646,7 +648,7 @@
   /* ---------- moving around ---------- */
   function inset(m) {
     if (!m.scene) return; var st = m.stage, W = st.clientWidth, H = st.clientHeight, pn = m.panel, r = 0, b = 0, t = 0;
-    if (narrow()) { b = Math.min(pn.offsetHeight + 8, H * .5); t = 100; } else r = pn.offsetWidth + 12;
+    if (narrow()) { b = Math.min(pn.offsetHeight + 8, H * .5); t = 100; } else { r = pn.offsetWidth + 12; t = 50; b = 66; }
     m.scene.setInset({ right: r, bottom: b, top: t });
   }
   /* bring a row into view inside the panel only (scrollIntoView would also move the page) */

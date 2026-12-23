@@ -146,7 +146,7 @@
     "float cloudD(vec3 d){return 0.;}",
     "#endif",
 
-    "#if TYPE==5", /* the far sky: a soft band of a galaxy, dust lanes, faint colour and star dust */
+    "#if TYPE==5", /* the far sky: a soft band of a galaxy, dust lanes and faint colour (the sharp stars are drawn as points) */
     "vec3 sky(vec3 d){float b=d.y;vec3 p=d*3.2+uSeed;float n=fbm(p)*.5+.5,n2=fbm(d*8.+uSeed+vec3(4.))*.5+.5;",
     " float wob=fbm3(d*1.7+uSeed)*.12;float band=exp(-pow((b+wob)/.2,2.));float wide=exp(-pow((b+wob)/.5,2.));",
     " float dust=smoothstep(.3,.75,rid(d*3.6+uSeed+vec3(9.)))*exp(-pow((b+wob)/.13,2.));",
@@ -155,7 +155,6 @@
     " vec3 col=mix(vec3(.34,.44,.8),vec3(1.,.82,.58),core*.9)*lum*.8;",
     " float nb=smoothstep(.2,.7,fbm(d*1.5+uSeed+vec3(30.)));float nc=smoothstep(.25,.75,fbm(d*1.9+uSeed+vec3(55.)));",
     " col+=vec3(.5,.1,.36)*nb*n2*.07+vec3(.04,.26,.36)*nc*n*.08;",
-    " vec3 cell=floor(d*420.);float r=h13(cell+uSeed);float st=step(1.-(.003+band*.05*n+wide*.006),r);col+=st*(.25+.75*h13(cell+vec3(7.)))*mix(vec3(.8,.87,1.),vec3(1.,.9,.75),h13(cell+vec3(3.)))*.42;",
     " col+=vec3(.010,.012,.022);return col;}",
     "#endif",
 
@@ -253,8 +252,8 @@
   var STAR_V = "varying vec3 vNo;varying vec3 vNw;varying vec3 vPw;void main(){vNo=normalize(position);vNw=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vPw=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}";
   var STAR_F = [
     "uniform float uTime;varying vec3 vNo;varying vec3 vNw;varying vec3 vPw;", NOISE,
-    "void main(){vec3 p=vNo*3.6;float n=fbm3(p+vec3(0.,uTime*.045,0.));float g=fbm(p*3.2+vec3(n*1.6)+vec3(uTime*.03,0.,uTime*.02));",
-    " float cell=1.-abs(gn(p*9.+vec3(uTime*.12)));float spots=smoothstep(.28,.62,fbm3(p*.75+vec3(7.,uTime*.008,0.)));",
+    "void main(){vec3 p=vNo*3.6;float n=fbm3(p+vec3(0.,uTime*.045,0.));float g=fbm3(p*3.2+vec3(n*1.6)+vec3(uTime*.03,0.,uTime*.02))*1.1;",
+    " float cell=1.-abs(gn(p*9.+vec3(uTime*.12)));float spots=smoothstep(.2,.55,gn(p*.75+vec3(7.,uTime*.008,0.)));",
     " float mu=max(dot(normalize(vNw),normalize(cameraPosition-vPw)),0.);",
     " float t=.55+.75*g+.3*n+cell*.12-spots*.42;",
     " vec3 col=mix(vec3(.96,.4,.08),vec3(1.,.76,.32),smoothstep(.1,.6,t));col=mix(col,vec3(1.,.97,.86),smoothstep(.55,1.05,t));",
@@ -263,10 +262,11 @@
   ].join("\n");
   var CORONA_V = "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}";
   var CORONA_F = [
-    "uniform float uTime,uRs;varying vec2 vUv;", NOISE,
-    "void main(){vec2 p=vUv*2.-1.;float r=length(p);float a=atan(p.y,p.x);float x=max(r-uRs*.92,0.)/(1.-uRs);",
-    " vec2 cs=vec2(cos(a),sin(a));float rays=.5+.5*(gn(vec3(cs*2.6,uTime*.05))+.55*gn(vec3(cs*7.,uTime*.09+3.))+.3*gn(vec3(cs*17.,uTime*.14+8.)));",
-    " float glow=exp(-x*9.)*1.25+exp(-x*3.4)*.32+exp(-x*1.3)*.07;float streak=exp(-x*3.6)*rays*.7+exp(-x*1.5)*rays*rays*.12;",
+    "uniform float uTime,uRs;uniform sampler2D tRay;varying vec2 vUv;",
+    "void main(){vec2 p=vUv*2.-1.;float r=length(p);float a=atan(p.y,p.x)/6.2831853+.5;float x=max(r-uRs*.92,0.)/(1.-uRs);",
+    " float r1=texture2D(tRay,vec2(a*2.,uTime*.007)).r,r2=texture2D(tRay,vec2(a*5.+.31,.37+uTime*.012)).r,r3=texture2D(tRay,vec2(a*11.+.7,.71-uTime*.018)).r;",
+    " float rays=clamp((r1*.5+r2*.32+r3*.18-.3)*2.4,0.,1.);",
+    " float glow=exp(-x*9.)*1.25+exp(-x*3.4)*.32+exp(-x*1.3)*.07;float streak=exp(-x*3.6)*rays*.75+exp(-x*1.5)*rays*rays*.13;",
     " float fade=smoothstep(1.,.5,r);float I=(glow+streak)*fade;",
     " vec3 col=mix(vec3(1.,.94,.8),vec3(1.,.56,.2),smoothstep(0.,.42,x));col=mix(col,vec3(1.,.4,.14),smoothstep(.3,1.,x));",
     " gl_FragColor=vec4(col*I,I);}"
@@ -295,15 +295,15 @@
     x.putImageData(img, 0, 0); var tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping; tx.minFilter = THREE.LinearMipmapLinearFilter; tx.generateMipmaps = true; return tx;
   }
   /* a small grain picture that repeats without a seam (fine detail when a planet is close) */
-  function grainTex(THREE) {
-    var n = 128, a = new Float32Array(n * n), b = new Float32Array(n * n), r = rng(777), i, x, y, pass;
+  function grainTex(THREE, n, mips) {
+    var a = new Float32Array(n * n), b = new Float32Array(n * n), r = rng(777), i, x, y, pass;
     for (i = 0; i < n * n; i++) a[i] = r();
     function blur(src, dst, rad) { for (y = 0; y < n; y++) for (x = 0; x < n; x++) { var s = 0, c = 0; for (var dy = -rad; dy <= rad; dy++) for (var dx = -rad; dx <= rad; dx++) { s += src[((y + dy + n) % n) * n + ((x + dx + n) % n)]; c++; } dst[y * n + x] = s / c; } }
     blur(a, b, 1); var c2 = new Float32Array(n * n); blur(b, c2, 3);
     var d = new Uint8Array(n * n * 4), mn = 9, mx = -9, v;
     for (i = 0; i < n * n; i++) { v = b[i] * .6 + c2[i] * 1.4; if (v < mn) mn = v; if (v > mx) mx = v; a[i] = v; }
     for (i = 0; i < n * n; i++) { v = (a[i] - mn) / (mx - mn) * 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
-    var t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+    var t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = !!mips; t.needsUpdate = true; return t;
   }
   function flat(THREE, r, g, b, a) { var t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; }
 
@@ -311,7 +311,7 @@
   function create(o) {
     var THREE = window.THREE; if (!THREE) return null;
     var stage = o.stage, host = o.host, model = o.planets || [], hooks = o.hooks || {}, reduced = !!o.reduced, coarse = !!o.coarse;
-    var auto = o.quality !== "high" && o.quality !== "low";
+    var auto = o.quality !== "high" && o.quality !== "low", adapt = o.quality !== "high";
     var level = o.quality === "low" ? "low" : o.quality === "high" ? "high" : ((coarse && ((navigator.deviceMemory && navigator.deviceMemory <= 3) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4))) ? "low" : "high");
     var renderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: !(coarse && (window.devicePixelRatio || 1) >= 2), alpha: false, stencil: false, powerPreference: "high-performance" }); } catch (e) { return null; }
@@ -319,12 +319,12 @@
     var maxTex = renderer.capabilities.maxTextureSize || 2048, maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
     var canvas = renderer.domElement; canvas.className = "uvGL"; canvas.setAttribute("aria-hidden", "true"); host.innerHTML = ""; host.appendChild(canvas);
     renderer.setClearColor(0x010207, 1);
-    var alive = true, ready = false, raf = 0, frames = 0, drawn = 0, offs = [], texs = [], rts = [], scale = 1;
+    var alive = true, lost = false, ready = false, raf = 0, frames = 0, drawn = 0, offs = [], texs = [], rts = [], scale = 1;
     function on(t, type, fn, opt) { t.addEventListener(type, fn, opt); offs.push(function () { t.removeEventListener(type, fn, opt); }); }
     function keep(t) { texs.push(t); return t; }
     function Q() {
       var hi = level === "high", dpr = window.devicePixelRatio || 1;
-      return { pr: hi ? Math.min(dpr, coarse ? 1.5 : 2) : Math.min(dpr, 1), stars: hi ? 9000 : 3600, tex: Math.min(maxTex, hi ? (coarse ? 512 : 1024) : (coarse ? 256 : 512)), focus: Math.min(maxTex, hi ? 2048 : (coarse ? 512 : 1024)), sky: Math.min(maxTex, hi ? 2048 : 1024), detail: hi ? .22 : 0 };
+      return { pr: hi ? Math.min(dpr, coarse ? 1.5 : 2) : Math.min(dpr, 1), stars: hi ? 15000 : 6000, tex: Math.min(maxTex, hi ? (coarse ? 512 : 1024) : (coarse ? 256 : 512)), focus: Math.min(maxTex, hi ? 2048 : (coarse ? 512 : 1024)), sky: Math.min(maxTex, hi ? 2048 : 1024), detail: hi ? .22 : 0 };
     }
     var q = Q();
 
@@ -372,7 +372,7 @@
     function drop(rt) { if (!rt) return; var i = rts.indexOf(rt); if (i >= 0) rts.splice(i, 1); rt.dispose(); }
 
     /* ---- shared small textures ---- */
-    var tGrey = keep(flat(THREE, 120, 120, 120, 128)), tMid = keep(flat(THREE, 128, 128, 0, 128)), tZero = keep(flat(THREE, 0, 0, 0, 255)), tLive = keep(flat(THREE, 255, 0, 0, 0)), tGrain = keep(grainTex(THREE));
+    var tGrey = keep(flat(THREE, 120, 120, 120, 128)), tMid = keep(flat(THREE, 128, 128, 0, 128)), tZero = keep(flat(THREE, 0, 0, 0, 255)), tLive = keep(flat(THREE, 255, 0, 0, 0)), tGrain = keep(grainTex(THREE, 128, true)), tRay = keep(grainTex(THREE, 64, false));
     var tGlow = keep(glowTex(THREE, [[0, "rgba(255,255,255,1)"], [.25, "rgba(255,255,255,.42)"], [.6, "rgba(255,255,255,.1)"], [1, "rgba(255,255,255,0)"]]));
 
     /* ---- far sky, stars ---- */
@@ -383,14 +383,14 @@
     function bakeSky() { skyJob = bake.add({ type: 5, pass: 0, w: q.sky, h: q.sky / 2, params: { sv: [17.3, 4.1, 9.7], pal: [], P: [0, 0, 0, 0], Q: [0, 0, 0, 0] }, done: function (rt) { var old = skyMat.map; skyMat.map = rt.texture; skyMat.color.setHex(0xffffff); skyMat.needsUpdate = true; if (old && old._rt) drop(old._rt); rt.texture._rt = rt; kick(); } }); }
     var starMat = new THREE.ShaderMaterial({ vertexShader: POINT_V, fragmentShader: POINT_F, uniforms: { uPx: { value: 1 }, uTime: uTime, uTw: { value: reduced ? 0 : 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     var stars = (function () {
-      var N = 9000, r = rng(20270101), pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N), ph = new Float32Array(N), v = new THREE.Vector3();
+      var N = 15000, r = rng(20270101), pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N), ph = new Float32Array(N), v = new THREE.Vector3();
       var tints = [[.72, .8, 1], [.86, .9, 1], [1, 1, 1], [1, .96, .86], [1, .86, .66], [1, .7, .5]];
       for (var i = 0; i < N; i++) {
-        var u = r() * 2 - 1, a = r() * TAU, inBand = r() < .4;
-        if (inBand) { u = (r() + r() + r() - 1.5) * .16; }
+        var u = r() * 2 - 1, a = r() * TAU, inBand = r() < .5;
+        if (inBand) { u = (r() + r() + r() - 1.5) * (r() < .5 ? .12 : .3); }
         var s = Math.sqrt(Math.max(0, 1 - u * u)); v.set(Math.cos(a) * s, u, Math.sin(a) * s); if (inBand) v.applyQuaternion(skyQ);
         var dist = 420 + r() * 900; pos[i * 3] = v.x * dist; pos[i * 3 + 1] = v.y * dist; pos[i * 3 + 2] = v.z * dist;
-        var m = Math.pow(r(), 9), big = i < 34, sz = big ? 6 + r() * 6 : 1 + Math.pow(r(), 3) * .9 + m * 2.6, br = big ? .85 : .3 + .7 * Math.pow(r(), 1.7) + m * .3, t = tints[Math.min(5, Math.floor(Math.pow(r(), 1.25) * 6))];
+        var m = Math.pow(r(), 9), big = i < 34, sz = big ? 6 + r() * 6 : 1.05 + Math.pow(r(), 2.4) * 1.1 + m * 2.6, br = big ? .85 : .36 + .64 * Math.pow(r(), 1.5) + m * .3, t = tints[Math.min(5, Math.floor(Math.pow(r(), 1.25) * 6))];
         col[i * 3] = t[0] * br; col[i * 3 + 1] = t[1] * br; col[i * 3 + 2] = t[2] * br; size[i] = sz; ph[i] = r();
       }
       var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aCol", new THREE.BufferAttribute(col, 3)); g.setAttribute("aSize", new THREE.BufferAttribute(size, 1)); g.setAttribute("aPh", new THREE.BufferAttribute(ph, 1));
@@ -398,9 +398,9 @@
     })();
 
     /* ---- the star ---- */
-    var sun = new THREE.Mesh(new THREE.SphereGeometry(SUN_R, 64, 48), new THREE.ShaderMaterial({ vertexShader: STAR_V, fragmentShader: STAR_F, uniforms: { uTime: uTime } })); scene.add(sun);
+    var sun = new THREE.Mesh(new THREE.SphereGeometry(SUN_R, 48, 32), new THREE.ShaderMaterial({ vertexShader: STAR_V, fragmentShader: STAR_F, uniforms: { uTime: uTime } })); scene.add(sun);
     /* the glow is drawn on flat sheets that face the camera's position, so a planet on the near side of the star is in front of the glow */
-    var corona = new THREE.Mesh(new THREE.PlaneGeometry(SUN_R * 11, SUN_R * 11), new THREE.ShaderMaterial({ vertexShader: CORONA_V, fragmentShader: CORONA_F, uniforms: { uTime: uTime, uRs: { value: 2 / 11 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    var corona = new THREE.Mesh(new THREE.PlaneGeometry(SUN_R * 11, SUN_R * 11), new THREE.ShaderMaterial({ vertexShader: CORONA_V, fragmentShader: CORONA_F, uniforms: { uTime: uTime, uRs: { value: 2 / 11 }, tRay: { value: tRay } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     corona.renderOrder = 5; scene.add(corona);
     var halo = new THREE.Mesh(new THREE.PlaneGeometry(SUN_R * 30, SUN_R * 30), new THREE.MeshBasicMaterial({ map: tGlow, color: 0xff9a4a, transparent: true, opacity: .13, depthWrite: false, blending: THREE.AdditiveBlending })); halo.renderOrder = 4; scene.add(halo);
 
@@ -429,14 +429,17 @@
       var defs = {}; if (p.type === 0 && p.clouds > 0) { defs.CLOUDS = 1; defs.CLOUDSH = 1; } if (p.ring) defs.RINGSH = 1; defs.DETAIL = 1;
       P.mat = planetMat(p, defs); var u = P.mat.uniforms;
       P.dataTex = keep(new THREE.DataTexture(p.data, 512, 256, THREE.RGBAFormat)); P.dataTex.magFilter = P.dataTex.minFilter = THREE.LinearFilter; P.dataTex.wrapS = THREE.RepeatWrapping; P.dataTex.wrapT = THREE.ClampToEdgeWrapping; P.dataTex.needsUpdate = true; P.dataVer = p.dataVer; u.tD.value = P.dataTex;
-      P.mesh = new THREE.Mesh(new THREE.SphereGeometry(p.R, 96, 64), P.mat); P.mesh.rotation.y = (p.seed % 628) / 100; P.tilt.add(P.mesh);
+      /* two shapes: a light one while the planet is small on the screen, a fine one when it is in focus */
+      P.geoLo = new THREE.SphereGeometry(p.R, 40, 24); P.geoHi = new THREE.SphereGeometry(p.R, 112, 72); P.isHi = false;
+      P.mesh = new THREE.Mesh(P.geoLo, P.mat); P.mesh.rotation.y = (p.seed % 628) / 100; P.tilt.add(P.mesh);
       var ra = p.R * (p.type === 1 ? 1.05 : 1.1);
-      P.atmo = new THREE.Mesh(new THREE.SphereGeometry(ra, 64, 48), new THREE.ShaderMaterial({ vertexShader: PLANET_V, fragmentShader: ATMO_F, transparent: true, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false,
+      P.atmoLo = new THREE.SphereGeometry(ra, 32, 16); P.atmoHi = new THREE.SphereGeometry(ra, 80, 48);
+      P.atmo = new THREE.Mesh(P.atmoLo, new THREE.ShaderMaterial({ vertexShader: PLANET_V, fragmentShader: ATMO_F, transparent: true, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false,
         uniforms: { uSun: u.uSun, uCenter: u.uCenter, uAtmo: u.uAtmo, uR: { value: p.R * .995 }, uRa: { value: ra }, uAir: { value: p.air * 1.4 }, uTime: uTime, tD: { value: P.dataTex } } }));
       P.atmo.renderOrder = 1; P.mesh.add(P.atmo);
       if (p.ring) {
         P.ringTex = keep(ringTex(THREE, p.ring)); u.tRing.value = P.ringTex; u.uRing.value.set(p.ring.inner, p.ring.outer, 1, 1);
-        var rg = new THREE.RingGeometry(p.R * p.ring.inner, p.R * p.ring.outer, 160, 1); rg.rotateX(-PI / 2);
+        var rg = new THREE.RingGeometry(p.R * p.ring.inner, p.R * p.ring.outer, 128, 1); rg.rotateX(-PI / 2);
         P.ring = new THREE.Mesh(rg, new THREE.ShaderMaterial({ vertexShader: RING_V, fragmentShader: RING_F, transparent: true, side: THREE.DoubleSide, depthWrite: false,
           uniforms: { tRing: { value: P.ringTex }, uSun: u.uSun, uCenter: u.uCenter, uRingN: u.uRingN, uR: { value: p.R }, uLife: { value: 0 }, uRR: { value: new THREE.Vector2(p.R * p.ring.inner, p.R * p.ring.outer) } } }));
         P.ring.renderOrder = 2; P.tilt.add(P.ring);
@@ -445,7 +448,7 @@
         var piv = new THREE.Group(); piv.rotation.set(mn.incl, mn.phase, 0);
         var mm = planetMat({ atmo: [.6, .6, .7], light: [0, 0, 0], R: mn.r, clouds: 0, spec: 0, bump: 1.4, air: .05, type: 3 }, {});
         mm.uniforms.uDetail.value = 0; mm.uniforms.uBarren.value.set(.5, .49, .48);
-        var mesh = new THREE.Mesh(new THREE.SphereGeometry(mn.r, 24, 16), mm); mesh.position.set(mn.dist, 0, 0); mesh.rotation.y = mn.phase * 3; piv.add(mesh); P.tilt.add(piv);
+        var mesh = new THREE.Mesh(new THREE.SphereGeometry(mn.r, 20, 12), mm); mesh.position.set(mn.dist, 0, 0); mesh.rotation.y = mn.phase * 3; piv.add(mesh); P.tilt.add(piv);
         P.moons.push({ piv: piv, mesh: mesh, mat: mm, mn: mn });
       });
       /* the orbit: a fine line, brighter just behind the planet */
@@ -532,7 +535,7 @@
     if ("IntersectionObserver" in window) { io = new IntersectionObserver(function (es) { visible = es[es.length - 1].isIntersecting; if (visible) wake(); }); io.observe(stage); }
     if ("ResizeObserver" in window) { ro = new ResizeObserver(function () { resize(); }); ro.observe(stage); } else on(window, "resize", resize);
     on(document, "visibilitychange", function () { hidden = document.hidden; if (hidden) { cancelAnimationFrame(raf); raf = 0; } else wake(); });
-    function wake() { if (alive && !raf && !hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+    function wake() { if (alive && !lost && !raf && !hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
     function kick(n) { dirty = Math.max(dirty, reduced ? 3 : (n || 50)); }      /* with reduced motion nothing eases, so a few frames are enough */
 
     /* ---- pointer, wheel, pick ---- */
@@ -583,10 +586,11 @@
       if (Math.abs(nd - goalDist) < goalDist * 1e-3) return;                 /* at the end of the zoom: let the page scroll */
       e.preventDefault(); goalDist = nd; if (fly) fly.d1 = nd; if (foc < 0) userSys = true; else userFoc = true; idleAt = performance.now() + 4000; kick();
     }, { passive: false });
-    on(canvas, "webglcontextlost", function (e) { e.preventDefault(); if (alive && hooks.fail) setTimeout(function () { if (alive) hooks.fail(); }, 0); });
+    function gone() { if (lost) return; lost = true; cancelAnimationFrame(raf); raf = 0; if (alive && hooks.fail) setTimeout(function () { if (alive) hooks.fail(); }, 0); }
+    on(canvas, "webglcontextlost", function (e) { e.preventDefault(); gone(); });
 
     /* ---- per frame ---- */
-    var last = performance.now(), wq = new THREE.Quaternion(), wv = new THREE.Vector3(), pv = new THREE.Vector3(), Pl = [], Mk = [], msAvg = 16, slow = 0, fast = 0, warm = 0, floorScale = .5, lastStep = 0;
+    var last = performance.now(), wq = new THREE.Quaternion(), wv = new THREE.Vector3(), pv = new THREE.Vector3(), Pl = [], Mk = [], msAvg = 16, cpuAvg = 2, slow = 0, fast = 0, warm = 0, floorScale = .5, lastStep = 0;
     function updateWorld() {
       planets.forEach(function (P) { var p = P.p; P.ang = p.phase + sim * p.omega + (p.wob || 0) * Math.sin(sim * (p.wobF || 0) + (p.wobP || 0)); P.pivot.position.set(Math.cos(P.ang) * p.orbit, 0, Math.sin(P.ang) * p.orbit); });
       scene.updateMatrixWorld(true);
@@ -629,7 +633,8 @@
         u.uSun.value.copy(P.pos).multiplyScalar(-1).normalize(); u.uCenter.value.copy(P.pos);
         P.tilt.getWorldQuaternion(wq); u.uAxis.value.set(0, 1, 0).applyQuaternion(wq); u.uRingN.value.copy(u.uAxis.value);
         if (!reduced) u.uCloudRot.value = (T * .0016 * (1 + (p.seed % 7) * .1)) % 1;
-        P.focusK += (f - P.focusK) * (reduced ? 1 : Math.min(1, dt * 3)); if (Math.abs(f - P.focusK) > .01) kick(4); u.uFocus.value = P.focusK; u.uFill.value = .2 * (1 - P.focusK) + .012;
+        P.focusK += (f - P.focusK) * (reduced ? 1 : Math.min(1, dt * 3)); if (Math.abs(f - P.focusK) > .01) kick(4); u.uFocus.value = P.focusK;
+        var hi = f === 1 || P.focusK > .04; if (hi !== P.isHi) { P.isHi = hi; P.mesh.geometry = hi ? P.geoHi : P.geoLo; P.atmo.geometry = hi ? P.atmoHi : P.atmoLo; } u.uFill.value = .2 * (1 - P.focusK) + .012;
         P.line.material.uniforms.uHead.value = ((P.ang / TAU) % 1 + 1) % 1;
         var hot = (i === hoverI || i === kbHover || i === foc) ? 1 : 0; P.line.material.uniforms.uBase.value += ((foc >= 0 ? (f ? .2 : .05) : hot ? .34 : .13) - P.line.material.uniforms.uBase.value) * Math.min(1, dt * 6);
         P.line.material.uniforms.uTrail.value = foc >= 0 ? (f ? .35 : .12) : .5;
@@ -658,13 +663,15 @@
       }
       hooks.place(Pl, out, W, H);
     }
+    /* Too slow for more than a second: draw fewer pixels (in steps), and when that is not enough switch to Low.
+       "High" chosen by hand is left alone; "Low" chosen by hand still lowers the resolution when it must. */
     function perf(dtms) {
-      if (dtms > 250) return; msAvg += (dtms - msAvg) * .05; if (++warm < 90) return;
-      if (!auto) return; var now = performance.now(); if (now - lastStep < 2200) return;
-      if (msAvg > 27) { if (++slow > 45) { slow = 0; lastStep = now; if (scale > floorScale + .01) { scale = Math.max(floorScale, scale * .8); resize(); } else if (level === "high") { setQuality("low", true); } } } else slow = 0;
+      if (dtms > 400) return; msAvg += (dtms - msAvg) * (dtms > 60 ? .2 : .06); warm += dtms; if (warm < 900) return;
+      if (!adapt) return; var now = performance.now(); if (now - lastStep < 1500) return;
+      if (msAvg > 26) { slow += dtms; if (slow > 1100) { slow = 0; lastStep = now; if (scale > floorScale + .01) { scale = Math.max(floorScale, scale * (msAvg > 55 ? .64 : .8)); resize(); } else if (level === "high" && auto) { setQuality("low", true); } } } else slow = 0;
     }
     function frame(now) {
-      raf = 0; if (!alive) return; if (hidden) return; raf = requestAnimationFrame(frame);
+      raf = 0; if (!alive || lost) return; if (hidden) return; if (gl.isContextLost()) { gone(); return; } raf = requestAnimationFrame(frame);
       var dtms = now - last, dt = Math.min(.05, Math.max(0, dtms / 1000)); last = now; frames++;
       if (!visible) return;
       var baked = bake.step(ready ? 5 : 26);
@@ -676,7 +683,7 @@
       if (reduced && dirty <= 0) return;
       if (dirty > 0) dirty--;
       if (!reduced) { T += dt; sim += dt; uTime.value = T; perf(dtms); }
-      update(dt); renderer.setRenderTarget(null); renderer.render(scene, camera); drawn++; labels();
+      var c0 = performance.now(); update(dt); renderer.setRenderTarget(null); renderer.render(scene, camera); drawn++; labels(); cpuAvg += (performance.now() - c0 - cpuAvg) * .05;
     }
     function intro() {
       resize(); var d = sysDist(), p = sysPitch(); userSys = false;
@@ -684,12 +691,12 @@
       cam.yaw = -.25; cam.pitch = p + .32; cam.dist = d * 1.9; cam.tgt.set(0, 0, 0); goalDist = d; fly = { t: 0, dur: 3.2, to: -1, from: new THREE.Vector3(), y0: cam.yaw, y1: .55, p0: cam.pitch, p1: p, d0: cam.dist, d1: d, user: false }; idleAt = performance.now() + 5000;
     }
     function setQuality(lv, byAuto) {
-      if (lv !== "high" && lv !== "low") return; if (!byAuto) { auto = false; scale = 1; } else scale = Math.max(scale, .8);
+      if (lv !== "high" && lv !== "low") return; if (!byAuto) { auto = false; adapt = lv === "low"; scale = 1; } else scale = Math.max(scale, .8);
       var was = q; level = lv; q = Q(); stars.geometry.setDrawRange(0, q.stars);
       planets.forEach(function (P) { P.mat.uniforms.uDetail.value = P.p.type === 1 ? q.detail * .35 : q.detail; });
       if (q.tex !== was.tex) planets.forEach(function (P) { var old = P.base; P.base = bakePlanet(P, q.tex, function (set) { if (P.base !== set) { freeSet(set); return; } if (!P.hi || !P.hi.S) useSet(P, set); freeSet(old); }); });
       if (q.sky !== was.sky) bakeSky();
-      resize(); warm = 0; slow = 0; msAvg = 16; if (hooks.quality) hooks.quality(level, !!byAuto); kick();
+      resize(); warm = 0; slow = 0; msAvg = 16; lastStep = performance.now(); if (hooks.quality) hooks.quality(level, !!byAuto); kick();
     }
 
     /* ---- build ---- */
@@ -704,6 +711,7 @@
       if (!alive) return; alive = false; cancelAnimationFrame(raf); raf = 0;
       offs.forEach(function (f) { try { f(); } catch (e) { } }); offs = []; if (io) io.disconnect(); if (ro) ro.disconnect();
       scene.traverse(function (ob) { if (ob.geometry) ob.geometry.dispose(); if (ob.material) ob.material.dispose(); });
+      planets.forEach(function (P) { [P.geoLo, P.geoHi, P.atmoLo, P.atmoHi].forEach(function (g) { if (g) g.dispose(); }); });
       bake.dispose(); rts.slice().forEach(function (rt) { rt.dispose(); }); rts = []; texs.forEach(function (t) { t.dispose(); }); texs = [];
       renderer.renderLists.dispose(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { }
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas); canvas.width = canvas.height = 1;
@@ -718,14 +726,14 @@
       zoom: function (f) { goalDist = clampDist(goalDist * f); if (fly) fly.d1 = goalDist; if (foc < 0) userSys = true; else userFoc = true; idleAt = performance.now() + 4000; kick(); },
       info: function () {
         var mem = renderer.info.memory;
-        return { mode: "3d", ready: ready, frames: frames, drawn: drawn, running: !!raf, hidden: hidden, visible: visible, ms: Math.round(msAvg * 10) / 10, fps: Math.round(1000 / Math.max(1, msAvg)), scale: Math.round(scale * 100) / 100, level: level, auto: auto,
+        return { mode: "3d", ready: ready, frames: frames, drawn: drawn, running: !!raf, hidden: hidden, visible: visible, ms: Math.round(msAvg * 10) / 10, cpu: Math.round(cpuAvg * 100) / 100, fps: Math.round(1000 / Math.max(1, msAvg)), scale: Math.round(scale * 100) / 100, level: level, auto: auto,
           pr: renderer.getPixelRatio(), focus: foc, sel: selT, flying: !!fly, pending: bake.pending(), textures: mem.textures, geometries: mem.geometries, programs: (renderer.info.programs || []).length, targets: rts.length, listeners: offs.length,
           cam: { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, x: camera.position.x, y: camera.position.y, z: camera.position.z }, tex: q.tex, focusTex: q.focus, stars: q.stars, size: [W, H],
           planets: planets.map(function (P) { return { x: P.pos.x, y: P.pos.y, z: P.pos.z, built: P.built, hi: !!(P.hi && P.hi.S), spin: P.mesh.rotation.y }; }) };
       },
       /* for the tests: draw one frame and read back the colours of a small box (CSS pixels from the stage's top left) */
       probe: function (x, y, w, h) {
-        if (!ready || !alive) return null; update(0); renderer.setRenderTarget(null); renderer.render(scene, camera);
+        if (!ready || !alive || lost) return null; update(0); renderer.setRenderTarget(null); renderer.render(scene, camera);
         var pr = renderer.getPixelRatio(), bw = Math.max(1, Math.round(w * pr)), bh = Math.max(1, Math.round(h * pr)), buf = new Uint8Array(bw * bh * 4), r = 0, g = 0, b = 0, mx = 0, n = bw * bh;
         gl.readPixels(Math.round(x * pr), Math.round((H - y - h) * pr), bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         for (var i = 0; i < n; i++) { var R = buf[i * 4], G = buf[i * 4 + 1], B = buf[i * 4 + 2]; r += R; g += G; b += B; var l = .3 * R + .59 * G + .11 * B; if (l > mx) mx = l; }
