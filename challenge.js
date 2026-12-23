@@ -1,4 +1,4 @@
-/* EduVerse · challenge.js: squad challenges. Needs server-changes/squad-challenges.sql (after squads.sql).
+/* EduVerse · challenge.js: squad challenges (the "Squad challenges" section of the Squads page). Needs server-changes/squad-challenges.sql (after squads.sql).
    A squad member starts a challenge: a subject and 5 to 12 flashcards. Everyone in the squad answers the same questions
    (typed) within a time window and the squad sees a friendly leaderboard. Answers are checked with EV.judge() (grade.js).
    Scores are worked out in the browser, so this is a game between friends; it never gives XP. */
@@ -6,7 +6,7 @@
   "use strict";
   var EV = window.EV, LV = window.EVLive; if (!EV || !LV || !LV.rpc || !EV.judge) return;
   var ST = EV.ST, esc = EV.esc, $ = EV.$;
-  var CH = { cur: undefined, err: '', busy: false, timer: 0, n: 8, hours: 24, ref: '' };
+  var CH = { cur: undefined, err: '', busy: false, timer: 0, again: 0, n: 8, hours: 24, ref: '' };
   var TIERS = ["", "Fresh Spawn", "Aura Farmer", "Main Character", "Final Boss"];
 
   function rpc(name, body) {
@@ -40,8 +40,11 @@
     box.innerHTML = '<div class="card stack"><h3>⚔️ Squad challenge</h3><p class="small muted">Loading…</p></div>';
     load(box);
   }
+  function stop() { clearInterval(CH.timer); clearTimeout(CH.again); CH.timer = 0; CH.again = 0; }
+  /* nothing keeps running once the student has left the Squads page */
+  window.addEventListener('hashchange', function () { setTimeout(function () { if (!EV.route || EV.route.name !== 'squad') stop(); }, 0); });
   function load(box) {
-    clearInterval(CH.timer);
+    stop();
     rpc('eduverse_challenge_current').then(function (r) { CH.cur = r || null; CH.err = ''; paint(box); }, function (e) { CH.cur = null; CH.err = e.setup ? 'setup' : (e.message || 'Could not load the challenge.'); paint(box); });
   }
   function paint(box) {
@@ -60,8 +63,9 @@
       if (!c.active) h += newForm();
     } else h += '<p class="small muted" style="margin:0">Pick a subject and send your squad the same flashcard questions. Everyone answers, and the squad sees who scored best.</p>' + newForm();
     box.innerHTML = h + '<div class="small" id="chMsg"></div></div>'; wire(box);
-    if (c && c.active) CH.timer = setInterval(function () { if (!box.isConnected || (EV.route && EV.route.name !== 'squad')) { clearInterval(CH.timer); return; } var el = $('#chLeft', box); if (el) el.textContent = left(c.ends_at); }, 30000);
-    if (c && c.active) setTimeout(function () { if (box.isConnected && !document.getElementById('chRoot')) rpc('eduverse_challenge_current').then(function (r) { if (r && CH.cur && r.id === CH.cur.id && JSON.stringify(r.scores) !== JSON.stringify(CH.cur.scores)) { CH.cur = r; paint(box); } }, function () { }); }, 25000);
+    stop();
+    if (c && c.active) CH.timer = setInterval(function () { if (!box.isConnected || (EV.route && EV.route.name !== 'squad')) { stop(); return; } var el = $('#chLeft', box); if (el) el.textContent = left(c.ends_at); }, 30000);
+    if (c && c.active) CH.again = setTimeout(function () { CH.again = 0; if (box.isConnected && !document.getElementById('chRoot')) rpc('eduverse_challenge_current').then(function (r) { if (r && CH.cur && r.id === CH.cur.id && JSON.stringify(r.scores) !== JSON.stringify(CH.cur.scores)) { CH.cur = r; paint(box); } }, function () { }); }, 25000);
   }
   function newForm() {
     var list = decks(); if (!CH.ref && list.length) { var rec = (ST.recent || []).map(function (r) { return EV.BYREF[r]; }).filter(Boolean).filter(function (o) { return list.indexOf(o) >= 0; })[0]; CH.ref = (rec || list[0]).ref; }
@@ -86,9 +90,9 @@
   }
 
   /* ----------------------------- taking the challenge ----------------------------- */
-  var CSS = 'body.chOpen #voiceAsk,body.chOpen #voiceFloat{display:none!important}#chRoot{position:fixed;inset:0;z-index:9990;background:#080c13;color:#eef1f6;display:flex;flex-direction:column;font-family:inherit}.chBar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.12);background:#0e1522}.chBar b{flex:1}.chBar button{font:inherit;font-size:.84rem;padding:7px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:transparent;color:inherit;cursor:pointer}' +
+  var CSS = 'body.chOpen #voiceAsk,body.chOpen #voiceFloat{display:none!important}#chRoot{position:fixed;inset:0;z-index:9990;background:#080c13;color:#eef1f6;display:flex;flex-direction:column;font-family:inherit}.chBar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.12);background:#0e1522}.chBar b{flex:1}.chBar button{font:inherit;font-size:.84rem;min-height:40px;padding:7px 15px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:transparent;color:inherit;cursor:pointer}' +
     '.chMain{flex:1;overflow:auto;padding:18px 16px 28px;display:flex;justify-content:center}.chIn{width:100%;max-width:720px}.chCard{background:#101826;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:18px}.chQ{font-size:1.3rem;line-height:1.45;margin:6px 0 12px}.chTp{font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:#f0b429;margin:0}' +
-    '.chIn textarea{width:100%;box-sizing:border-box;min-height:110px;font:inherit;padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0b111b;color:inherit;resize:vertical}.chIn .go{margin-top:10px;font:inherit;padding:10px 18px;border-radius:10px;border:0;background:#2de2c8;color:#06201c;font-weight:700;cursor:pointer}' +
+    '.chIn textarea{width:100%;box-sizing:border-box;min-height:110px;font:inherit;padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0b111b;color:inherit;resize:vertical}.chIn .go{margin-top:10px;font:inherit;min-height:44px;padding:10px 18px;border-radius:10px;border:0;background:#2de2c8;color:#06201c;font-weight:700;cursor:pointer}' +
     '.chHud{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.chHud span{font-size:.78rem;padding:4px 11px;border-radius:999px;background:#131d2e;border:1px solid rgba(255,255,255,.12)}.chHud b{color:#f0b429}.chBig{font-size:2.4rem;font-weight:800;margin:4px 0}' +
     '.chRev{display:grid;gap:8px;margin-top:12px}.chRev div{background:#101826;border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:9px 12px;font-size:.88rem;line-height:1.45}.chRev .g{border-color:#1f7a5e}.chRev .p{border-color:#8a6d12}.chRev .m{border-color:#8c2f3b}';
   var P = null;
