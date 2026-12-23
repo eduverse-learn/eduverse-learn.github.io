@@ -2,7 +2,9 @@
    A NEWLY CREATED account is greeted by a big welcome screen ("Welcome to EduVerse, <first name>!", Start the tour /
    Not now). After "Start the tour" comes a short guided walk:
      level → subjects → exam date → meet Knovo → one real flashcard → "your dashboard is ready",
-   then a light spotlight walk over the real dashboard (number boxes, Today's plan, the shortcuts row, Ask Knovo).
+   then a light spotlight walk over the real dashboard (the row of dashboard pages, number boxes, the Plan card,
+   the Continue shortcuts, the menu, Ask Knovo). Every stop exists on a computer and on a phone, and a stop whose
+   element is not on the page is skipped.
 
    WHEN IT OPENS BY ITSELF: only for a new account.
      A new account is marked on the device in localStorage "ev_tour_new" = the account's email, at the two places a new
@@ -336,7 +338,7 @@
     },
     subjects: function () {
       var ls = shownLevels();
-      return '<h2 id="evTourH" tabindex="-1">Pick your subjects</h2><p>Choose 1 to ' + MAX + ". Tap your most important subject first. Your dashboard and Today’s plan will use them straight away.</p>" +
+      return '<h2 id="evTourH" tabindex="-1">Pick your subjects</h2><p>Choose 1 to ' + MAX + ". Tap your most important subject first. Your dashboard and your plan will use them straight away.</p>" +
         '<label class="tourField" for="evTourQ">Find a subject<input id="evTourQ" type="search" autocomplete="off" placeholder="Type a name or a code, like Physics or 9709"></label>' +
         ls.map(function (l) {
           return '<p class="tourGridH" data-lh="' + esc(l.lk) + '">' + esc(l.name) + '</p><div class="tourGrid" role="group" aria-label="' + esc(l.name) + ' subjects" data-lg="' + esc(l.lk) + '">' + l.subjects.map(function (o) {
@@ -352,7 +354,7 @@
         '<label class="tourField" for="evTourDate">Exam date' + (n > 1 ? " (one date for all " + n + " subjects)" : "") + '<input type="date" id="evTourDate" min="' + today() + '" value="' + esc(d) + '"></label>' +
         '<p class="tourMsg" id="evTourDateMsg" role="status" aria-live="polite"></p>' +
         '<div class="tourRow"><button type="button" class="btn" id="evTourNoDate">I do not know yet</button></div>' +
-        (n ? "" : '<p class="tourNote" style="margin-top:12px">You have not picked a subject yet, so the date is saved for your countdown only. Add subjects on the Exam plan page for a day-by-day plan.</p>');
+        (n ? "" : '<p class="tourNote" style="margin-top:12px">You have not picked a subject yet, so the date is saved for your countdown only. Add subjects on the Plan page for a day-by-day plan.</p>');
     },
     knovo: function () {
       var C = (LV && LV.CREDIT_COSTS) || {}, line = "";
@@ -390,7 +392,7 @@
       if (t.card) bits.push("first flashcard done");
       return '<p class="tourHi" aria-hidden="true">🎉</p><h2 id="evTourH" tabindex="-1">Your dashboard is ready</h2>' +
         "<p>" + (bits.length ? esc(bits.join(" · ")) + ". " : "") + "Here are three good first steps. Choose one, or open your dashboard for a quick look around.</p>" +
-        '<div class="tourActs"><button type="button" class="tourAct" data-fin="plan"><span class="tourIc" aria-hidden="true">🎯</span><span><b>Today’s plan</b><span class="tourDs">About 20 minutes, picked for you</span></span><span class="tourGo" aria-hidden="true">→</span></button>' +
+        '<div class="tourActs"><button type="button" class="tourAct" data-fin="plan"><span class="tourIc" aria-hidden="true">🎯</span><span><b>My plan for today</b><span class="tourDs">About 20 minutes, picked for you</span></span><span class="tourGo" aria-hidden="true">→</span></button>' +
         (o ? '<button type="button" class="tourAct" data-fin="notes"><span class="tourIc" aria-hidden="true">📖</span><span><b>' + esc(o.s.name) + ' notes</b><span class="tourDs">Start with the first topic</span></span><span class="tourGo" aria-hidden="true">→</span></button>' : "") +
         '<button type="button" class="tourAct" data-fin="knovo"><span class="tourIc" aria-hidden="true">✦</span><span><b>Ask Knovo</b><span class="tourDs">Type any question about your syllabus</span></span><span class="tourGo" aria-hidden="true">→</span></button></div>';
     }
@@ -538,10 +540,20 @@
   /* ============================================================
      THE SPOTLIGHT WALK on the real dashboard
      ============================================================ */
+  /* the names of the categories that exist now, for the sentence about the menu ("Study, Knovo, Squads, Ranks and the Store") */
+  function menuNames() {
+    var cs = EV.nav && EV.nav.cats ? EV.nav.cats().filter(function (c) { return c.id !== "dashboard"; }).map(function (c) { return c.id === "store" ? "the Store" : c.t; }) : [];
+    if (!cs.length) return "Everything else";
+    return cs.length === 1 ? cs[0] : cs.slice(0, -1).join(", ") + " and " + cs[cs.length - 1];
+  }
   var STOPS = [
+    { find: function () { return $("#evSubnav"); }, t: "The pages of your dashboard",
+      d: function (el) { var n = el ? el.querySelectorAll("a.snTab").length : 0; return "Your dashboard has " + (n > 1 ? n + " pages" : "more pages") + ": your plan, your mistakes, exam technique, mocks and more. This row takes you to each one."; } },
     { find: function () { return $("#view .dashTop"); }, t: "Your numbers", d: "Your streak, today’s questions and the mistakes waiting for you. They only move when you really study." },
-    { find: function () { return $("#coachCard .card") || $("#coachCard"); }, t: "Today’s plan", d: "A short plan for today, built from your subjects. Each task ticks itself off when you do it." },
-    { find: function () { return $("#dlLinks"); }, t: "More places to study", d: "Shortcuts to study squads, duels with a friend, your class, revision kits, tests and formula sheets." },
+    { find: function () { return $("#coachCard .card") || $("#coachCard"); }, t: "Your plan", d: "A short plan for today, built from your subjects. Each task ticks itself off when you do it. “Open my plan” shows your exam countdown too." },
+    { find: function () { return $("#dlContinue"); }, t: "Carry on quickly", d: "Shortcuts to what you used last, and to anything that is waiting for you." },
+    { fixed: true, find: function () { var n = $("#nav"); if (visible(n)) return n; return $("#tabbar"); }, t: "The menu",
+      d: function (el) { return el && el.id === "nav" ? menuNames() + " are up here. Rest the mouse on a name with a small arrow to see its pages. The ☰ button shows everything at once." : menuNames() + " are down here. “More” opens the full menu with every page."; } },
     { fixed: true, find: function () { var d = $("#dock"); if (visible(d)) return d; return $('#tabbar a[data-n="knovo"]'); },
       t: "Ask Knovo", d: function (el) { return el && el.id === "dock" ? "Stuck on something? Press this on any page and type your question." : "Stuck on something? Open the Knovo tab and type your question."; } }
   ];

@@ -3,7 +3,9 @@
    student is signed in, so the last links were cut off and a mouse could not reach them (the row only scrolled by touch).
    This file: 1) makes the row tighter, in two steps, only when it does not fit; 2) if it still does not fit, shows small
    ‹ › buttons and soft faded edges; 3) lets the mouse wheel, a trackpad and a drag move the row sideways; 4) keeps the
-   link of the open page in view. Nothing here changes which links exist. */
+   link of the open page in view. Nothing here changes which links exist.
+   The links are now the eight categories (navmenu.js adds their drop-downs). While the student is using the row (the
+   mouse is on it, the keyboard focus is in it, or a drop-down is open) the row is never moved by itself. */
 (function () {
   "use strict";
   var nav = document.getElementById("nav"), bar = document.querySelector(".topbar .in");
@@ -54,6 +56,8 @@
     if (dx) { if (smooth && nav.scrollBy) nav.scrollBy({ left: dx, behavior: "smooth" }); else nav.scrollLeft += dx; }
     edges();
   }
+  /* the student is using the row right now: do not pull it back to the open page under their hand */
+  function busy() { try { return nav.matches(":hover") || nav.contains(document.activeElement) || !!document.querySelector(".nmPanel.show"); } catch (e) { return false; } }
   function step(dir) { var d = Math.max(140, Math.round(nav.clientWidth * 0.6)) * dir; if (nav.scrollBy) nav.scrollBy({ left: d, behavior: "smooth" }); else nav.scrollLeft += d; }
   L.addEventListener("click", function () { step(-1); }); R.addEventListener("click", function () { step(1); });
   nav.addEventListener("scroll", edges, { passive: true });
@@ -84,14 +88,14 @@
   var t = 0, sig = "";
   function soon() { clearTimeout(t); t = setTimeout(function () {
     var r = bar.querySelector(".tbR"), s = bar.clientWidth + "|" + (r ? r.offsetWidth : 0) + "|" + nav.children.length + "|" + (shown() ? 1 : 0);
-    if (s !== sig) { sig = s; fit(); } else { edges(); reveal(true); }
+    if (s !== sig) { sig = s; fit(); } else { edges(); if (!busy()) reveal(true); }
   }, 60); }
   window.addEventListener("resize", soon); window.addEventListener("hashchange", function () { setTimeout(soon, 30); });
   window.addEventListener("load", function () { sig = ""; soon(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { sig = ""; soon(); });
   var right = bar.querySelector(".tbR");
   if (right && window.MutationObserver) new MutationObserver(soon).observe(right, { childList: true, subtree: true, attributes: true, characterData: true });
-  if (window.MutationObserver) new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) if (ms[i].target !== nav) { setTimeout(function () { if (!drag) reveal(true); }, 0); return; } }).observe(nav, { subtree: true, attributes: true, attributeFilter: ["class"] });
+  if (window.MutationObserver) new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) if (ms[i].target !== nav) { setTimeout(function () { if (!drag && !busy()) reveal(true); }, 0); return; } }).observe(nav, { subtree: true, attributes: true, attributeFilter: ["class"] });
   fit(); soon();
   window.EVNavFit = { fit: function () { sig = ""; fit(); }, over: over };
 })();
