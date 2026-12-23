@@ -160,7 +160,12 @@
     var v = $('#view'); if (!v) return;
     var r = EV.route || {}, t = wanted(r), old = $('.evBack', v);
     document.body.classList.toggle('evHasBar', !!t);
-    if (!t) { if (old) old.remove(); return; }
+    if (!t) {
+      if (old) old.remove();
+      /* under the row of sub-pages a page's own small "← Back to my dashboard" link is not needed either */
+      try { if (EV.subnav && EV.subnav.family && EV.subnav.family(r) && EV.ST && EV.ST.profile) { var h0 = host(v); if (h0) [].forEach.call(h0.children, function (c) { if (c.tagName === 'A' && c.classList.contains('crumb')) c.hidden = true; }); } } catch (e) { }
+      return;
+    }
     var to = String(t.to || '#dashboard'), label = String(t.label || ''), sig = to + '|' + label, h = host(v);
     if (!h) { if (old) old.remove(); return; }
     if (old && old.parentNode === h && h.firstElementChild === old && old.getAttribute('data-sig') === sig) return;

@@ -33,6 +33,8 @@
     ".dlGoCard.hot{border-color:var(--goldline,#8a6d12);background:var(--goldsoft,rgba(240,180,41,.1))}" +
     ".dlGoCard .dot{position:absolute;top:-9px;right:12px;font-style:normal;font-size:.68rem;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--gold,#f0b429);color:#1a1300;white-space:nowrap}" +
     "@media(max-width:520px){.dlGo{grid-template-columns:minmax(0,1fr);gap:10px}.dlGoCard{min-height:64px}}" +
+    /* phones: the badges two to a row, so the Overview is not one long column */
+    "@media(max-width:560px){#view .badges[data-dl]{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#view .badges[data-dl] .badge{padding:12px 10px;min-width:0;overflow-wrap:anywhere}}" +
     /* the Plan card */
     ".dlPlanLink{color:inherit;text-decoration:none;display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;min-height:40px;border-radius:8px}.dlPlanLink:hover .dlPlanT{color:var(--gold,#f0b429)}.dlPlanLink:focus-visible{outline:2px solid var(--gold,#f0b429);outline-offset:3px}" +
     ".dlPlanSub{font-family:var(--body);font-size:.84rem;font-weight:600;letter-spacing:0;color:#a9b0b8}" +
@@ -41,6 +43,8 @@
     ".dlPlanSec{padding-top:8px}.dlPlanSec + .dlPlanSec{padding-top:34px}.dlPlanSec>#coachCard{padding-top:0!important}" +
     ".dlPlanH2{display:flex;align-items:baseline;gap:12px;margin:0 0 6px;font-size:clamp(1.3rem,3vw,1.7rem);font-weight:800;letter-spacing:-.02em}.dlPlanH2 .no{font:700 .78rem var(--mono);color:var(--gold,#f0b429);letter-spacing:.06em}" +
     ".dlPlanP{margin:0 0 14px;color:#a9b0b8;font-size:.92rem;line-height:1.55;max-width:70ch}" +
+    /* a finished exam task: crossed out and calmer, but still easy to read (the whole row used to be faded) */
+    ".dlPlanSec .plTask.done{opacity:1;border-color:rgba(94,227,154,.3)}.dlPlanSec .plTask.done .plTx b{text-decoration:line-through;color:#a9b0b8}.dlPlanSec .plTask.done .plTx span{color:#9aa2ab}" +
     ".badge.soon{opacity:1;filter:none;border-style:dashed;border-color:var(--tealline,#1f7a6e);background:var(--tealsoft,rgba(45,226,200,.07))}.badge.soon b{color:var(--ivory,#eceee8)!important}.badge.soon span{color:#b9c0c8!important}" +
     ".badge.soon .nw{color:var(--teal,#2de2c8)}" +
     ".dlMore{margin-top:4px}.dlMore>summary{cursor:pointer;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--rim2,rgba(255,255,255,.14));font-weight:700;font-size:.84rem;list-style:none}.dlMore>summary::-webkit-details-marker{display:none}" +
@@ -218,6 +222,10 @@
     var first = exam.querySelector(".card"); if (first && first.style && first.style.marginTop) first.style.marginTop = "0";
     /* two lists are called "Today" on this page: say which is which */
     [].forEach.call(exam.querySelectorAll("h3"), function (h) { if (/^📅\s*Today$/.test((h.textContent || "").trim())) h.textContent = "📅 Today for your exams"; });
+    /* each tick box says which task it ticks (for screen readers) */
+    [].forEach.call(exam.querySelectorAll("input[type=checkbox][data-tid]"), function (c) {
+      var row = c.closest(".plTask"), b = row && row.querySelector(".plTx b"); if (b && !c.getAttribute("aria-label")) c.setAttribute("aria-label", "Done: " + (b.textContent || "").replace(/\s+/g, " ").trim());
+    });
     /* inside the page the card's own heading is enough; its "My week" button is a page in the menu */
     var wk = today.querySelector("#coachWeek"); if (wk) wk.hidden = true;
     today.addEventListener("click", function (e) { if (e.target.closest("#coachKnovo")) askKnovo(); });
