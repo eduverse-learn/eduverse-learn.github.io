@@ -135,7 +135,7 @@
     ".snTab{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 13px;white-space:nowrap;text-decoration:none;color:#a9b0b8;font-weight:600;font-size:.86rem;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .2s,border-color .2s}" +
     ".snTab .no{font:700 .68rem var(--mono);color:#8b939c;letter-spacing:.04em}.snTab:hover{color:var(--ivory)}.snTab:focus-visible{outline:2px solid var(--gold);outline-offset:-3px;border-radius:10px}" +
     ".snTab.on{color:var(--ivory);border-bottom-color:var(--gold);font-weight:700}.snTab.on .no{color:var(--gold)}" +
-    "@media(max-width:700px){.snCat{display:none}.snTab{padding:0 11px}}" +
+    "@media(max-width:700px){.snCat{display:none}.snTab{padding:0 11px}}.snBar.snTight .snCat{display:none}" +
     "@media print{.snBar,#nmPanels{display:none!important}}" +
     /* phones and tablets: the bottom tab bar now starts under 821px, and holds seven tabs */
     ".tabbar button{font:inherit;border:0;background:transparent;cursor:pointer}" +
@@ -151,7 +151,9 @@
       /* on the Knovo page the calculator button used to drop onto the last tab (now More, the way to every page): it sits under the top bar there instead */
       "html body.inKnovo #calcFab{bottom:auto;top:calc(72px + env(safe-area-inset-top,0px))}" +
     "}" +
-    "@media(max-width:820px) and (min-width:721px){#voiceAsk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}#voiceBubble{bottom:calc(140px + env(safe-area-inset-bottom,0px))}}" +
+    /* the tab bar used to start at 720px: the floating things that other files lift above it there are lifted from 721 to 820px too */
+    "@media(max-width:820px) and (min-width:721px){body #voiceAsk,body #voiceTalk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}body #voiceBubble{bottom:calc(140px + env(safe-area-inset-bottom,0px))}" +
+      "body #frCard{bottom:calc(84px + env(safe-area-inset-bottom,0px))}body .hlChip{bottom:calc(82px + env(safe-area-inset-bottom,0px))}body .imFoot{bottom:calc(72px + env(safe-area-inset-bottom,0px))}body .tmSticky{bottom:calc(68px + env(safe-area-inset-bottom,0px))}}" +
     "@media(max-width:400px){.tabbar a,.tabbar button{font-size:.58rem;letter-spacing:-.02em}.tabbar a .i,.tabbar button .i{font-size:1.1rem}}" +
     "@media(prefers-reduced-motion:reduce){.nmPanel,.nmCaret,.nmRow .ar,.snTab{transition:none}}";
   function css() { if (document.getElementById("nmCss")) return; var s = document.createElement("style"); s.id = "nmCss"; s.textContent = CSS; document.head.appendChild(s); }
@@ -170,6 +172,7 @@
     if (sig === SIG) return false;
     SIG = sig; closeNow(false);
     if (nav) {
+      $$("a:not([data-cat])", nav).forEach(function (a) { a.hidden = true; });      /* the row holds the categories only */
       $$("a[data-cat]", nav).forEach(function (a) {
         var c = list.filter(function (x) { return x.id === a.getAttribute("data-cat"); })[0], car = $(".nmCaret", a);
         a.hidden = !c; if (!c) return;
@@ -283,7 +286,7 @@
     if (EV.closeBell) { try { EV.closeBell(); } catch (e) { } }
     OPEN = id; p.hidden = false; place(id); a.setAttribute("aria-expanded", "true");
     void p.offsetWidth; p.classList.add("show");
-    if (focus) { var rs = rowsOf(p), t = focus === "last" ? rs[rs.length - 1] : (rs.filter(function (r) { return r.classList.contains("on"); })[0] && focus === "cur" ? rs.filter(function (r) { return r.classList.contains("on"); })[0] : rs[0]); if (t) try { t.focus({ preventScroll: true }); } catch (e) { t.focus(); } }
+    if (focus) { var rs = rowsOf(p), t = focus === "last" ? rs[rs.length - 1] : rs[0]; if (t) try { t.focus({ preventScroll: true }); } catch (e) { t.focus(); } }
   }
   function closeNow(giveBack) {
     clearTimeout(openT); clearTimeout(closeT);
@@ -373,7 +376,7 @@
   function fullScreen() {
     var b = document.body, r = EV.route || {};
     if (EV.mockRunning || b.classList.contains("inMock") || b.classList.contains("duOpen")) return true;
-    if (document.getElementById("duRoot") || document.getElementById("chRoot") || document.getElementById("evTour") || document.getElementById("knovoLiveModal")) return true;
+    if (document.getElementById("duRoot") || document.getElementById("bsRoot") || document.getElementById("chRoot") || document.getElementById("evTour") || document.getElementById("knovoLiveModal")) return true;   /* a duel, a boss fight, a squad challenge, the tour, a Live Lesson */
     var tq = document.getElementById("tqRoot"); if (tq && !tq.hidden) return true;
     if (r.name === "kitmock" || r.name === "tplay" || r.name === "duelq" || r.name === "duelgo") return true;
     return false;
@@ -392,6 +395,13 @@
     var t = sn && $(".snTabs", sn); if (!t) return;
     var over = t.scrollWidth > t.clientWidth + 2, x = t.scrollLeft, max = t.scrollWidth - t.clientWidth;
     t.classList.toggle("snL", over && x > 2); t.classList.toggle("snR", over && x < max - 2);
+  }
+  /* when the tabs do not all fit, the category name in front of them gives up its place first */
+  function snFit() {
+    var t = sn && $(".snTabs", sn); if (!t || sn.hidden) return;
+    sn.classList.remove("snTight");
+    if (t.scrollWidth > t.clientWidth + 2) sn.classList.add("snTight");
+    snEdges();
   }
   function snReveal(smooth) {
     var t = sn && $(".snTabs", sn), a = t && $(".snTab.on", t); if (!t || !a) return;
@@ -440,7 +450,7 @@
     $$("a.snTab", sn).forEach(function (a) { var on = a.getAttribute("data-go") === w.sub; if (a.classList.contains("on") !== on) a.classList.toggle("on", on); if (on) { if (a.getAttribute("aria-current") !== "page") a.setAttribute("aria-current", "page"); } else if (a.hasAttribute("aria-current")) a.removeAttribute("aria-current"); });
     if (sn.hidden) sn.hidden = false;
     var was = snState.shown && !fresh; snState = { shown: true, cat: w.c.id, sub: w.sub };
-    if (moved) { snReveal(was); paintBadges(); }
+    if (moved) { if (fresh || !was) snFit(); snReveal(was); paintBadges(); }
   }
   var snT = 0;
   function snSoon() { if (snT) return; snT = setTimeout(function () { snT = 0; try { snPaint(); } catch (e) { } }, 0); }
@@ -459,7 +469,7 @@
     var tqWatch = function () { var tq = document.getElementById("tqRoot"); if (tq && !tq.__snWatch) { tq.__snWatch = 1; new MutationObserver(snSoon).observe(tq, { attributes: true, attributeFilter: ["hidden"] }); } };
     new MutationObserver(tqWatch).observe(document.body, { childList: true }); tqWatch();
   }
-  window.addEventListener("resize", function () { snEdges(); });
+  window.addEventListener("resize", function () { snFit(); snReveal(false); });
 
   /* ------------------------------------------------------------------ keeping everything in step ------------------------------------------------------------------ */
   function sync() { try { build(); mark(); snPaint(); } catch (e) { if (window.console) console.error(e); } }
@@ -478,7 +488,6 @@
     badge: function (route, fn) { BADGE[route] = fn; try { paintBadges(); } catch (e) { } }, badgeHTML: function (r) { return badgeHTML(r, BWORD[r]); },
     spare: function () { return SPARE.slice(); }
   };
-  if (EV.backnav && EV.backnav.overlay) { try { EV.backnav.overlay({ id: "navpanel", isOpen: function () { return false; }, close: function () { closeNow(false); } }); } catch (e) { } }
   /* if the first page was drawn before this file loaded */
   if (EV.route && EV.route.name) sync();
 })();

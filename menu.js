@@ -60,8 +60,9 @@ function navHTML(wideM){
     /* columns: the categories in order, short ones share a column so the panel stays low and wide */
     var blocks=cats.map(function(c){return {wt:c.subs.length+1.4,h:'<section class="nmCat'+(c.id===w.cat?' cur':'')+'" data-cat="'+c.id+'" aria-labelledby="dCatH-'+c.id+'"><h3 class="nmCatH" id="dCatH-'+c.id+'"><span aria-hidden="true">'+c.ic+'</span>'+esc(c.t)+'</h3><ul class="nmList" role="list">'+c.subs.map(function(s){return item(s,s.no);}).join('')+'</ul></section>'};});
     blocks.push({wt:more.length+1.4,h:'<section class="nmCat" data-cat="more" aria-labelledby="dCatH-more"><h3 class="nmCatH" id="dCatH-more"><span aria-hidden="true">＋</span>More</h3><ul class="nmList" role="list">'+moreItems()+'</ul></section>'});
-    var cap=Math.max.apply(null,blocks.map(function(b){return b.wt;}))+1,cols=[],cur=null,sum=0;
-    blocks.forEach(function(b){if(!cur||sum+b.wt>cap+.01){cur=[];cols.push(cur);sum=0;}cur.push(b.h);sum+=b.wt;});
+    /* as many columns as the panel has room for (4 on a small laptop, 5 or 6 on a wide screen), filled evenly */
+    var room=Math.max(3,Math.floor((Math.min(window.innerWidth-24,1240)-48)/186)),cap=Math.max.apply(null,blocks.map(function(b){return b.wt;}))+1,cols=[],guard=0;
+    do{var cur=null,sum=0;cols=[];blocks.forEach(function(b){if(!cur||sum+b.wt>cap+.01){cur=[];cols.push(cur);sum=0;}cur.push(b.h);sum+=b.wt;});cap+=1;}while(cols.length>room&&++guard<40);
     return '<nav class="nmNav cols" id="dNav" aria-label="All pages">'+cols.map(function(c){return '<div class="nmCol">'+c.join('')+'</div>';}).join('')+'</nav>'+quals;
   }
   return '<nav class="nmNav" id="dNav" aria-label="All pages">'+cats.map(function(c){
@@ -118,6 +119,7 @@ EV.closeDrawer=function(){
 $('#menuBtn').addEventListener('click',function(){if(drawerOpen())EV.closeDrawer();else EV.openDrawer();});
 $('#drawerScrim').addEventListener('click',EV.closeDrawer);
 if(mqWide.addEventListener)mqWide.addEventListener('change',function(){if(drawerOpen())EV.renderDrawer();});
+var rzT=0,rzW=window.innerWidth;window.addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){if(window.innerWidth===rzW)return;rzW=window.innerWidth;if(drawerOpen()&&isWide())EV.renderDrawer();},160);});   /* the columns follow the width */
 $('#drawer').addEventListener('change',function(e){var v=e.target.closest('[data-voicepick]');if(v&&EV.voice)EV.voice.setVoice(v.value);});
 $('#drawer').addEventListener('click',function(e){
   var g=e.target.closest('[data-dcat]');
