@@ -10,7 +10,7 @@ EV.fontStep=function(d){ST.font=d===0?1:Math.min(1.25,Math.max(.85,Math.round((S
 applyFont();
 
 /* ---------- side menu ---------- */
-var LINKS=[['📚','Choose qualification','#qualifications'],['📊','Dashboard','#dashboard'],['📅','Exam plan','#plan'],['📄','My week','#week'],['👥','Study squads','#squad'],['⚔️','1v1 duel','#duel'],['🎁','Invite friends','#invite'],['ƒ','Formula sheets','#formulas'],['🎯','Exam technique','#technique'],['✎','Mistakes','#mistakes'],['📒','Study area','#study'],['✦','Knovo','#knovo'],['⏱','Mock exam','#mock'],['🧪','Labs','#lab'],['🛍️','Store','#store'],['🏆','Ranks','#ranks'],['ℹ️','About','#about'],['🧭','Take the tour','#tour']];
+var LINKS=[['📚','Choose qualification','#qualifications'],['📊','Dashboard','#dashboard'],['📅','Exam plan','#plan'],['📄','My week','#week'],['👥','Study squads','#squad'],['⚔️','1v1 duel','#duel'],['🤝','Friends','#friends'],['🎁','Invite friends','#invite'],['ƒ','Formula sheets','#formulas'],['🎯','Exam technique','#technique'],['✎','Mistakes','#mistakes'],['📒','Study area','#study'],['✦','Knovo','#knovo'],['⏱','Mock exam','#mock'],['🧪','Labs','#lab'],['🛍️','Store','#store'],['🏆','Ranks','#ranks'],['ℹ️','About','#about'],['🧭','Take the tour','#tour']];
 EV.renderDrawer=function(){
   var p=ST.profile,favs=ST.favs.map(function(r){return EV.BYREF[r]}).filter(Boolean),rec=ST.recent.map(function(r){return EV.BYREF[r]}).filter(function(o){return o&&favs.indexOf(o)<0}).slice(0,4);
   var h='<div class="dHead"><button class="dClose" type="button" data-dclose aria-label="Close menu">✕</button></div>'+
