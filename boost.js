@@ -217,16 +217,23 @@ function taskRows(tasks, offset) {
       '<div class="plTx"><b>' + esc(t.ic) + " " + esc(t.t) + "</b><span>" + esc(t.d) + '</span></div><a class="btn sm' + (done ? "" : " teal") + '" href="' + esc(t.href) + '">' + (done ? "Open again" : "Go →") + "</a></div>";
   }).join("") + "</div>";
 }
+/* Add one exam date, or move it (the Exam plan page and the first-time tour both use this).
+   Returns "" when it is saved, or a plain reason why not. */
+EV.planSetExam = function (ref, date) {
+  if (!ref || !planSubjects().some(function (o) { return o.ref === ref; })) return "Choose a subject first.";
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !(daysBetween(EV.today(), date) >= 0)) return "Choose an exam date that is today or later.";
+  if (exams().length >= 8) return "You can plan up to 8 exams at once. Remove one first.";
+  ST.plan.exams = ST.plan.exams.filter(function (e) { return e.ref !== ref; });
+  ST.plan.exams.push({ ref: ref, date: date }); delete ST.plan.snap[ref]; save();
+  return "";
+};
 function wirePlan(el) {
   var root = el.firstChild || el;
   var add = $("#plAddBtn", el);
   if (add) add.addEventListener("click", function () {
     var ref = $("#plSubj").value, date = $("#plDate").value, msg = $("#plMsg");
-    if (!ref) { msg.textContent = "Choose a subject first."; return; }
-    if (!date || daysBetween(EV.today(), date) < 0) { msg.textContent = "Choose an exam date that is today or later."; return; }
-    if (exams().length >= 8) { msg.textContent = "You can plan up to 8 exams at once. Remove one first."; return; }
-    ST.plan.exams = ST.plan.exams.filter(function (e) { return e.ref !== ref; });
-    ST.plan.exams.push({ ref: ref, date: date }); delete ST.plan.snap[ref]; save();
+    var why = EV.planSetExam(ref, date);
+    if (why) { msg.textContent = why; return; }
     EV.toast("📅 Exam added. Your plan is ready."); EV.render();
   });
   root.addEventListener("click", function (e) {
