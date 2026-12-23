@@ -214,7 +214,7 @@
     var card = ""; try { card = EV.coach && EV.coach.card ? EV.coach.card() : ""; } catch (e) { card = ""; }
     if (!card) card = '<div class="empty" id="dlPlanNone"><b>Nothing is waiting for today</b><span>Open a subject and study a little. Tomorrow a short list is ready for you here.</span></div>';
     head.insertAdjacentHTML("afterend",
-      '<section class="dlPlanSec" id="dlPlanToday" aria-labelledby="dlPlanTodayH"><h2 class="dlPlanH2" id="dlPlanTodayH"><span class="no" aria-hidden="true">01</span>Today</h2><p class="dlPlanP">About 20 minutes, picked from your mistakes, your weakest flashcards and the subject you find hardest. Each task ticks itself off when you do it.</p>' + card + "</section>" +
+      '<section class="dlPlanSec" id="dlPlanToday" aria-labelledby="dlPlanTodayH"><h2 class="dlPlanH2" id="dlPlanTodayH"><span class="no" aria-hidden="true">01</span>Today</h2><p class="dlPlanP">A short list of up to about 20 minutes, picked from your mistakes, your weakest flashcards and the subject you find hardest. Each task ticks itself off when you do it.</p>' + card + "</section>" +
       '<section class="dlPlanSec" id="dlPlanExam" aria-labelledby="dlPlanExamH"><h2 class="dlPlanH2" id="dlPlanExamH"><span class="no" aria-hidden="true">02</span>Exam countdown plan</h2><p class="dlPlanP">Tell EduVerse when each exam is. You get a short list every day up to it. Miss a day and the plan adjusts by itself.</p></section>');
     var exam = page.querySelector("#dlPlanExam"), today = page.querySelector("#dlPlanToday");
     rest.forEach(function (x) { exam.appendChild(x); });
