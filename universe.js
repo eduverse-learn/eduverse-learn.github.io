@@ -139,9 +139,13 @@
   function runLater() {
     var t0 = performance.now();
     while (LQ.length && performance.now() - t0 < 2) { var f = LQ.shift(); try { f(); } catch (e) { if (window.console) console.error(e); } }
+    var d = performance.now() - t0, st = STEPS.spare || (STEPS.spare = { max: 0, n: 0, sum: 0 }); st.n++; st.sum += d; if (d > st.max) st.max = d;
     if (LQ.length) setTimeout(runLater, 6); else lqOn = false;
   }
   function forge() { return window.EVUniverse3D ? window.EVUniverse3D.forge : null; }
+  /* how long the page's own steps take (the longest of each kind, in milliseconds): the tests read these, and they cost nothing */
+  var STEPS = {}, TIMES = { open: 0, model: 0, ready: 0, at: 0 };
+  function timed(name, fn) { return function () { var t0 = performance.now(), r = fn.apply(this, arguments), d = performance.now() - t0, e = STEPS[name] || (STEPS[name] = { max: 0, n: 0, sum: 0 }); e.n++; e.sum += d; e.last = d; if (d > e.max) e.max = d; return r; }; }
 
   /* ------------------------------------------------------------ the regions of a planet (one per topic)
      The map is made by the forge: ids[v*W+u] = which topic owns that point (same layout as the 3D sphere's texture),
@@ -156,7 +160,7 @@
     if (!t.count) return 0; var m = clamp((t.mastery || 0) / 100, 0, 1);
     if (t.state === "early") return .16 + .14 * m;
     if (t.state === "red") return .05 + .1 * m;
-    if (t.state === "amber") return .36 + .28 * clamp((t.mastery - 40) / 30, 0, 1);
+    if (t.state === "amber") return .32 + .22 * clamp((t.mastery - 40) / 30, 0, 1);      /* patches of life: clearly less than a strong region */
     return .8 + .2 * clamp((t.mastery - 70) / 30, 0, 1);
   }
   function makePlanet(ref) {
@@ -214,8 +218,11 @@
   /* the picture the 3D planet reads: red = how alive, green = weak, blue = border, alpha = the chosen region */
   function fillData(p, sel) {
     p.sel = sel; if (!p.reg || !p.data) return;
-    var d = p.data, ids = p.reg.ids, ed = p.reg.edge, n = ids.length, L = p.lifeB, Wk = p.weakB;
-    for (var k = 0, o = 0; k < n; k++, o += 4) { var id = ids[k]; d[o] = L[id]; d[o + 1] = Wk[id]; d[o + 2] = ed[k]; d[o + 3] = id === sel ? 255 : 0; }
+    var d = p.data, ids = p.reg.ids, ed = p.reg.edge, n = ids.length, L = p.lifeB, Wk = p.weakB, k, o, id;
+    if (LITTLE && d.byteOffset % 4 === 0) {                  /* one write for each point instead of four */
+      var d32 = new Uint32Array(d.buffer, d.byteOffset, n), pk = new Uint32Array(Math.max(1, L.length)); for (k = 0; k < pk.length; k++) pk[k] = (L[k] | (Wk[k] << 8) | (k === sel ? 0xff000000 : 0)) >>> 0;
+      for (k = 0; k < n; k++) d32[k] = pk[ids[k]] | (ed[k] << 16);
+    } else for (k = 0, o = 0; k < n; k++, o += 4) { id = ids[k]; d[o] = L[id]; d[o + 1] = Wk[id]; d[o + 2] = ed[k]; d[o + 3] = id === sel ? 255 : 0; }
     p.dataVer++;
   }
   /* ask the forge for a planet's region map (only when the list of topics is new) */
@@ -238,6 +245,7 @@
   /* a planet's map or surface has arrived: draw its small pictures again, and tell the scene when the map changed */
   function repic(p) { var m = M; if (!m || m.gone) return -1; var i = m.planets.indexOf(p); if (i < 0) return -1; Array.prototype.forEach.call(m.el.querySelectorAll('canvas[data-pl="' + i + '"]'), function (c) { pic(c, p, +c.dataset.rot); }); return i; }
   function lookChanged(p) { var i = repic(p); if (i >= 0 && M.scene) M.scene.refresh(i); }
+  var LITTLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
   function tIndex(p, tid) { for (var i = 0; i < p.T.length; i++) if (p.T[i].id === tid) return i; return -1; }
 
   /* ------------------------------------------------------------ which subjects */
@@ -257,11 +265,13 @@
 
   /* ------------------------------------------------------------ pictures drawn without WebGL (planet buttons, the 2D version) */
   /* one lit ball: px wide canvas, turned by rot (radians), light from the upper left */
-  function disc(cv, p, rot, opt) {
+  function discJob(cv, p, rot, opt) {
     opt = opt || {}; var n = cv.width, g = cv.getContext("2d", { willReadFrequently: true }), alb = p.alb, reg = p.reg; if (!g || !alb || !reg) return false;
     var img = g.createImageData(n, n), d = img.data, L = p.lifeB, Wk = p.weakB, ring = p.ring, k = ring ? .46 : .94, R = n / 2 * k, c = n / 2;
     var cr = Math.cos(rot || 0), sr = Math.sin(rot || 0), ct = Math.cos(p.tilt * .6), stt = Math.sin(p.tilt * .6), lx = -.52, ly = .5, lz = .69, sel = opt.sel == null ? -1 : opt.sel, at = p.atmo, li = p.light;
-    for (var py = 0; py < n; py++) for (var px = 0; px < n; px++) {
+    var py = 0;
+    /* some rows of the picture: stops when the time is used up (false = more to do) */
+    function rows(ms) { var t0 = performance.now(); for (; py < n; py++) { if ((py & 3) === 0 && py && performance.now() - t0 > ms) return false; for (var px = 0; px < n; px++) {
       var x = (px + .5 - c) / R, y = -(py + .5 - c) / R, r2 = x * x + y * y; if (r2 > 1.0) continue;
       var z = Math.sqrt(1 - r2), ox = x * ct + y * stt, oy = -x * stt + y * ct, oz = z;             /* undo the tilt */
       var qx = ox * cr + oz * sr, qz = -ox * sr + oz * cr; ox = qx; oz = qz;                            /* undo the spin */
@@ -283,15 +293,19 @@
       if (opt.borders) { var e = reg.edge[ri] / 255; if (e > .45) { var bo = (e - .45) * (id === sel || sel < 0 ? .5 : .28) * (.4 + day); r += 150 * bo; gg += 200 * bo; b += 255 * bo; } if (id === sel) { r += 26; gg += 20; b += 2; } }
       var o = (py * n + px) * 4, a = clamp((1 - Math.sqrt(r2)) * R * 1.2, 0, 1);
       d[o] = r > 255 ? 255 : r; d[o + 1] = gg > 255 ? 255 : gg; d[o + 2] = b > 255 ? 255 : b; d[o + 3] = 255 * a;
-    }
+    } } return true; }
+    function end() {
     g.clearRect(0, 0, n, n);
     function arc(front) {
       if (!ring) return; g.save(); g.translate(c, c); g.rotate(-p.tilt * .6); g.scale(1, .28);
       for (var q = 0; q < 5; q++) { var rr = R * (ring.inner + (ring.outer - ring.inner) * (q + .5) / 5), cc = ring.pal[q % 2]; g.beginPath(); g.arc(0, 0, rr, front ? 0 : PI, front ? PI : TAU); g.lineWidth = Math.max(1, R * (ring.outer - ring.inner) / 5 * .82); g.strokeStyle = "rgba(" + Math.round(cc[0] * 255) + "," + Math.round(cc[1] * 255) + "," + Math.round(cc[2] * 255) + "," + (q === 2 ? .25 : .7) + ")"; g.stroke(); }
       g.restore();
     }
-    arc(false); var tmp = document.createElement("canvas"); tmp.width = tmp.height = n; tmp.getContext("2d", { willReadFrequently: true }).putImageData(img, 0, 0); g.drawImage(tmp, 0, 0); arc(true); return true;
+    arc(false); var tmp = document.createElement("canvas"); tmp.width = tmp.height = n; tmp.getContext("2d", { willReadFrequently: true }).putImageData(img, 0, 0); g.drawImage(tmp, 0, 0); arc(true);
+    }
+    return { rows: rows, end: end };
   }
+  function disc(cv, p, rot, opt) { var j = discJob(cv, p, rot, opt); if (!j) return false; j.rows(1e9); j.end(); return true; }
   /* A small planet picture on the page. Until the forge has made the planet a soft ball in its colours is shown. A finished
      picture is remembered, so drawing the page again costs nothing; a new one is drawn in a spare moment. */
   function rgb(c, k) { return "rgb(" + Math.round(clamp(c[0] * k, 0, 1) * 255) + "," + Math.round(clamp(c[1] * k, 0, 1) * 255) + "," + Math.round(clamp(c[2] * k, 0, 1) * 255) + ")"; }
@@ -302,9 +316,10 @@
     var hit = p.pics[key]; if (hit && hit.done) { put(hit.c); return; }
     if (hit) { hit.wait.push(cv); return; }                    /* being drawn already: this canvas is filled with the others */
     var job = p.pics[key] = { c: null, done: false, wait: [cv] }, ks = Object.keys(p.pics); if (ks.length > 6) delete p.pics[ks[0]];
-    later(function () {
-      if (p.pics[key] !== job) return; var c = document.createElement("canvas"); c.width = c.height = 88;
-      if (!disc(c, p, rot)) { delete p.pics[key]; return; } job.c = c; job.done = true;
+    var c = document.createElement("canvas"), dj = null; c.width = c.height = 88;
+    later(function step() {                                   /* a few rows in each spare moment */
+      if (p.pics[key] !== job) return; if (!dj) dj = discJob(c, p, rot); if (!dj) { delete p.pics[key]; return; }
+      if (!dj.rows(3)) { later(step); return; } dj.end(); job.c = c; job.done = true;
       job.wait.forEach(function (w) { if (w._want === key && w.isConnected) { cv = w; put(c); } }); job.wait = [];
     });
   }
@@ -373,7 +388,7 @@
       ".uv2P{position:absolute;left:0;top:0;border:0;background:none;padding:0;cursor:pointer;border-radius:50%}.uv2P canvas{display:block}.uv2P:focus-visible{outline:2px solid var(--gold);outline-offset:4px}" +
       ".uv2Big{position:absolute;touch-action:none;cursor:grab}.uv2Note{position:absolute;left:12px;bottom:76px;font-size:.74rem;color:#b9c0c8;max-width:min(60%,420px);text-shadow:0 1px 4px #000;margin:0}" +
       /* under the stage */
-      ".uvBelow{padding-block:30px 56px;display:grid;gap:34px}.uvBelow h2{font-size:clamp(1.4rem,2.6vw,1.9rem)}" +
+      ".uvBelow{padding-block:30px 56px;display:grid;gap:34px}.uvBelow>section{content-visibility:auto;contain-intrinsic-size:auto 420px}.uvStage{contain:layout style}.uvBelow h2{font-size:clamp(1.4rem,2.6vw,1.9rem)}" +
       ".uvKey{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;list-style:none;margin:14px 0 0;padding:0}" +
       ".uvKey li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:14px;border-radius:16px;border:1px solid var(--rim);background:var(--deck)}.uvKey i{grid-row:1 / span 2;width:38px;height:38px;border-radius:50%;display:block;border:1px solid rgba(255,255,255,.14)}" +
       ".uvKey b{font-size:.92rem;display:inline-flex;gap:6px;align-items:center}.uvKey span{font-size:.8rem;color:#b3bac2;grid-column:2}" +
@@ -461,10 +476,11 @@
   V.universe = function (el) {
     css(); if (M) teardown(M);
     el.innerHTML = shell();
+    TIMES.at = performance.now(); TIMES.model = TIMES.ready = 0;
     var m = M = { el: el, stage: el.querySelector("#uvStage"), host: el.querySelector("#uvHost"), labels: el.querySelector("#uvLabels"), panel: el.querySelector("#uvPanel"),
       off: [], gone: false, planets: [], refs: [], ready: false, focus: -1, sel: null, scene: null, mode: "", open: 0, plEls: [], mkEls: [], cmEl: null, hover: -1, timers: [], comet: { n: 0, list: [] }, tour: null, probing: false, want2d: null, extent: 8 };
     EV.cleanup = function () { teardown(m); };
-    wire(m); awayAt = 0;
+    wire(m); watchSizes(m); awayAt = 0;
     if (!EV.flashReady) { var go = function () { document.removeEventListener("ev-flash", go); setTimeout(function () { if (!m.gone && !m.started) start(m); }, 0); }; document.addEventListener("ev-flash", go); m.off.push(function () { document.removeEventListener("ev-flash", go); }); return; }
     start(m);
   };
@@ -486,11 +502,14 @@
     ps.forEach(function (p) { seen[p.name] = (seen[p.name] || 0) + 1; });
     ps.forEach(function (p) { p.label = seen[p.name] > 1 ? p.name + " (" + (p.o.lk === "olevel" ? "O Level" : p.o.lk === "alevel" ? "A Level" : p.o.lk === "alevel_edx" ? "IAL" : p.code) + ")" : p.name; });
     var cold = ps.filter(function (p) { return !p.warm; });
-    function finish() { ps.forEach(function (p) { if (p.warm !== 2) topicsOf(p); p.warm = 1; }); m.planets = ps; m.ready = true; m.focus = -1; m.sel = null; cometOf(m); badgeCheck(m); done(); }
+    function finish() { ps.forEach(function (p) { if (p.warm !== 2) topicsOf(p); p.warm = 1; }); m.planets = ps; m.ready = true; m.focus = -1; m.sel = null; cometOf(m); badgeCheck(m); TIMES.model = performance.now() - TIMES.at; done(); }
     if (!cold.length) { finish(); return; }
     var i = 0;
     function next() { if (m.gone) return; if (i >= cold.length) { finish(); return; } topicsOf(cold[i]); cold[i].warm = 2; i++; setTimeout(next, 0); }
-    setTimeout(function () { if (m.gone) return; var pr = EV.insights && EV.insights.prepare ? EV.insights.prepare(cold.map(function (p) { return p.ref; })) : Promise.resolve(); pr.then(function () { }, function () { }).then(function () { setTimeout(next, 0); }); }, 0);
+    /* the subjects' big notes are asked for one subject a turn (asking for all at once was a wait of its own), then read one subject a turn */
+    var k = 0, waits = [], nop = function () { };
+    function ask() { if (m.gone) return; if (k < cold.length) { try { if (EV.insights && EV.insights.prepare) waits.push(EV.insights.prepare([cold[k].ref]).then(nop, nop)); } catch (e) { } k++; setTimeout(ask, 0); return; } Promise.all(waits).then(function () { setTimeout(next, 0); }); }
+    setTimeout(ask, 0);
   }
   /* flashcards due another look: the student knew them (level 2 or more) and has not seen them for two weeks or more */
   function cometOf(m) {
@@ -538,7 +557,13 @@
   function head(eyebrow, title, sub, pct) {
     return '<div class="uvHd"><div><span class="eyebrow">' + eyebrow + '</span><h2 id="uvPT">' + title + '</h2><p class="uvSub">' + sub + '</p></div>' + (pct == null ? '' : ring(pct)) + '</div>';
   }
-  function paint(m) { paintTop(m); paintChips(m); paintLabels(m); paintPanel(m); belowSoon(m); }
+  /* the panel and the top row at once; the row of planets, the labels and the list under the map each in a spare moment of their own */
+  function paint(m) {
+    paintTop(m); paintPanel(m);
+    if (!m.chipQ) { m.chipQ = true; later(function () { m.chipQ = false; if (!m.gone) paintChips(m); }); }
+    if (!m.labQ) { m.labQ = true; later(function () { m.labQ = false; if (!m.gone) paintLabels(m); }); }
+    belowSoon(m);
+  }
   function belowSoon(m) { if (m.belowQ) return; m.belowQ = true; later(function () { m.belowQ = false; if (!m.gone) paintBelow(m); }); }
   function paintTop(m) {
     var p = m.planets[m.focus], b = q(m, "#uvBackB"), w = q(m, "#uvWhere"), u = state(), qb = q(m, "#uvQ"), h = q(m, "#uvHint");
@@ -562,7 +587,9 @@
     if (m.comet.n && !f) h += '<div class="uvCm" data-comet><span aria-hidden="true">☄</span> ' + m.comet.n + ' due</div>';
     m.labels.innerHTML = h;
     m.plEls = Array.prototype.slice.call(m.labels.querySelectorAll(".uvPl")); m.mkEls = Array.prototype.slice.call(m.labels.querySelectorAll(".uvMk")); m.cmEl = m.labels.querySelector(".uvCm"); if (m.cmEl) { m.cmEl._x = m.cmEl._y = -1e4; m.cmEl._o = -1; }
-    m.plEls.forEach(function (e) { e._w = 0; e._x = e._y = -1e4; }); m.mkEls.forEach(function (e) { e._w = 0; e._x = e._y = -1e4; e._o = -1; }); askMeasure(m);
+    /* how wide a label is, near enough, from its words: reading it from the page would make the browser lay the page out */
+    m.plEls.forEach(function (e, i) { var p = m.planets[i]; e._w = Math.max(44, Math.max(p.label.length * (sm ? 8.2 : 9.2), ((p.lit + "% lit").length + (p.weak.length ? 9 : 0)) * (sm ? 5.4 : 6.4)) + 20); e._x = e._y = -1e4; });
+    m.mkEls.forEach(function (e, i) { e._w = Math.min(sm ? 170 : 210, f.T[i].name.length * 6.5 + 46); e._x = e._y = -1e4; e._o = -1; });
   }
   function evidence(t) {
     var a = [];
@@ -657,10 +684,12 @@
 
   /* ---------- labels over the picture (called by the scene every frame) ---------- */
   function setPos(e, x, y) { if (Math.abs(e._x - x) > .25 || Math.abs(e._y - y) > .25) { e._x = x; e._y = y; e.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)"; } }
+  /* the same, for a label that is centred on x whatever its real width is */
+  function setPosC(e, x, y) { if (Math.abs(e._x - x) > .25 || Math.abs(e._y - y) > .25) { e._x = x; e._y = y; e.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0) translateX(-50%)"; } }
   function setOp(e, o) { o = Math.round(o * 20) / 20; if (e._o !== o) { e._o = o; e.style.opacity = o; } if (o <= 0 && e._x !== -9999) { e._x = e._y = -9999; e.style.transform = "translate3d(-9999px,0,0)"; } }
   function hitsSun(x0, y0, w, h, sun) { if (!sun || !sun.r) return false; var r = sun.r * 1.15 + 5, cx = clamp(sun.x, x0, x0 + w), cy = clamp(sun.y, y0, y0 + h), dx = sun.x - cx, dy = sun.y - cy; return dx * dx + dy * dy < r * r; }
   function place(m, P, Mk, W, H, sun, cm) {
-    if (m.gone || !m.box) return; var i, e, sm = narrow(), showPl = m.focus < 0, rt = W - (sm ? 0 : m.box.pw + 14), bot = H - (sm ? m.box.ph + 12 : 6), top = sm ? 104 : 56, used = [], ord = [], LH = 38;
+    if (m.gone || !m.box) return; m.lastP = P; m.lastSun = sun; var i, e, sm = narrow(), showPl = m.focus < 0, rt = W - (sm ? 0 : m.box.pw + 14), bot = H - (sm ? m.box.ph + 12 : 6), top = sm ? 104 : 56, used = [], ord = [], LH = 38;
     for (i = 0; i < m.plEls.length; i++) {
       e = m.plEls[i]; var a = P && P[i];
       if (!a || !a.on || a.behind || !showPl || !e._w || a.x < 6 || a.x > rt - 6 || a.y < top - 20 || a.y + a.r > bot - 24) { setOp(e, 0); continue; }
@@ -673,7 +702,7 @@
       var e1 = o1.e, a1 = o1.a, x0 = a1.x - e1._w / 2, y0 = a1.y + a1.r + 2;
       if (!free(x0, y0, e1._w)) { y0 = a1.y - a1.r - LH - 2; if (y0 < top - 20 || !free(x0, y0, e1._w)) { setOp(e1, 0); return; } }
       used.push([x0, y0, e1._w]);
-      setPos(e1, x0, y0); setOp(e1, a1.fade == null ? 1 : a1.fade); if (e1._hot !== (m.hover === o1.i)) { e1._hot = m.hover === o1.i; e1.classList.toggle("uvHot", e1._hot); }
+      setPosC(e1, a1.x, y0); setOp(e1, a1.fade == null ? 1 : a1.fade); if (e1._hot !== (m.hover === o1.i)) { e1._hot = m.hover === o1.i; e1.classList.toggle("uvHot", e1._hot); }
     });
     if (m.cmEl) { if (cm && showPl && cm.x > 8 && cm.x < rt - 90 && cm.y > top && cm.y < bot - 40 && free(cm.x + 10, cm.y - 16, 84)) { setPos(m.cmEl, cm.x + 10, cm.y - 16); setOp(m.cmEl, 1); } else setOp(m.cmEl, 0); }
     if (!m.mkEls.length) return;
@@ -696,14 +725,15 @@
   }
 
   /* ---------- moving around ---------- */
-  /* Sizes are read from the page once a frame at most, after the page was changed, never in the middle of changing it:
-     reading a size makes the browser lay the page out at once, and that was a large part of the waiting. */
-  function askMeasure(m) { if (m.mq || m.gone) return; m.mq = requestAnimationFrame(function () { m.mq = 0; if (!m.gone) measure(m); }); }
-  function measure(m) {
-    var st = m.stage, pn = m.panel; m.box = { W: st.clientWidth, H: st.clientHeight, pw: pn.offsetWidth, ph: pn.offsetHeight };
-    m.plEls.forEach(function (e) { if (!e._w) e._w = e.offsetWidth; }); m.mkEls.forEach(function (e) { if (!e._w) { var l = e.lastChild; e._w = l ? l.offsetWidth : 0; } });
-    inset(m);
+  /* The sizes of the map and of the panel come from a ResizeObserver: the browser hands them over after it has laid the
+     page out, so nothing here ever makes it lay the page out early (that was a large part of the waiting). Without
+     ResizeObserver they are read once a frame at most, after the page was changed. */
+  function watchSizes(m) {
+    if (!("ResizeObserver" in window)) { m.noRO = true; askMeasure(m); return; }
+    var ro = new ResizeObserver(function () { if (m.gone) return; measure(m); }); ro.observe(m.stage); ro.observe(m.panel); m.off.push(function () { ro.disconnect(); });
   }
+  function askMeasure(m) { if (!m.noRO || m.mq || m.gone) return; m.mq = requestAnimationFrame(function () { m.mq = 0; if (!m.gone) measure(m); }); }
+  function measure(m) { var st = m.stage, pn = m.panel; m.box = { W: st.clientWidth, H: st.clientHeight, pw: pn.offsetWidth, ph: pn.offsetHeight }; inset(m); }
   function inset(m) {
     if (!m.scene || !m.box) return; var bx = m.box, r = 0, b = 0, t = 0;
     if (narrow()) { b = Math.min(bx.ph + 8, bx.H * .5); t = 100; } else { r = bx.pw + 12; t = 50; b = 66; }
@@ -948,7 +978,7 @@
   function hooks(m) {
     return {
       progress: function (a, b) { if (!m.gone) making(m, a, b); },
-      ready: function () { if (m.gone) return; shownOnce = true; m.drawn = true; unveil(m); askMeasure(m); },
+      ready: function () { if (m.gone) return; shownOnce = true; m.drawn = true; if (!TIMES.ready) TIMES.ready = performance.now() - TIMES.at; unveil(m); inset(m); },
       surface: function (i) { var p = m.planets[i]; if (p && !m.gone) repic(p); },
       pick: function (i) { if (i >= 0 && i !== m.focus) { m.backTo = null; focus(m, i); } },
       pickTopic: function (i, ti) { var p = m.planets[i]; if (p && p.T[ti] && i === m.focus) selectTopic(m, p.T[ti].id, { turn: false, keep: true }); },
@@ -963,7 +993,7 @@
   }
   function to2D(m, why) {
     if (!m.ready) { m.want2d = why || ""; m.is2d = true; m.quality = "2d"; paintTop(m); return; }        /* the planets' numbers are still being read: it starts when they are in */
-    m.want2d = null; m.is2d = true; m.scene = mount2D(m, why); m.quality = "2d"; shownOnce = true; unveil(m); making(m, 0, 0); paintTop(m); paintPanel(m); belowSoon(m); askAll(m); if (m.focus >= 0) m.scene.focus(m.focus, true);
+    m.want2d = null; m.is2d = true; var F = forge(); if (F) F.resume(); m.scene = mount2D(m, why); m.quality = "2d"; shownOnce = true; unveil(m); making(m, 0, 0); paintTop(m); paintPanel(m); belowSoon(m); inset(m); askAll(m); if (m.focus >= 0) m.scene.focus(m.focus, true);
   }
   /* Start the picture. universe-3d.js holds the forge (both versions need it) and the 3D engine. The engine runs in its
      own worker where the browser can; three.js is only loaded on this page when it cannot. */
@@ -975,7 +1005,7 @@
       var sc = null, three = function () { var had = typeof window.THREE !== "undefined"; return EV.loadThree ? EV.loadThree().then(function () { if (!had) LOADS.three++; }) : Promise.reject(new Error("three")); };
       try { sc = window.EVUniverse3D.attach({ stage: m.stage, host: m.host, planets: m.ready ? m.planets : [], extent: m.extent, comet: m.comet, hooks: hooks(m), quality: u.q || "auto", reduced: reduced(), coarse: coarse(), loadThree: three }); } catch (e) { if (window.console) console.error(e); sc = null; }
       if (!sc) { to2D(m, "This device cannot draw 3D, so here is the 2D map. Everything else works the same."); return; }
-      m.scene = sc; m.quality = sc.quality(); paintTop(m); askMeasure(m);
+      m.scene = sc; m.quality = sc.quality(); paintTop(m); inset(m); askMeasure(m);
     }, function () { if (!m.gone) { shownOnce = true; to2D(m, "The picture could not be loaded. Your planets are listed below, and the picture will be back next time."); } });
   }
 
@@ -1202,6 +1232,8 @@
   /* the styles are added when the site starts, not when the page is first opened: adding a style sheet later makes the
      browser work out the whole site's layout again, which was a wait of its own */
   try { css(); } catch (e) { }
+  V.universe = timed("page", V.universe); topicsOf = timed("topics", topicsOf); fillData = timed("data", fillData); disc = timed("picture", disc); paintTop = timed("top", paintTop); paintChips = timed("chips", paintChips);
+  paintLabels = timed("labels", paintLabels); paintPanel = timed("panel", paintPanel); paintBelow = timed("below", paintBelow); place = timed("place", place); measure = timed("measure", measure); refresh = timed("refresh", refresh); modelToScene = timed("toScene", modelToScene); mount = timed("mount", mount);
 
   EV.universe = {
     open: function () { EV.go("universe"); },
@@ -1213,12 +1245,15 @@
       var s = M && M.scene ? M.scene.info() : null;
       return { open: !!M, ready: !!(M && M.ready), focus: M ? M.focus : -1, sel: M ? M.sel : null, is2d: !!(M && M.is2d), quality: M ? M.quality : "", listeners: M ? M.off.length : 0, scene: s, loads: { three: LOADS.three, scene: LOADS.scene }, dialog: !!DLG,
         canvases: document.querySelectorAll("canvas.uvGL").length, world: Object.keys(WORLD).length, queue: LQ.length, tour: !!(M && M.tour), comet: M ? M.comet.n : 0, name: sysName(), photo: M ? M.lastPhoto || null : null, timers: M ? M.timers.length : 0,
-        pics: M ? M.planets.filter(function (p) { return p.alb && p.reg; }).length : 0, stats: window.EVUniverse3D ? window.EVUniverse3D.stats() : null };
+        pics: M ? M.planets.filter(function (p) { return p.alb && p.reg; }).length : 0, spots: M && M.lastP ? M.lastP.map(function (a) { return { x: a.x, y: a.y, r: a.r, on: a.on, behind: !!a.behind }; }) : [], sun: M ? M.lastSun || null : null, times: { model: Math.round(TIMES.model), ready: Math.round(TIMES.ready) },
+        steps: (function () { var o = {}; Object.keys(STEPS).forEach(function (k) { var e = STEPS[k]; o[k] = { max: Math.round(e.max * 10) / 10, n: e.n, avg: Math.round(e.sum / Math.max(1, e.n) * 10) / 10 }; }); return o; })(), stats: window.EVUniverse3D ? window.EVUniverse3D.stats() : null };
     },
     /* for the tests: the colours of a small box of the picture (a promise), and a fresh report from the engine (a promise) */
     _probe: function (x, y, w, h) { return M && M.scene && M.scene.probe ? M.scene.probe(x, y, w, h) : Promise.resolve(null); },
     _sync: function () { return M && M.scene && M.scene.sync ? M.scene.sync().then(function () { return EV.universe.info(); }) : Promise.resolve(EV.universe.info()); },
     _focus: function (i, o) { if (M) focus(M, i, o); }, _select: function (tid) { if (M) selectTopic(M, tid, { keep: true }); }, _refresh: function () { return M ? refresh(M) : []; },
+    _stepsReset: function () { STEPS = {}; },
+    _lose: function () { if (M && M.scene && M.scene.lose) M.scene.lose(); },
     _letGo: function (ms) { if (ms != null) awayAt = Date.now() - ms; letGo(); }, _probeTarget: function () { var p = M && M.planets[M.focus], t = p && probeTarget(p); return t ? { id: t.t.id, name: t.t.name, state: t.t.state, n: t.cards.length } : null; }
   };
 })();

@@ -505,8 +505,8 @@
       " col+=mix(vec3(.9,.07,.015),vec3(1.,.72,.2),smoothstep(.7,1.,cr*pulse))*lv*(.5+.9*night)*1.35;",
       " col+=vec3(.42,.035,.012)*weak*(.5+.5*night)*(.16+.09*sin(uTime*1.25+det*6.));",
       /* aurora: two ovals round the poles, curtains that drift, strongest on the night side */
-      " float al=abs(vNo.y);float ov=exp(-pow((al-.86)/.055,2.));float cu=texture2D(tN,vec2(vUv.x*5.+uTime*.013,uTime*.021+al)).r;float cu2=texture2D(tN,vec2(vUv.x*13.-uTime*.02,.3+uTime*.016)).r;",
-      " col+=mix(vec3(.12,1.,.5),vec3(.55,.3,1.),smoothstep(.45,.75,cu2))*ov*smoothstep(.34,.7,cu*.7+cu2*.5)*uAurora*(.3+.9*night)*1.5;",
+      " float al=abs(vNo.y);float ov=exp(-pow((al-.9)/.032,2.));float cu=texture2D(tN,vec2(vUv.x*5.+uTime*.013,uTime*.021+al)).r;float cu2=texture2D(tN,vec2(vUv.x*13.-uTime*.02,.3+uTime*.016)).r;",
+      " col+=mix(vec3(.12,1.,.5),vec3(.55,.3,1.),smoothstep(.5,.8,cu2))*ov*smoothstep(.38,.7,cu)*(.35+.65*cu2)*uAurora*(.2+.9*night)*1.25;",
       " float fr=pow(1.-max(dot(N,V),0.),3.4);float air=uAir*(.3+.7*life);",
       " col=mix(col,uAtmo*(.3+.95*smoothstep(-.2,.5,nlg)),fr*.7*air*smoothstep(-.4,.2,nlg));",
       " col+=vec3(.9,.16,.06)*weak*fr*.55*(.7+.3*pulse);",
@@ -524,7 +524,7 @@
       " float s=smoothstep(-.32,.42,nl);float fwd=pow(max(dot(d,uSun),0.),5.);vec4 D=texture2D(tD,vUv);",
       " vec3 col=uAtmo*s*(1.+fwd*2.2)*uAir*(.3+.7*D.r);col=mix(col,col*vec3(1.,.5,.35),smoothstep(.3,-.2,nl)*.7);",
       " col+=vec3(1.,.2,.07)*D.g*(.5+.2*sin(uTime*1.4))*.9;",
-      " float la=abs(dot(n,uAxis));col+=mix(vec3(.1,1.,.5),vec3(.5,.3,1.),x)*smoothstep(.7,.92,la)*uAurora*(.55+.45*sin(uTime*1.1+la*30.+x*6.))*(1.-.6*s)*1.3;",
+      " float la=abs(dot(n,uAxis));col+=mix(vec3(.1,1.,.5),vec3(.5,.3,1.),x)*smoothstep(.8,.96,la)*uAurora*(.55+.45*sin(uTime*1.1+la*30.+x*6.))*(1.-.6*s)*.85;",
       " gl_FragColor=vec4(col,min(i,1.));}"
     ].join("\n");
 
@@ -601,8 +601,11 @@
     /* A computer that draws WebGL without a graphics card (a software renderer) gets no edge smoothing and a small
        picture. That has to be known before the real context is made, so a tiny one is asked first. */
     try { var pc = env.probeCanvas(), pg = pc && (pc.getContext("webgl2") || pc.getContext("webgl")); if (pg) { var dbg = pg.getExtension("WEBGL_debug_renderer_info"); soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(pg.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : pg.RENDERER) || "")); var lc = pg.getExtension("WEBGL_lose_context"); if (lc) lc.loseContext(); } } catch (e) { }
-    try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: !soft && !(coarse && dpr >= 2), alpha: false, stencil: false, powerPreference: "default" }); } catch (e) { return null; }
-    gl = renderer.getContext(); if (!gl) return null;
+    /* the context is asked for here, so that a device without WebGL is found out quietly (three.js would write an error) */
+    var attrs = { alpha: false, depth: true, stencil: false, antialias: !soft && !(coarse && dpr >= 2), premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: "default" };
+    try { gl = canvas.getContext("webgl2", attrs) || canvas.getContext("webgl", attrs) || canvas.getContext("experimental-webgl", attrs); } catch (e) { gl = null; }
+    if (!gl) return null;
+    try { renderer = new THREE.WebGLRenderer({ canvas: canvas, context: gl, antialias: attrs.antialias, alpha: false, stencil: false, powerPreference: "default" }); } catch (e) { return null; }
     var maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
     renderer.setClearColor(0x010207, 1);
     var BASE = lowMem ? 256 : 512, HI = lowMem ? 0 : 1024, SKYW = lowMem || coarse ? 512 : 1024;
@@ -1171,7 +1174,9 @@
         for (var i = 0; i < n; i++) { var R = buf[i * 4], G = buf[i * 4 + 1], B = buf[i * 4 + 2]; r += R; g += G; b += B; var l = .3 * R + .59 * G + .11 * B; if (l > mx) mx = l; }
         emit("probe", token, { r: r / n, g: g / n, b: b / n, max: mx, n: n });
       },
-      info: function (token) { infoUntil = performance.now() + 3000; sendInfo(token || 0); }
+      info: function (token) { infoUntil = performance.now() + 3000; sendInfo(token || 0); },
+      /* for the tests: the graphics card drops the picture */
+      lose: function () { try { var x = gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); } catch (e) { } }
     };
     function recv(m) {
       var t = m.t;
@@ -1314,7 +1319,7 @@
       model.forEach(pushPlan);
     }
     function bind(b) {
-      COUNT.attaches++; unbind(true);
+      COUNT.attaches++; unbind();
       stage = b.stage; host = b.host; hooks = b.hooks || {}; model = b.planets || []; extent = b.extent || 12; comet = b.comet || null; quality = b.quality; reduced = !!b.reduced; bound = true; visible = true;
       host.innerHTML = ""; host.appendChild(canvas);
       if ("IntersectionObserver" in window) { io = new IntersectionObserver(function (es) { visible = es[es.length - 1].isIntersecting; onVis(); }); io.observe(stage); }
@@ -1324,10 +1329,9 @@
       FORGE.resume(); if (booted || mode === "worker") bindNow();
     }
     /* leaving the page: everything is kept, nothing runs */
-    function unbind(quiet) {
+    function unbind() {
       if (!bound) return; bound = false; send({ t: "unbind" });
       offs.forEach(function (f) { try { f(); } catch (e) { } }); offs = []; if (io) io.disconnect(); if (ro) ro.disconnect(); io = ro = null;
-      if (!quiet) FORGE.pause();                              /* a planet that is half made waits; nothing is thrown away */
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
       Object.keys(cbs).forEach(function (k) { var f = cbs[k]; delete cbs[k]; try { f(null); } catch (e) { } });
       hooks = {}; stage = host = null; held = 0; mirror.ready = false;
@@ -1359,6 +1363,7 @@
       },
       sync: function () { return new Promise(function (ok) { cmd("info", token(function () { ok(view.info()); })); }); },
       probe: function (x, y, w, h) { return new Promise(function (ok) { cmd("probe", token(ok), x, y, w, h); }); },
+      lose: function () { cmd("lose"); },
       destroy: function () { unbind(); }
     };
     return { view: view, bind: bind, unbind: unbind, dispose: dispose, isLost: function () { return lostFlag; }, isDead: function () { return dead; }, isBound: function () { return bound; }, mode: function () { return mode; } };
