@@ -21,6 +21,8 @@
   function keep() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { } }
 
   var wokeAt = 0, coach = { on: false, ok: 0 }, coachDue = false;
+  /* the conversation: is Knovo speaking or thinking, which utterance woke it, the last spoken question and answer */
+  var speakingNow = false, saySeq = 0, sayT = 0, thinking = false, wokeIdx = -1, wokeDone = 0, quickT = 0, restartT = 0, startedAt = 0, lastQA = null, noRec = {}, noVoiceTold = {}, spokenNext = false, IDLE = 120000, deaf = -1;
   var capture = null; /* the Talk quiz takes every finished sentence while it is open */
   var rec = null, running = false, wantCommand = 0, muted = false, dict = false, clearAsk = 0, pending = null, QA = null, cmdTimer = 0, quietUntil = 0, fails = 0, lastSel = { t: '', at: 0 }, blocked = false;
 
@@ -55,7 +57,14 @@
     '@keyframes vPulse2{0%,100%{box-shadow:0 0 0 0 rgba(47,224,205,.6)}50%{box-shadow:0 0 0 8px rgba(47,224,205,0)}}' +
     '#voiceTalk button{border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);border-radius:999px;padding:6px 11px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer}#voiceTalk.muted [data-vt="mute"]{background:var(--teal);color:#04201d;border-color:var(--teal)}' +
     '#voiceTalk .where{margin-top:8px;font-size:.78rem;color:var(--dim)}#voiceTalk .last{margin-top:6px;font-size:.88rem;line-height:1.45;min-height:2.6em}#voiceTalk .last .h{display:block;color:var(--dim);font-size:.78rem}#voiceTalk .last b{color:var(--teal)}' +
-    'body.signedOut #voiceTalk{display:none!important}' +
+    '#voiceTalk .vtState{display:flex;align-items:center;gap:8px;margin-top:8px;padding:6px 6px 6px 10px;border-radius:12px;border:1px solid var(--rim2);font-size:.82rem;font-weight:700;color:var(--teal)}#voiceTalk .vtState #vtStateT{flex:1;min-width:0;line-height:1.35}' +
+    '#voiceTalk .vtState[data-s=speaking]{color:var(--gold);border-color:var(--goldline,rgba(240,180,41,.4))}#voiceTalk .vtState[data-s=thinking]{color:#c9b8ff;border-color:rgba(170,150,255,.4)}#voiceTalk .vtState[data-s=muted]{color:var(--bad)}' +
+    '#voiceTalk [data-vt="stop"]{min-height:36px;flex:none}#voiceTalk [data-vt="mute"],#voiceTalk [data-vt="end"]{min-height:36px;min-width:36px}' +
+    '.vtBars{display:inline-flex;align-items:center;gap:3px;height:18px;flex:none}.vtBars i{width:3px;height:6px;border-radius:2px;background:currentColor;animation:vtB 1.1s ease-in-out infinite}.vtBars i:nth-child(2){animation-delay:.15s}.vtBars i:nth-child(3){animation-delay:.3s}.vtBars i:nth-child(4){animation-delay:.45s}' +
+    '.vtState[data-s=speaking] .vtBars i{animation-duration:.55s}.vtState[data-s=thinking] .vtBars i{animation-duration:1.8s;height:4px}.vtState[data-s=muted] .vtBars i{animation:none}@keyframes vtB{50%{height:17px}}' +
+    '@media(prefers-reduced-motion:reduce){.vtBars i{animation:none;height:10px}}' +
+    '#voiceTalk [data-klang-chip]{margin-top:8px}#voiceTalk .vtNote{margin-top:8px;font-size:.8rem;line-height:1.45;color:var(--warn,#f0a429)}#voiceTalk .last{max-height:30vh;overflow:auto}' +
+    'body.signedOut #voiceTalk,body.tqOpen #voiceTalk{display:none!important}' +
     '@media(max-width:720px){#voiceTalk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}}' +
     '@media print{#voiceBtn,#voiceBubble,#voiceAsk,#voiceTalk{display:none!important}}';
   document.head.appendChild(css);
@@ -69,19 +78,39 @@
   function bubble(html, ms) { bub.innerHTML = html; bub.classList.add('show'); clearTimeout(bubT); if (ms !== 0) bubT = setTimeout(function () { bub.classList.remove('show'); }, ms || 4200); }
   /* "Knovo is with you": the small panel that stays while Knovo keeps listening, with a mute button */
   var talk = document.createElement('div'); talk.id = 'voiceTalk'; talk.setAttribute('role', 'status'); talk.setAttribute('aria-live', 'polite');
-  talk.innerHTML = '<div class="top"><span class="dot"></span><b id="vtTitle">Knovo is listening</b><button type="button" data-vt="mute">🔇 Mute</button><button type="button" data-vt="end" aria-label="End the conversation" title="End">✕</button></div><div class="where" id="vtWhere"></div><div class="last" id="vtLast"></div>';
+  talk.innerHTML = '<div class="top"><span class="dot"></span><b id="vtTitle">Knovo is listening</b><button type="button" data-vt="mute">🔇 Mute</button><button type="button" data-vt="end" aria-label="End the conversation" title="End">✕</button></div>' +
+    '<div class="vtState" id="vtState" data-s="listening"><span class="vtBars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="vtStateT">Listening. Just talk.</span><button type="button" data-vt="stop">⏹ Stop</button></div>' +
+    '<div data-klang-chip></div><div class="vtNote" id="vtNote" hidden></div><div class="where" id="vtWhere"></div><div class="last" id="vtLast" dir="auto"></div>';
   document.body.appendChild(talk);
+  var STATE_T = { listening: 'Listening. Just talk.', thinking: 'Thinking…', speaking: 'Speaking. Say “stop” to interrupt.', muted: 'Microphone off.' };
+  /* listening / thinking / speaking, at a glance */
+  function paintState() {
+    if (!talk.parentNode) return;
+    var st = muted ? 'muted' : speakingNow ? 'speaking' : thinking ? 'thinking' : 'listening';
+    var box = document.getElementById('vtState'); if (!box) return;
+    if (box.getAttribute('data-s') !== st) { box.setAttribute('data-s', st); document.getElementById('vtStateT').textContent = STATE_T[st]; }
+    var title = muted ? 'Knovo is muted' : dict ? '✍ Knovo is typing your notes' : st === 'speaking' ? 'Knovo is speaking' : st === 'thinking' ? 'Knovo is thinking' : 'Knovo is listening';
+    var tt = document.getElementById('vtTitle'); if (tt.textContent !== title) tt.textContent = title;
+    document.body.setAttribute('data-kvoice', wantCommand ? st : '');
+  }
+  function paintNote(t) { var n = document.getElementById('vtNote'); if (n) { n.textContent = t || ''; n.hidden = !t; } }
   function paintTalk(msg) {
     talk.classList.toggle('show', !!wantCommand); talk.classList.toggle('muted', muted);
-    document.getElementById('vtTitle').textContent = muted ? 'Knovo is muted' : dict ? '✍ Knovo is typing your notes' : 'Knovo is listening';
+    if (!wantCommand) { paintNote(''); document.body.setAttribute('data-kvoice', ''); }
     talk.querySelector('[data-vt="mute"]').textContent = muted ? '🎙 Unmute' : '🔇 Mute';
     document.getElementById('vtWhere').textContent = '📍 You are on ' + where();
     if (msg != null) document.getElementById('vtLast').innerHTML = msg;
+    paintState();
   }
   talk.addEventListener('click', function (e) {
     var b = e.target.closest('[data-vt]'); if (!b) return;
-    if (b.dataset.vt === 'end') { endCommand(); bubble('Knovo has stopped listening. Press <b>🎙</b> at the top of the screen' + (P.wake ? ', or say <b>“Hey Knovo”</b>,' : '') + ' to talk again.', 7000); return; }
-    muted = !muted; if (muted) { stop(); try { synth && synth.cancel(); } catch (x) { } } else { blocked = false; fails = 0; armIdle(); start(); }
+    if (b.dataset.vt === 'end') { hush(); askSeq++; endCommand(); bubble('Knovo has stopped listening. Press <b>🎙</b> at the top of the screen' + (P.wake ? ', or say <b>“Hey Knovo”</b>,' : '') + ' to talk again.', 7000); return; }
+    if (b.dataset.vt === 'stop') { /* stops what Knovo is doing; when it is only listening, ends the conversation */
+      if (speakingNow) { hush(); paintTalk('<b>Okay,</b> I stopped. I am listening.'); return; }
+      if (thinking) { askSeq++; thinking = false; paintTalk('<b>Okay,</b> I stopped. Ask me something else.'); return; }
+      endCommand(); bubble('Knovo has stopped listening. Press <b>🎙</b> to talk again.', 5000); return;
+    }
+    muted = !muted; if (muted) { stop(); hush(); } else { blocked = false; fails = 0; armIdle(); start(); }
     paintBtn(); paintTalk(muted ? 'The microphone is off. Press Unmute to talk again.' : 'I am listening again.');
   });
   function paintBtn() {
@@ -111,12 +140,73 @@
     if (words.length < 3 || hit / words.length < 0.6) return txt; /* mostly the student's own words: leave them alone */
     return keep.join(' ');
   }
-  function say(t, force, ask) {
+  /* ---------- the language Knovo is using (knovo-lang.js) ---------- */
+  function klang() { try { return EV.klang ? EV.klang() : 'en'; } catch (e) { return 'en'; } }
+  function voiceFor(info) {
+    var v = []; try { v = synth ? synth.getVoices() : []; } catch (e) { }
+    var tg = info.tag.toLowerCase().replace('_', '-');
+    function score(x) { var l = String(x.lang || '').toLowerCase().replace('_', '-'); return (l === tg ? 0 : 1) * 10 + (/natural|neural/i.test(x.name) ? 0 : /google/i.test(x.name) ? 1 : 2); }
+    for (var i = 0; i < info.voices.length; i++) {
+      var p = info.voices[i].toLowerCase().replace('_', '-');
+      var hit = v.filter(function (x) { var l = String(x.lang || '').toLowerCase().replace('_', '-'); return l === p || l.indexOf(p + '-') === 0; });
+      if (hit.length) return hit.sort(function (a, b) { return score(a) - score(b); })[0];
+    }
+    return null;
+  }
+  /* no voice on this device for the language: say so plainly, and the words stay on the screen */
+  function noVoice(info) {
+    var msg = info.code === 'rur' ? 'No device voice reads Roman Urdu, so I show my answers in writing.' : 'This device has no ' + info.name + ' voice, so I show my answers in writing.';
+    var more = info.code === 'rur' ? '' : ' You can add one in your device’s language or speech settings.';
+    if (wantCommand) paintNote(msg + more); else if (!noVoiceTold[info.code]) bubble(esc(msg + more), 8000);
+    if (!noVoiceTold[info.code]) { noVoiceTold[info.code] = 1; say(msg, false, true); }
+  }
+  function chunks(t) {
+    if (t.length <= 220) return [t];
+    var out = [], cur = '';
+    (t.match(/[^.!?।。！？؟]+[.!?।。！？؟]*\s*/g) || [t]).forEach(function (x) {
+      while (x.length > 220) { var cut = x.lastIndexOf(' ', 220); if (cut < 80) cut = 220; if (cur) { out.push(cur); cur = ''; } out.push(x.slice(0, cut)); x = x.slice(cut); }
+      if ((cur + x).length > 220 && cur) { out.push(cur); cur = ''; }
+      cur += x;
+    });
+    if (cur.trim()) out.push(cur);
+    return out;
+  }
+  function spokeDone(seq) {
+    if (seq !== saySeq || !speakingNow) return;
+    speakingNow = false; clearInterval(sayT); quietUntil = Date.now() + 300; spoke.at = Date.now();
+    if (wantCommand) armIdle();
+    paintState();
+  }
+  function hush() { saySeq++; speakingNow = false; clearInterval(sayT); quietUntil = 0; spoke.at = Date.now(); try { synth && synth.cancel(); } catch (e) { } paintState(); }
+  /* what: the words; force: even when speaking is off; ask: a question the typist must hear; lang: the words' language */
+  function say(t, force, ask, lang) {
     if (dict && !force && !ask) return; /* the typist writes in silence, except when it asks you something */
     if ((!P.speak && !force) || !synth || !t) return;
-    try { synth.cancel(); var u = new SpeechSynthesisUtterance(t), vc = pickVoice(); u.lang = 'en-GB'; if (vc) { try { u.voice = vc; u.lang = vc.lang; } catch (e) { } } u.rate = 1.03; quietUntil = Date.now() + Math.min(5000, 500 + t.length * 70);
-      var set = {}; norm(t).split(' ').forEach(function (w) { if (w) set[w] = 1; }); spoke = { set: set, at: Date.now() + Math.max(4000, t.length * 90) }; /* until it has finished speaking */
-      u.onend = u.onerror = function () { quietUntil = Date.now() + 300; spoke.at = Date.now(); }; synth.speak(u); setTimeout(function () { try { if (!synth.speaking && !synth.pending) quietUntil = Math.min(quietUntil, Date.now()); } catch (e) { } }, 450); } catch (e) { }
+    var info = lang && lang !== 'en' && EV.klangInfo ? EV.klangInfo(lang) : null, vc;
+    if (info) { vc = voiceFor(info); if (!vc) { noVoice(info); return false; } } else vc = pickVoice();
+    try {
+      synth.cancel();
+      var seq = ++saySeq, parts = chunks(String(t)), t0 = Date.now(), began = false;
+      quietUntil = Date.now() + Math.min(5000, 500 + t.length * 70);
+      var set = {}, said = norm(t); said.split(' ').forEach(function (w) { if (w) set[w] = 1; }); spoke = { set: set, joined: said.replace(/ /g, ''), words: said.split(' ').length, at: Date.now() + Math.max(4000, t.length * 90) }; /* until it has finished speaking */
+      speakingNow = true; clearInterval(sayT);
+      parts.forEach(function (part, i) {
+        var u = new SpeechSynthesisUtterance(part);
+        u.lang = info ? info.tag : 'en-GB';
+        if (vc) { try { u.voice = vc; u.lang = vc.lang; } catch (e) { } }
+        u.rate = info ? 1 : 1.03;
+        u.onstart = function () { began = true; };
+        if (i === parts.length - 1) u.onend = u.onerror = function () { spokeDone(seq); };
+        synth.speak(u);
+      });
+      /* some browsers never report the end: watch the speaker itself */
+      sayT = setInterval(function () {
+        var age = Date.now() - t0, busy = false; try { busy = synth.speaking || synth.pending; } catch (e) { }
+        if ((!busy && age > (began ? 400 : 700)) || age > 8000 + t.length * 120) { quietUntil = Math.min(quietUntil, Date.now()); spokeDone(seq); }
+      }, 250);
+      paintState();
+      return true;
+    } catch (e) { speakingNow = false; }
   }
   /* the question in a reply, said aloud: "Did you mean to delete the last line?" */
   function qSpeech(what) {
@@ -124,8 +214,8 @@
     var qs = (t.match(/[^.?!]*\?/g) || []).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 8 && x.length <= 170; });
     return qs.slice(-2).join(' ');
   }
-  function done(heard, what, speak, ask) { var h = '<span class="h">Heard: “' + esc(heard) + '”</span>' + what; if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h, pending ? 30000 : (what.length > 220 ? 12000 : 4200));
-    var sp = speak || '', isAsk = false; if (ask) { sp = ask; isAsk = true; } else if (!sp) { var q = qSpeech(what); if (q) { sp = q; isAsk = true; } } say(sp, false, isAsk); }
+  function done(heard, what, speak, ask, lang) { var h = '<span class="h">Heard: “' + esc(heard) + '”</span>' + what; if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h, pending ? 30000 : (what.length > 220 ? 12000 : 4200));
+    var sp = speak || '', isAsk = false; if (ask) { sp = ask; isAsk = true; } else if (!sp) { var q = qSpeech(what); if (q) { sp = q; isAsk = true; } } say(sp, false, isAsk, lang); }
   /* where the student is right now, in words: for Knovo, for the panel and for "where am I?" */
   var TABN = { overview: 'overview', notes: 'notes', library: 'practice', topics: 'topics', cards: 'flashcards', technique: 'exam technique', tools: 'study tools', classroom: 'classroom' };
   function where() {
@@ -169,6 +259,39 @@
     var w = WAKE.exec(n); if (w) return { i: w.index, l: w[0].length };
     w = WAKE_BARE.exec(n); if (w) return { i: 0, l: w[0].length };
     for (var k = 0; k < (P.wakes || []).length; k++) { var at = n.indexOf(' ' + P.wakes[k] + ' '); if (at >= 0) return { i: at, l: P.wakes[k].length + 2 }; }
+    return nearWake(n);
+  }
+  /* The same name said another way: after "hey", "hi", "okay" … any word that SOUNDS almost like "novo" counts
+     ("hey nuvo", "hi nevo", "okay knowvo", "hey no bow"). The sound must keep its v / b / w, and ordinary words
+     that happen to be close are left out. */
+  var EAR = /^(hey|hi|hay|heya|hiya|hello|hallo|ok|okay|yo|eh|ay|aye|oi|hei)$/;
+  var NOTNAME = /^(now|new|nav|nov|knob|nib|nab|nobody|no|nooo|nono|dove|move|love|wave|nerve|novice|november|anyway|never|navigate|devon|live|give|five|have|of|nova|navy)$/;
+  function sound(w) { return w.replace(/^kn/, 'n').replace(/know/, 'no').replace(/[cq]/g, 'k').replace(/ph|f|w|b/g, 'v').replace(/oh|oa|au|aw|oo|ou|u/g, 'o').replace(/h$/, ''); }
+  function near1(a, b) { /* at most one letter different, added or missing */
+    if (a === b) return true;
+    var x = a.length, y = b.length; if (Math.abs(x - y) > 1) return false;
+    var i = 0; while (i < x && i < y && a.charAt(i) === b.charAt(i)) i++;
+    return x === y ? a.slice(i + 1) === b.slice(i + 1) : x > y ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  }
+  function likeName(w) {
+    if (!w || NOTNAME.test(w)) return false;
+    var k = sound(w); if (k.indexOf('v') < 0 || k.length < 3 || k.length > 8) return false;
+    return near1(k, 'novo') || near1(k, 'kanovo');
+  }
+  function nearWake(n) {
+    var glued = /(^| )(?:hey|hi|a)(?:k)?n(?:o|u)v(?:o|a) /.exec(n); if (glued) return { i: glued.index, l: glued[0].length };
+    var re = /[^ ]+/g, words = [], m; while ((m = re.exec(n))) words.push({ w: m[0], i: m.index });
+    for (var i = 0; i + 1 < words.length; i++) {
+      if (!EAR.test(words[i].w)) continue;
+      var one = words[i + 1], two = words[i + 2];
+      var hit = likeName(one.w) ? one : two && one.w.length <= 3 && two.w.length <= 3 && !/^(of|we|be|if)$/.test(two.w) && likeName(one.w + two.w) ? two : null;
+      if (hit) { var end = hit.i + hit.w.length, at = Math.max(0, words[i].i - 1); return { i: at, l: end + 1 - at }; }
+    }
+    return null;
+  }
+  /* every guess the recogniser offers is checked, not only its first */
+  function heardWake(alts) {
+    for (var a = 0; a < alts.length; a++) { var n = ' ' + norm(alts[a]) + ' ', w = wakeIn(n); if (w) return { n: n, w: w, txt: alts[a], rest: n.slice(w.i + w.l).trim() }; }
     return null;
   }
   var SUBJ = [
@@ -945,7 +1068,7 @@
   var CARDW = /flash ?cards?|\bcards\b|revision cards?|memory cards?|quiz cards?/;
   var NOTEW = /\bnotes?\b|\bsummary\b|\bsummaries\b|study material|reading material|\btheory\b|\bcontent\b/;
   var PRACW = /practi[cs]e|worksheets?|questions?|exercises?|problems?|drills?|question bank|\blibrary\b/;
-  function run(raw, viaWake) {
+  function run(raw, viaWake, conv) {
     var heard = String(raw || '').trim(), tq = norm(heard), t = canon(polish(tq));
     if (!t) return false;
     /* a real question ("how does the heart pump blood round the body") must not be mistaken for "open …" just
@@ -953,6 +1076,26 @@
     var longQ = /^(what|whats|why|how|who|whom|whose|when|is|are|was|were|does|do|did|should|would|will|explain|define|describe|compare|discuss|evaluate|difference|differentiate between|tell me (about|why|how|what)|teach me|help me understand|i dont understand|i do not understand)\b/.test(tq.replace(/[’']/g, '')) && tq.split(' ').length >= 3 && !/\b(open|go to|take me|show me|bring up|navigate|start|launch|switch to|my|page \d|chapter \d|section \d|lesson \d|unit \d|topic \d)\b/.test(tq) && !/^(what|which) (page|chapter|section)\b/.test(tq) && !/^(how am i doing|how am i getting on|who is (first|top|winning|leading|ahead))\b/.test(tq);
     if (!ST.profile) { done(heard, 'Sign in first, then voice control works.', 'Please sign in first.'); return false; }
     var m;
+    /* "speak in Spanish", "reply in French", "speak English" */
+    if (!(dict && !viaWake) && EV.klangRequest) {
+      var lr = EV.klangRequest(heard);
+      if (lr) {
+        if (lr.say && !P.speak) set('speak', 1);
+        if (lr.content || (lr.about && wantCommand && lastQA && Date.now() - lastQA.at < 180000)) { EV.setKlang(lr.lang, { say: lr.say }); askAI(heard, heard, true); return true; }
+        var sw = EV.klangSwitch(lr); pending = null; thinking = false; askSeq++;
+        done(heard, sw.html, ''); say(sw.speak, false, false, sw.speakLang);
+        return true;
+      }
+    }
+    var kl = klang(), tb = tq.replace(/[’']/g, '');
+    /* "goodbye", "that's all", "stop": the conversation ends, whatever was offered just before */
+    if (wantCommand && !dict && (!pending || pending.more) && /^(?:(?:ok|okay) )?(?:thats all|that is all|goodbye|good bye|bye|bye bye|stop|stop now|end conversation)(?: (?:for now|knovo|novo|thanks|thank you))*$/.test(tb)) {
+      pending = null; var byeW = /bye|all/.test(tb); done(heard, byeW ? '<b>Goodbye.</b>' : '<b>Okay.</b>', byeW ? 'Goodbye.' : ''); setTimeout(endCommand, 600); return true; }
+    if (kl !== 'en' && wantCommand && !dict) {
+      if (ENDW[kl] && ENDW[kl].indexOf(tq) >= 0) { done(heard, '<b>Okay.</b>', ''); setTimeout(endCommand, 600); return true; }
+      /* in another language only clear English commands are taken as commands; everything else is for Knovo */
+      if (conv && (!pending || pending.more) && !ENCMD.test(t)) { askAI(heard, heard, false); return true; }
+    }
     if (pending && pending.buy && Date.now() - pending.at < 45000) {
       if (isYes(tq) || /^(add|add it|add that|add this|add (it|that|this) to (my|the) (basket|cart|bag|order)|put (it|that|this) in (my|the) (basket|cart|bag)|buy|buy it|buy that|buy this|i want it|i want that|i will take it|ill take it|take it|get it|get that|purchase|purchase it|order it|i will buy it|ill buy it|basket|into the basket)$/.test(t)) { var bi = pending.buy; pending = null; addToBasket(bi); done(heard, '🛒 <b>Added to your basket:</b> ' + esc(bi.t) + ' · ' + EV.money(bi.usd) + '. Checkout opens at launch; your basket is saved.', 'Added to your basket.'); return true; }
       if (isNo(tq) || /^(dont add it|do not add it|dont buy|too expensive|i will think about it|ill think about it|maybe)$/.test(t.replace(/[’']/g, ''))) { pending = null; done(heard, '<b>Okay.</b> Nothing was added.', ''); return true; }
@@ -1041,7 +1184,8 @@
     if (EV.wsIsOpen && EV.wsIsOpen() && (BACKW.test(t) || /^(close|shut|exit|quit|leave)( (it|this|the workspace|workspace|the work ?space|this workspace|the notes|my notes))?$/.test(t))) { closeTop(); done(heard, '<b>Workspace closed.</b> You are back on ' + esc(where()), ''); return true; }
     var ty = typist(t, heard, viaWake); if (ty !== null) return ty;
     if (/\b(sign|log) ?(me )?(out|off)\b|\blogout\b|\bsignout\b|\blogoff\b|\bsign off\b|\b(switch|change) (my )?(account|user)\b|\bleave my account\b/.test(t)) { done(heard, '<b>Signing you out…</b>', 'Signing you out.'); setTimeout(function () { EV.closeDrawer && EV.closeDrawer(); EV.closeWorkspace && EV.wsIsOpen && EV.wsIsOpen() && EV.closeWorkspace(); EV.signOut(); }, 500); return true; }
-    if (/^(mute|mute yourself|be quiet|stop talking|go to sleep|sleep|rest|take a break|that is all|thats all|that will be all|that would be all|nothing else|no more|im done|i am done|done|finished|im finished|thank you|thanks|thanks a lot|bye|bye bye|goodbye|good bye|see you|see you later|later|end|end it|end conversation|stop|stop now|dismiss|you can go|go away|leave me|enough)( knovo| novo)?$/.test(t) && wantCommand) { done(heard, '<b>Okay.</b>', ''); setTimeout(endCommand, 600); return true; }
+    if (wantCommand && (/^(mute|mute yourself|be quiet|stop talking|go to sleep|sleep|rest|take a break|that is all|thats all|that will be all|that would be all|nothing else|no more|im done|i am done|done|finished|im finished|thank you|thanks|thanks a lot|bye|bye bye|goodbye|good bye|see you|see you later|later|end|end it|end conversation|stop|stop now|dismiss|you can go|go away|leave me|enough)( knovo| novo)?$/.test(t))) {
+      var bye2 = /bye|all|see you/.test(tb); done(heard, bye2 ? '<b>Goodbye.</b>' : '<b>Okay.</b>', bye2 ? 'Goodbye.' : ''); setTimeout(endCommand, 600); return true; }
     if (BACKW.test(t)) { if (closeTop()) { done(heard, '<b>Closed.</b> You are back on ' + esc(where()), ''); return true; } history.back(); done(heard, '<b>Going back</b>', ''); return true; }
     if (/\b(scroll|page|move|go|slide|swipe|pan|roll)( the page| it| this)?( a (bit|little)| further| more)? (down|up|downwards?|upwards?|lower|higher)\b|^(down|up|lower|higher|further down|further up|keep going|keep scrolling|more|next bit|read on|carry on down)$|^(scroll|keep scrolling)$/.test(t) && !/\b(top|bottom)\b/.test(t)) { window.scrollBy({ top: (/\b(up|upwards?|higher)\b/.test(t) ? -1 : 1) * innerHeight * .8, behavior: 'smooth' }); done(heard, '<b>Scrolling</b>', ''); return true; }
     if (/\b(top|bottom)( of (the |this )?(page|screen|list))?$|\b(start|beginning|end) of (the |this )?(page|screen|list)$|^(all the way|right|scroll all the way) (up|down)$|^(to the |go to the |scroll to the |jump to the |back to the )(very )?(top|bottom|start|beginning|end)$/.test(t) && /top|bottom|start|beginning|end|all the way|right (up|down)/.test(t) && t.split(' ').length <= 7 && !/\b(writing|typing|notes|dictation|recording|mock|test|exam|lesson|bullets?|bold)\b/.test(t)) { window.scrollTo({ top: /bottom|\bend\b|down/.test(t) ? document.documentElement.scrollHeight : 0, behavior: 'smooth' }); done(heard, '<b>Moved</b>', ''); return true; }
@@ -1134,7 +1278,7 @@
     if ((m = /^(?:ask knovo|ask novo|ask the ai|ask the tutor|ask him|ask her|ask)\s+(.{3,})$/.exec(t)) || longQ || /^(what|whats|why|how|hows|who|whom|whose|when|where|wheres|which|explain|define|describe|state|name|list|outline|discuss|evaluate|compare|contrast|suggest|justify|identify|tell me|teach me|show me how|walk me through|help me (understand|with|solve)|solve|calculate|work out|find|convert|simplify|factori[sz]e|expand|differentiate|integrate|prove|derive|give me|can you|could you|would you|will you|can i|could i|should i|may i|is|are|was|were|does|do|did|has|have|will|would|should|i dont understand|i do not understand|im confused|i am confused|im stuck|i am stuck|i have a question|quick question|question|meaning of|difference between|example of|examples of|what about|how about|how come)\b.{6,}/.test(tq.replace(/[’']/g, ''))) {
       var q = m ? heard.replace(/^.*?\bask(?:\s+(?:knovo|novo|the ai|the tutor|him|her))?\s+/i, '') : heard, s2 = selection();
       var full = q.charAt(0).toUpperCase() + q.slice(1) + (s2 && /\b(this|that|it)\b/.test(t) ? ' (about: “' + s2.slice(0, 1200) + '”)' : '');
-      var hit = m || (s2 && /\b(this|that|it)\b/.test(t)) ? null : localAnswer(q); /* "ask Knovo ..." goes straight to Knovo */
+      var hit = m || kl !== 'en' || (conv && followUp(tq)) || (s2 && /\b(this|that|it)\b/.test(t)) ? null : localAnswer(q); /* "ask Knovo ..." goes straight to Knovo */
       if (hit) {
         pending = { q: full, at: Date.now(), more: 1 };
         done(heard, '<span class="h">' + (hit.loose ? 'Closest line in' : 'From') + ' your EduVerse ' + esc(hit.src) + (hit.sub ? ' · ' + esc(hit.sub) : '') + (hit.title ? ' · ' + esc(hit.title) : '') + ' · free</span><span class="vAns">' + hit.html + '</span>' + actions('Ask Knovo for more · 1 credit', 'Thanks'), plain(hit.html).replace(/[⁻⁺]/g, '').slice(0, 340));
@@ -1144,6 +1288,8 @@
       return true;
     }
     if (pending && pending.typist && Date.now() - pending.at < 45000) { done(heard, 'I did not catch that. <b>✍ Shall I be your typist?</b> Say <b>“yes”</b> or <b>“no”</b>.' + actions('Yes, be my typist', 'Not now'), ''); return false; }
+    /* in a conversation, a whole sentence that is not a command is a follow-up for Knovo */
+    if (conv && wantCommand && !dict && tq.split(' ').length >= 3) { askAI(heard, heard, false); return true; }
     done(heard, wantCommand ? 'No command in that. Say <b>“help”</b> to see what works.' : 'I did not find a command for that. Say <b>“Hey Knovo, help”</b> to see what works.', ''); return false;
   }
   /* Paid areas. Asking for something the account does not have opens the Store at the right place and offers the
@@ -1186,13 +1332,15 @@
   }
   function note(heard, what, ms) { var h = '<span class="h">Heard: “' + esc(heard) + '”</span>' + what; if (wantCommand) { bub.classList.remove('show'); paintTalk(h); } else bubble(h, ms || 45000); }
   function askAI(heard, full, explicit, about) {
-    var mine = ++askSeq; pending = null;
-    note(heard, '<b>One moment…</b>');
+    var mine = ++askSeq; pending = null; thinking = true;
+    note(heard, '<b>One moment…</b>'); paintState();
     vReady().then(function (v) {
       if (mine !== askSeq) return;
-      if (v && (v.unlimited || v.left > 0)) voiceAnswer(heard, full, mine, about); else creditAsk(heard, full, explicit, v, about);
+      if (v && (v.unlimited || v.left > 0)) voiceAnswer(heard, full, mine, about); else { thinking = false; paintState(); creditAsk(heard, full, explicit, v, about); }
     });
   }
+  /* "and why is that?" only makes sense with what was just asked: it is sent along */
+  function followUp(x) { return !!(lastQA && Date.now() - lastQA.at < 180000 && x.split(' ').length <= 10 && /^(and|but|so|also|then|why|how come|what about|how about|what else|another|give me (an|another))\b|\b(it|that|this|they|them|those|these)\b/.test(x)); }
   function creditAsk(heard, full, explicit, v, about) {
     var used = !!(v && !v.unlimited && v.left <= 0), L = LV(), wait = used && v.resetAt > Date.now() && L.fmtWait ? ' (back in ' + L.fmtWait(v.resetAt - Date.now()) + ')' : '';
     if (!P.confirm || (explicit && !used)) { sendAI(full); done(heard, '<b>Asking Knovo</b> ' + (about ? esc(about) + ' ' : '') + '(1 credit)', 'Let me think.'); return; }
@@ -1205,19 +1353,25 @@
     var L = LV(), w = ''; try { w = where(); } catch (e) { }
     var lvl = ST.profile && ST.profile.level ? ' Their level: ' + (/^o/i.test(String(ST.profile.level)) ? 'O Level / IGCSE' : 'A Level') + '.' : '';
     note(heard, '<b>Knovo is thinking…</b><span class="h">short voice answer · no credit</span>');
-    L.askKnovo({ mode: 'voice', timeout: 45000, system: 'Spoken question from EduVerse voice control.' + lvl + (w ? ' The student is on this EduVerse page right now: ' + w + '.' : ''), contents: [{ role: 'user', parts: [{ text: full }] }] }).then(function (r) {
+    var k = klang(), info = k !== 'en' && EV.klangInfo ? EV.klangInfo(k) : null, q = full;
+    if (wantCommand && followUp(norm(full))) q = ('Earlier I asked: "' + lastQA.q.slice(0, 300) + '". You answered: "' + lastQA.a.slice(0, 500) + '". My follow-up: ' + full).slice(0, 1500);
+    if (info) q = q.slice(0, 1500) + '\n\n(Please answer in ' + info.name + '.)';
+    L.askKnovo({ mode: 'voice', timeout: 45000, system: (info ? 'Answer only in ' + info.name + ', in short sentences, even where other rules ask for English. ' : '') + 'Spoken question from EduVerse voice control.' + lvl + (w ? ' The student is on this EduVerse page right now: ' + w + '.' : ''), contents: [{ role: 'user', parts: [{ text: q }] }] }).then(function (r) {
       if (mine !== askSeq) return;
+      thinking = false;
       var txt = speakable(r.text), v = r.voice;
-      pending = { q: full, at: Date.now(), more: 1 };
-      done(heard, '<span class="h">Knovo · ' + (v ? 'free voice answer · ' + (v.unlimited ? 'not counted for you' : v.left + ' of ' + v.size + ' left today') : '1 credit used') + '</span><span class="vAns">' + esc(txt) + '</span>' + actions('Full answer in chat · 1 credit', 'Thanks'), txt.slice(0, 600));
+      pending = { q: full, at: Date.now(), more: 1 }; lastQA = { q: full, a: txt, at: Date.now() };
+      done(heard, '<span class="h">Knovo · ' + (v ? 'free voice answer · ' + (v.unlimited ? 'not counted for you' : v.left + ' of ' + v.size + ' left today') : '1 credit used') + '</span><span class="vAns" dir="auto">' + esc(txt) + '</span>' + actions('Full answer in chat · 1 credit', 'Thanks'), txt.slice(0, 600), '', k);
+      paintState();
     }, function (e) {
       if (mine !== askSeq) return;
+      thinking = false; paintState();
       if (e && e.code === 'voicelimit') return creditAsk(heard, full, false, L.voice, about);
       if (e && e.code === 'limit') return done(heard, 'You have <b>no Knovo credits left</b> right now' + (e.msLeft && L.fmtWait ? ' (more in ' + L.fmtWait(e.msLeft) + ')' : '') + '.', 'You have no credits left right now.');
       done(heard, e && (e.code === 'auth' || e.code === 'banned') ? 'Please <b>sign in again</b>, then ask me once more.' : '<b>Knovo could not answer just now.</b> ' + (e && e.code === 'network' ? 'Check your internet connection.' : 'Please try again in a minute.') + ' Nothing was used.', 'Sorry, I could not answer just now.');
     });
   }
-  function sendAI(full) { if (!(EV.wsAsk && EV.wsAsk(full))) EV.askKnovo(full); }
+  function sendAI(full) { spokenNext = !!(wantCommand && P.speak); if (!(EV.wsAsk && EV.wsAsk(full))) EV.askKnovo(full); else spokenNext = false; }
   function actions(yes, no) { return '<span class="vAct"><button type="button" data-vq="yes">' + esc(yes) + '</button><button type="button" data-vq="no">' + esc(no) + '</button></span>'; }
   function creditsLeft() {
     var L = window.EVLive, u = L && L.lastUsage && L.lastUsage.credits;
@@ -1383,7 +1537,7 @@
     clearRes();
     var msg = back || '<b>Typist on.</b> I will write what you say and stay silent. Just speak, with “comma”, “full stop” or “capital A” where you need them. Then: “make it bold”, “make it a heading”, “delete that”, “change it to …”, “read it back”. Say <b>“help”</b> for everything, “stop writing” to end.';
     if (!wantCommand) beginCommand(false); else armIdle();
-    bub.classList.remove('show'); paintBtn(); paintTalk((heard ? '<span class="h">Heard: “' + esc(heard) + '”</span>' : '') + msg);
+    bub.classList.remove('show'); paintBtn(); paintTalk((heard ? '<span class="h">Heard: “' + esc(heard) + '”</span>' : '') + msg); syncLangSoon();
     return true;
   }
   function offerKey() { var w = ''; try { w = String((LV().user && LV().user() || {}).email || ''); } catch (e) { } var h = 0; for (var i = 0; i < w.length; i++) h = (h * 31 + w.charCodeAt(i)) | 0; return 'ev_typist_offer_' + (h >>> 0).toString(36); }
@@ -1487,59 +1641,161 @@
 
   /* ---------- listening ---------- */
   function shouldRun() { return !!(SR && P.on && ST.profile && !blocked && !muted && !EV.micBusy && document.visibilityState === 'visible' && (P.wake || wantCommand || coach.on || capture)); }
+  /* waiting for the name, the Talk quiz and the typist listen in the student's English; a conversation in another
+     language listens in that language */
+  function recLang() {
+    var k = klang();
+    if (k !== 'en' && wantCommand && !dict && !capture && !coach.on && !noRec[k] && EV.klangInfo) return EV.klangInfo(k).tag;
+    return accentLang();
+  }
+  function restartRec() {
+    var old = rec; rec = null; running = false; clearTimeout(restartT); restartT = 0;
+    if (old) { old.onend = old.onresult = old.onerror = old.onstart = null; try { (old.abort || old.stop).call(old); } catch (e) { } }
+    if (shouldRun()) restartT = setTimeout(function () { restartT = 0; start(); }, 150);
+  }
+  function syncLang() { if (rec && rec.lang !== recLang()) restartRec(); }
+  function talking() { return speakingNow || Date.now() < quietUntil; }
+  /* how much of a sentence is Knovo's own words coming back through the microphone */
+  function echoOf(x) {
+    var n = norm(x), w = n.split(' ').filter(Boolean), j = n.replace(/ /g, '');
+    if (!w.length) return { n: 0, hit: 1, whole: true };
+    var hit = w.filter(function (y) { return spoke.set && spoke.set[y]; }).length;
+    return { n: w.length, hit: hit / w.length, whole: !!(spoke.joined && j.length >= 4 && spoke.joined.indexOf(j) >= 0), words: w };
+  }
+  var STOPW = /^(?:(?:ok|okay|no|knovo|novo|hey|please)\s+)*(?:stop|stop it|stop talking|stop there|be quiet|quiet|wait|wait a (?:second|sec|minute|moment)|hold on|hang on|enough|thats enough|that is enough|pause|shush|shut up|excuse me)(?:\s+(?:knovo|novo|please|for a (?:second|moment)))*$/;
+  var OWNSTOP = { es: ['para', 'basta', 'espera', 'silencio'], fr: ['arrête', 'stop', 'attends'], de: ['stopp', 'halt', 'warte'], it: ['basta', 'fermati', 'aspetta'], pt: ['para', 'pare', 'espera', 'chega'], tr: ['dur', 'bekle'], ar: ['توقف', 'قف', 'انتظر'], ur: ['رکو', 'رک جاؤ', 'بس', 'ٹھہرو'], hi: ['रुको', 'बस', 'रुक जाओ'], zh: ['停', '等一下'], ru: ['стоп', 'подожди'], ja: ['止めて', 'ストップ'], ko: ['그만', '멈춰'], bn: ['থামো', 'থামুন'] };
+  var ENDW = { es: ['adiós', 'adios', 'hasta luego', 'eso es todo'], fr: ['au revoir', 'cest tout'], de: ['tschüss', 'auf wiedersehen', 'das ist alles'], it: ['arrivederci', 'ciao', 'è tutto'], pt: ['tchau', 'adeus', 'é tudo'], tr: ['güle güle', 'hoşça kal'], ar: ['مع السلامة', 'وداعا', 'وداعًا'], ur: ['خدا حافظ', 'اللہ حافظ'], hi: ['अलविदा', 'नमस्ते अलविदा'], zh: ['再见', '再見'], ru: ['пока', 'до свидания'], ja: ['さようなら', 'バイバイ'], ko: ['안녕', '잘 가'], bn: ['বিদায়', 'আল্লাহ হাফেজ'], nl: ['tot ziens', 'doei'], id: ['sampai jumpa', 'dadah'], ms: ['selamat tinggal', 'jumpa lagi'], sw: ['kwaheri'], fa: ['خداحافظ'] };
+  var ENCMD = /^(open|go to|go back|go home|take me|show me|bring me|start|sign (me )?out|log (me )?out|close|scroll|quiz me|test me|help$|stop|bye|goodbye|good bye|where am i|dont speak|do not speak|speak again|mute|thats all|that is all|thank you|thanks|back$|yes$|no$|more$)/;
+  /* The student talks while Knovo is talking. Returns '' (ignore), 'stop' (be quiet and keep listening) or 'take'
+     (be quiet and use what was said). Knovo's own words are never taken. */
+  function bargeIn(alts, final) {
+    var k = klang(), i;
+    for (i = 0; i < alts.length; i++) {
+      var e = echoOf(alts[i]), own = (e.words || []).filter(function (w) { return !(spoke.set && spoke.set[w]); }).join(' ');
+      if (own && (STOPW.test(own) || (OWNSTOP[k] && OWNSTOP[k].indexOf(own) >= 0))) return 'stop';
+      if (!(spoke.set && spoke.set.knovo) && wakeIn(' ' + norm(alts[i]) + ' ')) return 'take';
+    }
+    if (!final || !wantCommand || dict) return '';
+    var f = echoOf(alts[0]); if (f.whole) return '';
+    return (f.n >= 3 && f.hit < 0.25) || (f.n === 2 && f.hit === 0 && spoke.words <= 5) ? 'take' : '';
+  }
+  function ackYes() {
+    var k = klang(), own = k !== 'en' && EV.klangAck ? EV.klangAck() : '';
+    paintTalk('<span class="h">Yes, I am listening.</span>' + (own ? '<b dir="auto">' + esc(own) + '</b><br>' : '') + 'Just talk: no need to say “Hey Knovo” again. Say <b>“goodbye”</b> when you are done.');
+    if (own && say(own, false, false, k) !== false) return;
+    say('Yes, I’m listening.');
+  }
+  function onResults(ev) {
+    for (var i = ev.resultIndex; i < ev.results.length; i++) {
+      var r = ev.results[i], alts = [], a;
+      for (a = 0; a < (r.length || 1); a++) { var x = String((r[a] && r[a].transcript) || '').trim(); if (x) alts.push(x); }
+      var txt = alts[0] || ''; if (!txt) continue;
+      if (coach.on) { if (Date.now() >= quietUntil) coachHeard(r, txt); continue; } /* the "Say Hey Knovo" test takes what is heard */
+      if (capture) { if (Date.now() < quietUntil) continue; /* do not listen to our own spoken reply */ if (r.isFinal) { /* only strip Knovo's own words while it is still speaking or has just stopped: an answer that repeats words from the question is a real answer */ if (Date.now() - spoke.at < 1200) txt = unEcho(txt).trim(); if (txt) { try { capture.fn(txt); } catch (e) { } } } else if (capture.partial) { try { capture.partial(txt); } catch (e) { } } continue; }
+      if (deaf === i) { if (r.isFinal) deaf = -1; continue; } /* the rest of the "stop" that already worked */
+      if (talking()) {
+        var b = bargeIn(alts, r.isFinal); if (!b) continue;
+        var was = speakingNow; hush();
+        if (b === 'stop') { if (!r.isFinal) deaf = i; if (wantCommand) { armIdle(); paintTalk('<b>Okay.</b> I am listening.'); } else bubble('<b>Okay.</b>', 2000); continue; }
+        if (!was) quietUntil = 0;
+        if (r.isFinal) { alts = alts.map(function (y) { return unEcho(y).trim(); }).filter(Boolean); if (!alts.length) continue; txt = alts[0]; }
+      } else if (r.isFinal) {
+        /* it was only Knovo's own voice */
+        alts = alts.map(function (y) { return unEcho(y).trim(); }).filter(function (y) { if (!y) return false; if (Date.now() - spoke.at > 1500) return true; var e = echoOf(y); return !(e.whole && (e.n >= 2 || /[^\u0000-\u024F]{4}/.test(y)) && !isYes(norm(y)) && !isNo(norm(y))); });
+        if (!alts.length) continue;
+        txt = alts[0];
+      }
+      handle(r, i, alts, txt);
+    }
+  }
+  function handle(r, i, alts, txt) {
+    var hit = heardWake(alts);
+    if (!r.isFinal) {
+      if (!uttFirst) uttFirst = Date.now();
+      if (wantCommand) { paintTalk('<span class="h">Listening…</span>' + esc(txt)); return; }
+      if (!P.wake || !hit) return;
+      /* wake at once: if only the name was said, answer without waiting for the browser to finish */
+      wokeAt = Date.now(); wokeIdx = i; bubble('<span class="h">Listening…</span>' + esc(hit.txt), 6000);
+      clearTimeout(quickT);
+      if (!hit.rest) quickT = setTimeout(function () { if (!wantCommand && ST.profile && P.on) { wokeAt = 0; wokeDone = Date.now(); beginCommand(true); } }, 900);
+      return;
+    }
+    clearTimeout(quickT); wokeAt = 0; uttStart = uttFirst || Date.now(); uttFirst = 0;
+    var same = wokeIdx === i && Date.now() - wokeDone < 5000; wokeIdx = -1;
+    /* a Live Lesson is talking: only speech with the name in it is taken, never the lesson's own narration */
+    if (wantCommand && !hit && document.getElementById('knovoLiveModal')) return;
+    /* "remove this line" is sometimes written "alarm this line": if the first guess is not an instruction
+       but the second or third guess is one with the same ending, that one is taken */
+    if (wantCommand && !hit && alts.length > 1 && !cmdLike(txt)) { var tail = norm(txt).split(' ').slice(-2).join(' ');
+      for (var a2 = 1; a2 < alts.length; a2++) { var alt = alts[a2]; var wa = norm(alt).split(' '), wt = norm(txt).split(' '); if (alt && strictCmd(alt) && Math.abs(wa.length - wt.length) <= 1 && wt.length <= 6 && (wa[wa.length - 1] === wt[wt.length - 1] || wt.length <= 3)) { txt = alt; break; } } }
+    /* in a conversation every sentence is for Knovo: no wake word needed, and it stays open */
+    if (wantCommand) {
+      armIdle();
+      if (hit) { if (hit.rest) run(hit.rest, true, 1); else if (!same) { wokeDone = Date.now(); if (!tryResume()) ackYes(); } }
+      else if (norm(txt)) run(txt, false, 1);
+      else if (!tryResume()) paintTalk('Yes? Say a command.');
+      syncLang();
+      return;
+    }
+    if (!P.wake || !hit) return;
+    wokeDone = Date.now();
+    if (!hit.rest) { beginCommand(true); return; }
+    /* "Hey Knovo, …" in one breath: do it, and stay in the conversation */
+    var phr = hit.rest;
+    if (!/^(stop|goodbye|bye|turn off|switch off|stop listening)\b/.test(phr)) beginCommand(true, true);
+    run(phr, true, 1);
+    syncLang();
+    /* a timed mock or the Talk quiz that this started has the screen to itself */
+    setTimeout(function () { if (wantCommand && !dict && /\b(inMock|tqOpen)\b/.test(document.body.className)) endCommand(); }, 900);
+  }
   function build() {
-    rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
-    rec.lang = accentLang();
-    rec.onstart = function () { running = true; fails = 0; };
+    rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5;
+    rec.lang = recLang();
+    var me = rec;
+    rec.onstart = function () { running = true; deaf = -1; wokeIdx = -1; };
     rec.onerror = function (e) {
       var c = e && e.error;
       if (c === 'not-allowed' || c === 'service-not-allowed') { blocked = true; wantCommand = 0; paintBtn(); paintTalk(); bubble('The microphone is blocked for this site. Allow it in your browser (the 🔒 or camera icon in the address bar), then press 🎙 again.', 9000); }
       else if (c === 'audio-capture') { blocked = true; bubble('No microphone was found on this device.', 6000); }
-      else if (c !== 'no-speech' && c !== 'aborted') fails++;
+      else if (c === 'language-not-supported' && klang() !== 'en' && me.lang !== accentLang()) {
+        noRec[klang()] = 1; var nm = EV.klangInfo(klang()).name;
+        (wantCommand ? paintTalk : bubble)('This browser cannot listen in ' + esc(nm) + ', so I listen in English. Knovo still answers in ' + esc(nm) + '.');
+      }
+      else if (c !== 'no-speech' && c !== 'aborted') { fails++; if (fails === 3) (wantCommand ? paintTalk : bubble)('Your browser is having trouble hearing you. Check the internet connection; I will keep trying.'); }
     };
     rec.onend = function () { running = false;
       /* "Hey Knovo" was heard but the browser stopped before finishing the sentence: still wake up */
-      if (wokeAt && Date.now() - wokeAt < 4000 && !wantCommand && P.wake && !coach.on) { wokeAt = 0; beginCommand(true); return; }
-      if (shouldRun() && fails < 6) setTimeout(start, fails ? 1200 : 250); else if (!muted) { wantCommand = 0; paintBtn(); paintTalk(); } };
-    rec.onresult = function (ev) {
-      if (Date.now() < quietUntil) return; /* do not listen to our own spoken reply */
-      for (var i = ev.resultIndex; i < ev.results.length; i++) {
-        var r = ev.results[i], txt = String(r[0].transcript || '').trim(); if (!txt) continue;
-        if (coach.on) { coachHeard(r, txt); continue; } /* the "Say Hey Knovo" test takes what is heard */
-        if (capture) { if (r.isFinal) { /* only strip Knovo's own words while it is still speaking or has just stopped: an answer that repeats words from the question is a real answer */ if (Date.now() - spoke.at < 1200) txt = unEcho(txt).trim(); if (txt) { try { capture.fn(txt); } catch (e) { } } } else if (capture.partial) { try { capture.partial(txt); } catch (e) { } } continue; }
-        if (r.isFinal) { txt = unEcho(txt).trim(); if (!txt) continue; } /* it was only Knovo's own voice */
-        var n = ' ' + norm(txt) + ' ', w = wakeIn(n);
-        /* the recogniser's second or third guess may have the name right when its first guess does not */
-        if (!w && r.isFinal && !wantCommand) for (var a = 1; a < r.length && !w; a++) { var n2 = ' ' + norm(r[a].transcript || '') + ' ', w2 = wakeIn(n2); if (w2) { n = n2; w = w2; txt = String(r[a].transcript || ''); } }
-        if (!r.isFinal) { if (!uttFirst) uttFirst = Date.now(); if (wantCommand) paintTalk('<span class="h">Listening…</span>' + esc(txt)); else if (w) { wokeAt = Date.now(); bubble('<span class="h">Listening…</span>' + esc(txt), 6000); } continue; }
-        wokeAt = 0; uttStart = uttFirst || Date.now(); uttFirst = 0;
-        /* "remove this line" is sometimes written "alarm this line": if the first guess is not an instruction
-           but the second or third guess is one with the same ending, that one is taken */
-        if (wantCommand && !w && r.length > 1 && !cmdLike(txt)) { var tail = norm(txt).split(' ').slice(-2).join(' ');
-          for (var a2 = 1; a2 < r.length; a2++) { var alt = String(r[a2].transcript || '').trim(); var wa = norm(alt).split(' '), wt = norm(txt).split(' '); if (alt && strictCmd(alt) && Math.abs(wa.length - wt.length) <= 1 && wt.length <= 6 && (wa[wa.length - 1] === wt[wt.length - 1] || wt.length <= 3)) { txt = alt; n = ' ' + norm(alt) + ' '; break; } } }
-        /* in a conversation every sentence is for Knovo: no wake word needed, and it stays open */
-        if (wantCommand) { var cmd = w ? n.slice(w.i + w.l) : txt; armIdle(); if (norm(cmd)) run(w ? cmd : txt, !!w); else if (!tryResume()) paintTalk('Yes? Say a command.'); continue; }
-        if (!P.wake || !w) continue;
-        var rest = n.slice(w.i + w.l).trim();
-        if (rest) run(rest, true); else beginCommand(true);
-      }
-    };
+      if (wokeAt && Date.now() - wokeAt < 4000 && !wantCommand && P.wake && !coach.on) { clearTimeout(quickT); wokeAt = 0; wokeDone = Date.now(); beginCommand(true); }
+      if (Date.now() - startedAt > 6000) fails = 0; /* it had been working: this is not a run of failures */
+      if (shouldRun()) { if (rec && rec.lang !== recLang()) rec = null; clearTimeout(restartT); restartT = setTimeout(function () { restartT = 0; start(); }, fails ? Math.min(10000, 600 * Math.pow(2, Math.min(fails, 6) - 1)) : 120); }
+      else if (!muted) { wantCommand = 0; paintBtn(); paintTalk(); } };
+    rec.onresult = function (ev) { if (ev.results.length) fails = 0; onResults(ev); };
   }
-  function start() { if (!shouldRun() || running) return; if (!rec) build(); try { rec.start(); } catch (e) { } }
-  function stop() { if (rec && running) { try { rec.stop(); } catch (e) { } } }
+  function start() { if (!shouldRun() || running) return; if (!rec) build(); startedAt = Date.now(); try { rec.start(); } catch (e) { } }
+  function stop() { clearTimeout(restartT); restartT = 0; if (rec && running) { try { rec.stop(); } catch (e) { } } }
+  /* the browser stops listening by itself from time to time, sometimes without saying so */
+  setInterval(function () {
+    if (!shouldRun() || running || restartT || Date.now() - startedAt < 3000) return;
+    if (rec && Date.now() - startedAt > 30000) restartRec(); else start(); /* (a permission question can keep a start waiting) */
+  }, 2500);
   /* A conversation: starts with "Hey Knovo" or the 🎙 button and stays open (panel with Mute) until the student
      ends it or nothing is said for two minutes. */
-  var IDLE = 120000;
-  function armIdle() { clearTimeout(cmdTimer); cmdTimer = setTimeout(function () { if (dict) { armIdle(); return; } if (wantCommand && !muted) { endCommand(); bubble('Knovo is resting. ' + (P.wake ? 'Say <b>“Hey Knovo”</b>' : 'Press 🎙') + ' when you need it.', 5000); } }, IDLE); }
-  function beginCommand(fromWake) {
-    if (tryResume()) return;
+  function armIdle() { clearTimeout(cmdTimer); cmdTimer = setTimeout(function () { if (dict || speakingNow || thinking) { armIdle(); return; } if (wantCommand && !muted) { endCommand(); bubble('Knovo is resting. ' + (P.wake ? 'Say <b>“Hey Knovo”</b>' : 'Press 🎙') + ' when you need it.', 5000); } }, IDLE); }
+  /* quiet: a command follows straight away, so no "Yes" is said first */
+  function beginCommand(fromWake, quiet) {
+    if (!quiet && tryResume()) return;
     wantCommand = 1; muted = false; paintBtn(); bub.classList.remove('show');
-    paintTalk('<span class="h">' + (fromWake ? 'Yes?' : 'I am listening.') + '</span>Say what you need, for example <b>“take me to the Store”</b>. No need to say “Hey Knovo” again.');
-    if (fromWake) say('Yes?');
-    armIdle(); start();
+    if (fromWake && !quiet) ackYes();
+    else {
+      paintTalk('<span class="h">I am listening.</span>Say what you need, or ask a question, for example <b>“what is osmosis”</b>. No need to say “Hey Knovo” again.' + (MOBILE ? '<span class="h">On a phone, stay on this page while you talk.</span>' : ''));
+      if (!quiet) say('I’m listening.');
+    }
+    armIdle(); start(); syncLangSoon();
   }
-  function endCommand() { noteRes('closed'); wantCommand = 0; muted = false; dict = false; dictKind = 'p'; capsMode = false; longMode = false; breakNext = false; planSlot = 0; oneLi = false; clearTimeout(cmdTimer); paintBtn(); paintTalk(); if (shouldRun()) start(); else stop(); }
-  function set(k, v) { P[k] = v ? 1 : 0; if (k === 'on' && v) { P.asked = 1; blocked = false; fails = 0; } keep(); paintBtn(); if (shouldRun()) start(); else stop(); var a = document.getElementById('voiceAsk'); if (a && (k === 'on')) a.remove(); }
+  /* the language of the listening changes once the sentence being heard is over */
+  function syncLangSoon() { setTimeout(function () { if (!uttFirst) syncLang(); }, 60); }
+  function endCommand() { noteRes('closed'); wantCommand = 0; muted = false; dict = false; dictKind = 'p'; capsMode = false; longMode = false; breakNext = false; planSlot = 0; oneLi = false; thinking = false; lastQA = null; spokenNext = false; clearTimeout(cmdTimer); if (pending && pending.more) pending = null; paintBtn(); paintTalk(); syncLang(); if (shouldRun()) start(); else stop(); }
+  function set(k, v) { P[k] = v ? 1 : 0; if (k === 'on' && v) { P.asked = 1; blocked = false; fails = 0; } if ((k === 'speak' && !v) || (k === 'on' && !v)) hush(); keep(); paintBtn(); if (shouldRun()) start(); else stop(); var a = document.getElementById('voiceAsk'); if (a && (k === 'on')) a.remove(); }
 
   /* first-time card: only after sign-in, only once */
   function ask() {
@@ -1596,8 +1852,10 @@
      the recogniser expects the speaker's accent. "Auto" uses the device's English, and South Asian English for
      devices set to a South Asian time zone, where most EduVerse students are. */
   var ACCENTS = [['', 'Automatic'], ['en-IN', 'South Asian (Pakistan, India, Bangladesh, Sri Lanka)'], ['en-GB', 'British'], ['en-US', 'American'], ['en-AU', 'Australian'], ['en-ZA', 'South African'], ['en-NG', 'West African'], ['en-KE', 'East African'], ['en-PH', 'Filipino'], ['en-SG', 'Singaporean and Malaysian'], ['en-IE', 'Irish'], ['en-CA', 'Canadian'], ['en-NZ', 'New Zealand']];
+  var BYCOUNTRY = { PK: 'en-IN', IN: 'en-IN', BD: 'en-IN', LK: 'en-IN', NP: 'en-IN', GB: 'en-GB', US: 'en-US', AU: 'en-AU', ZA: 'en-ZA', NG: 'en-NG', GH: 'en-NG', KE: 'en-KE', TZ: 'en-KE', UG: 'en-KE', PH: 'en-PH', SG: 'en-SG', MY: 'en-SG', IE: 'en-IE', CA: 'en-CA', NZ: 'en-NZ' };
   function accentLang() {
     if (P.accent) return P.accent;
+    if (ST.kcountry && BYCOUNTRY[ST.kcountry]) return BYCOUNTRY[ST.kcountry];
     var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { }
     if (/^Asia\/(Karachi|Kolkata|Calcutta|Dhaka|Colombo|Kathmandu|Thimphu|Kabul)$/.test(tz)) return 'en-IN';
     var nl = navigator.language || ''; return /^en-[A-Za-z]{2}$/.test(nl) ? nl : 'en-GB';
@@ -1609,7 +1867,8 @@
     if (!ST.profile) return;
     if (!P.on) { P.asked = 0; ask(); return; }
     if (blocked) { blocked = false; fails = 0; }
-    if (wantCommand) { endCommand(); bub.classList.remove('show'); return; }
+    if (wantCommand && speakingNow) { hush(); paintTalk('<b>Okay.</b> I am listening.'); return; } /* a press while Knovo talks interrupts it */
+    if (wantCommand) { hush(); askSeq++; endCommand(); bub.classList.remove('show'); return; }
     beginCommand(false);
   }
   btn.addEventListener('click', micClick);
@@ -1628,7 +1887,7 @@
       if (SR && ST.profile && !(EV.wsIsOpen && EV.wsIsOpen()) && !document.body.classList.contains('pvOpen')) {
         var r = btn.getBoundingClientRect();
         if (!r.width || r.bottom < 0 || r.top > innerHeight) show = true;
-        else { var top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); show = !!top && top !== btn && !btn.contains(top) && !top.closest('#drawer,#drawerScrim,.scrim,.sheet,.modal,#bellDrop,#voiceAsk,#voiceBubble,#voiceTalk,#calcPopup'); }
+        else { var top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); show = !!top && top !== btn && !btn.contains(top) && !top.closest('#drawer,#drawerScrim,.scrim,.sheet,.modal,#bellDrop,#voiceAsk,#voiceBubble,#voiceTalk,#calcPopup,#klDlg,.kside,.ksScrim'); }
       }
       floatMic.hidden = !show;
     } catch (e) { }
@@ -1636,7 +1895,7 @@
   }
   setInterval(placeMics, 900); document.addEventListener('ev-ws-open', function () { setTimeout(placeMics, 60); });
   document.addEventListener('selectionchange', function () { var s = String(window.getSelection ? window.getSelection() : '').trim(); if (s.length > 1) lastSel = { t: s, at: Date.now() }; });
-  document.addEventListener('visibilitychange', function () { if (shouldRun()) start(); else stop(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'visible' && speakingNow) hush(); if (shouldRun()) start(); else stop(); });
 
   /* follow sign-in / sign-out: every page render re-checks */
   function tick() { paintBtn(); if (wantCommand) paintTalk(); if (!ST.profile) { wantCommand = 0; muted = false; paintTalk(); stop(); var a = document.getElementById('voiceAsk'); if (a) a.remove(); return; } 
@@ -1657,7 +1916,7 @@
     if (!SR) return '<div class="dRow"><span>🎙 Voice control<br><span class="small muted">Needs Chrome, Edge or Safari.</span></span><span class="pill">Not available</span></div>';
     var h = row('🎙 Voice control (Hey Knovo)', 'on', 'Speak commands: “take me to the Store”.');
     if (!P.on) return h;
-    h += row('👂 Wake word “Hey Knovo”', 'wake', 'Listens while EduVerse is open. Say it “NO-vo”. Off: press 🎙 first.') + '<div class="dRow" style="flex-wrap:nowrap;gap:10px"><span style="flex:1;min-width:0">🎓 Test “Hey Knovo”<br><span class="small muted">See what the microphone hears and teach Knovo your voice' + (P.wakes.length ? ' (' + P.wakes.length + ' learned)' : '') + '.</span></span><button class="btn sm teal" type="button" style="flex:none" data-voicecoach>Test it</button></div>' +
+    h += row('👂 Wake word “Hey Knovo”', 'wake', MOBILE ? 'Phones often stop listening by themselves. Tapping 🎙 once and then talking works best.' : 'Listens while EduVerse is open. Say it “NO-vo”. Off: press 🎙 first.') + '<div class="dRow" style="flex-wrap:nowrap;gap:10px"><span style="flex:1;min-width:0">🎓 Test “Hey Knovo”<br><span class="small muted">See what the microphone hears and teach Knovo your voice' + (P.wakes.length ? ' (' + P.wakes.length + ' learned)' : '') + '.</span></span><button class="btn sm teal" type="button" style="flex:none" data-voicecoach>Test it</button></div>' +
       '<div class="dRow" style="flex-direction:column;align-items:stretch;gap:8px"><span style="min-width:0">🌍 Your English<br><span class="small muted">Knovo hears you better when it expects your accent.</span></span>' + accentHTML().replace('max-width:230px', 'max-width:none;width:100%') + '</div>' + row('🔊 Knovo speaks its replies', 'speak', '') + row('💳 Ask before using Knovo credits', 'confirm', 'Answers from your EduVerse notes and flashcards are free. Knovo’s AI is only used after you say yes.') + voiceLeftHTML();
     var v = voices(), cur = pickVoice();
     if (P.speak && synth) h += '<div class="dRow" style="align-items:flex-start"><span>🗣 Knovo’s voice<br><span class="small muted">Voices built into your device.</span></span><span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:62%">' +
@@ -1672,14 +1931,22 @@
   if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', function () { var d = document.getElementById('drawer'); if (d && d.classList.contains('open') && EV.renderDrawer && !d.querySelector('[data-voicepick]:focus')) EV.renderDrawer(); });
   EV.voice = { _gap: function (ms) { uttStart = lastDict.at ? lastDict.at + ms : 0; }, longAnswer: function () { return longMode; }, coach: openCoach, wakeIn: function (x) { return !!wakeIn(' ' + norm(x) + ' '); }, spoken: spoken, understands: function (x) { var q = norm(x); return { polished: canon(polish(q)), yes: isYes(q), no: isNo(q), style: styleCommand(canon(polish(q))) }; }, refresh: function () { if (shouldRun()) start(); else stop(); paintBtn(); }, localAnswer: localAnswer, dictating: function () { return dict; }, run: run, set: set, toggle: function (k) { set(k, !P[k]); }, settingsHTML: settingsHTML, setVoice: setVoice, test: function () { say('Hi, I am Knovo. Say, Hey Knovo, take me to the Store.', true); }, voices: voices, supported: !!SR, prefs: function () { return P; }, listen: function () { beginCommand(false); } };
   /* For the Talk quiz (talkquiz.js): listen for answers, and speak a line and be told when it has finished. */
-  EV.voice.capture = function (fn, partial) { if (coach.on) { coach.on = false; coach.ok = 0; var cc = document.getElementById('voiceCoach'); if (cc) cc.remove(); } capture = { fn: fn, partial: partial }; if (shouldRun()) start(); };
-  EV.voice.release = function () { capture = null; if (shouldRun()) start(); else stop(); };
+  EV.voice.capture = function (fn, partial) { if (coach.on) { coach.on = false; coach.ok = 0; var cc = document.getElementById('voiceCoach'); if (cc) cc.remove(); } if (wantCommand) endCommand(); capture = { fn: fn, partial: partial }; syncLang(); if (shouldRun()) start(); };
+  EV.voice.release = function () { capture = null; syncLang(); if (shouldRun()) start(); else stop(); };
   EV.voice.micOK = function () { return !!(SR && !blocked); };
   EV.voice.micOn = function () { if (!P.on) set('on', 1); else if (shouldRun()) start(); };
   EV.voice.sayWait = function (t, cb) {
     say(t, true); var n = 0, iv = setInterval(function () { n++; if (!synth || (!synth.speaking && !synth.pending) || n > 240) { clearInterval(iv); setTimeout(function () { if (cb) cb(); }, 500); } }, 150);
     return function () { clearInterval(iv); };
   };
-  EV.voice.hush = function () { try { synth && synth.cancel(); } catch (e) { } };
+  EV.voice.hush = hush;
+  /* for the Knovo page and knovo-lang.js */
+  EV.voice.mic = micClick;
+  EV.voice.readAloud = function (text, lang) { if (!synth) { EV.toast('This browser cannot read aloud.'); return; } say(speakable(text), true, false, lang || 'en'); };
+  EV.voice.takeSpokenReply = function () { var x = spokenNext; spokenNext = false; return x; };
+  EV.voice.langChanged = function () { noVoiceTold = {}; hush(); syncLang(); paintBtn(); if (wantCommand) paintTalk(); };
+  EV.voice.state = function () { return !wantCommand ? (speakingNow ? 'speaking' : thinking ? 'thinking' : 'off') : muted ? 'muted' : speakingNow ? 'speaking' : thinking ? 'thinking' : 'listening'; };
+  EV.voice._idle = function (ms) { IDLE = ms; if (wantCommand) armIdle(); };
+  EV.voice._recLang = function () { return rec ? rec.lang : ''; };
   setTimeout(tick, 800);
 })();

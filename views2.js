@@ -385,20 +385,105 @@ var STARTERS={chat:['Explain this topic simply, then test me','What do examiners
   mark:['Question (6 marks): Explain how the structure of a leaf is adapted for photosynthesis.\nMy answer: Leaves are thin and have chlorophyll which absorbs light. They have stomata for gas exchange.'],
   scan:['Attach up to 5 photos of questions (or a zip) with the 📎 button, then press Send.'],
   lesson:['Teach me moments and the principle of moments','Teach me electrolysis of copper(II) sulfate','Teach me supply and demand diagrams']};
+/* The Knovo page: the conversation in the middle, everything else (chats, subject, plan, cards, help) in one quiet,
+   collapsible side column that becomes a slide-over panel on smaller screens. One screen tall: only the conversation
+   scrolls. */
+var KCSS=
+  'body.kChat footer{display:none}body.kChat{min-height:0}body.kChat .evBack{margin-bottom:0}'+
+  'html body.kChat #calcFab{bottom:auto;top:calc(70px + env(safe-area-inset-top,0px))}'+
+  '.in.knPage{max-width:1480px}'+
+  '.kw.kn{display:flex;gap:12px;height:calc(100vh - 140px);min-height:420px;padding-block:8px 10px;position:relative}'+
+  '.kw.kn>.kmain{flex:1;min-width:0;height:auto;min-height:0;display:flex;flex-direction:column;container:kmain/inline-size}'+
+  '.kw.kn>.kside{width:272px;flex:none;display:flex;flex-direction:column;gap:6px;padding:12px;overflow:auto;max-height:none;scrollbar-width:thin}'+
+  '.kw.kn.noSide>.kside{display:none}'+
+  '.kn .ksTop{display:flex;gap:8px;align-items:center}.kn .ksTop #kNew{flex:1;min-height:44px}'+
+  '.kn .ksX{display:none;width:44px;height:44px;flex:none;border-radius:12px;border:1px solid var(--rim);background:transparent;color:var(--ivory);font-size:1.2rem}'+
+  '.kn .ks{border:1px solid var(--rim);border-radius:14px;flex:none}'+
+  '.kn .ks>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;cursor:pointer;font-weight:700;font-size:.85rem}.kn .ks>summary::-webkit-details-marker{display:none}'+
+  '.kn .ks>summary .ksm{margin-left:auto;min-width:0;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-weight:600;font-size:.74rem}'+
+  '.kn .ks>summary::after{content:"";flex:none;width:7px;height:7px;border-right:1.6px solid var(--dim);border-bottom:1.6px solid var(--dim);transform:rotate(45deg) translate(-2px,-2px)}.kn .ks[open]>summary::after{transform:rotate(225deg) translate(-1px,-1px)}'+
+  '.kn .ks>summary:not(:has(.ksm))::after{margin-left:auto}'+
+  '.kn .ksb{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:2px 10px 12px;min-width:0}.kn .ksb>*,.kn .ksb #kList>*{min-width:0}'+
+  '.kn .kside .s button.o{min-height:40px}.kn .kside .s button.x{opacity:.7;min-width:36px;min-height:40px}'+
+  '.kn .ksMore{min-height:40px;border:0;background:transparent;color:var(--teal);font:600 .8rem var(--body);cursor:pointer;text-align:left;padding:0 10px}'+
+  '.kn .ksb .kv{gap:0}.kn .ksb .kv div{padding:2px 0}.kn .ksb .kv p{line-height:1.45;margin-top:4px!important}.kn .ksb .mini{margin:0;padding:8px 10px}.kn .ksb .mini .btn,.kn .ksb>div>.btn,.kn #kDeck .btn{min-height:40px}'+
+  '.kn .ksb select{width:100%;min-height:44px;background:var(--deck2);border:1px solid var(--rim2);border-radius:12px;padding:0 10px;color:var(--ivory);font:500 .88rem var(--body)}'+
+  '.kn .aiNote{margin:0;flex:none;padding:8px 10px}'+
+  '.kn .ksScrim{display:none}'+
+  '.kn .khead{flex:none;flex-wrap:nowrap;gap:10px;padding:8px 12px}'+
+  '.kn .kIco{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;border:1px solid var(--rim);background:transparent;color:var(--dim);cursor:pointer}.kn .kIco:hover{color:var(--teal);border-color:var(--tealline)}.kn .kIco[aria-expanded=true]{color:var(--teal)}'+
+  '.kn .knm{min-width:0;margin-right:auto}.kn .knm span.s{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}'+
+  '.kn .modes{margin-left:0;flex-wrap:nowrap;gap:4px}.kn .modes button{white-space:nowrap}.kn .modes .mS{display:none}'+
+  '.kn [data-klang-slot]{flex:none}'+
+  '.kw.kn .log{flex:1;min-height:0;overflow:auto;padding:18px max(14px,calc((100% - 860px)/2))}'+
+  '.kw.kn .log>*{flex:none}'+
+  '.kn .compose{flex:none;gap:6px;padding:8px max(12px,calc((100% - 880px)/2)) 12px}'+
+  '.kn .kmeta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}.kn .kmeta:not(:has(button)):has(.kCred:empty){display:none}.kn .kmeta .kCred{padding:0 4px;margin-left:auto}'+
+  '.kn .voiceMic.kMic{width:48px;height:48px;flex:none;border-radius:50%;border:1px solid var(--tealline);background:var(--tealsoft);color:var(--teal);box-shadow:none}'+
+  '.kn .voiceMic.kMic.live,.kn .voiceMic.kMic:active{background:var(--teal);border-color:var(--teal);color:#032220;animation:vPulse2 1.3s ease-in-out infinite}'+
+  '.kn .compose form{align-items:flex-end}.kn .compose .send,.kn .compose .stop,.kn .compose .att{min-height:48px}.kn .compose .att{width:48px}.kn .compose textarea{min-height:48px;padding-block:13px}'+
+  '.kHello{margin:auto 0;width:100%;display:grid;justify-items:center;text-align:center;gap:10px}'+
+  '.kHello img{width:64px;height:64px}.kHello h2{margin:0;font-size:1.6rem;line-height:1.25}.kHello p{margin:0;color:var(--dim);max-width:46ch;line-height:1.55}'+
+  '.kStarts.chips{justify-content:center;max-width:680px}.kStarts.chips button{min-height:44px;padding:8px 16px;font-size:.86rem;color:var(--ivory);background:var(--deck2);text-align:left}'+
+  '.kTalk{display:flex;align-items:center;gap:14px;margin-top:8px;padding:8px 22px 8px 8px;border-radius:999px;border:1px solid var(--tealline);background:var(--tealsoft);color:var(--ivory);cursor:pointer;text-align:left}'+
+  '.kTalk .ic{width:56px;height:56px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--teal);color:#032220}.kTalk b{display:block;font-size:1.02rem}.kTalk small{display:block;color:var(--dim);font-size:.78rem}.kTalk:hover{border-color:var(--teal)}'+
+  '@media(max-width:1099px){'+
+    '.kw.kn>.kside,.kw.kn.noSide>.kside{display:flex;position:fixed;z-index:95;left:0;top:0;bottom:0;width:min(330px,88vw);max-height:none;border-radius:0 18px 18px 0;background:#0a0d11;padding-top:calc(12px + env(safe-area-inset-top,0px));padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-105%);visibility:hidden;transition:transform .25s,visibility .25s}'+
+    '.kw.kn.sideOpen>.kside{transform:none;visibility:visible}.kn.sideOpen .ksScrim{display:block;position:fixed;inset:0;z-index:94;background:rgba(0,0,0,.6);border:0}'+
+    '.kn .ksX{display:block}'+
+    'body.kSideOpen #calcFab,body.kSideOpen .tabbar{display:none}'+
+  '}'+
+  /* the header and the message box follow the width of the conversation itself, not of the window */
+  '@container kmain (max-width:900px){'+
+    '.kn .khead{flex-wrap:wrap;row-gap:8px}.kn .modes{order:5;width:100%}.kn .modes button{flex:1 1 auto}'+
+  '}'+
+  '@container kmain (max-width:540px){'+
+    '.kn .khead{gap:8px;padding:8px}.kn .khead>img{width:28px;height:28px}.kn .knm span.s{max-width:140px}'+
+    '.kn .modes button{padding:6px 6px}.kn .modes .mL{display:none}.kn .modes .mS{display:inline}'+
+    '.kn .m{max-width:94%}.kw.kn .log{padding:12px 10px}.kn .compose{padding:8px}.kn .compose form{gap:5px}.kn .compose .att,.kn .voiceMic.kMic{width:44px;height:44px}.kn .compose .send,.kn .compose .att,.kn .compose .stop,.kn .compose textarea{min-height:44px}.kn .compose textarea{padding-block:10px}.kn .compose .send{padding-inline:12px}'+
+    '.kHello h2{font-size:1.3rem}.kHello img{width:48px;height:48px}.kStarts.chips button{font-size:.82rem}'+
+  '}'+
+  '@container kmain (max-width:540px){.kn .compose form:has(.stop:not([hidden])) .att{display:none}}'+
+  '@container kmain (max-width:345px){.kn .klBtnT{display:none}.kn .klBtn{width:40px;padding:0;justify-content:center}}'+
+  '@media(max-width:700px){'+
+    '.in.knPage{padding-inline:8px}.kw.kn{padding-block:6px}'+
+  '}'+
+  /* the voice panel and the first-time card stay clear of the message box */
+  'body.kChat #voiceTalk,body.kChat #voiceAsk{top:calc(196px + env(safe-area-inset-top,0px));bottom:auto;left:auto;right:calc(18px + env(safe-area-inset-right,0px))}'+
+  '@media(max-width:700px){body.kChat #voiceTalk,body.kChat #voiceAsk{top:calc(66px + env(safe-area-inset-top,0px));left:8px;right:8px;width:auto}}'+
+  '@media(max-height:760px){.kHello img{display:none}.kHello{gap:8px}}'+
+  '@media(max-height:760px) and (max-width:700px){.kStarts.chips button:nth-child(3){display:none}}';
+var KMIC='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/></svg>';
+function kCss(){if(document.getElementById('knCss'))return;var st=document.createElement('style');st.id='knCss';st.textContent=KCSS;document.head.appendChild(st);}
 V.knovo=function(el){
   if(!ST.profile){lockPage(el,'Knovo is members-only','Sign in to chat with Knovo, mark your answers, scan questions and start Live Lessons. Your free allowance is waiting.',
     '<div class="stack" style="max-width:640px;margin:0 auto"><div class="m u" style="align-self:flex-end">Can you mark my 6-mark answer on photosynthesis?</div><div class="m a"><div class="who">Knovo</div>You scored 4/6. You named chlorophyll and light energy, but you missed the word equation and a limiting factor…</div><div class="m u" style="align-self:flex-end">Make me 5 flashcards from that</div><div class="m a"><div class="who">Knovo</div>1. What is the word equation for photosynthesis?…</div></div>');EV.wsConv=null;return;}
+  kCss();
   var cur=ST.chats.find(function(c){return c.id===ST.chatCur});
   if(!cur){cur={id:'c'+Date.now(),title:'New chat',mode:'chat',ref:(EV.prevRef||''),turns:[],t:Date.now()};}
-  var h='<div class="in"><div class="kw"><aside class="kside" aria-label="Saved chats"><button class="btn teal" type="button" id="kNew" style="margin-bottom:6px">+ New chat</button><h4>Saved on this device</h4><div id="kList"></div></aside>'+
-    '<div class="kmain"><div class="khead"><img src="assets/knovo-logo-sm.png" alt=""><div><b>Knovo</b><span class="s">EduVerse study tutor</span></div><div class="modes" id="kModes">'+MODES.map(function(m){return '<button type="button" data-mode="'+m[0]+'" class="'+(cur.mode===m[0]?'on':'')+'">'+m[1]+'</button>';}).join('')+'</div></div>'+
-    '<div class="log" id="klog" aria-live="polite"></div>'+
-    '<div class="compose"><div class="kCred" id="kCred"></div><div class="pv" id="kPv" hidden></div><form id="kform" autocomplete="off"><button class="att" type="button" id="kAtt" title="Attach up to 5 photos, or a zip (10 MB at most)" aria-label="Attach photos or a zip">📎</button><input type="file" id="kFile" accept="image/*,.zip,.txt,.md,.csv" multiple hidden><label for="kq" class="sr">Message Knovo</label><textarea id="kq" rows="1" placeholder="Ask anything about your syllabus…"></textarea><button class="stop" type="button" id="kStop" hidden>Stop</button><button class="send" type="submit" id="kSend">Send</button></form></div></div>'+
-    '<aside class="kctx" aria-label="Context"><details class="mini" id="kVid" style="margin-top:0"><summary style="cursor:pointer"><b>How to use Knovo</b> <small style="display:inline">1-minute video with voice</small></summary><video controls preload="none" playsinline style="width:100%;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:#000"><source src="assets/knovo-tutorial.mp4" type="video/mp4"></video><p class="small" style="margin:6px 0 0">Ask a question, start a Live Lesson, talk to Knovo with “Hey Knovo”, and let it type your notes. <a style="color:var(--acc);display:inline-block;padding:10px 0" href="assets/knovo-tutorial.mp4" target="_blank" rel="noopener">Open in a new tab</a></p></details><div class="mini"><small>Knovo Plus</small>1,500 credits a month with no daily limit, or add a 300-credit top-up pack. <button class="btn sm teal" type="button" data-plans style="justify-self:start">See plans</button></div><div id="kKnowWrap" hidden><h4>Knovo is reading</h4><div class="kv" id="kKnow"></div></div>'+
-    '<h4>Your Knovo access</h4><div class="kv" id="kAllow"></div>'+
-    '<h4>Your Knovo deck</h4><div id="kDeck"></div><div class="aiNote" id="kAi"></div></aside></div></div>';
+  var wide=function(){return window.innerWidth>=1100;};
+  var allHist=false;
+  function det(id,title,extra,body,open){return '<details class="ks" data-ks="'+id+'"'+(open?' open':'')+'><summary>'+title+(extra!=null?'<span class="ksm" id="'+extra+'"></span>':'')+'</summary><div class="ksb">'+body+'</div></details>';}
+  var subs=(EV.SUBJ||[]).filter(function(o){return !o.soon;});
+  var h='<div class="in knPage"><div class="kw kn'+(ST.kside===0?' noSide':'')+'">'+
+    '<aside class="kside" id="kSide" aria-label="Chats and study tools">'+
+      '<div class="ksTop"><button class="btn teal" type="button" id="kNew">+ New chat</button><button class="ksX" type="button" data-kside-close aria-label="Close chats and tools">×</button></div>'+
+      det('hist','💬 Your chats','kCount','<div id="kList"></div>',true)+
+      det('subj','📚 Subject','kSubjName','<label class="sr" for="kSubj">Subject Knovo is helping with</label><select id="kSubj"><option value="">Any subject</option>'+subs.map(function(o){return '<option value="'+esc(o.ref)+'">'+esc(o.s.name+' '+o.s.code)+'</option>';}).join('')+'</select><div id="kKnowWrap" hidden><h4>Knovo is reading</h4><div class="kv" id="kKnow"></div></div>')+
+      det('plan','⚡ Plan and credits','kPlanMini','<div class="kv" id="kAllow"></div><div class="mini"><small>Knovo Plus</small>1,500 credits a month, no daily limit, or a 300-credit top-up. <button class="btn sm teal" type="button" data-plans style="justify-self:start">See plans</button></div>')+
+      det('deck','🃏 Flashcards','kDeckN','<div id="kDeck" style="display:grid;gap:8px"></div>')+
+      '<details class="ks" data-ks="help" id="kVid"><summary>▶ How to use Knovo</summary><div class="ksb"><video controls preload="none" playsinline style="width:100%;border-radius:10px;border:1px solid var(--line);background:#000"><source src="assets/knovo-tutorial.mp4" type="video/mp4"></video><p class="small" style="margin:0">A 1-minute video with voice: ask a question, start a Live Lesson, talk to Knovo with “Hey Knovo”, and let it type your notes. <a style="color:var(--acc);display:inline-block;padding:10px 0" href="assets/knovo-tutorial.mp4" target="_blank" rel="noopener">Open in a new tab</a></p><p class="small muted" style="margin:0">Knovo is EduVerse\'s study tutor. It reads this subject\'s EduVerse notes and paper pattern. EduVerse is not affiliated with Cambridge International or Pearson.</p></div></details>'+
+      '<div class="aiNote" id="kAi"></div></aside>'+
+    '<button type="button" class="ksScrim" data-kside-close tabindex="-1" aria-label="Close chats and tools"></button>'+
+    '<section class="kmain" aria-label="Conversation with Knovo"><div class="khead"><button class="kIco" type="button" id="kSideBtn" aria-controls="kSide" aria-label="Chats and study tools" title="Chats and study tools"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>'+
+      '<img src="assets/knovo-logo-sm.png" alt=""><div class="knm"><b>Knovo</b><span class="s" id="kSubLine">EduVerse study tutor</span></div>'+
+      '<div class="modes" id="kModes" role="group" aria-label="What Knovo does">'+MODES.map(function(m){var sh={chat:'Chat',mark:'Mark',scan:'Scan',lesson:'Lesson'}[m[0]];return '<button type="button" data-mode="'+m[0]+'" aria-label="'+m[1]+'" aria-pressed="'+(cur.mode===m[0])+'" class="'+(cur.mode===m[0]?'on':'')+'"><span class="mL">'+m[1]+'</span><span class="mS">'+sh+'</span></button>';}).join('')+
+      '<button type="button" id="kCards" aria-label="Practise flashcards"><span class="mL">Flashcards</span><span class="mS">Cards</span></button></div><span data-klang-slot></span></div>'+
+    '<div class="log" id="klog" role="log" aria-label="Conversation" aria-live="polite" tabindex="0"></div>'+
+    '<div class="compose"><div class="kmeta"><div data-klang-chip></div><div class="kCred" id="kCred"></div></div><div class="pv" id="kPv" hidden></div><form id="kform" autocomplete="off"><button class="att" type="button" id="kAtt" title="Attach up to 5 photos, or a zip (10 MB at most)" aria-label="Attach photos or a zip">📎</button><input type="file" id="kFile" accept="image/*,.zip,.txt,.md,.csv" multiple hidden><label for="kq" class="sr">Message Knovo</label><textarea id="kq" rows="1" placeholder="Ask anything about your syllabus…"></textarea><button class="voiceMic kMic" type="button" id="kMic" data-kmic aria-label="Talk to Knovo" title="Talk to Knovo">'+KMIC+'</button><button class="stop" type="button" id="kStop" hidden>Stop</button><button class="send" type="submit" id="kSend">Send</button></form></div></section></div></div>';
   el.innerHTML=h;
-  var log=$('#klog'),conv={turns:cur.turns.slice(),log:log,mode:cur.mode,ctx:null};
+  document.body.classList.add('kChat');
+  var kw=el.querySelector('.kw'),log=$('#klog'),conv={turns:cur.turns.slice(),log:log,mode:cur.mode,ctx:null};
   EV.wsConv=conv;
   function ctxFor(){var o=cur.ref?EV.BYREF[cur.ref]:null;return {label:o?o.s.name+' '+o.s.code:'Knovo workspace',ref:cur.ref||null,topic:null,extra:''};}
   conv.ctx=ctxFor();
@@ -406,12 +491,26 @@ V.knovo=function(el){
     if(ST.chats.indexOf(cur)<0)ST.chats.unshift(cur);ST.chatCur=cur.id;if(ST.chats.length>30)ST.chats=ST.chats.slice(0,30);EV.save();paintList();}
   conv.onDone=function(){persist();paintAllow();};
   conv.onBusy=function(b){$('#kStop').hidden=!b;$('#kSend').disabled=b;};
+  var HELLO={chat:'Ask me anything about your syllabus, or talk to me.',mark:'Paste the question (with marks) and your answer. I\'ll mark it point by point.',scan:'Attach a photo of a question with 📎 and I\'ll solve it step by step.',lesson:'Name a topic and I\'ll teach it on the board. I write and speak step by step, and you can stop me with a question at any time.'};
+  var PH={chat:'Ask anything about your syllabus…',mark:'Paste the question, marks and your answer…',scan:'Add a note about the photo (optional)…',lesson:'Name a topic, then press Send to open the board…'};
+  var PHS={chat:'Ask Knovo…',mark:'Your answer…',scan:'Add a note…',lesson:'Name a topic…'};
+  function hello(){var talk=EV.voice&&EV.voice.supported,wake=talk&&EV.voice.prefs().on&&EV.voice.prefs().wake;
+    var d=document.createElement('div');d.className='kHello';
+    d.innerHTML='<img src="assets/knovo-logo-sm.png" alt=""><h2>Hi'+(ST.profile?' '+esc(ST.profile.name):'')+', what are we learning?</h2><p>'+HELLO[conv.mode]+'</p>'+
+      (conv.mode==='lesson'?'<button class="btn teal" type="button" data-open-lesson>✨ Open the Live Lesson board</button>':'')+
+      '<div class="chips kStarts">'+STARTERS[conv.mode].map(function(x){return '<button type="button" data-start-q="'+esc(x)+'">'+esc(x.split('\n')[0].slice(0,70))+'</button>';}).join('')+'</div>'+
+      (talk&&conv.mode==='chat'?'<button type="button" class="kTalk" data-kmic><span class="ic">'+KMIC+'</span><span><b>Talk to Knovo</b><small>'+(wake?'Tap, or say “Hey Knovo”':'Tap once, then just speak')+'</small></span></button>':'');
+    log.appendChild(d);log.scrollTop=0;}
   function paintLog(){log.innerHTML='';
-    if(!conv.turns.length){EV.kBubble(log,'a','<p><b>Hi'+(ST.profile?' '+esc(ST.profile.name):'')+'!</b> '+({chat:'Ask me anything about your syllabus.',mark:'Paste the question (with marks) and your answer. I\'ll mark it point by point.',scan:'Attach a photo of a question with 📷 and I\'ll solve it step by step.',lesson:'Name a topic and I\'ll teach it on the board. I write and speak step by step, and you can stop me with a question at any time.'}[conv.mode])+'</p>'+(conv.mode==='lesson'?'<div class="row"><button class="btn teal" type="button" data-open-lesson>✨ Open the Live Lesson board</button></div>':''));
-      var s=document.createElement('div');s.className='chips';s.style.alignSelf='flex-start';s.innerHTML=STARTERS[conv.mode].map(function(x){return '<button type="button" data-start-q="'+esc(x)+'">'+esc(x.split('\n')[0].slice(0,70))+'</button>';}).join('');log.appendChild(s);if(conv.mode==='mark'&&EV.markMount)EV.markMount(log,conv);}
+    if(!conv.turns.length){hello();if(conv.mode==='mark'&&EV.markMount)EV.markMount(log,conv);}
     else conv.turns.forEach(function(t){if(t.role==='user')EV.kBubble(log,'u','',t.content);else EV.kBubble(log,'a',EV.md(t.content));});}
-  function paintList(){$('#kList').innerHTML=ST.chats.length?ST.chats.map(function(c){return '<div class="s'+(c.id===cur.id?' on':'')+'"><button class="o" type="button" data-open="'+c.id+'" title="'+esc(c.title)+'">'+esc(c.title)+'</button><button class="x" type="button" data-del="'+c.id+'" aria-label="Delete chat">×</button></div>';}).join(''):'<p class="small muted" style="padding:6px">Your chats will be saved here.</p>';}
-  function paintKnow(){var o=cur.ref?EV.BYREF[cur.ref]:null,acc=o?EV.accuracy(o.ref):null;$('#kKnow').innerHTML=o?'<div><span>Subject</span><b>'+esc(o.s.name)+'</b></div><div><span>Code</span><b class="code">'+esc(o.s.code)+'</b></div><div><span>Notes it reads</span><b>'+EV.notesOf(o).length+' sections</b></div><div><span>Your accuracy</span><b>'+(acc?acc.pct+'%':'—')+'</b></div>':'';$('#kKnowWrap').hidden=!o;}
+  /* only as many recent chats as fit without a scrollbar; "Show all" opens the rest */
+  function paintList(){var n=ST.chats.length,few=window.innerHeight<900?4:6,list=ST.chats.slice(0,allHist?30:few);
+    if(!allHist&&ST.chats.indexOf(cur)>=few)list[few-1]=cur;
+    $('#kList').innerHTML=n?list.map(function(c){return '<div class="s'+(c.id===cur.id?' on':'')+'"><button class="o" type="button" data-open="'+c.id+'" title="'+esc(c.title)+'">'+esc(c.title)+'</button><button class="x" type="button" data-del="'+c.id+'" aria-label="Delete chat">×</button></div>';}).join('')+(n>few?'<button type="button" class="ksMore" data-khist title="Chats are saved on this device">'+(allHist?'Show fewer':'Show all '+n+' chats')+'</button>':'<p class="small muted" style="padding:2px 6px;margin:0">Saved on this device.</p>'):'<p class="small muted" style="padding:2px 6px;margin:0">Your chats will be saved here, on this device.</p>';
+    $('#kCount').textContent=n?n:'';}
+  function paintKnow(){var o=cur.ref?EV.BYREF[cur.ref]:null,acc=o?EV.accuracy(o.ref):null;$('#kKnow').innerHTML=o?'<div><span>Subject</span><b>'+esc(o.s.name)+'</b></div><div><span>Code</span><b class="code">'+esc(o.s.code)+'</b></div><div><span>Notes it reads</span><b>'+EV.notesOf(o).length+' sections</b></div><div><span>Your accuracy</span><b>'+(acc?acc.pct+'%':'—')+'</b></div>':'';$('#kKnowWrap').hidden=!o;
+    $('#kSubj').value=o?o.ref:'';$('#kSubjName').textContent=o?o.s.name:'Any';$('#kSubLine').textContent=o?o.s.name+' '+String(o.s.code).split(' ')[0]:'EduVerse study tutor';}
   function paintAllow(){var a=EV.allowance(),C=EVLive.CREDIT_COSTS,n=function(x){return Number(x).toLocaleString('en-US');};
     var bal=a.unlimited?'<div><span>Credits</span><b>Unlimited (owner)</b></div>':
       a.paid?'<div><span>Credits '+(a.type==='season'?'on your pass':'this month')+'</span><b>'+(a.left==null?n(a.poolSize):n(a.left)+' / '+n(a.poolSize))+'</b></div>'+(a.poolResetsAt?'<div><span>'+(a.type==='season'?'Valid until':'Refills on')+'</span><b>'+esc(EV.fmtDay(a.poolResetsAt))+'</b></div>':''):
@@ -419,12 +518,32 @@ V.knovo=function(el){
       '<div><span>Free credits</span><b>'+(a.left==null?a.daily+' per 5 hours':a.left+' / '+a.daily)+'</b></div>';
     $('#kAllow').innerHTML='<div><span>Plan</span><b>'+esc(EV.planLabel())+'</b></div>'+bal+
       (a.topupLeft?'<div><span>Extra credits <small style="display:block;font-weight:400;opacity:.75">earned or gifted · used after the others</small></span><b>+ '+n(a.topupLeft)+'</b></div>':'')+
-      (a.unlimited?'':'<div><span>Message</span><b>'+C.chat+' credit</b></div><div><span>Live Lesson</span><b>'+C.whiteboard+' credits</b></div><div><span>Image</span><b>'+C.image+' credits</b></div>')+
-      '<p class="small muted" style="margin:0">'+(a.unlimited?'The owner account is not charged credits.':a.paid?'Your plan credits are a pool with no daily limit. Top-up credits are used after them.':'Free accounts get '+a.daily+' Knovo credits, and they refill 5 hours after you start using them. EduVerse\'s server keeps count, so it is the same on every device.')+'</p>';
+      '<p class="small muted" style="margin:0">'+(a.unlimited?'The owner account is not charged credits.':'Costs: message '+C.chat+' · Live Lesson '+C.whiteboard+' · image '+C.image+' credits. '+(a.paid?'Your plan credits are a pool with no daily limit. Top-up credits are used after them.':'Free accounts get '+a.daily+' credits; they refill 5 hours after you start using them, the same on every device.'))+'</p>';
+    $('#kPlanMini').textContent=a.unlimited?'Unlimited':a.paid?'Knovo Plus':'Free';
     var cl=$('#kCred');if(cl)cl.textContent=a.unlimited?'':(!a.paid&&a.blockedFor&&!a.topupLeft?'Credits refill in '+EVLive.fmtWait(a.blockedFor):EV.creditLine(a));}
-  function paintDeck(){var d=ST.kdeck;$('#kDeck').innerHTML=d.length?'<div class="mini"><small>'+d.length+' cards</small><b>'+esc(d[d.length-1].q)+'</b><span class="muted">'+esc(d[d.length-1].a)+'</span></div><button class="btn sm" type="button" id="kPlay" style="justify-self:start">Practise deck</button>':'<p class="small muted">Press "Make flashcards" under any answer to save cards here.</p>';var p=$('#kPlay');if(p)p.addEventListener('click',function(){playDeck();});}
-  function paintAi(){$('#kAi').innerHTML='Knovo is EduVerse\'s study tutor. It reads this subject\'s EduVerse notes and paper pattern, but it can make mistakes, so check important facts against your syllabus.';}
-  function playDeck(){var host=document.createElement('div');log.innerHTML='';log.appendChild(host);EV.deck(host,ST.kdeck.map(function(c,i){return {q:c.q,a:c.a,key:'kn:'+c.t+'#'+i}}),'Knovo deck');var back=document.createElement('button');back.className='btn sm';back.type='button';back.textContent='← Back to chat';back.style.alignSelf='center';back.addEventListener('click',paintLog);log.appendChild(back);}
+  function paintDeck(){var d=ST.kdeck;$('#kDeck').innerHTML=d.length?'<div class="mini"><small>'+d.length+' cards</small><b>'+esc(d[d.length-1].q)+'</b><span class="muted">'+esc(d[d.length-1].a)+'</span></div><button class="btn sm" type="button" id="kPlay" style="justify-self:start">Practise deck</button>':'<p class="small muted" style="margin:0">Press "Make flashcards" under any answer to save cards here.</p>';$('#kDeckN').textContent=d.length?d.length:'';var p=$('#kPlay');if(p)p.addEventListener('click',function(){side(false,true);playDeck();});}
+  function paintAi(){$('#kAi').innerHTML='Knovo can make mistakes: check important facts against your syllabus.';}
+  function backBtn(){var back=document.createElement('button');back.className='btn sm';back.type='button';back.textContent='← Back to chat';back.style.alignSelf='center';back.addEventListener('click',paintLog);log.appendChild(back);}
+  function playDeck(){log.innerHTML='';
+    if(!ST.kdeck.length){var o=cur.ref?EV.BYREF[cur.ref]:null,d=document.createElement('div');d.className='kHello';d.innerHTML='<h2>No Knovo flashcards yet</h2><p>Ask Knovo something, then press “Make flashcards” under the answer. Your cards are kept here.</p>'+(o?'<a class="btn sm teal" href="#cards-'+o.slug+'">Open the '+esc(o.s.name)+' flashcards</a>':'');log.appendChild(d);backBtn();return;}
+    var host=document.createElement('div');log.appendChild(host);EV.deck(host,ST.kdeck.map(function(c,i){return {q:c.q,a:c.a,key:'kn:'+c.t+'#'+i}}),'Knovo deck');backBtn();}
+  /* the side column: hidden or shown on wide screens (remembered), a slide-over panel on smaller ones */
+  var sideBtn=$('#kSideBtn'),side$=$('#kSide'),from=null;
+  function sideShown(){return wide()?!kw.classList.contains('noSide'):kw.classList.contains('sideOpen');}
+  function side(open,quiet){
+    if(wide()){kw.classList.toggle('noSide',!open);if(!quiet){ST.kside=open?1:0;EV.save();}}
+    else{kw.classList.toggle('sideOpen',open);document.body.classList.toggle('kSideOpen',open);
+      if(open){from=document.activeElement;setTimeout(function(){var b=$('#kNew');if(b&&kw.classList.contains('sideOpen'))b.focus();},60);}
+      else if(from&&from.isConnected&&!quiet){from.focus();from=null;}}
+    sideBtn.setAttribute('aria-expanded',sideShown()?'true':'false');
+  }
+  if(!wide())kw.classList.remove('noSide');
+  sideBtn.setAttribute('aria-expanded',sideShown()?'true':'false');
+  sideBtn.addEventListener('click',function(){side(!sideShown());});
+  kw.addEventListener('click',function(e){if(e.target.closest('[data-kside-close]'))side(false);if(e.target.closest('[data-kmic]')){if(EV.voice&&EV.voice.mic)EV.voice.mic();else EV.toast('Voice control needs Chrome, Edge or Safari.');}});
+  kw.addEventListener('keydown',function(e){if(e.key==='Escape'&&kw.classList.contains('sideOpen'))side(false);});
+  /* one section open at a time keeps the column short */
+  side$.addEventListener('click',function(e){var s=e.target.closest('.ks>summary');if(!s)return;var d=s.parentNode;if(!d.open)$$('.ks',side$).forEach(function(x){if(x!==d)x.open=false;});});
   EV.onDeckChange=paintDeck;EV.onKnovoUsage=function(){paintAllow();};
   paintLog();paintList();paintKnow();paintAllow();paintDeck();paintAi();
   /* always ask the server when the page opens, so a gift or reset shows up without sending a message */
@@ -435,24 +554,35 @@ V.knovo=function(el){
     pv.hidden=false;pv.innerHTML=(att?att.images.map(function(f){return '<img alt="Attached photo" src="'+URL.createObjectURL(f)+'">';}).join('')+att.texts.map(function(t){return '<span class="attChip">📄 '+esc(t.name)+'</span>';}).join(''):'')+
       '<span class="grow">'+(n?(att.images.length?att.images.length+' of 5 photos':'')+(att.images.length&&att.texts.length?' · ':'')+(att.texts.length?att.texts.length+' file'+(att.texts.length>1?'s':''):''):'')+(notes&&notes.length?'<br><span style="color:var(--warn)">'+notes.map(esc).join(' ')+'</span>':'')+'</span>'+(n?'<button class="btn sm ghost" type="button" id="kRm">Remove</button>':'');
     var rm=$('#kRm');if(rm)rm.addEventListener('click',function(){att=null;paintAtt();$('#kFile').value='';});}
+  function setMode(m){conv.mode=cur.mode=m;$$('#kModes [data-mode]').forEach(function(x){var on=x.dataset.mode===m;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on);});ta.placeholder=window.innerWidth<480?PHS[m]:PH[m];}
   $('#kAtt').addEventListener('click',function(){$('#kFile').click();});
   $('#kFile').addEventListener('change',function(){var fs=this.files;if(!fs||!fs.length)return;var inp=this;
     EV.readAttachments(fs,att).then(function(r){att={images:r.images,texts:r.texts};paintAtt(r.notes);inp.value='';},function(e){paintAtt([e.message||'Those files could not be read.']);inp.value='';});
-    if(conv.mode!=='scan'){conv.mode='scan';cur.mode='scan';$$('#kModes button').forEach(function(b){b.classList.toggle('on',b.dataset.mode==='scan')});}
+    if(conv.mode!=='scan')setMode('scan');
   });
   var ta=$('#kq');
-  if(window.innerWidth<480)ta.placeholder='Ask Knovo…';
+  if(window.innerWidth<480)ta.placeholder=PHS[conv.mode];
   ta.addEventListener('input',function(){EV.autoGrow(ta)});
   ta.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#kform').requestSubmit();}});
-  $('#kform').addEventListener('submit',function(e){e.preventDefault();if(conv.mode==='lesson'){openLesson(ta.value);ta.value='';EV.autoGrow(ta);return;}if(!conv.turns.length)log.innerHTML='';EV.kSend(conv,ta.value,att);ta.value='';EV.autoGrow(ta);att=null;paintAtt();$('#kFile').value='';});
+  $('#kform').addEventListener('submit',function(e){e.preventDefault();if(conv.mode==='lesson'){openLesson(ta.value);ta.value='';ta.style.height='';return;}if(!conv.turns.length&&(ta.value.trim()||att))log.innerHTML='';EV.kSend(conv,ta.value,att);ta.value='';ta.style.height='';att=null;paintAtt();$('#kFile').value='';});
   $('#kStop').addEventListener('click',function(){if(conv.ctl)conv.ctl.abort();});
-  $('#kModes').addEventListener('click',function(e){var b=e.target.closest('[data-mode]');if(!b)return;conv.mode=cur.mode=b.dataset.mode;$$('#kModes button').forEach(function(x){x.classList.toggle('on',x===b)});if(!conv.turns.length)paintLog();ta.placeholder={chat:'Ask anything about your syllabus…',mark:'Paste the question, marks and your answer…',scan:'Add a note about the photo (optional)…',lesson:'Name a topic, then press Send to open the board…'}[conv.mode];});
+  $('#kModes').addEventListener('click',function(e){if(e.target.closest('#kCards')){playDeck();return;}var b=e.target.closest('[data-mode]');if(!b)return;var deck=!!log.querySelector('.kHello,.deck');setMode(b.dataset.mode);if(!conv.turns.length||deck)paintLog();});
   $('#kNew').addEventListener('click',function(){ST.chatCur='';EV.save();EV.render();});
-  $('.kside').addEventListener('click',function(e){var o=e.target.closest('[data-open]'),d=e.target.closest('[data-del]');
-    if(o){ST.chatCur=o.dataset.open;EV.save();EV.render();}
-    if(d){ST.chats=ST.chats.filter(function(c){return c.id!==d.dataset.del});if(ST.chatCur===d.dataset.del)ST.chatCur='';EV.save();EV.render();}});
+  $('#kSubj').addEventListener('change',function(){cur.ref=this.value;conv.ctx=ctxFor();paintKnow();if(ST.chats.indexOf(cur)>=0)EV.save();});
+  side$.addEventListener('click',function(e){var o=e.target.closest('[data-open]'),d=e.target.closest('[data-del]');
+    if(e.target.closest('[data-khist]')){allHist=!allHist;paintList();return;}
+    if(o){ST.chatCur=o.dataset.open;document.body.classList.remove('kSideOpen');EV.save();EV.render();}
+    if(d){ST.chats=ST.chats.filter(function(c){return c.id!==d.dataset.del});if(ST.chatCur===d.dataset.del)ST.chatCur='';EV.save();if(d.dataset.del===cur.id)EV.render();else paintList();}});
   log.addEventListener('click',function(e){if(e.target.closest('[data-open-lesson]')){openLesson(ta.value);return;}var s=e.target.closest('[data-start-q]');if(!s)return;if(conv.mode==='scan'){$('#kAtt').click();return;}if(conv.mode==='lesson'){openLesson(s.dataset.startQ.replace(/^Teach me /,''));return;}log.innerHTML='';EV.kSend(conv,s.dataset.startQ);});
-  EV.cleanup=function(){EV.wsConv=null;EV.onDeckChange=null;EV.onKnovoUsage=null;if(conv.ctl&&conv.busy)conv.ctl.abort();};
+  /* exactly one screen tall, whatever is above it (top bar, Back button, the phone's tab bar, the keyboard) */
+  function fit(){if(!kw.isConnected)return;var vv=window.visualViewport,vh=vv?vv.height:window.innerHeight,tb=document.querySelector('.tabbar'),th=tb&&getComputedStyle(tb).display!=='none'?tb.offsetHeight:0,bs=getComputedStyle(document.body);
+    var under=Math.max(th,parseFloat(bs.paddingBottom)||0)+(parseFloat(bs.marginBottom)||0);
+    var h=Math.max(Math.min(420,Math.max(300,vh-100)),Math.floor(vh-(kw.getBoundingClientRect().top+window.scrollY)-under))+'px';if(kw.style.height!==h){kw.style.height=h;kw.style.minHeight=h;}}
+  var onSize=function(){if(wide()){kw.classList.remove('sideOpen');document.body.classList.remove('kSideOpen');kw.classList.toggle('noSide',ST.kside===0);}else kw.classList.remove('noSide');sideBtn.setAttribute('aria-expanded',sideShown()?'true':'false');fit();};
+  window.addEventListener('resize',onSize);if(window.visualViewport)window.visualViewport.addEventListener('resize',fit);
+  var ro=window.ResizeObserver?new ResizeObserver(fit):null;if(ro)ro.observe(el);
+  fit();requestAnimationFrame(fit);setTimeout(fit,120);setTimeout(fit,600);
+  EV.cleanup=function(){EV.wsConv=null;EV.onDeckChange=null;EV.onKnovoUsage=null;if(conv.ctl&&conv.busy)conv.ctl.abort();window.removeEventListener('resize',onSize);if(window.visualViewport)window.visualViewport.removeEventListener('resize',fit);if(ro)ro.disconnect();document.body.classList.remove('kChat','kSideOpen');};
 };
 
 /* =================== ABOUT =================== */
