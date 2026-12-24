@@ -1,8 +1,11 @@
--- EduVerse: ALL new server features in ONE file (squads of up to 10, squad challenges, My tests & community library, teacher classes, 1v1 duels, ranked duels with friends and ratings, the Arena weekly tournament, the Monthly Boss, the Study hall).
--- Paste ALL of this into the Supabase SQL Editor and press Run once. Safe to run again.
--- If the SQL Editor says the query is too large, use the four files in server-changes/paste-in-order/ instead (same SQL, pasted in the order of their numbers).
--- Order inside this file: squads, squad challenges, tests and sheets, teacher classes, 1v1 duels, ranked duels, squads of 10, Arena, Monthly Boss, Study hall.
+-- EduVerse: ALL new server features in ONE file (squads and squad challenges, My tests & sheets and the community library, teacher classes, 1v1 duels, ranked duels with friends and ratings, squads of up to 15 and public squads, Arena, the weekly tournament, the Monthly Boss, the Study hall, classes of any size and the class board).
+-- The Supabase SQL Editor REFUSES this file as too large: paste the numbered files in server-changes/paste-in-order/ instead (same SQL).
+-- This single file is for psql or any tool that takes a large file. Safe to run again.
+-- (Made by server-changes/tools/make-paste-parts.py from the single files. Do not edit this copy.)
 
+-- =================================================================================================================
+-- PART: squads and squad challenges (squads-and-challenges.sql)
+-- =================================================================================================================
 -- EduVerse squads + squad challenges: ONE file. Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 
 -- EduVerse study squads. Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
@@ -247,7 +250,9 @@ revoke execute on function public.eduverse_challenge_create(text, jsonb, integer
 grant execute on function public.eduverse_challenge_create(text, jsonb, integer, text, integer), public.eduverse_challenge_current(),
   public.eduverse_challenge_submit(uuid, numeric, integer, integer) to authenticated;
 
-
+-- =================================================================================================================
+-- PART: My tests & sheets and the community library (user-tests.sql)
+-- =================================================================================================================
 -- EduVerse "My tests & sheets" (a community library of tests and revision sheets made by students).
 -- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 -- Needs the existing tables public.account_bans and public.profiles and the function public.eduverse_is_admin()
@@ -817,7 +822,9 @@ grant execute on function public.eduverse_test_save(jsonb),
 
 notify pgrst, 'reload schema';
 
-
+-- =================================================================================================================
+-- PART: teacher classes (classes.sql)
+-- =================================================================================================================
 -- EduVerse teacher classes. Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 -- A verified educator makes a class (a 6-letter code), students join with the code, the teacher gives the class one of
 -- their own tests ("My tests", server-changes/user-tests.sql) and sees every student's score.
@@ -831,7 +838,9 @@ notify pgrst, 'reload schema';
 --     Never an e-mail, never a user id. Two students with the same first name show as "Sara" and "Sara 2" (the second one gets a number).
 --   * a student can leave a class at any time. Leaving (or being removed) also deletes that student's results for the class.
 --   * scores are worked out in the student's browser (like squad challenges). It is classwork practice, not an exam.
--- Limits: 10 open classes per teacher, 60 students per class, 30 open assignments per class, 10 classes per student.
+-- Limits: 10 open classes per teacher, 30 open assignments per class, 10 classes per student. A class can have any number of
+-- students: the only limit is the safety number in public.eduverse_class_members_max() (5,000). Big classes are read in
+-- pages by the functions in server-changes/class-messages.sql (run that file after this one; it also adds the class board).
 
 create table if not exists public.classes (
   id uuid primary key default gen_random_uuid(),
@@ -1086,6 +1095,10 @@ end $$;
 
 -- ---------------------------------------------------------------- student
 
+-- THE SAFETY NUMBER for the size of one class. (class-messages.sql has the same function with the same number.)
+create or replace function public.eduverse_class_members_max()
+returns integer language sql immutable set search_path = public, pg_temp as $$ select 5000 $$;
+
 create or replace function public.eduverse_class_join(p_code text)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare c public.classes%rowtype; v_n integer;
@@ -1106,7 +1119,7 @@ begin
   if exists (select 1 from public.class_members where class_id = c.id and user_id = auth.uid()) then raise exception 'You are already in this class.'; end if;
   if (select count(*) from public.class_members where user_id = auth.uid()) >= 10 then raise exception 'You can be in up to 10 classes. Leave one first.'; end if;
   select count(*) into v_n from public.class_members where class_id = c.id;
-  if v_n >= 60 then raise exception 'This class is full (60 students).'; end if;
+  if v_n >= public.eduverse_class_members_max() then raise exception 'This class is full. Please tell your teacher.'; end if;
   insert into public.class_members (class_id, user_id) values (c.id, auth.uid());
   return jsonb_build_object('id', c.id, 'name', c.name);
 end $$;
@@ -1170,7 +1183,7 @@ end $$;
 
 revoke execute on function
   public.eduverse_class_is_teacher(), public.eduverse_class_need_teacher(), public.eduverse_class_text_ok(text, boolean),
-  public.eduverse_class_line(text, integer), public.eduverse_class_test_key(uuid, text),
+  public.eduverse_class_line(text, integer), public.eduverse_class_test_key(uuid, text), public.eduverse_class_members_max(),
   public.eduverse_class_create(text, text, text), public.eduverse_class_archive(uuid, boolean), public.eduverse_teacher_classes(),
   public.eduverse_class_detail(uuid), public.eduverse_class_remove_student(uuid, uuid),
   public.eduverse_class_assign(uuid, uuid, timestamptz, text), public.eduverse_class_assignment_close(uuid, boolean),
@@ -1178,7 +1191,7 @@ revoke execute on function
   public.eduverse_class_submit(uuid, numeric, integer, integer) from public, anon;
 -- the helpers stay internal; only these are called by the website
 revoke execute on function public.eduverse_class_is_teacher(), public.eduverse_class_need_teacher(), public.eduverse_class_text_ok(text, boolean),
-  public.eduverse_class_line(text, integer), public.eduverse_class_test_key(uuid, text) from authenticated;
+  public.eduverse_class_line(text, integer), public.eduverse_class_test_key(uuid, text), public.eduverse_class_members_max() from authenticated;
 grant execute on function
   public.eduverse_class_create(text, text, text), public.eduverse_class_archive(uuid, boolean), public.eduverse_teacher_classes(),
   public.eduverse_class_detail(uuid), public.eduverse_class_remove_student(uuid, uuid),
@@ -1188,7 +1201,9 @@ grant execute on function
 
 notify pgrst, 'reload schema';
 
-
+-- =================================================================================================================
+-- PART: 1v1 duels (duels.sql)
+-- =================================================================================================================
 -- EduVerse 1v1 quiz duels. Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 -- It needs nothing from the squad files: only public.profiles and public.account_bans, which the site already has.
 -- Two students race through the same 5, 7 or 10 flashcard questions at the same time. A friend joins with a link.
@@ -1524,7 +1539,9 @@ revoke execute on function public.eduverse_duel_create(text, jsonb, integer, tex
 grant execute on function public.eduverse_duel_create(text, jsonb, integer, text), public.eduverse_duel_join(text), public.eduverse_duel_state(text),
   public.eduverse_duel_ready(text), public.eduverse_duel_progress(text, integer, jsonb, integer), public.eduverse_duel_rematch(text, jsonb, integer) to authenticated;
 
-
+-- =================================================================================================================
+-- PART: ranked duels with friends and ratings (duels-ranked.sql)
+-- =================================================================================================================
 -- EduVerse ranked duels, friends and profile cards.
 -- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 -- Run it AFTER duels.sql (the 1v1 duel step; it is also inside ALL-NEW-FEATURES.sql).
@@ -2790,25 +2807,71 @@ grant execute on function public.eduverse_duel_state(text), public.eduverse_duel
   public.eduverse_friend_challenge(text, text), public.eduverse_friend_inbox(), public.eduverse_presence_set(boolean) to authenticated;
 
 -- =================================================================================================================
--- PART: squads of up to 10 members (squads-10.sql)
--- This part comes after the squads part above, so running this whole file always ends with squads of up to 10.
+-- PART: squads of up to 15 and public squads (squads-public.sql)
 -- =================================================================================================================
--- EduVerse: squads of up to 10 members (they were 5).
+-- EduVerse: squads of up to 15 members, and PUBLIC squads (find a squad and join it with one tap), each with an emblem
+-- and a motto, and tools for the squad's owner.
 -- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 -- Run it AFTER squads.sql (that step is also inside squads-and-challenges.sql and ALL-NEW-FEATURES.sql).
+-- It takes the place of squads-10.sql (squads of 10): a database that already ran squads-10.sql is upgraded by this
+-- file, and a new database does not need squads-10.sql at all.
 --
--- What it changes
---   It replaces ONE function of squads.sql: public.eduverse_squad_join(text). The new one is the same function, line for
---   line, except that the size of a squad is no longer the number 5 written inside it: it reads the number from
---   public.eduverse_squad__cfg() below (10), and the message says that number.
---   Nothing else of squads.sql is touched: creating, leaving, the weekly goal, "my squad" and "top squads" are as before.
---   No table changes and no data changes: squads that exist keep their members, their code and their goal.
+-- What it does to a database that is already in use
+--   * Nothing is deleted. Every squad keeps its members, its code, its goal and its owner.
+--   * Every squad that exists stays INVITE ONLY (joined with its 6-letter code, as before) until its owner makes it public.
+--   * Squads can now have 15 members (the number is members_max in the list of numbers below).
+--   * New columns on public.squads (public or not, emblem, colour, motto, a hold after reports) and one on
+--     public.squad_members (a key the owner's buttons use). Two new tables: public.squad_log and public.squad_reports.
+--   * It REPLACES these functions of squads.sql with newer ones that take the same input and give the same answer, so a
+--     browser that still has the older site keeps working: eduverse_squad_create(text), eduverse_squad_join(text),
+--     eduverse_squad_leave(), eduverse_my_squad() (more is added to its answer) and eduverse_squad_top().
+--     eduverse_squad_set_goal(integer) is not touched.
 --
--- IMPORTANT: squads.sql, squads-and-challenges.sql and ALL-NEW-FEATURES.sql still contain the old 5-member version of
---            this function. If you ever run one of them again, run THIS file again straight afterwards.
+-- IMPORTANT: squads.sql, squads-and-challenges.sql and ALL-NEW-FEATURES.sql (and the old squads-10.sql) contain the
+--            older versions of those functions. If you ever run one of them again, run THIS file again straight
+--            afterwards. Nothing is lost in between; the squad size and the limits below are simply not applied
+--            until you do.
 --
--- The weekly goal: it is a number of XP the squad owner chooses (300 to 20,000; a new squad starts at 1,500). It does not
--- depend on how many members a squad has, so it is not changed here. The site now offers two larger goals for big squads.
+-- =================================================================================================================
+-- THE RULES, in one place
+-- =================================================================================================================
+--   A squad      up to 15 members. A student is in one squad at a time.
+--   Two kinds    PUBLIC: it is on the "Find a squad" list and anyone can join it with one tap while it has room.
+--                INVITE ONLY: joined with the 6-letter code. (The code also works for a public squad.)
+--                The squad's owner chooses, and can change it at any time.
+--   Identity     a name (as before), an emblem and a colour from a fixed list (no pictures can be uploaded), and an
+--                optional motto of at most 60 characters. No chat and no messages between students.
+--   The motto    letters, numbers (at most 4 digits) and plain punctuation only (no @ and no /), nothing that looks
+--                like a web address, and no names of chat apps. It also goes through the same name check squad names
+--                use, and through the word check of "My tests" when that step has been run (rude, hateful, violent
+--                or sexual words, adverts, contact details).
+--                A squad's NAME goes through the same checks before the squad can be public.
+--   The owner    can make the squad public or invite only, change the emblem and the motto, make a new invite code,
+--                remove a member, and pass the squad on to another member.
+--   Owner leaves if the owner leaves without passing the squad on, the member who has been in the squad longest becomes
+--                the owner (as before; an account that is suspended is only chosen when there is nobody else).
+--                When the last member leaves, the squad is deleted (as before).
+--   Limits       * joining: a student can join or create at most 3 squads in 24 hours (this stops squad hopping, for
+--                  example to spread Monthly Boss damage over many squads)
+--                * creating: 10 minutes between two squads made by the same student (as before)
+--                * wrong codes: 15 in an hour, then the student waits (as before)
+--                * removed by the owner: that student cannot join the same squad again for 7 days (by the list or by code)
+--                * the owner: at most 10 removals a day, 30 changes an hour, 5 new invite codes a day
+--                * reports: a student can report at most 5 squads a day, and each squad only once
+--   Reports      every squad on the public list has a "Report" button. When 3 different students have reported a
+--                squad, it goes off the public list for 7 days (it becomes invite only) and its motto is cleared.
+--                Its owner can make it public again after that. To see the reports (SQL Editor):
+--                  select s.name, s.motto, count(*) as reports, max(r.at) as newest
+--                    from public.squad_reports r join public.squads s on s.id = r.squad_id group by s.id order by 3 desc;
+--                To take one squad off the public list for good:
+--                  update public.squads set is_public = false, motto = '', public_hold_until = 'infinity' where name = 'THE NAME';
+--                To let it be public again: update public.squads set public_hold_until = null where name = 'THE NAME';
+--   Suspended    a suspended account cannot create, join, change or report anything; a squad whose owner is suspended
+--                is not on the public list.
+--   Privacy      the public list shows a squad's name, emblem, motto, number of members and XP this week. Never a
+--                student: no names, no player codes, no ids of accounts.
+--   Weeks        a week runs from Monday 00:00 to Monday 00:00 in UTC (world time), the same for every student. The
+--                site shows a countdown and, where a moment is named, the student's own clock.
 
 do $$ begin
   if to_regclass('public.squads') is null or to_regclass('public.squad_members') is null or to_regclass('public.squad_join_fails') is null then
@@ -2817,42 +2880,580 @@ do $$ begin
 end $$;
 
 -- =================================================================================================================
--- THE NUMBER. Change it here, then run the whole file again. (The site shows "up to 10": change squads.js too.)
+-- THE NUMBERS. Change a number here, then run the whole file again.
+-- (The site reads members_max from the server. The emblem and colour lists must match the drawings in squads.js.)
 -- =================================================================================================================
 create or replace function public.eduverse_squad__cfg()
 returns jsonb language sql immutable set search_path = public, pg_temp as $$
   select jsonb_build_object(
-    'members_max', 10    -- most members one squad can have
+    'members_max',     15,   -- most members one squad can have
+    'joins_day',       3,    -- squads one student can join or create in 24 hours
+    'create_wait_min', 10,   -- minutes between two squads created by the same student
+    'fails_hour',      15,   -- wrong invite codes in an hour before the student has to wait
+    'removed_days',    7,    -- a member the owner removed cannot join that squad again for this many days
+    'removes_day',     10,   -- members one squad's owner can remove in 24 hours
+    'edits_hour',      30,   -- changes (public or not, emblem, motto, new owner) an owner can make in an hour
+    'codes_day',       5,    -- new invite codes an owner can make in 24 hours
+    'motto_max',       60,   -- longest motto, in characters
+    'find_page',       10,   -- squads on one page of the public list
+    'reports_day',     5,    -- squads one student can report in 24 hours
+    'reports_hide',    3,    -- this many different reporters take a squad off the public list ...
+    'hold_days',       7,    -- ... for this many days
+    'emblems', jsonb_build_array('star', 'bolt', 'flame', 'book', 'crown', 'leaf', 'atom', 'peak', 'moon', 'sun', 'gem',
+                                 'rocket', 'compass', 'anchor', 'flag', 'wave'),
+    'colors',  jsonb_build_array('gold', 'teal', 'green', 'rose', 'blue', 'violet')
   )
 $$;
 
--- Join a squad with its code. Returns the squad's name, or '' when no squad has that code.
-create or replace function public.eduverse_squad_join(p_code text)
-returns text language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_id uuid; v_n integer; v_name text;
-        v_max integer := (public.eduverse_squad__cfg() ->> 'members_max')::integer;
+-- =================================================================================================================
+-- Tables. All closed: the site can only use the functions below.
+-- =================================================================================================================
+alter table public.squads add column if not exists is_public boolean not null default false;
+alter table public.squads add column if not exists emblem text;             -- null = not chosen yet: a steady one is shown
+alter table public.squads add column if not exists emblem_color text;       -- null = not chosen yet
+alter table public.squads add column if not exists motto text not null default '' check (char_length(motto) <= 80);
+alter table public.squads add column if not exists public_hold_until timestamptz;   -- off the public list until then (reports)
+-- a key for each membership, so the owner's buttons can name a member without the site ever seeing an account id
+alter table public.squad_members add column if not exists mkey uuid not null default gen_random_uuid();
+create unique index if not exists squad_members_mkey_idx on public.squad_members (mkey);
+create index if not exists squads_public_idx on public.squads (is_public) where is_public;
+
+-- What happened, for the limits: create, join, leave, removed (user_id = the member who was removed), edit and code
+-- (by the owner) and report. squad_id has no link to public.squads on purpose: the rows stay when a squad is deleted.
+create table if not exists public.squad_log (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  squad_id uuid,
+  kind text not null check (kind in ('create', 'join', 'leave', 'removed', 'edit', 'code', 'report')),
+  at timestamptz not null default now()
+);
+create index if not exists squad_log_user_idx on public.squad_log (user_id, kind, at desc);
+create index if not exists squad_log_squad_idx on public.squad_log (squad_id, kind, at desc);
+
+-- One row for each (squad, student who reported it). counted = it was already used to take the squad off the list.
+create table if not exists public.squad_reports (
+  squad_id uuid not null references public.squads(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  at timestamptz not null default now(),
+  counted boolean not null default false,
+  primary key (squad_id, user_id)
+);
+
+alter table public.squad_log enable row level security;
+alter table public.squad_reports enable row level security;
+revoke all on public.squad_log, public.squad_reports from anon, authenticated;
+
+-- =================================================================================================================
+-- Helpers. These are NOT callable by the site (execute is taken away at the bottom); only the functions below use them.
+-- =================================================================================================================
+
+-- Every new site function starts here: the caller must be signed in and not suspended. Returns the caller's id.
+create or replace function public.eduverse_squad__gate()
+returns uuid language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   if auth.uid() is null then raise exception 'Sign in required'; end if;
   if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
-  if exists (select 1 from public.squad_members where user_id = auth.uid()) then raise exception 'Leave your current squad first.'; end if;
-  if (select count(*) from public.squad_join_fails where user_id = auth.uid() and at > now() - interval '1 hour') >= 15 then
-    raise exception 'Too many wrong codes. Try again in an hour.'; end if;
-  select s.id, s.name into v_id, v_name from public.squads s where s.code = upper(btrim(coalesce(p_code,'')));
-  if v_id is null then
-    insert into public.squad_join_fails (user_id) values (auth.uid());
-    return '';
-  end if;
-  perform pg_advisory_xact_lock(hashtext(v_id::text));
-  select count(*) into v_n from public.squad_members where squad_id = v_id;
-  if v_n >= v_max then raise exception 'This squad is full (% members).', v_max; end if;
-  insert into public.squad_members (squad_id, user_id) values (v_id, auth.uid());
-  return v_name;
+  return auth.uid();
 end $$;
 
--- Who may call what: the site may join a squad as before; nobody may call the number function directly.
-revoke execute on function public.eduverse_squad__cfg() from public, anon, authenticated;
-revoke execute on function public.eduverse_squad_join(text) from public, anon;
-grant execute on function public.eduverse_squad_join(text) to authenticated;
+-- The start of this week: Monday 00:00 UTC, whatever the database's own time zone setting is.
+create or replace function public.eduverse_squad__week()
+returns timestamptz language sql stable set search_path = public, pg_temp as $$
+  select date_trunc('week', now() at time zone 'UTC') at time zone 'UTC'
+$$;
+
+-- One line of text: control characters removed, spaces tidied, trimmed, cut to p_max.
+create or replace function public.eduverse_squad__line(p text, p_max integer)
+returns text language sql immutable set search_path = public, pg_temp as $$
+  select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(p, ''), '[[:cntrl:]]', ' ', 'g'), '[[:space:]]+', ' ', 'g')), p_max))
+$$;
+
+-- "1 day", "3 days"
+create or replace function public.eduverse_squad__count(p_n integer, p_word text)
+returns text language sql immutable set search_path = public, pg_temp as $$
+  select p_n::text || ' ' || p_word || case when p_n = 1 then '' else 's' end
+$$;
+
+-- May this text be shown to other students (a motto, or the name of a public squad)? See "The motto" at the top.
+create or replace function public.eduverse_squad__text_ok(p text)
+returns boolean language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v text := lower(coalesce(p, '')); v_ok boolean;
+begin
+  if btrim(v) = '' then return true; end if;
+  -- letters (of any language), digits, spaces and plain punctuation only: no @ / \ _ = < > and no pictures
+  if v ~ '[^[:alpha:][:digit:] .,!?''’:&()*+%#-]' then return false; end if;
+  -- at most 4 digits, in any script (a phone number can be written in Urdu or Arabic digits too)
+  if char_length(regexp_replace(v, '[^0-9٠-٩۰-۹०-९০-৯０-９]', '', 'g')) > 4 then return false; end if;
+  if v ~ '\mwww\M' or v ~ '[[:alnum:]]\.[[:alpha:]]{2}' then return false; end if;      -- looks like a web address
+  if v ~ '\m(whatsapp|whats app|insta|instagram|snapchat|snap|telegram|discord|tiktok|tik tok|facebook|messenger|skype|gmail|hotmail|yahoo|e-?mail|dm me|add me|call me|text me|msg me|message me|follow me|my number|phone number|dot com)\M' then
+    return false;
+  end if;
+  if to_regprocedure('public.eduverse_username_ok(text)') is not null then
+    execute 'select public.eduverse_username_ok($1)' into v_ok using p;
+    if not coalesce(v_ok, false) then return false; end if;
+  end if;
+  if to_regprocedure('public.eduverse_text_ok(text)') is not null then
+    execute 'select public.eduverse_text_ok($1)' into v_ok using p;
+    if not coalesce(v_ok, false) then return false; end if;
+  end if;
+  return true;
+end $$;
+
+-- The emblem and the colour that are shown for a squad: the chosen one, or (nothing chosen yet, or one that is no
+-- longer on the list) a steady one worked out from the squad's id, so squads do not all look the same.
+create or replace function public.eduverse_squad__pick(p_squad uuid, p_chosen text, p_list text)
+returns text language sql immutable set search_path = public, pg_temp as $$
+  select case when p_chosen is not null and (c.l ? p_chosen) then p_chosen
+              else c.l ->> (mod(abs(hashtext(p_list || p_squad::text)::bigint), jsonb_array_length(c.l)))::integer end
+    from (select public.eduverse_squad__cfg() -> p_list as l) c
+$$;
+
+-- A new invite code: 6 characters from 32 (no 0, O, 1 or I) that no squad has.
+create or replace function public.eduverse_squad__newcode()
+returns text language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_code text; i integer := 0;
+begin
+  loop
+    v_code := (select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + floor(random() * 32)::int, 1), '') from generate_series(1, 6));
+    exit when not exists (select 1 from public.squads where code = v_code);
+    i := i + 1; if i > 20 then raise exception 'Please try again.'; end if;
+  end loop;
+  return v_code;
+end $$;
+
+-- Raises a plain message when the student has joined or created too many squads in the last 24 hours.
+create or replace function public.eduverse_squad__join_limit(p_user uuid)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_n integer; v_first timestamptz; v_hours integer;
+begin
+  select count(*), min(l.at) into v_n, v_first from public.squad_log l
+   where l.user_id = p_user and l.kind in ('create', 'join') and l.at > now() - interval '24 hours';
+  if v_n >= (public.eduverse_squad__cfg() ->> 'joins_day')::integer then
+    v_hours := greatest(1, ceil(extract(epoch from (v_first + interval '24 hours' - now())) / 3600.0)::integer);
+    raise exception 'You have joined % in the last day. You can join another one in about %.',
+      public.eduverse_squad__count(v_n, 'squad'), public.eduverse_squad__count(v_hours, 'hour');
+  end if;
+end $$;
+
+-- Puts a student into a squad. One at a time for each squad (a lock), so a squad can never get more members than
+-- members_max however many students tap "Join" in the same moment. Returns the squad's name.
+-- p_public = the student came from the public list (the squad must still be public and not on hold).
+create or replace function public.eduverse_squad__enter(p_user uuid, p_squad uuid, p_public boolean)
+returns text language plpgsql security definer set search_path = public, pg_temp as $$
+declare c jsonb := public.eduverse_squad__cfg(); v_max integer := (public.eduverse_squad__cfg() ->> 'members_max')::integer;
+        s public.squads%rowtype; v_n integer; v_until timestamptz;
+begin
+  perform pg_advisory_xact_lock(hashtext(p_squad::text));
+  select * into s from public.squads where id = p_squad;
+  if not found then raise exception 'That squad is no longer there. Pick another one.'; end if;
+  if p_public and (not s.is_public or coalesce(s.public_hold_until > now(), false)) then
+    raise exception 'This squad is invite only now. Ask one of its members for the code.';
+  end if;
+  select max(l.at) + make_interval(days => (c ->> 'removed_days')::integer) into v_until
+    from public.squad_log l where l.user_id = p_user and l.squad_id = p_squad and l.kind = 'removed';
+  if v_until is not null and v_until > now() then
+    raise exception 'The owner of this squad removed you. You can join it again in %, or pick another squad.',
+      public.eduverse_squad__count(greatest(1, ceil(extract(epoch from (v_until - now())) / 86400.0)::integer), 'day');
+  end if;
+  select count(*) into v_n from public.squad_members where squad_id = p_squad;
+  if v_n >= v_max then
+    if p_public then raise exception 'This squad has just filled up (% members). Pick another one.', v_max; end if;
+    raise exception 'This squad is full (% members).', v_max;
+  end if;
+  begin
+    insert into public.squad_members (squad_id, user_id) values (p_squad, p_user);
+  exception when unique_violation then
+    raise exception 'Leave your current squad first.';
+  end;
+  insert into public.squad_log (user_id, squad_id, kind) values (p_user, p_squad, 'join');
+  return s.name;
+end $$;
+
+-- Creates a squad for a student and makes them its first member and its owner. Returns the squad's id.
+create or replace function public.eduverse_squad__create(p_user uuid, p_name text, p_public boolean, p_emblem text, p_color text, p_motto text)
+returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
+declare c jsonb := public.eduverse_squad__cfg();
+        v_name text := left(btrim(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]]', ' ', 'g')), 30);
+        v_motto text := public.eduverse_squad__line(p_motto, (public.eduverse_squad__cfg() ->> 'motto_max')::integer);
+        v_emblem text := nullif(lower(btrim(coalesce(p_emblem, ''))), ''); v_color text := nullif(lower(btrim(coalesce(p_color, ''))), '');
+        v_wait interval := make_interval(mins => (public.eduverse_squad__cfg() ->> 'create_wait_min')::integer); v_id uuid;
+begin
+  if char_length(v_name) < 2 then raise exception 'Give your squad a name (2 to 30 characters).'; end if;
+  if not public.eduverse_username_ok(v_name) then raise exception 'That squad name is not allowed.'; end if;
+  perform pg_advisory_xact_lock(hashtext('squad-user:' || p_user::text));
+  if exists (select 1 from public.squad_members where user_id = p_user) then raise exception 'Leave your current squad first.'; end if;
+  if exists (select 1 from public.squads where owner_id = p_user and created_at > now() - v_wait)
+     or exists (select 1 from public.squad_log l where l.user_id = p_user and l.kind = 'create' and l.at > now() - v_wait) then
+    raise exception 'Please wait a few minutes before creating another squad.'; end if;
+  perform public.eduverse_squad__join_limit(p_user);
+  if v_emblem is not null and not ((c -> 'emblems') ? v_emblem) then raise exception 'Choose an emblem from the list.'; end if;
+  if v_color is not null and not ((c -> 'colors') ? v_color) then raise exception 'Choose a colour from the list.'; end if;
+  if not public.eduverse_squad__text_ok(v_motto) then
+    raise exception 'That motto is not allowed. Use plain, kind words, with no names of apps, links or phone numbers.'; end if;
+  if coalesce(p_public, false) then
+    if not public.eduverse_squad__text_ok(v_name) then
+      raise exception 'That name cannot be used for a public squad. Use letters and numbers only, or make the squad invite only.'; end if;
+    if exists (select 1 from public.squads q where q.is_public and lower(q.name) = lower(v_name)) then
+      raise exception 'A public squad already has that name. Choose another name.'; end if;
+  end if;
+  insert into public.squads (name, code, owner_id, is_public, emblem, emblem_color, motto)
+    values (v_name, public.eduverse_squad__newcode(), p_user, coalesce(p_public, false), v_emblem, v_color, v_motto) returning id into v_id;
+  insert into public.squad_members (squad_id, user_id) values (v_id, p_user);
+  insert into public.squad_log (user_id, squad_id, kind) values (p_user, v_id, 'create');
+  return v_id;
+end $$;
+
+-- The squad a student is in, as the site shows it (null = no squad). See eduverse_my_squad() for the shape.
+create or replace function public.eduverse_squad__view(p_user uuid)
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_id uuid; r jsonb; wk timestamptz := public.eduverse_squad__week(); c jsonb := public.eduverse_squad__cfg();
+begin
+  select squad_id into v_id from public.squad_members where user_id = p_user;
+  if v_id is null then return null; end if;
+  select jsonb_build_object('name', s.name, 'code', s.code, 'weekly_goal', s.weekly_goal, 'is_owner', s.owner_id = p_user,
+    'week_starts', wk, 'week_ends', wk + interval '7 days', 'max', (c ->> 'members_max')::integer,
+    'is_public', s.is_public and not coalesce(s.public_hold_until > now(), false),
+    'hold_until', case when s.public_hold_until > now() then s.public_hold_until end,
+    'emblem', public.eduverse_squad__pick(s.id, s.emblem, 'emblems'), 'color', public.eduverse_squad__pick(s.id, s.emblem_color, 'colors'),
+    'motto', s.motto, 'motto_max', (c ->> 'motto_max')::integer, 'removed_days', (c ->> 'removed_days')::integer,
+    'members', coalesce((select jsonb_agg(jsonb_build_object('name', m.nm, 'xp', m.xp, 'is_me', m.is_me, 'is_owner', m.is_owner, 'key', m.key)
+                                          order by m.xp desc, m.nm, m.joined_at)
+      from (select coalesce(nullif(split_part(btrim(p.full_name), ' ', 1), ''), 'Student') as nm,
+                   coalesce((select sum(x.xp) from public.xp_entries x where x.user_id = sm.user_id and x.awarded_at >= wk), 0)::integer as xp,
+                   (sm.user_id = p_user) as is_me, (sm.user_id = s.owner_id) as is_owner, sm.joined_at,
+                   -- only the owner gets the keys of the other members (for "remove" and "make owner")
+                   case when s.owner_id = p_user and sm.user_id <> p_user then sm.mkey end as key
+              from public.squad_members sm left join public.profiles p on p.id = sm.user_id
+             where sm.squad_id = v_id) m), '[]'::jsonb))
+    into r from public.squads s where s.id = v_id;
+  return r;
+end $$;
+
+-- The squad the caller OWNS (and is a member of), locked for a change. Raises a plain message when there is none.
+create or replace function public.eduverse_squad__mine(p_user uuid)
+returns public.squads language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_id uuid; s public.squads%rowtype;
+begin
+  select m.squad_id into v_id from public.squad_members m where m.user_id = p_user;
+  if v_id is null then raise exception 'You are not in a squad.'; end if;
+  perform pg_advisory_xact_lock(hashtext(v_id::text));
+  select q.* into s from public.squads q where q.id = v_id and q.owner_id = p_user
+     and exists (select 1 from public.squad_members m where m.squad_id = q.id and m.user_id = p_user);
+  if not found then raise exception 'Only the squad owner can do this.'; end if;
+  return s;
+end $$;
+
+-- =================================================================================================================
+-- Functions the site calls: the ones squads.sql already had (same input, same answer).
+-- =================================================================================================================
+
+-- Create an INVITE ONLY squad. Returns its 6-letter code. (The older site calls this one.)
+create or replace function public.eduverse_squad_create(p_name text)
+returns text language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate(); v_id uuid;
+begin
+  v_id := public.eduverse_squad__create(v_me, p_name, false, null, null, '');
+  return (select code from public.squads where id = v_id);
+end $$;
+
+-- Join a squad with its code (a public squad can be joined with its code too).
+-- Returns the squad's name, or '' when no squad has that code.
+create or replace function public.eduverse_squad_join(p_code text)
+returns text language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate(); v_id uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext('squad-user:' || v_me::text));
+  if exists (select 1 from public.squad_members where user_id = v_me) then raise exception 'Leave your current squad first.'; end if;
+  delete from public.squad_join_fails where user_id = v_me and at < now() - interval '1 day';
+  if (select count(*) from public.squad_join_fails where user_id = v_me and at > now() - interval '1 hour')
+       >= (public.eduverse_squad__cfg() ->> 'fails_hour')::integer then
+    raise exception 'Too many wrong codes. Try again in an hour.'; end if;
+  select s.id into v_id from public.squads s where s.code = upper(btrim(coalesce(p_code, '')));
+  if v_id is null then
+    insert into public.squad_join_fails (user_id) values (v_me);
+    return '';
+  end if;
+  perform public.eduverse_squad__join_limit(v_me);
+  return public.eduverse_squad__enter(v_me, v_id, false);
+end $$;
+
+-- Leave your squad. The last member leaving deletes the squad. When the owner leaves, the member who has been in the
+-- squad longest becomes the owner (a suspended account only when there is nobody else).
+create or replace function public.eduverse_squad_leave()
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := auth.uid(); v_sid uuid; v_owner uuid;
+begin
+  if v_me is null then raise exception 'Sign in required'; end if;
+  perform pg_advisory_xact_lock(hashtext('squad-user:' || v_me::text));
+  select m.squad_id into v_sid from public.squad_members m where m.user_id = v_me;
+  if v_sid is null then return; end if;
+  perform pg_advisory_xact_lock(hashtext(v_sid::text));
+  select s.owner_id into v_owner from public.squads s where s.id = v_sid;
+  delete from public.squad_members where user_id = v_me and squad_id = v_sid;
+  if not found then return; end if;                       -- the owner removed this member in the same moment
+  insert into public.squad_log (user_id, squad_id, kind) values (v_me, v_sid, 'leave');
+  delete from public.squad_log where user_id = v_me and at < now() - interval '60 days';
+  if not exists (select 1 from public.squad_members where squad_id = v_sid) then
+    delete from public.squads where id = v_sid;
+  elsif v_owner = v_me or not exists (select 1 from public.squad_members where squad_id = v_sid and user_id = v_owner) then
+    update public.squads set owner_id = (
+      select m.user_id from public.squad_members m where m.squad_id = v_sid
+       order by exists (select 1 from public.account_bans b where b.user_id = m.user_id), m.joined_at, m.user_id limit 1)
+     where id = v_sid;
+  end if;
+end $$;
+
+-- My squad, or null.
+--   { name, code, weekly_goal, is_owner, week_starts, members: [{ name, xp, is_me, ... }], ... }      as before, plus
+--   { week_ends, max, is_public, hold_until | null, emblem, color, motto, motto_max, removed_days }
+--   and for each member { is_owner, key }: key is null unless the caller is the owner and the member is someone else.
+create or replace function public.eduverse_my_squad()
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  return public.eduverse_squad__view(auth.uid());
+end $$;
+
+-- The 20 squads with the most XP this week (the older shape: a table of name, members, weekly_xp).
+create or replace function public.eduverse_squad_top()
+returns table (name text, members integer, weekly_xp bigint)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare wk timestamptz := public.eduverse_squad__week();
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  return query
+    select s.name,
+           (select count(*)::integer from public.squad_members m where m.squad_id = s.id),
+           coalesce((select sum(x.xp) from public.xp_entries x join public.squad_members m on m.user_id = x.user_id
+                      where m.squad_id = s.id and x.awarded_at >= wk), 0)::bigint as wxp
+      from public.squads s order by wxp desc, s.name limit 20;
+end $$;
+
+-- =================================================================================================================
+-- Functions the site calls: the new ones.
+-- =================================================================================================================
+
+-- Create a squad, public or invite only, with an emblem, a colour and a motto (each may be null). Returns "my squad".
+create or replace function public.eduverse_squad_start(p_name text, p_public boolean, p_emblem text, p_color text, p_motto text)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate();
+begin
+  perform public.eduverse_squad__create(v_me, p_name, coalesce(p_public, false), p_emblem, p_color, coalesce(p_motto, ''));
+  return public.eduverse_squad__view(v_me);
+end $$;
+
+-- The public list: public squads that have room, the most active this week first. With a search (part of a name) the
+-- full ones are listed too, after the others, so a student can see why a friend's squad cannot be joined.
+--   { page, size, total, more, max, search, joins_left, next_join_at | null,
+--     squads: [{ id, name, emblem, color, motto, members, weekly_xp, weekly_goal, full }] }
+-- Squads only: never a student. Not listed: a squad whose owner is suspended, a squad that is on hold after reports,
+-- a squad the caller reported, and a squad whose owner removed the caller in the last removed_days days.
+create or replace function public.eduverse_squad_find(p_search text default '', p_page integer default 0)
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate(); c jsonb := public.eduverse_squad__cfg();
+        v_q text := lower(public.eduverse_squad__line(p_search, 30)); v_page integer := least(greatest(coalesce(p_page, 0), 0), 500);
+        v_size integer := (public.eduverse_squad__cfg() ->> 'find_page')::integer; v_max integer := (public.eduverse_squad__cfg() ->> 'members_max')::integer;
+        wk timestamptz := public.eduverse_squad__week(); v_rows jsonb; v_total integer; v_n integer; v_first timestamptz;
+begin
+  with pub as (
+    select s.id, s.name, s.motto, s.emblem, s.emblem_color, s.weekly_goal, s.created_at,
+           (select count(*)::integer from public.squad_members m where m.squad_id = s.id) as members
+      from public.squads s
+     where s.is_public and not coalesce(s.public_hold_until > now(), false)
+       and (v_q = '' or position(v_q in lower(s.name)) > 0)
+       and not exists (select 1 from public.account_bans b where b.user_id = s.owner_id)
+       and not exists (select 1 from public.squad_reports r where r.squad_id = s.id and r.user_id = v_me)
+       and not exists (select 1 from public.squad_log l where l.user_id = v_me and l.squad_id = s.id and l.kind = 'removed'
+                          and l.at > now() - make_interval(days => (c ->> 'removed_days')::integer))),
+  x as (
+    select p.*, coalesce((select sum(e.xp) from public.xp_entries e join public.squad_members m on m.user_id = e.user_id
+                           where m.squad_id = p.id and e.awarded_at >= wk), 0)::bigint as wxp
+      from pub p where p.members < v_max or v_q <> ''),
+  r as (select x.*, row_number() over (order by (x.members < v_max) desc, x.wxp desc, x.members desc, x.created_at, x.id) as pos,
+               count(*) over () as total from x)
+  select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name,
+             'emblem', public.eduverse_squad__pick(r.id, r.emblem, 'emblems'), 'color', public.eduverse_squad__pick(r.id, r.emblem_color, 'colors'),
+             'motto', r.motto, 'members', r.members, 'weekly_xp', r.wxp, 'weekly_goal', r.weekly_goal, 'full', r.members >= v_max) order by r.pos)
+             filter (where r.pos > v_page * v_size and r.pos <= (v_page + 1) * v_size), '[]'::jsonb),
+         coalesce(max(r.total), 0)::integer
+    into v_rows, v_total from r;
+  select count(*), min(l.at) into v_n, v_first from public.squad_log l
+   where l.user_id = v_me and l.kind in ('create', 'join') and l.at > now() - interval '24 hours';
+  return jsonb_build_object('page', v_page, 'size', v_size, 'total', v_total, 'more', v_total > (v_page + 1) * v_size,
+    'max', v_max, 'search', v_q, 'squads', v_rows,
+    'joins_left', greatest(0, (c ->> 'joins_day')::integer - v_n),
+    'next_join_at', case when v_n >= (c ->> 'joins_day')::integer then v_first + interval '24 hours' end);
+end $$;
+
+-- Join a public squad from the list (p_squad = the id the list gave). Returns { name }.
+create or replace function public.eduverse_squad_join_public(p_squad uuid)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate(); v_name text;
+begin
+  if p_squad is null then raise exception 'Choose a squad from the list.'; end if;
+  perform pg_advisory_xact_lock(hashtext('squad-user:' || v_me::text));
+  if exists (select 1 from public.squad_members where user_id = v_me) then raise exception 'Leave your current squad first.'; end if;
+  perform public.eduverse_squad__join_limit(v_me);
+  v_name := public.eduverse_squad__enter(v_me, p_squad, true);
+  return jsonb_build_object('name', v_name);
+end $$;
+
+-- The owner changes the squad. Each value may be null (= leave it as it is); p_motto '' clears the motto.
+-- Returns "my squad".
+create or replace function public.eduverse_squad_edit(p_public boolean default null, p_emblem text default null, p_color text default null, p_motto text default null)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate(); c jsonb := public.eduverse_squad__cfg(); s public.squads%rowtype;
+        v_emblem text := nullif(lower(btrim(coalesce(p_emblem, ''))), ''); v_color text := nullif(lower(btrim(coalesce(p_color, ''))), '');
+        v_motto text := public.eduverse_squad__line(p_motto, (public.eduverse_squad__cfg() ->> 'motto_max')::integer);
+begin
+  s := public.eduverse_squad__mine(v_me);
+  delete from public.squad_log where user_id = v_me and kind in ('edit', 'code') and at < now() - interval '2 days';      -- tidy: only the last day is ever counted
+  if (select count(*) from public.squad_log l where l.user_id = v_me and l.kind = 'edit' and l.at > now() - interval '1 hour') >= (c ->> 'edits_hour')::integer then
+    raise exception 'You have changed your squad a lot. Please wait a little and try again.'; end if;
+  if v_emblem is not null and not ((c -> 'emblems') ? v_emblem) then raise exception 'Choose an emblem from the list.'; end if;
+  if v_color is not null and not ((c -> 'colors') ? v_color) then raise exception 'Choose a colour from the list.'; end if;
+  if p_motto is not null and not public.eduverse_squad__text_ok(v_motto) then
+    raise exception 'That motto is not allowed. Use plain, kind words, with no names of apps, links or phone numbers.'; end if;
+  if coalesce(p_public, false) then
+    if s.public_hold_until = 'infinity' then
+      raise exception 'EduVerse has taken this squad off the public list. It stays invite only.'; end if;
+    if s.public_hold_until is not null and s.public_hold_until > now() then
+      raise exception 'Other students reported this squad, so it stays invite only for now. You can make it public again in %.',
+        public.eduverse_squad__count(greatest(1, ceil(extract(epoch from (s.public_hold_until - now())) / 86400.0)::integer), 'day');
+    end if;
+    if not s.is_public then
+      if not public.eduverse_squad__text_ok(s.name) then
+        raise exception 'This squad''s name cannot be shown on the public list, so the squad stays invite only.'; end if;
+      if exists (select 1 from public.squads q where q.is_public and q.id <> s.id and lower(q.name) = lower(s.name)) then
+        raise exception 'A public squad already has this name, so this squad stays invite only.'; end if;
+    end if;
+  end if;
+  update public.squads
+     set is_public = coalesce(p_public, is_public),
+         emblem = coalesce(v_emblem, emblem), emblem_color = coalesce(v_color, emblem_color),
+         motto = case when p_motto is null then motto else v_motto end
+   where id = s.id;
+  insert into public.squad_log (user_id, squad_id, kind) values (v_me, s.id, 'edit');
+  return public.eduverse_squad__view(v_me);
+end $$;
+
+-- The owner removes a member (p_member = that member's key from "my squad"). The member cannot join this squad again
+-- for removed_days days. Returns "my squad".
+create or replace function public.eduverse_squad_remove(p_member uuid)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate(); c jsonb := public.eduverse_squad__cfg(); s public.squads%rowtype; v_u uuid;
+begin
+  s := public.eduverse_squad__mine(v_me);
+  select m.user_id into v_u from public.squad_members m where m.squad_id = s.id and m.mkey = p_member;
+  if v_u is null then raise exception 'That member has already left the squad.'; end if;
+  if v_u = v_me then raise exception 'You cannot remove yourself. Use "Leave squad" instead.'; end if;
+  if (select count(*) from public.squad_log l where l.squad_id = s.id and l.kind = 'removed' and l.at > now() - interval '24 hours') >= (c ->> 'removes_day')::integer then
+    raise exception 'You have removed a lot of members today. Please try again tomorrow.'; end if;
+  delete from public.squad_members where squad_id = s.id and user_id = v_u;
+  insert into public.squad_log (user_id, squad_id, kind) values (v_u, s.id, 'removed');
+  return public.eduverse_squad__view(v_me);
+end $$;
+
+-- The owner passes the squad on: another member (their key) becomes the owner. Returns "my squad".
+create or replace function public.eduverse_squad_pass(p_member uuid)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate(); c jsonb := public.eduverse_squad__cfg(); s public.squads%rowtype; v_u uuid;
+begin
+  s := public.eduverse_squad__mine(v_me);
+  select m.user_id into v_u from public.squad_members m where m.squad_id = s.id and m.mkey = p_member;
+  if v_u is null then raise exception 'That member has already left the squad.'; end if;
+  if v_u = v_me then raise exception 'You are already the owner.'; end if;
+  if exists (select 1 from public.account_bans b where b.user_id = v_u) then raise exception 'That member cannot own a squad right now.'; end if;
+  if (select count(*) from public.squad_log l where l.user_id = v_me and l.kind = 'edit' and l.at > now() - interval '1 hour') >= (c ->> 'edits_hour')::integer then
+    raise exception 'You have changed your squad a lot. Please wait a little and try again.'; end if;
+  update public.squads set owner_id = v_u where id = s.id;
+  insert into public.squad_log (user_id, squad_id, kind) values (v_me, s.id, 'edit');
+  return public.eduverse_squad__view(v_me);
+end $$;
+
+-- The owner makes a new invite code (the old one stops working at once). Returns "my squad".
+create or replace function public.eduverse_squad_new_code()
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate(); c jsonb := public.eduverse_squad__cfg(); s public.squads%rowtype;
+begin
+  s := public.eduverse_squad__mine(v_me);
+  if (select count(*) from public.squad_log l where l.user_id = v_me and l.kind = 'code' and l.at > now() - interval '24 hours') >= (c ->> 'codes_day')::integer then
+    raise exception 'You have made a lot of new codes today. Please try again tomorrow.'; end if;
+  update public.squads set code = public.eduverse_squad__newcode() where id = s.id;
+  insert into public.squad_log (user_id, squad_id, kind) values (v_me, s.id, 'code');
+  return public.eduverse_squad__view(v_me);
+end $$;
+
+-- Report a squad on the public list (a name or a motto that should not be there). Returns { ok: true }.
+-- See "Reports" at the top for what happens.
+create or replace function public.eduverse_squad_report(p_squad uuid)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate(); c jsonb := public.eduverse_squad__cfg(); v_new integer;
+begin
+  if p_squad is null then raise exception 'Choose a squad from the list.'; end if;
+  if exists (select 1 from public.squad_members m where m.squad_id = p_squad and m.user_id = v_me) then
+    raise exception 'You are in this squad. Talk to its owner, or leave the squad.'; end if;
+  if exists (select 1 from public.squad_reports r where r.squad_id = p_squad and r.user_id = v_me) then return jsonb_build_object('ok', true); end if;
+  delete from public.squad_log where user_id = v_me and kind = 'report' and at < now() - interval '2 days';
+  if (select count(*) from public.squad_log l where l.user_id = v_me and l.kind = 'report' and l.at > now() - interval '24 hours') >= (c ->> 'reports_day')::integer then
+    raise exception 'You have sent a lot of reports today. Thank you. Please try again tomorrow.'; end if;
+  perform pg_advisory_xact_lock(hashtext(p_squad::text));
+  if not exists (select 1 from public.squads s where s.id = p_squad and s.is_public) then return jsonb_build_object('ok', true); end if;
+  insert into public.squad_reports (squad_id, user_id) values (p_squad, v_me) on conflict do nothing;
+  insert into public.squad_log (user_id, squad_id, kind) values (v_me, p_squad, 'report');
+  select count(*) into v_new from public.squad_reports r where r.squad_id = p_squad and not r.counted
+     and not exists (select 1 from public.account_bans b where b.user_id = r.user_id);
+  if v_new >= (c ->> 'reports_hide')::integer then
+    update public.squads set is_public = false, motto = '',
+           public_hold_until = greatest(coalesce(public_hold_until, now()), now() + make_interval(days => (c ->> 'hold_days')::integer))
+     where id = p_squad;
+    update public.squad_reports set counted = true where squad_id = p_squad;
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- "Top squads" with their emblems: the 20 squads with the most XP this week.
+--   { week_ends, top: [{ pos, name, emblem, color, members, weekly_xp, is_public, mine }] }
+create or replace function public.eduverse_squad_board()
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_me uuid := auth.uid(); wk timestamptz := public.eduverse_squad__week(); v_sid uuid; v_top jsonb;
+begin
+  if v_me is null then raise exception 'Sign in required'; end if;
+  select squad_id into v_sid from public.squad_members where user_id = v_me;
+  with t as (
+    select s.id, s.name, s.emblem, s.emblem_color, s.is_public and not coalesce(s.public_hold_until > now(), false) as pub,
+           (select count(*)::integer from public.squad_members m where m.squad_id = s.id) as members,
+           coalesce((select sum(x.xp) from public.xp_entries x join public.squad_members m on m.user_id = x.user_id
+                      where m.squad_id = s.id and x.awarded_at >= wk), 0)::bigint as wxp
+      from public.squads s),
+  r as (select t.*, row_number() over (order by t.wxp desc, t.name, t.id) as pos from t)
+  select coalesce(jsonb_agg(jsonb_build_object('pos', r.pos, 'name', r.name,
+           'emblem', public.eduverse_squad__pick(r.id, r.emblem, 'emblems'), 'color', public.eduverse_squad__pick(r.id, r.emblem_color, 'colors'),
+           'members', r.members, 'weekly_xp', r.wxp, 'is_public', r.pub, 'mine', r.id = v_sid) order by r.pos), '[]'::jsonb)
+    into v_top from r where r.pos <= 20;
+  return jsonb_build_object('week_ends', wk + interval '7 days', 'top', v_top);
+end $$;
+
+-- =================================================================================================================
+-- Who may call what. Only signed-in students may call the site functions; nobody may call the helpers or read the tables.
+-- =================================================================================================================
+revoke execute on function public.eduverse_squad__cfg(), public.eduverse_squad__gate(), public.eduverse_squad__week(),
+  public.eduverse_squad__line(text, integer), public.eduverse_squad__count(integer, text), public.eduverse_squad__text_ok(text),
+  public.eduverse_squad__pick(uuid, text, text), public.eduverse_squad__newcode(), public.eduverse_squad__join_limit(uuid),
+  public.eduverse_squad__enter(uuid, uuid, boolean), public.eduverse_squad__create(uuid, text, boolean, text, text, text),
+  public.eduverse_squad__view(uuid), public.eduverse_squad__mine(uuid) from public, anon, authenticated;
+revoke execute on function public.eduverse_squad_create(text), public.eduverse_squad_join(text), public.eduverse_squad_leave(),
+  public.eduverse_my_squad(), public.eduverse_squad_top(), public.eduverse_squad_start(text, boolean, text, text, text),
+  public.eduverse_squad_find(text, integer), public.eduverse_squad_join_public(uuid),
+  public.eduverse_squad_edit(boolean, text, text, text), public.eduverse_squad_remove(uuid), public.eduverse_squad_pass(uuid),
+  public.eduverse_squad_new_code(), public.eduverse_squad_report(uuid), public.eduverse_squad_board() from public, anon;
+grant execute on function public.eduverse_squad_create(text), public.eduverse_squad_join(text), public.eduverse_squad_leave(),
+  public.eduverse_my_squad(), public.eduverse_squad_top(), public.eduverse_squad_start(text, boolean, text, text, text),
+  public.eduverse_squad_find(text, integer), public.eduverse_squad_join_public(uuid),
+  public.eduverse_squad_edit(boolean, text, text, text), public.eduverse_squad_remove(uuid), public.eduverse_squad_pass(uuid),
+  public.eduverse_squad_new_code(), public.eduverse_squad_report(uuid), public.eduverse_squad_board() to authenticated;
+
+notify pgrst, 'reload schema';
 
 -- =================================================================================================================
 -- PART: Arena, the weekly tournament (arena.sql)
@@ -2861,12 +3462,16 @@ grant execute on function public.eduverse_squad_join(text) to authenticated;
 -- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 -- Run it AFTER duels-ranked.sql (the ranked duel step). It changes no table and no function of that file.
 --
+-- THIS IS AN UPGRADE of the Arena step you already ran. It keeps every table and every row (the weeks that were
+-- closed and their winners). One rule changes: GENERAL TIME, see "THE CLOCK" below.
+--
 -- What it adds
 --   * A weekly tournament made from the RANKED duels against a random opponent that students already play.
 --     Nothing new is written while a duel runs: the table is worked out from public.duel_matches (one row for each
 --     random-opponent duel; settled_at and result are written once, by eduverse_ranked__settle, when the duel ends).
---   * A week runs from Monday 00:00 to Sunday 23:59 in ONE time zone (Asia/Karachi, set below). A duel belongs to the
---     week in which it ENDED.
+--   * A week runs from Monday 00:00 to the next Monday 00:00 on ONE clock: UTC, the world's standard time (set
+--     below). The site shows a countdown and each student's own local time, never the name of a place. A duel belongs
+--     to the week in which it ENDED.
 --   * Points: a win 3, a draw 1, a loss 0. Equal points: more wins first, then fewer games, then the higher duel rating
 --     (the general rating straight after the player's last ranked duel of that week), then whoever won first.
 --   * Only ranked duels count. Not-ranked duels and duels with a friend never count (they are not rated).
@@ -2887,6 +3492,19 @@ grant execute on function public.eduverse_squad_join(text) to authenticated;
 --
 -- One small addition to an existing table: an INDEX on duel_matches (settled_at), so reading one week does not read
 -- every duel ever played. It changes no column and no rule of that table.
+--
+-- =================================================================================================================
+-- THE CLOCK: what happens when this upgrade is run on a database that already has tournament weeks.
+-- =================================================================================================================
+--   Before this upgrade a week ended 5 hours before Monday 00:00 UTC. From now on it ends at Monday 00:00 UTC.
+--   * Weeks follow each other with no gap and no overlap: a week starts at the moment the week before it ended, as
+--     that week was closed. So every ranked duel counts for exactly one week, never for two and never for none.
+--     (public.arena_weeks gets one new column for this, ends_at. For the weeks closed before this upgrade it is
+--     filled in once, below.)
+--   * The week that is running when you run this file keeps all its points. It ends 5 hours later than it would have.
+--   * If you run this file in the last 5 hours of a week (UTC), the old clock has already closed that week and written
+--     down its winners. They are never changed. The new week it started simply goes on, and lasts 7 days and 5 hours.
+--   * Past winners and titles are never worked out again.
 
 do $$ begin
   if to_regclass('public.duel_matches') is null or to_regclass('public.duel_accounts') is null
@@ -2904,7 +3522,7 @@ end $$;
 create or replace function public.eduverse_arena__cfg()
 returns jsonb language sql immutable set search_path = public, pg_temp as $$
   select jsonb_build_object(
-    'tz',           'Asia/Karachi',  -- the ONE time zone of the tournament week (Monday 00:00 to Sunday 23:59 there)
+    'tz',           'UTC',           -- the ONE clock of the tournament week (UTC = the world's standard time)
     'win',          3,               -- points for a win
     'draw',         1,               -- points for a draw
     'loss',         0,               -- points for a loss
@@ -2920,13 +3538,13 @@ returns timestamptz language sql stable set search_path = public, pg_temp as $$
   select clock_timestamp()
 $$;
 
--- The Monday (a calendar date in the tournament's time zone) of the week that holds the moment p_at.
+-- The Monday (a calendar date on the tournament's clock) of the week that holds the moment p_at.
 create or replace function public.eduverse_arena__monday(p_at timestamptz)
 returns date language sql stable set search_path = public, pg_temp as $$
   select date_trunc('week', p_at at time zone (public.eduverse_arena__cfg() ->> 'tz'))::date
 $$;
 
--- The moment a calendar day starts (00:00) in the tournament's time zone.
+-- The moment a calendar day starts (00:00) on the tournament's clock.
 create or replace function public.eduverse_arena__at(p_day date)
 returns timestamptz language sql stable set search_path = public, pg_temp as $$
   select p_day::timestamp at time zone (public.eduverse_arena__cfg() ->> 'tz')
@@ -2938,10 +3556,16 @@ $$;
 
 -- One row for each week that has been closed (also a week in which nobody played).
 create table if not exists public.arena_weeks (
-  week_start date primary key,                      -- the Monday of the week, in the tournament's time zone
+  week_start date primary key,                      -- the Monday of the week
   players integer not null default 0 check (players >= 0),
-  closed_at timestamptz not null default now()
+  closed_at timestamptz not null default now(),
+  ends_at timestamptz                               -- the moment this week ended = the moment the next one started
 );
+-- The upgrade (see "THE CLOCK" at the top): the new column, and its value for the weeks that were closed before it
+-- existed. Those weeks ended 5 hours before Monday 00:00 UTC. Weeks closed from now on always get their own value,
+-- so running this file again changes nothing here.
+alter table public.arena_weeks add column if not exists ends_at timestamptz;
+update public.arena_weeks set ends_at = ((week_start + 7)::timestamp at time zone 'UTC') - interval '5 hours' where ends_at is null;
 
 -- The top three of a closed week. Written once, never changed afterwards.
 create table if not exists public.arena_week_winners (
@@ -3010,13 +3634,28 @@ language sql stable security definer set search_path = public, pg_temp as $$
     from t
 $$;
 
+-- The Monday of the week that is running now. Nearly always that is simply the Monday of today's week. The one
+-- exception: a week that has already been closed is never opened again, so if this week's Monday already has a row
+-- (only possible in the hours after the clock was changed, see "THE CLOCK"), the running week is the next one.
+create or replace function public.eduverse_arena__this()
+returns date language sql stable security definer set search_path = public, pg_temp as $$
+  select case when exists (select 1 from public.arena_weeks w where w.week_start = t.d) then t.d + 7 else t.d end
+    from (select public.eduverse_arena__monday(public.eduverse_arena__now()) as d) t
+$$;
+
+-- The moment the week of p_monday starts: the moment the week before it ended, as it was closed; else Monday 00:00.
+create or replace function public.eduverse_arena__from(p_monday date)
+returns timestamptz language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select w.ends_at from public.arena_weeks w where w.week_start = p_monday - 7), public.eduverse_arena__at(p_monday))
+$$;
+
 -- Writes down the top three of every week that has ended and has not been closed yet. Called by the two site
--- functions, so the first student who opens the Arena after Sunday midnight closes the week. Safe when many students
+-- functions, so the first student who opens the Arena after a week has ended closes it. Safe when many students
 -- do that at the same moment: one of them does the work under a lock, the others wait and find it done.
 create or replace function public.eduverse_arena__close()
 returns void language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_this date := public.eduverse_arena__monday(public.eduverse_arena__now());
-        v_prev date; v_last date; v_w date; v_first timestamptz; v_new integer; v_players integer;
+declare v_this date := public.eduverse_arena__this();
+        v_prev date; v_last date; v_w date; v_first timestamptz; v_new integer; v_players integer; v_from timestamptz; v_to timestamptz;
 begin
   v_prev := v_this - 7;
   select max(w.week_start) into v_last from public.arena_weeks w;
@@ -3032,13 +3671,14 @@ begin
   end if;
   v_w := greatest(v_w, v_prev - 7 * 156);                                         -- never more than three years in one go
   while v_w <= v_prev loop
-    select count(*) into v_players from public.eduverse_arena__board(public.eduverse_arena__at(v_w), public.eduverse_arena__at(v_w + 7));
-    insert into public.arena_weeks (week_start, players) values (v_w, v_players) on conflict do nothing;
+    v_from := public.eduverse_arena__from(v_w); v_to := public.eduverse_arena__at(v_w + 7);
+    select count(*) into v_players from public.eduverse_arena__board(v_from, v_to);
+    insert into public.arena_weeks (week_start, players, ends_at) values (v_w, v_players, v_to) on conflict do nothing;
     get diagnostics v_new = row_count;
     if v_new = 1 then
       insert into public.arena_week_winners (week_start, pos, user_id, points, wins, draws, losses, games, elo)
       select v_w, b.pos, b.user_id, b.points, b.wins, b.draws, b.losses, b.games, b.elo
-        from public.eduverse_arena__board(public.eduverse_arena__at(v_w), public.eduverse_arena__at(v_w + 7)) b
+        from public.eduverse_arena__board(v_from, v_to) b
        where b.pos <= 3
       on conflict do nothing;
     end if;
@@ -3051,8 +3691,9 @@ end $$;
 -- =================================================================================================================
 
 -- This week's tournament.
---   week_start, week_end   the moment the week starts and the moment it ends (the next Monday 00:00)
---   starts_on, ends_on     the same as calendar dates in the tournament's time zone (Monday and Sunday), tz = that zone
+--   week_start, week_end   the moment the week starts and the moment it ends (the next Monday 00:00 UTC). The site
+--                          shows week_end in each student's own local time.
+--   starts_on, ends_on     the week's Monday and Sunday as calendar dates on the tournament's clock, tz = that clock
 --   ends_in_secs           seconds until the table starts again from zero
 --   total                  how many students are on this week's table
 --   top                    the best p_limit (at most 50): pos, handle, name (first name), points, wins, draws, losses,
@@ -3073,8 +3714,8 @@ begin
   perform public.eduverse_arena__close();
   v_lim := least(greatest(coalesce(p_limit, (cfg ->> 'top')::integer), 1), (cfg ->> 'top')::integer);
   v_now := public.eduverse_arena__now();
-  v_this := public.eduverse_arena__monday(v_now);
-  v_from := public.eduverse_arena__at(v_this); v_to := public.eduverse_arena__at(v_this + 7);
+  v_this := public.eduverse_arena__this();
+  v_from := public.eduverse_arena__from(v_this); v_to := public.eduverse_arena__at(v_this + 7);
 
   select count(*), coalesce(jsonb_agg(jsonb_build_object('pos', b.pos, 'handle', a.handle, 'name', public.eduverse_ranked__name(b.user_id),
            'points', b.points, 'wins', b.wins, 'draws', b.draws, 'losses', b.losses, 'games', b.games, 'elo', b.elo,
@@ -3085,7 +3726,7 @@ begin
     from public.eduverse_arena__board(v_from, v_to) b
     join public.duel_accounts a on a.user_id = b.user_id;
 
-  select jsonb_build_object('week_start', public.eduverse_arena__at(v_this - 7), 'starts_on', to_char(v_this - 7, 'YYYY-MM-DD'),
+  select jsonb_build_object('week_start', public.eduverse_arena__from(v_this - 7), 'starts_on', to_char(v_this - 7, 'YYYY-MM-DD'),
            'winners', jsonb_agg(jsonb_build_object('pos', w.pos, 'handle', a.handle, 'name', public.eduverse_ranked__name(w.user_id),
                         'points', w.points, 'is_me', w.user_id = v_me) order by w.pos))
     into v_last
@@ -3116,7 +3757,7 @@ begin
     'You are asking very often. Please wait a few minutes.');
   if p_handle is null or btrim(p_handle) = '' then v_who := v_me; else v_who := public.eduverse_ranked__who(p_handle); end if;
   perform public.eduverse_arena__close();
-  v_this := public.eduverse_arena__monday(public.eduverse_arena__now());
+  v_this := public.eduverse_arena__this();
   return (
     select jsonb_build_object(
              'golds',   (count(*) filter (where w.pos = 1))::integer,
@@ -3130,7 +3771,8 @@ end $$;
 -- Who may call what. Only signed-in students may call the two site functions; nobody may call the helpers or read the tables.
 -- =================================================================================================================
 revoke execute on function public.eduverse_arena__cfg(), public.eduverse_arena__now(), public.eduverse_arena__monday(timestamptz),
-  public.eduverse_arena__at(date), public.eduverse_arena__board(timestamptz, timestamptz), public.eduverse_arena__close()
+  public.eduverse_arena__at(date), public.eduverse_arena__board(timestamptz, timestamptz), public.eduverse_arena__close(),
+  public.eduverse_arena__this(), public.eduverse_arena__from(date)
   from public, anon, authenticated;
 revoke execute on function public.eduverse_arena_week(integer), public.eduverse_arena_titles(text) from public, anon;
 grant execute on function public.eduverse_arena_week(integer), public.eduverse_arena_titles(text) to authenticated;
@@ -3145,12 +3787,25 @@ grant execute on function public.eduverse_arena_week(integer), public.eduverse_a
 --   2. duels-ranked.sql    (player codes, first names, the ban check and the rate-limit helper: this file CALLS them)
 -- It does not change or replace anything of those files. If you run them again, you do NOT need to run this one again.
 --
+-- THIS IS AN UPGRADE of the boss step you already ran. It keeps every table and every row (this month's boss, the
+-- damage, the runs, the badges). Three rules change; they are marked "NEW" below.
+--
 -- What it adds
---   * One boss for each calendar month (the month in Pakistan time, Asia/Karachi). Twelve bosses in a fixed yearly
---     cycle: January is always the first one in the list below, December the last.
+--   * One boss for each calendar month. Twelve bosses in a fixed yearly cycle: January is always the first one in
+--     the list below, December the last.
+--   * NEW: GENERAL TIME. The month and the day now change at 00:00 UTC (the world's standard clock), not in one
+--     country's time. The site shows a countdown and each student's own local time, never the name of a place.
+--     What happens at the moment you run this file is written at "THE CLOCK" below. Nothing is lost or counted twice.
 --   * The whole of EduVerse fights the same boss. A student attacks with one "run" of 8 flashcard questions,
---     at most 3 runs a day. Every run does damage. The damage a student does while they are in a squad also counts
---     for that squad.
+--     at most 3 runs a day. Every run does damage, and it counts for the student and for their squad.
+--   * NEW: ONLY SQUADS CAN DAMAGE THE BOSS. A run is refused, with a plain message, when the student is not in a
+--     squad at that moment (squad_needed below; 0 switches the rule off). A practice run on the site needs no squad
+--     and never reaches this file. A student who leaves a squad, or whose squad is closed, keeps all the damage they
+--     have done (their place on the players' table and their badges do not change). The damage they did for the squad
+--     stays with that squad while the squad exists.
+--   * NEW: GENERAL QUESTIONS. The site no longer lets the student choose one subject: a run mixes the student's own
+--     subjects, and sends the word 'general' where the subject used to be. Older copies of the site that still send a
+--     subject keep working: the server only writes that word down, it never used it for the damage.
 --   * The boss's health grows with the number of students who have joined the fight (the formula is explained at
 --     the numbers below). It never goes down when students join.
 --   * Tables: the top players and the top squads of the month.
@@ -3166,7 +3821,9 @@ grant execute on function public.eduverse_arena_week(integer), public.eduverse_a
 --     2. A run is exactly 8 marks, each one 0, 0.5 or 1. Anything else is refused.
 --     3. An answer that arrives faster than 1.2 seconds after its question is counted as missed.
 --     4. One run can never do more than 1,500 damage (the best possible honest run).
---     5. At most 3 runs a day for each account, and at least 20 seconds between two runs.
+--     5. At most 3 runs a day for each account, and at least 20 seconds between two runs. A student who leaves a
+--        fight after the first question has appeared has still used that run: the site sends what they answered and
+--        the questions they did not reach count as missed.
 --     6. The boss cannot fall faster than 7% of its health for each day of the month, however much damage arrives,
 --        so one account (or a few) cannot end the month's fight for everyone in the first days.
 --   So the most a forged account can do is 4,500 damage a day. The boss gives NO XP and no Knovo credits: a forged
@@ -3185,6 +3842,21 @@ grant execute on function public.eduverse_arena_week(integer), public.eduverse_a
 --
 -- It needs these, which the site already has: auth.users, public.profiles, public.account_bans, public.squads,
 -- public.squad_members (squads.sql) and the helpers of duels-ranked.sql.
+--
+-- =================================================================================================================
+-- THE CLOCK: what happens when this upgrade is run on a database that already has boss rows.
+-- =================================================================================================================
+--   Before this upgrade the month and the day changed 5 hours before 00:00 UTC. From now on they change at 00:00 UTC.
+--   * This month's boss keeps its row, its health and everybody's damage: a month is stored as the date of its first
+--     day, and that date is the same on both clocks.
+--   * The boss simply lives 5 hours longer than it would have (until 00:00 UTC on the 1st).
+--   * If you run this file in the last 5 hours of a month (UTC), the NEXT month's boss may already have been opened by
+--     the old clock. A month that has been opened is never closed again: that boss stays the boss of the moment, the
+--     month that ended stays ended (its badges were given once and are not given again), and the day counts as day 1.
+--   * "3 runs a day" is counted for each calendar day. A day's runs are stored under that day's date, so no date can
+--     ever hold more than 3 runs for one student, whichever clock wrote them.
+--   * Badges: nothing is given twice (each badge is one row for one student and one month) and no month is settled
+--     twice (settled_at).
 
 do $$ begin
   if to_regclass('public.squads') is null or to_regclass('public.squad_members') is null then
@@ -3235,7 +3907,7 @@ end $$;
 create or replace function public.eduverse_boss__cfg()
 returns jsonb language sql immutable set search_path = public, pg_temp as $$
   select jsonb_build_object(
-    'tz',            'Asia/Karachi',  -- the month and the day change at midnight in this time zone
+    'tz',            'UTC',  -- the month and the day change at 00:00 on this clock (UTC = the world's standard time)
     -- the twelve bosses, January first. The site has the picture and the story of each one under the same word.
     'bosses',        jsonb_build_array('glacius', 'mole', 'entropy', 'hydra', 'chronos', 'kraken',
                                        'ghost', 'dragon', 'quadratica', 'spider', 'magmar', 'examiner'),
@@ -3243,6 +3915,7 @@ returns jsonb language sql immutable set search_path = public, pg_temp as $$
     'q_secs',        25,     -- seconds for each question
     'q_floor_ms',    1200,   -- an answer faster than this (milliseconds) is counted as missed
     'runs_day',      3,      -- runs one student can make in a day
+    'squad_needed',  1,      -- 1 = only a student who is in a squad can attack the boss; 0 = anyone can
     'gap_secs',      20,     -- seconds that must pass between two runs of the same student
     'base',          100,    -- damage of a right answer before the combo
     'combo_step',    20,     -- each right answer in a row adds this many percent
@@ -3268,7 +3941,7 @@ $$;
 -- =================================================================================================================
 -- Tables. All closed: the site can only use the functions below.
 -- =================================================================================================================
--- One row for each month that has been opened. month is the first day of that month (Pakistan time).
+-- One row for each month that has been opened. month is the first day of that month.
 create table if not exists public.boss_months (
   month date primary key,
   boss_key text not null,
@@ -3306,15 +3979,15 @@ create table if not exists public.boss_runs (
   id bigint generated always as identity primary key,
   month date not null references public.boss_months(month) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
-  day date not null,                                                -- the day in Pakistan time (for "3 runs a day")
-  ref text not null,                                                -- the subject the questions came from
+  day date not null,                                                -- the calendar day of the run (for "3 runs a day")
+  ref text not null,                                                -- 'general' (a mix of the student's subjects); older rows: one subject
   marks jsonb not null,
   ms jsonb not null,
   damage integer not null check (damage >= 0),
   combo integer not null check (combo >= 0),
   applied integer not null check (applied >= 0),                    -- how much of it reached the boss's health
   killing boolean not null default false,
-  squad_id uuid,                                                    -- the squad it counted for (null = none)
+  squad_id uuid,                                                    -- the squad it counted for (null = none: only rows from before squads were needed)
   at timestamptz not null default now()
 );
 create index if not exists boss_runs_user_idx on public.boss_runs (user_id, day);
@@ -3322,6 +3995,7 @@ create index if not exists boss_runs_month_idx on public.boss_runs (month, at);
 
 -- The damage each student did FOR a squad in a month. A run counts for the squad the student is in at that moment:
 -- leaving a squad does not take the damage away from it, and joining one does not bring old damage along.
+-- (If a squad is closed, its rows here go with it. The students keep their own damage in boss_players.)
 create table if not exists public.boss_squad_damage (
   month date not null references public.boss_months(month) on delete cascade,
   squad_id uuid not null references public.squads(id) on delete cascade,
@@ -3360,10 +4034,19 @@ returns timestamptz language sql volatile set search_path = public, pg_temp as $
   select clock_timestamp()
 $$;
 
--- The month a moment belongs to (its first day), in the boss's time zone.
+-- The month a moment belongs to (its first day), on the boss's clock.
+-- A month that has been opened is never closed again: if the NEXT month already has a row (it can only have one when
+-- the clock was changed in the last hours of a month, see "THE CLOCK" at the top), that month is the month of the moment.
 create or replace function public.eduverse_boss__month(p_at timestamptz)
+returns date language sql stable security definer set search_path = public, pg_temp as $$
+  select greatest(c.m, coalesce((select max(b.month) from public.boss_months b where b.month <= (c.m + interval '1 month')::date), c.m))
+    from (select date_trunc('month', p_at at time zone (public.eduverse_boss__cfg() ->> 'tz'))::date as m) c
+$$;
+
+-- The calendar day a moment belongs to, on the boss's clock, never before the first day of p_month (see above).
+create or replace function public.eduverse_boss__day(p_at timestamptz, p_month date)
 returns date language sql stable set search_path = public, pg_temp as $$
-  select date_trunc('month', p_at at time zone (public.eduverse_boss__cfg() ->> 'tz'))::date
+  select greatest((p_at at time zone (public.eduverse_boss__cfg() ->> 'tz'))::date, p_month)
 $$;
 
 -- The boss of a month: January the first of the list, December the last, every year the same.
@@ -3522,11 +4205,13 @@ returns integer language sql stable security definer set search_path = public, p
 $$;
 
 -- Everything the boss page shows, for one student at one moment.
+-- 'squad' is null when the student is not in a squad: the page then explains that only squads can attack.
 create or replace function public.eduverse_boss__view(p_me uuid, p_now timestamptz)
 returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare c jsonb := public.eduverse_boss__cfg(); v_tz text := c ->> 'tz';
-        v_month date := public.eduverse_boss__month(p_now); v_day date := (p_now at time zone v_tz)::date;
+        v_month date := public.eduverse_boss__month(p_now); v_day date := public.eduverse_boss__day(p_now, v_month);
         v_next timestamptz := ((v_month + interval '1 month')::timestamp at time zone v_tz);
+        v_morrow timestamptz := ((v_day + 1)::timestamp at time zone v_tz);
         m public.boss_months%rowtype; my public.boss_players%rowtype; lm public.boss_months%rowtype;
         v_runs integer; v_cap bigint; v_me jsonb; v_sid uuid; v_squad jsonb; v_last jsonb; v_sq record; v_mine bigint; v_tot bigint;
 begin
@@ -3570,9 +4255,13 @@ begin
     'month', to_char(v_month, 'YYYY-MM'),
     'boss', jsonb_build_object('key', m.boss_key, 'n', m.boss_n, 'hp_max', m.hp_max, 'hp_left', m.hp_max - m.dealt, 'phase', m.phase,
                                'defeated_at', m.defeated_at,
+                               'final_by', case when m.final_by is not null and not exists (select 1 from public.account_bans b where b.user_id = m.final_by)
+                                                then public.eduverse_ranked__name(m.final_by) end,
+                               'final_me', (m.final_by is not null and m.final_by = p_me),
                                'shield', (m.defeated_at is null and v_cap < m.hp_max and m.dealt >= v_cap),
                                'floor_left', m.hp_max - v_cap),
     'ends_in_secs', greatest(0, floor(extract(epoch from (v_next - p_now)))::bigint),
+    'day_ends_in_secs', greatest(0, floor(extract(epoch from (v_morrow - p_now)))::bigint),
     'day', extract(day from v_day)::integer,
     'players', m.players,
     'me', v_me,
@@ -3591,7 +4280,8 @@ end $$;
 
 -- The boss page: this month's boss, its health, my numbers, my squad, the two top-10 tables, the boss before this
 -- one and my badges. It also opens a new month the first time anyone looks, and gives last month's badges once.
---   { month, boss: { key, n, hp_max, hp_left, phase, defeated_at, shield, floor_left }, ends_in_secs, day, players,
+--   { month, boss: { key, n, hp_max, hp_left, phase, defeated_at, final_by, final_me, shield, floor_left }, ends_in_secs,
+--     day_ends_in_secs (seconds until the 3 runs of a day come back), day, players,
 --     me: { handle, name, damage, runs, best_run, best_combo, runs_today, runs_left, rank },
 --     squad: { name, damage, rank, former, members: [{ handle, name, damage, is_me }] } | null,
 --     top_players: [{ pos, handle, name, damage, is_me }], top_squads: [{ pos, name, damage, is_mine }],
@@ -3609,21 +4299,23 @@ begin
   return public.eduverse_boss__view(v_me, v_now);
 end $$;
 
--- One finished run. p_ref: the subject. p_marks: 8 marks (0, 0.5 or 1). p_ms: how long each answer took (milliseconds).
+-- One finished run. p_ref: 'general' (older copies of the site send one subject; both are accepted and only written
+-- down). p_marks: 8 marks (0, 0.5 or 1). p_ms: how long each answer took (milliseconds).
+-- The student must be in a squad (squad_needed): if not, the run is refused and nothing is written.
 -- The SERVER works out the damage. Returns { damage, combo, per: [...], marks: [...], applied (how much reached the
 -- boss's health), killing (this run beat the boss), shield (the daily limit held some of it back), state: {...} }.
 create or replace function public.eduverse_boss_hit(p_ref text, p_marks jsonb, p_ms jsonb)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_me uuid := public.eduverse_ranked__gate(); c jsonb := public.eduverse_boss__cfg();
-        v_now timestamptz := public.eduverse_boss__now(); v_tz text := c ->> 'tz';
-        v_month date := public.eduverse_boss__month(v_now); v_day date := (v_now at time zone v_tz)::date;
+        v_now timestamptz := public.eduverse_boss__now();
+        v_month date := public.eduverse_boss__month(v_now); v_day date := public.eduverse_boss__day(v_now, v_month);
         v_ref text := lower(btrim(coalesce(p_ref, ''))); v_n integer := (c ->> 'q_n')::integer;
         m public.boss_months%rowtype; my public.boss_players%rowtype;
         v_calc jsonb; v_dmg integer; v_runs integer; v_last timestamptz; v_share integer := 0; v_new boolean := false;
         v_cap bigint; v_room bigint; v_applied bigint := 0; v_kill boolean := false; v_phase integer; v_left bigint; v_sid uuid; v_shield boolean := false;
         h_sum bigint; h_max bigint; h_dealt bigint; h_players integer; h_phase integer; h_def timestamptz; h_final uuid;
 begin
-  if v_ref !~ '^[a-z0-9][a-z0-9/_-]{0,59}$' then raise exception 'Choose a subject first.'; end if;
+  if v_ref !~ '^[a-z0-9][a-z0-9/_-]{0,59}$' then raise exception 'That attack was not valid. Please try again.'; end if;
   if p_marks is null or p_ms is null or jsonb_typeof(p_marks) <> 'array' or jsonb_typeof(p_ms) <> 'array'
      or jsonb_array_length(p_marks) <> v_n or jsonb_array_length(p_ms) <> v_n then
     raise exception 'An attack has exactly % questions.', v_n;
@@ -3639,6 +4331,13 @@ begin
                          else (e.value::text)::numeric < 0 or (e.value::text)::numeric > 600000
                               or (e.value::text)::numeric <> floor((e.value::text)::numeric) end) then
     raise exception 'The answer times were not valid.';
+  end if;
+  -- Only squads can damage the boss. The student's membership row is held until this run is written, so "leaves the
+  -- squad" and "attacks" can never cross: either the run comes first and counts for that squad, or leaving comes first
+  -- and the run is refused.
+  select sm.squad_id into v_sid from public.squad_members sm where sm.user_id = v_me for share;
+  if v_sid is null and (c ->> 'squad_needed')::integer <> 0 then
+    raise exception 'Only squads can damage the boss. Join or create a squad, then attack again.';
   end if;
   perform public.eduverse_ranked__ensure(v_me);
   perform public.eduverse_boss__open(v_month);
@@ -3687,7 +4386,6 @@ begin
   update public.boss_players set damage = damage + v_dmg, runs = runs + 1, best_run = greatest(best_run, v_dmg),
          best_combo = greatest(best_combo, (v_calc ->> 'combo')::integer), hp_share = hp_share + v_share, last_at = v_now
    where month = v_month and user_id = v_me;
-  select squad_id into v_sid from public.squad_members where user_id = v_me;
   if v_sid is not null and v_dmg > 0 then
     insert into public.boss_squad_damage (month, squad_id, user_id, damage, last_at) values (v_month, v_sid, v_me, v_dmg, v_now)
     on conflict (month, squad_id, user_id) do update set damage = public.boss_squad_damage.damage + excluded.damage, last_at = excluded.last_at;
@@ -3751,7 +4449,7 @@ end $$;
 -- Who may call what. Only signed-in students may call the four site functions; nobody may call the helpers or read the tables.
 -- =================================================================================================================
 revoke execute on function public.eduverse_boss__cfg(), public.eduverse_boss__now(), public.eduverse_boss__month(timestamptz),
-  public.eduverse_boss__key(date), public.eduverse_boss__share(date), public.eduverse_boss__cap(bigint, date),
+  public.eduverse_boss__day(timestamptz, date), public.eduverse_boss__key(date), public.eduverse_boss__share(date), public.eduverse_boss__cap(bigint, date),
   public.eduverse_boss__damage(jsonb, jsonb), public.eduverse_boss__open(date), public.eduverse_boss__settle(date),
   public.eduverse_boss__badges(uuid), public.eduverse_boss__top_players(date, uuid, integer), public.eduverse_boss__squads(date),
   public.eduverse_boss__pos(date, uuid), public.eduverse_boss__view(uuid, timestamptz) from public, anon, authenticated;
@@ -3766,7 +4464,7 @@ grant execute on function public.eduverse_boss_state(), public.eduverse_boss_hit
 -- EduVerse Study hall: a live, silent study room with a focus timer.
 -- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 -- Run it AFTER duels-ranked.sql (friends, player codes, online status) and squads.sql (study squads).
--- Run squads-10.sql too (before or after this file): the Squads page then knows the squad size from the server.
+-- Run squads-public.sql too (before or after this file): the Squads page then knows the squad size from the server.
 -- It does not replace or change any function or table of another file. It only CALLS the helpers of duels-ranked.sql
 -- (sign-in and suspension check, first names, player codes, friendships, online status, the limit counter).
 --
@@ -3801,7 +4499,17 @@ grant execute on function public.eduverse_boss_state(), public.eduverse_boss_hit
 --   to their squad's numbers only when that session has ended, so nobody can watch them study minute by minute.
 --   No chat, no messages, no free text of any kind: the subject is one of the site's own subject codes.
 --
--- A day and a week are those of Pakistan (Asia/Karachi). A week starts on Monday.
+-- Days and weeks: one clock for every student, wherever they live. A day runs from 00:00 to 00:00 UTC (world time)
+-- and a week starts on Monday at 00:00 UTC. The site never shows the name of a time zone: it shows a countdown, or the
+-- moment on the student's own clock.
+--
+-- Running this file on a database that used the older version of it (days of another time zone)
+--   Nothing is deleted and nothing is moved: every focus second stays in the day it was counted in, and from now on new
+--   seconds go into the UTC day. The older zone was ahead of UTC, so a student who studied in the first hours of that
+--   zone's new day has one row dated a day ahead. That row is not shown and not added to anything until its date begins
+--   in UTC (a few hours later); from then on it is that day's row. So no second is counted twice, in a day or in a week,
+--   and no finished session is lost. The only visible effect, for those few students: in the hours after the switch
+--   "this week" can show a little less than before, and it is back when the next day starts.
 
 do $$ begin
   if to_regclass('public.duel_accounts') is null or to_regprocedure('public.eduverse_ranked__gate()') is null
@@ -3819,7 +4527,7 @@ end $$;
 create or replace function public.eduverse_hall__cfg()
 returns jsonb language sql immutable set search_path = public, pg_temp as $$
   select jsonb_build_object(
-    'tz',             'Asia/Karachi',  -- the time zone of "today" and "this week"
+    'tz',             'UTC',  -- the clock of "today" and "this week": one for all students (see "Days and weeks" above)
     'min_minutes',    10,     -- shortest session a student can plan
     'max_minutes',    120,    -- longest session a student can plan
     'gap_secs',       190,    -- no beat for longer than this (about 3 minutes) ends the session; that gap is not counted
@@ -3881,13 +4589,14 @@ returns date language sql stable set search_path = public, pg_temp as $$
   select (p_at at time zone (public.eduverse_hall__cfg() ->> 'tz'))::date
 $$;
 
--- The focus seconds of one student from p_from (a day) onwards, as OTHER students may see them.
+-- The focus seconds of one student from p_from (a day) up to today, as OTHER students may see them.
 -- For a student who switched their online status off, the seconds of a session that is still running are held back
 -- until that session has ended (see "Privacy" at the top).
 create or replace function public.eduverse_hall__shown_secs(p_user uuid, p_from date)
 returns integer language sql stable security definer set search_path = public, pg_temp as $$
   select greatest(0,
-           coalesce((select sum(d.secs) from public.hall_days d where d.user_id = p_user and d.day >= p_from), 0)
+           coalesce((select sum(d.secs) from public.hall_days d where d.user_id = p_user and d.day >= p_from
+                        and d.day <= public.eduverse_hall__day(public.eduverse_hall__now())), 0)
            - coalesce((select h.secs from public.hall_sessions h
                         where h.user_id = p_user
                           and h.last_beat > public.eduverse_hall__now() - make_interval(secs => (public.eduverse_hall__cfg() ->> 'gap_secs')::integer)
@@ -4006,7 +4715,7 @@ begin
       into v_members, v_squad_secs
       from (select a.handle, public.eduverse_ranked__name(sm.user_id) as name, sm.user_id = p_me as is_me,
                    public.eduverse_hall__shown_secs(sm.user_id, v_week) as secs,
-                   coalesce((select sum(x.xp) from public.xp_entries x where x.user_id = sm.user_id and x.awarded_at >= date_trunc('week', now())), 0)::integer as xp,
+                   coalesce((select sum(x.xp) from public.xp_entries x where x.user_id = sm.user_id and x.awarded_at >= date_trunc('week', now() at time zone 'UTC') at time zone 'UTC'), 0)::integer as xp,
                    public.eduverse_ranked__status(sm.user_id) as status,
                    exists (select 1 from public.hall_sessions h where h.user_id = sm.user_id and h.last_beat > v_live
                              and (sm.user_id = p_me or coalesce(a.show_status, false))) as studying
@@ -4140,3 +4849,744 @@ revoke execute on function public.eduverse_hall_state(), public.eduverse_hall_en
   public.eduverse_hall_beat(boolean), public.eduverse_hall_leave(), public.eduverse_hall_top() from public, anon;
 grant execute on function public.eduverse_hall_state(), public.eduverse_hall_enter(integer, text, boolean),
   public.eduverse_hall_beat(boolean), public.eduverse_hall_leave(), public.eduverse_hall_top() to authenticated;
+
+-- =================================================================================================================
+-- PART: classes of any size and the class board (class-messages.sql)
+-- =================================================================================================================
+-- EduVerse: classes of any size, and the class board (teacher messages with polls, pins, stars and "Got it").
+-- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
+-- Run it AFTER the classes step (server-changes/classes.sql, which is inside paste-in-order file 2).
+--
+-- This is an UPGRADE. It is safe on a database that already has classes, students and results:
+--   * no existing table is changed and no existing row is touched;
+--   * ONE function of classes.sql is replaced: public.eduverse_class_join(text). It is the same function, line for line,
+--     except that the number 60 written inside it is gone (see PART 1). classes.sql now carries the same new version;
+--   * everything else here is new: new tables (all empty at first) and new functions.
+--
+-- PART 1. Classes of any size.
+--   A class was limited to 60 students. Now it is not: the only limit left is a safety number (5,000), which lives in
+--   public.eduverse_class_members_max() below. A big class is read in pages (the teacher's page asks for 50 students at a
+--   time, with a search box), so a class of 500 opens as fast as a class of 5.
+--
+-- PART 2. The class board.
+--   The TEACHER of a class writes messages to the class. Students read them. Students do NOT write text to the class
+--   (this is a school site for teens): they take part with "Got it", a star, and a vote in the teacher's poll.
+--   * send (no double posts: every send carries a key, and the same key always gives the same message), edit ("edited"
+--     is shown), delete for everyone (the votes, stars and "Got it" marks on it go too), pin (up to 3 on top for everyone),
+--     star and hide for me (private to each person), polls (2 to 6 choices, one choice or several, an optional closing time;
+--     a student can change a vote until the poll closes), "Got it", and a count of unread messages.
+--   * a poll is ANONYMOUS: nobody, not even the teacher, can ask this file who voted for what. The teacher sees totals and
+--     how many students have not voted yet. A student sees the totals after voting, or when the poll has closed.
+--   * the teacher sees "23 of 31 have seen it" and "18 got it": numbers only, never names.
+--   * every text goes through the same word check as class names and assignment notes (public.eduverse_class_text_ok).
+--     Links, e-mail addresses and phone numbers are refused by that check. Text only: no pictures, no files.
+--     The board refuses to take a message at all when that word check is missing from the database (it is part of the
+--     "My tests" step, paste-in-order file 1, which is already in place on the live site).
+--   * a student who leaves or is removed loses the board at once, and their votes, stars and marks are deleted.
+--   * an archived class has a read-only board (the teacher can still delete a message; stars and "hide" still work).
+--
+-- THE NUMBERS (all in public.eduverse_class_board__cfg() below; change them there and run the file again):
+--   message length 1,000 characters · 3 pinned messages per class · 30 messages a page · 3,000 messages kept per class
+--   poll: question up to 200 characters, 2 to 6 choices of up to 80 characters, closing time between 5 minutes and 60 days
+--   teacher, across all classes: 30 messages an hour, 100 a day, 15 polls a day, 60 edits an hour, 60 pin changes an hour
+--   each person: 20 votes a minute, 60 stars / hides / "Got it" a minute
+
+-- =================================================================================================================
+-- PART 1: classes of any size
+-- =================================================================================================================
+
+-- THE SAFETY NUMBER for the size of one class. (classes.sql has the same function with the same number.)
+create or replace function public.eduverse_class_members_max()
+returns integer language sql immutable set search_path = public, pg_temp as $$ select 5000 $$;
+
+-- Join a class with its code. The same function as in classes.sql; the size limit is the safety number above.
+create or replace function public.eduverse_class_join(p_code text)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare c public.classes%rowtype; v_n integer;
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
+  if (select count(*) from public.class_join_fails where user_id = auth.uid() and at > now() - interval '1 hour') >= 15 then
+    raise exception 'Too many wrong codes. Try again in an hour.'; end if;
+  select * into c from public.classes where code = upper(btrim(coalesce(p_code, '')));
+  if c.id is null then
+    insert into public.class_join_fails (user_id) values (auth.uid());
+    delete from public.class_join_fails where at < now() - interval '1 day';
+    return null;
+  end if;
+  if c.archived then raise exception 'This class has been closed by the teacher.'; end if;
+  if c.owner_id = auth.uid() then raise exception 'You are the teacher of this class.'; end if;
+  perform pg_advisory_xact_lock(hashtext(c.id::text));
+  if exists (select 1 from public.class_members where class_id = c.id and user_id = auth.uid()) then raise exception 'You are already in this class.'; end if;
+  if (select count(*) from public.class_members where user_id = auth.uid()) >= 10 then raise exception 'You can be in up to 10 classes. Leave one first.'; end if;
+  select count(*) into v_n from public.class_members where class_id = c.id;
+  if v_n >= public.eduverse_class_members_max() then raise exception 'This class is full. Please tell your teacher.'; end if;
+  insert into public.class_members (class_id, user_id) values (c.id, auth.uid());
+  return jsonb_build_object('id', c.id, 'name', c.name);
+end $$;
+
+-- The students of one class with the name the teacher sees: the FIRST NAME only, and "Sara", "Sara 2" for two students
+-- with the same first name (the same rule, in the same order, as public.eduverse_class_detail). Internal.
+create or replace function public.eduverse_class__names(p_class uuid)
+returns table (user_id uuid, mid uuid, name text, nm text, rn bigint, joined_at timestamptz)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select r.user_id, r.mid, case when r.rn > 1 then r.nm || ' ' || r.rn else r.nm end, r.nm, r.rn, r.joined_at
+    from (select m.user_id, m.mid, m.joined_at, x.nm,
+                 row_number() over (partition by lower(x.nm) order by m.joined_at, m.mid) as rn
+            from public.class_members m
+            left join public.profiles p on p.id = m.user_id
+            cross join lateral (select coalesce(nullif(split_part(btrim(p.full_name), ' ', 1), ''), 'Student') as nm) x
+           where m.class_id = p_class) r $$;
+
+-- The same students with how many of the newest 60 assignments each has done and their average in percent. Internal.
+create or replace function public.eduverse_class__stats(p_class uuid)
+returns table (user_id uuid, mid uuid, name text, nm text, rn bigint, joined_at timestamptz, done integer, avg numeric)
+language sql stable security definer set search_path = public, pg_temp as $$
+  with a as (select id from public.class_assignments where class_id = p_class order by created_at desc limit 60),
+       r as (select x.user_id, count(*)::integer as done, round(avg(100.0 * x.score / x.total), 1) as avg
+               from public.class_results x join a on a.id = x.assignment_id group by x.user_id)
+  select n.user_id, n.mid, n.name, n.nm, n.rn, n.joined_at, coalesce(r.done, 0), r.avg
+    from public.eduverse_class__names(p_class) n left join r on r.user_id = n.user_id $$;
+
+-- The teacher's page for one class, without the list of students: the class, how many students it has, the newest 60
+-- assignments (each with how many have done it and the class average), and who has not started or is finding it hard
+-- (a count, and the first 8 first names).
+create or replace function public.eduverse_class_overview(p_class uuid)
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare c public.classes%rowtype;
+begin
+  perform public.eduverse_class_need_teacher();
+  select * into c from public.classes where id = p_class and owner_id = auth.uid();
+  if c.id is null then raise exception 'That class was not found.'; end if;
+  return (
+    with s as (select * from public.eduverse_class__stats(c.id)),
+         a as (select * from public.class_assignments where class_id = c.id order by created_at desc limit 60)
+    select jsonb_build_object(
+      'class', jsonb_build_object('id', c.id, 'name', c.name, 'level', c.level, 'subject', c.subject, 'code', c.code, 'archived', c.archived, 'created_at', c.created_at),
+      'students', (select count(*) from s),
+      'members_max', public.eduverse_class_members_max(),
+      'assignments', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'title', a.title, 'kind', a.kind, 'total', a.total, 'note', a.note,
+          'due_at', a.due_at, 'closed', a.closed, 'created_at', a.created_at, 'done', coalesce(d.n, 0), 'avg', d.avg) order by a.created_at desc)
+        from a left join lateral (select count(*) as n, round(avg(100.0 * r.score / r.total), 1) as avg
+                                    from public.class_results r join s on s.user_id = r.user_id where r.assignment_id = a.id) d on true), '[]'::jsonb),
+      'not_started', jsonb_build_object('n', (select count(*) from s where s.done = 0),
+        'names', coalesce((select jsonb_agg(t.name order by t.o) from (select s.name, row_number() over (order by lower(s.nm), s.rn, s.mid) as o
+                             from s where s.done = 0 order by o limit 8) t), '[]'::jsonb)),
+      'low', jsonb_build_object('n', (select count(*) from s where s.avg < 40),
+        'names', coalesce((select jsonb_agg(jsonb_build_object('name', t.name, 'avg', t.avg) order by t.o) from (select s.name, s.avg, row_number() over (order by s.avg, lower(s.nm), s.rn, s.mid) as o
+                             from s where s.avg < 40 order by o limit 8) t), '[]'::jsonb))));
+end $$;
+
+-- One page of the students of a class, for the teacher. p_sort: 'name' (A to Z), 'high' (highest average first),
+-- 'low' (lowest average first), 'missing' (the most not done first). p_search: a part of a first name. p_cells: also give
+-- every score of these students (for the results table and the CSV file). At most 100 students a page.
+create or replace function public.eduverse_class_students(p_class uuid, p_offset integer default 0, p_limit integer default 50,
+  p_sort text default 'name', p_search text default '', p_cells boolean default false)
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_off integer := greatest(coalesce(p_offset, 0), 0); v_lim integer := least(greatest(coalesce(p_limit, 50), 1), 100);
+        v_sort text := coalesce(p_sort, 'name'); v_q text := lower(left(btrim(coalesce(p_search, '')), 40));
+begin
+  perform public.eduverse_class_need_teacher();
+  if not exists (select 1 from public.classes where id = p_class and owner_id = auth.uid()) then raise exception 'That class was not found.'; end if;
+  return (
+    with s as (select * from public.eduverse_class__stats(p_class)),
+         f as (select s.*, row_number() over (order by
+                   case when v_sort = 'high' then -coalesce(s.avg, -1) end,
+                   case when v_sort = 'low' then coalesce(s.avg, 999) end,
+                   case when v_sort = 'missing' then s.done end,
+                   lower(s.nm), s.rn, s.mid) as pos
+                 from s where v_q = '' or position(v_q in lower(s.name)) > 0),
+         pg as (select * from f where f.pos > v_off and f.pos <= v_off + v_lim),
+         a as (select id from public.class_assignments where class_id = p_class order by created_at desc limit 60)
+    select jsonb_build_object('total', (select count(*) from s), 'matched', (select count(*) from f), 'offset', v_off, 'limit', v_lim,
+      'rows', coalesce((select jsonb_agg(jsonb_build_object('mid', pg.mid, 'name', pg.name, 'joined_at', pg.joined_at, 'done', pg.done, 'avg', pg.avg)
+          || case when coalesce(p_cells, false) then jsonb_build_object('cells', coalesce((select jsonb_agg(jsonb_build_object('aid', r.assignment_id,
+                 'score', r.score, 'total', r.total, 'secs', r.secs, 'late', r.late, 'at', r.at))
+               from public.class_results r join a on a.id = r.assignment_id where r.user_id = pg.user_id), '[]'::jsonb)) else '{}'::jsonb end
+          order by pg.pos) from pg), '[]'::jsonb)));
+end $$;
+
+-- =================================================================================================================
+-- PART 2: the class board
+-- =================================================================================================================
+
+-- THE NUMBERS of the board. Change them here, then run the whole file again.
+create or replace function public.eduverse_class_board__cfg()
+returns jsonb language sql immutable set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'body_max', 1000,       -- longest message, in characters
+    'pins_max', 3,          -- pinned messages per class
+    'page', 30,             -- messages a page
+    'board_max', 3000,      -- messages kept per class (the teacher deletes old ones to make room)
+    'poll_q_max', 200,      -- longest poll question
+    'poll_opt_max', 80,     -- longest poll choice
+    'poll_opts_min', 2, 'poll_opts_max', 6,
+    'poll_days_max', 60,    -- a poll can stay open this many days at most when it has a closing time
+    'send_hour', 30,        -- messages per teacher per hour (all classes together)
+    'send_day', 100,        -- messages per teacher per day
+    'polls_day', 15,        -- polls per teacher per day
+    'edits_hour', 60,       -- edits per teacher per hour
+    'pins_hour', 60,        -- pin and unpin per teacher per hour
+    'votes_min', 20,        -- votes (and vote changes) per person per minute
+    'marks_min', 60         -- stars, hides and "Got it" per person per minute
+  )
+$$;
+
+create table if not exists public.class_messages (
+  id uuid primary key default gen_random_uuid(),
+  seq bigint generated always as identity,            -- the order of messages; a higher number is a newer message
+  class_id uuid not null references public.classes(id) on delete cascade,
+  author_id uuid not null references auth.users(id) on delete cascade,
+  body text not null default '' check (char_length(body) <= 4000),
+  client_key text not null check (char_length(client_key) between 8 and 64),  -- the key of one send: the same key is the same message
+  poll jsonb,                                         -- null, or {"q": "question", "options": ["a", "b"], "multi": false}
+  poll_closes_at timestamptz,
+  poll_closed_at timestamptz,
+  pinned_at timestamptz,
+  edited_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists class_messages_key_idx on public.class_messages (class_id, client_key);
+create unique index if not exists class_messages_seq_idx on public.class_messages (class_id, seq);
+create index if not exists class_messages_pin_idx on public.class_messages (class_id) where pinned_at is not null;
+
+-- One row per choice a student ticked (a poll with several choices gives several rows).
+create table if not exists public.class_message_votes (
+  message_id uuid not null references public.class_messages(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  choice smallint not null check (choice between 0 and 5),
+  at timestamptz not null default now(),
+  primary key (message_id, user_id, choice)
+);
+create index if not exists class_message_votes_user_idx on public.class_message_votes (user_id);
+
+-- What one person did with one message: a star, "hide for me", "Got it". Private to that person.
+create table if not exists public.class_message_marks (
+  message_id uuid not null references public.class_messages(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  starred boolean not null default false,
+  hidden boolean not null default false,
+  got_at timestamptz,
+  primary key (message_id, user_id)
+);
+create index if not exists class_message_marks_user_idx on public.class_message_marks (user_id);
+
+-- How far each student has read the board of a class.
+create table if not exists public.class_board_reads (
+  class_id uuid not null references public.classes(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  last_seq bigint not null default 0,
+  at timestamptz not null default now(),
+  primary key (class_id, user_id)
+);
+create index if not exists class_board_reads_seq_idx on public.class_board_reads (class_id, last_seq);
+
+-- A number per class that goes up whenever the teacher changes the board (the website asks for it to know when to refresh).
+create table if not exists public.class_board_state (
+  class_id uuid primary key references public.classes(id) on delete cascade,
+  rev bigint not null default 0
+);
+
+-- A short diary for the limits ("30 messages an hour") and for the send keys. Old lines are removed as people use the board.
+create table if not exists public.class_board_log (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  kind text not null check (char_length(kind) <= 12),
+  key text not null default '' check (char_length(key) <= 120),
+  at timestamptz not null default now()
+);
+create index if not exists class_board_log_idx on public.class_board_log (user_id, kind, at desc);
+create index if not exists class_board_log_at_idx on public.class_board_log (at);
+
+alter table public.class_messages enable row level security;
+alter table public.class_message_votes enable row level security;
+alter table public.class_message_marks enable row level security;
+alter table public.class_board_reads enable row level security;
+alter table public.class_board_state enable row level security;
+alter table public.class_board_log enable row level security;
+revoke all on public.class_messages, public.class_message_votes, public.class_message_marks, public.class_board_reads,
+  public.class_board_state, public.class_board_log from anon, authenticated;
+
+-- ---------------------------------------------------------------- small helpers (internal)
+
+-- A student left or was removed: their votes, stars, marks and reading place for that class go at once.
+create or replace function public.eduverse_class__member_gone()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  delete from public.class_message_votes v using public.class_messages m
+   where m.class_id = old.class_id and v.message_id = m.id and v.user_id = old.user_id;
+  delete from public.class_message_marks k using public.class_messages m
+   where m.class_id = old.class_id and k.message_id = m.id and k.user_id = old.user_id;
+  delete from public.class_board_reads where class_id = old.class_id and user_id = old.user_id;
+  return old;
+end $$;
+drop trigger if exists class_members_board_gone on public.class_members;
+create trigger class_members_board_gone after delete on public.class_members
+  for each row execute function public.eduverse_class__member_gone();
+
+-- Who the signed-in person is in this class: 'teacher' (it is their class and they are a verified educator) or
+-- 'student' (a member). Anyone else gets "not found": the same words whether the class exists or not.
+create or replace function public.eduverse_class__role(p_class uuid)
+returns text language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
+  if exists (select 1 from public.classes where id = p_class and owner_id = auth.uid()) then
+    perform public.eduverse_class_need_teacher();
+    return 'teacher';
+  end if;
+  if exists (select 1 from public.class_members where class_id = p_class and user_id = auth.uid()) then return 'student'; end if;
+  raise exception 'That class was not found.';
+end $$;
+
+-- Several lines of text: line breaks kept, other control characters and invisible characters removed, spaces at the
+-- ends of lines and more than one empty line in a row removed.
+create or replace function public.eduverse_class_block(p text)
+returns text language sql immutable set search_path = public, pg_temp as $$
+  select btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+           replace(replace(coalesce(p, ''), E'\r\n', E'\n'), E'\r', E'\n'),
+           '[\x01-\x09\x0B-\x1F\x7F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]', ' ', 'g'),
+           ' +\n', E'\n', 'g'), '\n +\n', E'\n\n', 'g'), '\n{3,}', E'\n\n', 'g'), E' \n') $$;
+
+-- Counts one action in the diary and refuses when there were too many. Internal.
+create or replace function public.eduverse_class__limit(p_kind text, p_max integer, p_within interval, p_error text, p_key text default '')
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if (select count(*) from public.class_board_log where user_id = auth.uid() and kind = p_kind and at > now() - p_within) >= p_max then
+    raise exception '%', p_error; end if;
+  insert into public.class_board_log (user_id, kind, key) values (auth.uid(), p_kind, coalesce(p_key, ''));
+end $$;
+
+create or replace function public.eduverse_class__bump(p_class uuid)
+returns void language sql security definer set search_path = public, pg_temp as $$
+  insert into public.class_board_state (class_id, rev) values (p_class, 1)
+  on conflict (class_id) do update set rev = public.class_board_state.rev + 1 $$;
+
+-- How many messages a student has not seen yet in one class (only messages sent after they joined). Internal.
+create or replace function public.eduverse_class__unread(p_class uuid, p_user uuid)
+returns integer language sql stable security definer set search_path = public, pg_temp as $$
+  select count(*)::integer from public.class_messages m
+   where m.class_id = p_class
+     and m.seq > coalesce((select r.last_seq from public.class_board_reads r where r.class_id = p_class and r.user_id = p_user), 0)
+     and m.created_at > coalesce((select k.joined_at from public.class_members k where k.class_id = p_class and k.user_id = p_user), 'infinity'::timestamptz) $$;
+
+-- One message as the signed-in person may see it. Poll totals are given to the teacher, to a student who has voted and
+-- to everyone once the poll is closed. "seen" and "got it" numbers are given to the teacher only. Internal.
+create or replace function public.eduverse_class__msg(m public.class_messages, p_role text, p_members integer, p_last bigint, p_joined timestamptz)
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare k public.class_message_marks%rowtype; o jsonb; v_poll jsonb; v_mine jsonb; v_closed boolean; v_voters integer; v_n integer;
+begin
+  select * into k from public.class_message_marks where message_id = m.id and user_id = auth.uid();
+  o := jsonb_build_object('id', m.id, 'seq', m.seq, 'body', m.body, 'at', m.created_at, 'edited_at', m.edited_at,
+    'pinned', m.pinned_at is not null, 'starred', coalesce(k.starred, false), 'hidden', coalesce(k.hidden, false),
+    'got', k.got_at is not null,
+    'is_new', p_role = 'student' and m.seq > coalesce(p_last, 0) and p_joined is not null and m.created_at > p_joined);
+  if m.poll is not null then
+    v_n := jsonb_array_length(m.poll -> 'options');
+    v_closed := m.poll_closed_at is not null or (m.poll_closes_at is not null and m.poll_closes_at <= now());
+    select coalesce(jsonb_agg(v.choice order by v.choice), '[]'::jsonb) into v_mine
+      from public.class_message_votes v where v.message_id = m.id and v.user_id = auth.uid();
+    v_poll := jsonb_build_object('q', m.poll ->> 'q', 'options', m.poll -> 'options', 'multi', coalesce((m.poll ->> 'multi')::boolean, false),
+      'closes_at', m.poll_closes_at, 'closed', v_closed, 'mine', v_mine);
+    if p_role = 'teacher' or v_closed or jsonb_array_length(v_mine) > 0 then
+      select count(distinct v.user_id) into v_voters from public.class_message_votes v where v.message_id = m.id;
+      v_poll := v_poll || jsonb_build_object('voters', v_voters, 'counts',
+        (select jsonb_agg(coalesce(c.n, 0) order by g.i) from generate_series(0, v_n - 1) g(i)
+           left join (select v.choice, count(*) as n from public.class_message_votes v where v.message_id = m.id group by v.choice) c on c.choice = g.i));
+      if p_role = 'teacher' then v_poll := v_poll || jsonb_build_object('members', p_members, 'waiting', greatest(p_members - v_voters, 0)); end if;
+    end if;
+    o := o || jsonb_build_object('poll', v_poll);
+  end if;
+  if p_role = 'teacher' then
+    o := o || jsonb_build_object('key', m.client_key, 'stats', jsonb_build_object('members', p_members,
+      'seen', (select count(*) from public.class_board_reads r where r.class_id = m.class_id and r.last_seq >= m.seq),
+      'got', (select count(*) from public.class_message_marks g where g.message_id = m.id and g.got_at is not null)));
+  end if;
+  return o;
+end $$;
+
+-- The same, for the functions that change one message and give it back.
+create or replace function public.eduverse_class__msg_now(p_message uuid, p_role text)
+returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select public.eduverse_class__msg(m, p_role, (select count(*)::integer from public.class_members k where k.class_id = m.class_id),
+           case when p_role = 'student' then (select r.last_seq from public.class_board_reads r where r.class_id = m.class_id and r.user_id = auth.uid()) end,
+           case when p_role = 'student' then (select k.joined_at from public.class_members k where k.class_id = m.class_id and k.user_id = auth.uid()) end)
+    from public.class_messages m where m.id = p_message $$;
+
+-- The board carries a teacher's own words to students, so it only works when the word check is there
+-- (public.eduverse_text_ok, from the "My tests" step in paste-in-order file 1). Internal.
+create or replace function public.eduverse_class__need_word_check()
+returns void language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if to_regprocedure('public.eduverse_text_ok(text)') is null then
+    raise exception 'The class board cannot take messages yet: the word check is not set up. Please tell the site owner.'; end if;
+end $$;
+
+-- Checks one message text and gives it back cleaned. Internal.
+create or replace function public.eduverse_class__body(p_body text, p_has_poll boolean)
+returns text language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v text := public.eduverse_class_block(p_body); v_max integer := (public.eduverse_class_board__cfg() ->> 'body_max')::integer;
+begin
+  perform public.eduverse_class__need_word_check();
+  if v = '' and not coalesce(p_has_poll, false) then raise exception 'Write a message first.'; end if;
+  if char_length(v) > v_max then raise exception 'Your message is too long. It can have up to % characters.', to_char(v_max, 'FM999,999'); end if;
+  if v <> '' and not public.eduverse_class_text_ok(v, false) then
+    raise exception 'Your message has something that is not allowed on EduVerse. Please change it.'; end if;
+  return v;
+end $$;
+
+-- ---------------------------------------------------------------- reading the board
+
+-- One page of the board (newest first). p_before: give messages older than this "seq" (for "Show older").
+-- p_filter: 'all', 'starred', 'polls' or 'hidden' (my own stars and hides). The first page of 'all' also carries the
+-- pinned messages, which are not repeated in the list under them.
+create or replace function public.eduverse_class_board(p_class uuid, p_before bigint default null, p_filter text default 'all', p_limit integer default null)
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_role text := public.eduverse_class__role(p_class); cfg jsonb := public.eduverse_class_board__cfg();
+        c public.classes%rowtype; v_members integer; v_last bigint; v_joined timestamptz;
+        v_f text := case when p_filter in ('starred', 'polls', 'hidden') then p_filter else 'all' end;
+        v_lim integer := least(greatest(coalesce(p_limit, (cfg ->> 'page')::integer), 1), 60);
+        v_list jsonb; v_more boolean; v_pinned jsonb := '[]'::jsonb; v_star integer; v_hid integer;
+begin
+  select * into c from public.classes where id = p_class;
+  select count(*) into v_members from public.class_members where class_id = p_class;
+  if v_role = 'student' then
+    select k.joined_at into v_joined from public.class_members k where k.class_id = p_class and k.user_id = auth.uid();
+    select coalesce((select r.last_seq from public.class_board_reads r where r.class_id = p_class and r.user_id = auth.uid()), 0) into v_last;
+  end if;
+  with x as (select m.id, m.seq from public.class_messages m
+              left join public.class_message_marks k on k.message_id = m.id and k.user_id = auth.uid()
+             where m.class_id = p_class and (p_before is null or m.seq < p_before)
+               and case v_f when 'hidden' then coalesce(k.hidden, false)
+                            when 'starred' then coalesce(k.starred, false) and not coalesce(k.hidden, false)
+                            when 'polls' then m.poll is not null and not coalesce(k.hidden, false)
+                            else m.pinned_at is null and not coalesce(k.hidden, false) end
+             order by m.seq desc limit v_lim + 1),
+       y as (select x.id from x order by x.seq desc limit v_lim)
+  select coalesce((select jsonb_agg(public.eduverse_class__msg(m, v_role, v_members, v_last, v_joined) order by m.seq desc)
+                     from y join public.class_messages m on m.id = y.id), '[]'::jsonb),
+         (select count(*) from x) > v_lim
+    into v_list, v_more;
+  if p_before is null and v_f = 'all' then
+    select coalesce(jsonb_agg(public.eduverse_class__msg(m, v_role, v_members, v_last, v_joined) order by m.pinned_at desc, m.seq desc), '[]'::jsonb) into v_pinned
+      from public.class_messages m
+     where m.class_id = p_class and m.pinned_at is not null
+       and not exists (select 1 from public.class_message_marks k where k.message_id = m.id and k.user_id = auth.uid() and k.hidden);
+  end if;
+  select count(*) filter (where k.starred and not k.hidden), count(*) filter (where k.hidden) into v_star, v_hid
+    from public.class_message_marks k join public.class_messages m on m.id = k.message_id
+   where k.user_id = auth.uid() and m.class_id = p_class;
+  return jsonb_build_object(
+    'role', v_role,
+    'class', jsonb_build_object('id', c.id, 'name', c.name, 'level', c.level, 'subject', c.subject, 'archived', c.archived, 'students', v_members)
+      || case when v_role = 'student' then jsonb_build_object('teacher', coalesce(nullif(left(btrim(regexp_replace(coalesce(
+           (select tp.full_name from public.profiles tp where tp.id = c.owner_id), ''), '[[:cntrl:]]', ' ', 'g')), 40), ''), 'Your teacher')) else '{}'::jsonb end,
+    'filter', v_f,
+    'rev', coalesce((select s.rev from public.class_board_state s where s.class_id = p_class), 0),
+    'top', coalesce((select max(m.seq) from public.class_messages m where m.class_id = p_class), 0),
+    'total', (select count(*) from public.class_messages m where m.class_id = p_class),
+    'last_read', coalesce(v_last, 0),
+    'unread', case when v_role = 'student' then public.eduverse_class__unread(p_class, auth.uid()) else 0 end,
+    'starred_n', v_star, 'hidden_n', v_hid,
+    'pinned', v_pinned, 'messages', v_list, 'more', v_more,
+    'limits', jsonb_build_object('body_max', cfg -> 'body_max', 'pins_max', cfg -> 'pins_max', 'page', cfg -> 'page',
+      'poll_q_max', cfg -> 'poll_q_max', 'poll_opt_max', cfg -> 'poll_opt_max', 'poll_opts_min', cfg -> 'poll_opts_min', 'poll_opts_max', cfg -> 'poll_opts_max',
+      'poll_days_max', cfg -> 'poll_days_max', 'board_max', cfg -> 'board_max'));
+end $$;
+
+-- "Anything new?" A very small answer: the board's change number, my unread count and whether the class is archived.
+create or replace function public.eduverse_class_board_check(p_class uuid)
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_role text := public.eduverse_class__role(p_class);
+begin
+  return jsonb_build_object(
+    'rev', coalesce((select s.rev from public.class_board_state s where s.class_id = p_class), 0),
+    'top', coalesce((select max(m.seq) from public.class_messages m where m.class_id = p_class), 0),
+    'archived', (select c.archived from public.classes c where c.id = p_class),
+    'unread', case when v_role = 'student' then public.eduverse_class__unread(p_class, auth.uid()) else 0 end);
+end $$;
+
+-- My unread count in every class I am a student in (for the numbers on the class cards and in the menu).
+create or replace function public.eduverse_class_unread()
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', k.class_id, 'unread', public.eduverse_class__unread(k.class_id, auth.uid())) order by k.joined_at)
+    from public.class_members k join public.classes c on c.id = k.class_id and not c.archived
+   where k.user_id = auth.uid()), '[]'::jsonb);
+end $$;
+
+-- "I have read the board up to here." Only ever moves forward. Students only (a teacher has nothing unread).
+create or replace function public.eduverse_class_board_read(p_class uuid, p_seq bigint)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_top bigint; v_seq bigint;
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
+  if exists (select 1 from public.classes where id = p_class and owner_id = auth.uid()) then return jsonb_build_object('unread', 0); end if;
+  perform 1 from public.class_members where class_id = p_class and user_id = auth.uid() for key share;
+  if not found then raise exception 'That class was not found.'; end if;
+  select coalesce(max(m.seq), 0) into v_top from public.class_messages m where m.class_id = p_class;
+  v_seq := least(greatest(coalesce(p_seq, 0), 0), v_top);
+  if v_seq > 0 then
+    insert into public.class_board_reads as r (class_id, user_id, last_seq) values (p_class, auth.uid(), v_seq)
+    on conflict (class_id, user_id) do update set last_seq = excluded.last_seq, at = now() where r.last_seq < excluded.last_seq;
+  end if;
+  return jsonb_build_object('unread', public.eduverse_class__unread(p_class, auth.uid()));
+end $$;
+
+-- ---------------------------------------------------------------- the teacher writes
+
+-- Send a message to the class. p_key is made by the website for this one send: sending the same key again (a double
+-- tap, a slow network, "try again") never makes a second message, it gives back the first one.
+-- p_poll (optional): {"q": "question", "options": ["a", "b", ...], "multi": false, "closes_at": "2027-01-31T10:00:00Z" or null}
+create or replace function public.eduverse_class_board_send(p_class uuid, p_body text, p_key text, p_poll jsonb default null)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare cfg jsonb := public.eduverse_class_board__cfg(); c public.classes%rowtype; m public.class_messages%rowtype;
+        v_key text := btrim(coalesce(p_key, '')); v_body text; v_poll jsonb; v_q text; v_opts text[]; v_n integer; v_multi boolean := false;
+        v_closes timestamptz; v_has_poll boolean := p_poll is not null and jsonb_typeof(p_poll) = 'object';
+begin
+  perform public.eduverse_class_need_teacher();
+  select * into c from public.classes where id = p_class and owner_id = auth.uid();
+  if c.id is null then raise exception 'That class was not found.'; end if;
+  if v_key !~ '^[A-Za-z0-9_-]{8,64}$' then raise exception 'That message could not be sent. Please try again.'; end if;
+  perform pg_advisory_xact_lock(hashtext('class-board-' || p_class::text));
+  -- the same send again: answer with the message that is already there
+  select * into m from public.class_messages where class_id = p_class and client_key = v_key;
+  if m.id is not null then
+    return jsonb_build_object('id', m.id, 'again', true, 'message', public.eduverse_class__msg_now(m.id, 'teacher'));
+  end if;
+  if exists (select 1 from public.class_board_log where user_id = auth.uid() and kind = 'send' and key = p_class::text || ':' || v_key) then
+    return jsonb_build_object('id', null, 'again', true, 'gone', true);   -- it was sent, then deleted
+  end if;
+  if c.archived then raise exception 'This class is archived, so its board is read only. Restore the class to send a message.'; end if;
+  perform public.eduverse_class__need_word_check();
+
+  if v_has_poll then
+    v_q := public.eduverse_class_line(p_poll ->> 'q', 4000);
+    if v_q = '' then raise exception 'Write the question for your poll.'; end if;
+    if char_length(v_q) > (cfg ->> 'poll_q_max')::integer then raise exception 'Your poll question is too long. It can have up to % characters.', cfg ->> 'poll_q_max'; end if;
+    if jsonb_typeof(p_poll -> 'options') is distinct from 'array' or jsonb_array_length(p_poll -> 'options') > 20 then
+      raise exception 'A poll needs % to % choices.', cfg ->> 'poll_opts_min', cfg ->> 'poll_opts_max'; end if;
+    select array_agg(t.o order by t.ord) into v_opts
+      from (select public.eduverse_class_line(e.value, 4000) as o, e.ord from jsonb_array_elements_text(p_poll -> 'options') with ordinality e(value, ord)) t
+     where t.o <> '';
+    v_n := coalesce(array_length(v_opts, 1), 0);
+    if v_n < (cfg ->> 'poll_opts_min')::integer or v_n > (cfg ->> 'poll_opts_max')::integer then
+      raise exception 'A poll needs % to % choices.', cfg ->> 'poll_opts_min', cfg ->> 'poll_opts_max'; end if;
+    if exists (select 1 from unnest(v_opts) o where char_length(o) > (cfg ->> 'poll_opt_max')::integer) then
+      raise exception 'A poll choice is too long. Each one can have up to % characters.', cfg ->> 'poll_opt_max'; end if;
+    if (select count(distinct lower(o)) from unnest(v_opts) o) < v_n then raise exception 'Two choices of your poll are the same. Please change one.'; end if;
+    if not public.eduverse_class_text_ok(v_q, false) or exists (select 1 from unnest(v_opts) o where not public.eduverse_class_text_ok(o, false)) then
+      raise exception 'Your poll has something that is not allowed on EduVerse. Please change it.'; end if;
+    v_multi := coalesce(p_poll -> 'multi' = 'true'::jsonb, false);
+    if coalesce(p_poll ->> 'closes_at', '') <> '' then
+      begin v_closes := (p_poll ->> 'closes_at')::timestamptz;
+      exception when others then raise exception 'The closing time of your poll was not understood. Please choose it again.'; end;
+      if v_closes < now() + interval '4 minutes' then raise exception 'Choose a closing time at least 5 minutes from now.'; end if;
+      if v_closes > now() + make_interval(days => (cfg ->> 'poll_days_max')::integer) then
+        raise exception 'A poll can stay open for up to % days.', cfg ->> 'poll_days_max'; end if;
+    end if;
+    v_poll := jsonb_build_object('q', v_q, 'options', to_jsonb(v_opts), 'multi', v_multi);
+  end if;
+  v_body := public.eduverse_class__body(p_body, v_has_poll);
+
+  if (select count(*) from public.class_messages where class_id = p_class) >= (cfg ->> 'board_max')::integer then
+    raise exception 'This board is full (% messages). Delete some old messages first.', to_char((cfg ->> 'board_max')::integer, 'FM999,999'); end if;
+  if (select count(*) from public.class_board_log where user_id = auth.uid() and kind = 'send' and at > now() - interval '1 day') >= (cfg ->> 'send_day')::integer then
+    raise exception 'You have sent % messages today, which is the most allowed in a day. Please send more tomorrow.', cfg ->> 'send_day'; end if;
+  if v_has_poll then
+    perform public.eduverse_class__limit('poll', (cfg ->> 'polls_day')::integer, interval '1 day',
+      'You have made ' || (cfg ->> 'polls_day') || ' polls today, which is the most allowed in a day. You can still send a message without a poll.');
+  end if;
+  perform public.eduverse_class__limit('send', (cfg ->> 'send_hour')::integer, interval '1 hour',
+    'You have sent a lot of messages in the last hour. Please wait a little before sending more.', p_class::text || ':' || v_key);
+  delete from public.class_board_log where at < now() - interval '2 days';
+
+  insert into public.class_messages (class_id, author_id, body, client_key, poll, poll_closes_at)
+    values (p_class, auth.uid(), v_body, v_key, v_poll, v_closes) returning * into m;
+  perform public.eduverse_class__bump(p_class);
+  return jsonb_build_object('id', m.id, 'again', false, 'message', public.eduverse_class__msg_now(m.id, 'teacher'));
+end $$;
+
+-- The teacher's own message with this id, locked for a change. Raises when it is not theirs or is gone. Internal.
+create or replace function public.eduverse_class__own_message(p_message uuid, p_need_open boolean)
+returns public.class_messages language plpgsql security definer set search_path = public, pg_temp as $$
+declare m public.class_messages%rowtype; v_class uuid; v_arch boolean;
+begin
+  perform public.eduverse_class_need_teacher();
+  select x.class_id, c.archived into v_class, v_arch from public.class_messages x join public.classes c on c.id = x.class_id
+   where x.id = p_message and c.owner_id = auth.uid();
+  if v_class is null then raise exception 'That message was not found. It may have been deleted.'; end if;
+  if p_need_open and v_arch then raise exception 'This class is archived, so its board is read only. Restore the class to change it.'; end if;
+  perform pg_advisory_xact_lock(hashtext('class-board-' || v_class::text));
+  select * into m from public.class_messages where id = p_message for update;
+  if m.id is null then raise exception 'That message was not found. It may have been deleted.'; end if;
+  return m;
+end $$;
+
+-- Change the text of a message. Everyone then sees "edited". (The poll of a message cannot be changed: delete the
+-- message and send a new one.)
+create or replace function public.eduverse_class_board_edit(p_message uuid, p_body text)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare m public.class_messages := public.eduverse_class__own_message(p_message, true); v_body text;
+begin
+  v_body := public.eduverse_class__body(p_body, m.poll is not null);
+  if v_body is distinct from m.body then
+    perform public.eduverse_class__limit('edit', (public.eduverse_class_board__cfg() ->> 'edits_hour')::integer, interval '1 hour',
+      'You have edited a lot of messages in the last hour. Please wait a little.');
+    update public.class_messages set body = v_body, edited_at = now() where id = m.id;
+    perform public.eduverse_class__bump(m.class_id);
+  end if;
+  return public.eduverse_class__msg_now(m.id, 'teacher');
+end $$;
+
+-- Delete a message for everyone. Its votes, stars and "Got it" marks go with it. Deleting twice is fine.
+create or replace function public.eduverse_class_board_delete(p_message uuid)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_class uuid;
+begin
+  perform public.eduverse_class_need_teacher();
+  select x.class_id into v_class from public.class_messages x join public.classes c on c.id = x.class_id
+   where x.id = p_message and c.owner_id = auth.uid();
+  if v_class is null then return jsonb_build_object('deleted', false); end if;   -- already gone (or never yours): nothing to do
+  perform pg_advisory_xact_lock(hashtext('class-board-' || v_class::text));
+  delete from public.class_messages where id = p_message;
+  perform public.eduverse_class__bump(v_class);
+  return jsonb_build_object('deleted', true);
+end $$;
+
+-- Pin a message to the top of the board for everyone, or take the pin off.
+create or replace function public.eduverse_class_board_pin(p_message uuid, p_on boolean default true)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare m public.class_messages := public.eduverse_class__own_message(p_message, true); cfg jsonb := public.eduverse_class_board__cfg();
+        v_on boolean := coalesce(p_on, true);
+begin
+  if v_on is distinct from (m.pinned_at is not null) then
+    if v_on and (select count(*) from public.class_messages where class_id = m.class_id and pinned_at is not null) >= (cfg ->> 'pins_max')::integer then
+      raise exception 'You can pin up to % messages. Take the pin off one first.', cfg ->> 'pins_max'; end if;
+    perform public.eduverse_class__limit('pin', (cfg ->> 'pins_hour')::integer, interval '1 hour', 'You have pinned and unpinned a lot in the last hour. Please wait a little.');
+    update public.class_messages set pinned_at = case when v_on then now() end where id = m.id;
+    perform public.eduverse_class__bump(m.class_id);
+  end if;
+  return public.eduverse_class__msg_now(m.id, 'teacher');
+end $$;
+
+-- Close the poll of a message now. Nobody can vote or change a vote after that; everyone then sees the totals.
+create or replace function public.eduverse_class_poll_close(p_message uuid)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare m public.class_messages := public.eduverse_class__own_message(p_message, true);
+begin
+  if m.poll is null then raise exception 'That message has no poll.'; end if;
+  if m.poll_closed_at is null then
+    update public.class_messages set poll_closed_at = clock_timestamp() where id = m.id;   -- the real moment: after every vote that was on its way
+    perform public.eduverse_class__bump(m.class_id);
+  end if;
+  return public.eduverse_class__msg_now(m.id, 'teacher');
+end $$;
+
+-- ---------------------------------------------------------------- everyone in the class takes part
+
+-- Vote in a poll, or change my vote (the new choices replace the old ones). p_choices: the numbers of the choices,
+-- starting at 0. One number for a one-choice poll, one or more for a poll with several choices.
+create or replace function public.eduverse_class_poll_vote(p_message uuid, p_choices integer[])
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare m public.class_messages%rowtype; v_ch integer[]; v_n integer; v_arch boolean; v_in boolean := false;
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
+  -- the message stays as it is until this vote is saved (a "close poll" or a delete waits, or is seen here)
+  select * into m from public.class_messages where id = p_message for share;
+  if m.id is not null then
+    perform 1 from public.class_members where class_id = m.class_id and user_id = auth.uid() for key share;
+    v_in := found;
+    if not v_in and exists (select 1 from public.classes where id = m.class_id and owner_id = auth.uid()) then
+      raise exception 'Teachers do not vote in their own poll. You see the totals as the votes come in.'; end if;
+  end if;
+  if not v_in then raise exception 'That message was not found. It may have been deleted.'; end if;
+  select c.archived into v_arch from public.classes c where c.id = m.class_id;
+  if v_arch then raise exception 'This class is archived, so voting is closed.'; end if;
+  if m.poll is null then raise exception 'That message has no poll.'; end if;
+  if m.poll_closed_at is not null or (m.poll_closes_at is not null and m.poll_closes_at <= now()) then raise exception 'This poll is closed.'; end if;
+  v_n := jsonb_array_length(m.poll -> 'options');
+  select array_agg(distinct x order by x) into v_ch from unnest(coalesce(p_choices, '{}'::integer[])) x where x is not null;
+  if v_ch is null then raise exception 'Choose an answer first.'; end if;
+  if exists (select 1 from unnest(v_ch) x where x < 0 or x >= v_n) then raise exception 'That choice is not in this poll.'; end if;
+  if not coalesce((m.poll ->> 'multi')::boolean, false) and array_length(v_ch, 1) > 1 then raise exception 'Choose one answer only.'; end if;
+  perform pg_advisory_xact_lock(hashtext('class-vote-' || p_message::text || auth.uid()::text));
+  perform public.eduverse_class__limit('vote', (public.eduverse_class_board__cfg() ->> 'votes_min')::integer, interval '1 minute',
+    'You are changing your vote very fast. Please wait a moment.');
+  delete from public.class_board_log where user_id = auth.uid() and kind in ('vote', 'mark') and at < now() - interval '10 minutes';
+  delete from public.class_message_votes where message_id = m.id and user_id = auth.uid() and choice <> all (v_ch);
+  insert into public.class_message_votes (message_id, user_id, choice) select m.id, auth.uid(), x from unnest(v_ch) x
+    on conflict do nothing;
+  return public.eduverse_class__msg_now(m.id, 'student');
+end $$;
+
+-- A star, "hide for me" or "Got it" on one message. Leave a value out (null) to keep it as it is.
+-- Stars and hides are private. "Got it" is for students; the teacher sees how many, never who.
+create or replace function public.eduverse_class_board_mark(p_message uuid, p_star boolean default null, p_hide boolean default null, p_got boolean default null)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare m public.class_messages%rowtype; v_role text := 'student'; v_got boolean := p_got; v_arch boolean; v_in boolean := false;
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
+  select * into m from public.class_messages where id = p_message for key share;
+  if m.id is not null then
+    if exists (select 1 from public.classes where id = m.class_id and owner_id = auth.uid()) then
+      perform public.eduverse_class_need_teacher(); v_role := 'teacher'; v_got := null; v_in := true;
+    else
+      perform 1 from public.class_members where class_id = m.class_id and user_id = auth.uid() for key share;
+      v_in := found;
+    end if;
+  end if;
+  if not v_in then raise exception 'That message was not found. It may have been deleted.'; end if;
+  if v_got is not null then
+    select c.archived into v_arch from public.classes c where c.id = m.class_id;
+    if v_arch then raise exception 'This class is archived, so its board is read only.'; end if;
+  end if;
+  if p_star is null and p_hide is null and v_got is null then return public.eduverse_class__msg_now(m.id, v_role); end if;
+  perform public.eduverse_class__limit('mark', (public.eduverse_class_board__cfg() ->> 'marks_min')::integer, interval '1 minute',
+    'That was a lot of taps. Please wait a moment.');
+  delete from public.class_board_log where user_id = auth.uid() and kind in ('vote', 'mark') and at < now() - interval '10 minutes';
+  insert into public.class_message_marks as k (message_id, user_id, starred, hidden, got_at)
+    values (m.id, auth.uid(), coalesce(p_star, false), coalesce(p_hide, false), case when v_got then now() end)
+  on conflict (message_id, user_id) do update set
+    starred = coalesce(p_star, k.starred), hidden = coalesce(p_hide, k.hidden),
+    got_at = case when v_got is null then k.got_at when v_got then coalesce(k.got_at, now()) else null end;
+  delete from public.class_message_marks where message_id = m.id and user_id = auth.uid() and not starred and not hidden and got_at is null;
+  return public.eduverse_class__msg_now(m.id, v_role);
+end $$;
+
+-- ---------------------------------------------------------------- permissions
+
+revoke execute on function
+  public.eduverse_class_members_max(), public.eduverse_class_join(text),
+  public.eduverse_class__names(uuid), public.eduverse_class__stats(uuid), public.eduverse_class_overview(uuid),
+  public.eduverse_class_students(uuid, integer, integer, text, text, boolean),
+  public.eduverse_class_board__cfg(), public.eduverse_class__member_gone(), public.eduverse_class__role(uuid), public.eduverse_class_block(text),
+  public.eduverse_class__limit(text, integer, interval, text, text), public.eduverse_class__bump(uuid), public.eduverse_class__unread(uuid, uuid),
+  public.eduverse_class__msg(public.class_messages, text, integer, bigint, timestamptz), public.eduverse_class__msg_now(uuid, text),
+  public.eduverse_class__body(text, boolean), public.eduverse_class__own_message(uuid, boolean), public.eduverse_class__need_word_check(),
+  public.eduverse_class_board(uuid, bigint, text, integer), public.eduverse_class_board_check(uuid), public.eduverse_class_unread(),
+  public.eduverse_class_board_read(uuid, bigint), public.eduverse_class_board_send(uuid, text, text, jsonb),
+  public.eduverse_class_board_edit(uuid, text), public.eduverse_class_board_delete(uuid), public.eduverse_class_board_pin(uuid, boolean),
+  public.eduverse_class_poll_close(uuid), public.eduverse_class_poll_vote(uuid, integer[]),
+  public.eduverse_class_board_mark(uuid, boolean, boolean, boolean) from public, anon;
+-- the helpers stay internal; only the functions granted below are called by the website
+revoke execute on function
+  public.eduverse_class_members_max(), public.eduverse_class__names(uuid), public.eduverse_class__stats(uuid),
+  public.eduverse_class_board__cfg(), public.eduverse_class__member_gone(), public.eduverse_class__role(uuid), public.eduverse_class_block(text),
+  public.eduverse_class__limit(text, integer, interval, text, text), public.eduverse_class__bump(uuid), public.eduverse_class__unread(uuid, uuid),
+  public.eduverse_class__msg(public.class_messages, text, integer, bigint, timestamptz), public.eduverse_class__msg_now(uuid, text),
+  public.eduverse_class__body(text, boolean), public.eduverse_class__own_message(uuid, boolean), public.eduverse_class__need_word_check() from authenticated;
+grant execute on function
+  public.eduverse_class_join(text), public.eduverse_class_overview(uuid),
+  public.eduverse_class_students(uuid, integer, integer, text, text, boolean),
+  public.eduverse_class_board(uuid, bigint, text, integer), public.eduverse_class_board_check(uuid), public.eduverse_class_unread(),
+  public.eduverse_class_board_read(uuid, bigint), public.eduverse_class_board_send(uuid, text, text, jsonb),
+  public.eduverse_class_board_edit(uuid, text), public.eduverse_class_board_delete(uuid), public.eduverse_class_board_pin(uuid, boolean),
+  public.eduverse_class_poll_close(uuid), public.eduverse_class_poll_vote(uuid, integer[]),
+  public.eduverse_class_board_mark(uuid, boolean, boolean, boolean) to authenticated;
+
+notify pgrst, 'reload schema';

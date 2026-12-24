@@ -1,4 +1,4 @@
--- EduVerse server setup, file 2 of 4: teacher classes, then ranked duels and friends, first half (run file 3 straight after this one).
+-- EduVerse server setup, file 2 of 6: teacher classes, then ranked duels and friends, first half (run file 3 straight after this one).
 -- Paste ALL of this into the Supabase SQL Editor and press Run. Wait for "Success", then paste the next file.
 -- Paste the files in the order of their numbers. Every file is safe to run again.
 -- (Made by server-changes/tools/make-paste-parts.py from the single files. Do not edit this copy.)
@@ -16,7 +16,9 @@
 --     Never an e-mail, never a user id. Two students with the same first name show as "Sara" and "Sara 2" (the second one gets a number).
 --   * a student can leave a class at any time. Leaving (or being removed) also deletes that student's results for the class.
 --   * scores are worked out in the student's browser (like squad challenges). It is classwork practice, not an exam.
--- Limits: 10 open classes per teacher, 60 students per class, 30 open assignments per class, 10 classes per student.
+-- Limits: 10 open classes per teacher, 30 open assignments per class, 10 classes per student. A class can have any number of
+-- students: the only limit is the safety number in public.eduverse_class_members_max() (5,000). Big classes are read in
+-- pages by the functions in server-changes/class-messages.sql (run that file after this one; it also adds the class board).
 
 create table if not exists public.classes (
   id uuid primary key default gen_random_uuid(),
@@ -271,6 +273,10 @@ end $$;
 
 -- ---------------------------------------------------------------- student
 
+-- THE SAFETY NUMBER for the size of one class. (class-messages.sql has the same function with the same number.)
+create or replace function public.eduverse_class_members_max()
+returns integer language sql immutable set search_path = public, pg_temp as $$ select 5000 $$;
+
 create or replace function public.eduverse_class_join(p_code text)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare c public.classes%rowtype; v_n integer;
@@ -291,7 +297,7 @@ begin
   if exists (select 1 from public.class_members where class_id = c.id and user_id = auth.uid()) then raise exception 'You are already in this class.'; end if;
   if (select count(*) from public.class_members where user_id = auth.uid()) >= 10 then raise exception 'You can be in up to 10 classes. Leave one first.'; end if;
   select count(*) into v_n from public.class_members where class_id = c.id;
-  if v_n >= 60 then raise exception 'This class is full (60 students).'; end if;
+  if v_n >= public.eduverse_class_members_max() then raise exception 'This class is full. Please tell your teacher.'; end if;
   insert into public.class_members (class_id, user_id) values (c.id, auth.uid());
   return jsonb_build_object('id', c.id, 'name', c.name);
 end $$;
@@ -355,7 +361,7 @@ end $$;
 
 revoke execute on function
   public.eduverse_class_is_teacher(), public.eduverse_class_need_teacher(), public.eduverse_class_text_ok(text, boolean),
-  public.eduverse_class_line(text, integer), public.eduverse_class_test_key(uuid, text),
+  public.eduverse_class_line(text, integer), public.eduverse_class_test_key(uuid, text), public.eduverse_class_members_max(),
   public.eduverse_class_create(text, text, text), public.eduverse_class_archive(uuid, boolean), public.eduverse_teacher_classes(),
   public.eduverse_class_detail(uuid), public.eduverse_class_remove_student(uuid, uuid),
   public.eduverse_class_assign(uuid, uuid, timestamptz, text), public.eduverse_class_assignment_close(uuid, boolean),
@@ -363,7 +369,7 @@ revoke execute on function
   public.eduverse_class_submit(uuid, numeric, integer, integer) from public, anon;
 -- the helpers stay internal; only these are called by the website
 revoke execute on function public.eduverse_class_is_teacher(), public.eduverse_class_need_teacher(), public.eduverse_class_text_ok(text, boolean),
-  public.eduverse_class_line(text, integer), public.eduverse_class_test_key(uuid, text) from authenticated;
+  public.eduverse_class_line(text, integer), public.eduverse_class_test_key(uuid, text), public.eduverse_class_members_max() from authenticated;
 grant execute on function
   public.eduverse_class_create(text, text, text), public.eduverse_class_archive(uuid, boolean), public.eduverse_teacher_classes(),
   public.eduverse_class_detail(uuid), public.eduverse_class_remove_student(uuid, uuid),

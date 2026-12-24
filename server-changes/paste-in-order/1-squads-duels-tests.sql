@@ -1,4 +1,4 @@
--- EduVerse server setup, file 1 of 4: squads, squad challenges, 1v1 duels, My tests & sheets.
+-- EduVerse server setup, file 1 of 6: squads, squad challenges, 1v1 duels, My tests & sheets.
 -- Paste ALL of this into the Supabase SQL Editor and press Run. Wait for "Success", then paste the next file.
 -- Paste the files in the order of their numbers. Every file is safe to run again.
 -- (Made by server-changes/tools/make-paste-parts.py from the single files. Do not edit this copy.)
