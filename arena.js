@@ -23,8 +23,10 @@
 
    The tournament: every RANKED duel against a random student counts for the week in which it ended. A win is 3 points,
    a draw 1, a loss 0. The server works the table out from the ranked duels it already keeps; this file only shows it.
-   A week runs Monday to Sunday in one time zone (Pakistan time). The countdown uses the seconds the server sends, so a
-   wrong clock on the device does not matter. When it reaches zero the page asks for the new week by itself.
+   GENERAL TIME: a week runs from Monday 00:00 to the next Monday 00:00 on the world's standard clock (UTC); the server
+   decides that. The page never names a place or a time zone. It shows a countdown (from the seconds the server sends,
+   so a wrong clock on the device does not matter) and the moment the week ends on the student's OWN device clock
+   ("Monday 28 December at 05:00, your time"). When the countdown reaches zero the page asks for the new week by itself.
 
    The server is asked: when the Arena or the "This week" leaderboard opens (not more often than every 15 seconds) and
    when a week ends. The friends list is read again only when friends.js says something changed (its own once-a-minute
@@ -153,7 +155,7 @@
       rules: { win: ru.win == null ? 3 : int(ru.win), draw: ru.draw == null ? 1 : int(ru.draw), loss: ru.loss == null ? 0 : int(ru.loss) }
     };
   }
-  /* one name for "which week": the Monday the server names, else the moment the week starts */
+  /* one name for "which week": the week's first day as the server names it, else the moment the week starts */
   function weekKey(w) { return w ? (w.starts_on || w.week_start || "") : ""; }
 
   function loadWeek(force) {
@@ -211,13 +213,14 @@
   /* ------------------------------------------------------------------ words ------------------------------------------------------------------ */
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  /* "2026-12-21" -> "Monday 21 December" (a calendar date; no time zone is involved) */
-  function dayText(s) {
-    var m = DAY_RE.exec(String(s || "")); if (!m) return "";
-    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (isNaN(d.getTime())) return "";
-    return DAYS[d.getUTCDay()] + " " + d.getUTCDate() + " " + MONTHS[d.getUTCMonth()];
+  /* the moment this week ends, on the student's OWN device clock (no time zone is asked for, so the device's own is
+     used): { day: "Monday", date: "Monday 28 December", time: "05:00" }. It is rounded to the minute so that it reads the
+     same each time the table is loaded. Null until the server has answered. */
+  function endMoment() {
+    if (!W.data || !W.endsAt) return null;
+    var d = new Date(Math.round(W.endsAt / 60000) * 60000); if (isNaN(d.getTime())) return null;
+    return { day: DAYS[d.getDay()], date: DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()], time: ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) };
   }
-  function zoneText(tz) { return !tz || tz === "Asia/Karachi" ? "Pakistan time" : tz.replace(/^.*\//, "").replace(/_/g, " ") + " time"; }
   function leftText(ms) {
     var s = Math.max(0, Math.ceil(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
     function u(n, one, many) { return n + " " + (n === 1 ? one : many); }
@@ -355,8 +358,8 @@
     return '<p class="arNote" data-ar-wait>Loading this week\'s table…</p>';
   }
   function datesHTML(w) {
-    var from = dayText(w.starts_on), to = dayText(w.ends_on);
-    return '<p class="arNote" data-ar-dates>' + (from && to ? esc(from) + " to " + esc(to) + " · " : "") + (w.total ? plural(w.total, "player", "players") + " this week" : "Nobody on the table yet") + "</p>";
+    var e = W.roll ? null : endMoment();
+    return '<p class="arNote" data-ar-dates>' + (e ? "This week ends on <b>" + esc(e.date) + " at " + esc(e.time) + "</b> (your time) · " : "") + (w.total ? plural(w.total, "player", "players") + " this week" : "Nobody on the table yet") + "</p>";
   }
   function rollHTML() {
     if (!W.roll) return "";
@@ -383,13 +386,14 @@
   function toggleText(n, short) { return short ? (n >= TOP_MAX ? "Show top " + TOP_MAX : "Show all " + n + " players") : "Show top " + TOP_SHORT; }
   function lastHTML(w) {
     if (!w.last.length) return "";
-    return '<div class="arLast" data-ar-last><p class="arH3" role="heading" aria-level="3">Last week\'s winners' + (dayText(w.last_on) ? ' <span class="arNote" style="font-weight:500">· week of ' + esc(dayText(w.last_on)) + "</span>" : "") + '</p><ol class="arPod">' +
+    return '<div class="arLast" data-ar-last><p class="arH3" role="heading" aria-level="3">Last week\'s winners</p><ol class="arPod">' +
       w.last.map(function (r) { return '<li class="p' + r.pos + (r.is_me ? " me" : "") + '"><span class="m" aria-hidden="true">' + MEDAL[r.pos] + '</span><span class="sr">' + ordinal(r.pos) + ": </span>" + chipHTML(r) + '<span class="pts">' + plural(r.points, "point", "points") + (r.is_me ? " · you" : "") + "</span></li>"; }).join("") + "</ol></div>";
   }
   function ruleHTML(w, full) {
+    var e = endMoment();
     return '<p class="arNote" data-ar-rule><b>How it works:</b> every ranked duel against a random student counts. A win is ' + plural(w.rules.win, "point", "points") + ", a draw " + num(w.rules.draw) + ", a loss " + num(w.rules.loss) + "." +
       (full ? " Equal points? More wins comes first, then fewer games, then the higher duel rating, then whoever won first." : "") +
-      " Not-ranked duels and duels with a friend do not count. The table starts again every Monday at midnight, " + esc(zoneText(w.tz)) + ".</p>";
+      " Not-ranked duels and duels with a friend do not count. The table starts again once a week, at the same moment for everyone" + (e ? ": for you that is every " + esc(e.day) + " at " + esc(e.time) : "") + ".</p>";
   }
   /* the short card on the Arena page */
   function weekHTML() {
@@ -404,7 +408,7 @@
   function paintWeek() { if (onPage()) { setBox(byId("arWeek"), weekHTML()); tick(); } }
   /* the full table for the Ranks page (EV.ranksExtra) */
   function ranksHTML(left) {
-    var w = W.data, h = '<div class="card stack"><div class="hd"><div><h3 class="arH2">🗓️ This week\'s tournament</h3><p class="arNote">Every ranked duel of this week counts. The table starts again each Monday.</p></div>';
+    var w = W.data, h = '<div class="card stack"><div class="hd"><div><h3 class="arH2">🗓️ This week\'s tournament</h3><p class="arNote">Every ranked duel of this week counts. The table starts again every week.</p></div>';
     if (!signedIn()) return h + '</div><div class="arSoon"><b>Sign in to see this week\'s tournament</b><a class="btn gold sm" href="#signin">Sign in</a></div></div>';
     if (!w) return h + "</div>" + soonHTML() + "</div>";
     h += pillHTML(left) + "</div>" + datesHTML(w) + rollHTML() + meHTML(w);
@@ -538,7 +542,7 @@
     return '<div class="in page arPage">' + headHTML() +
       '<div class="card stack" id="arOut"><h2 class="arH2">What is the Arena?</h2><ul class="arWhat">' +
       "<li><b>1v1 duels:</b> race another student through the same flashcard questions. Play ranked, or just for fun.</li>" +
-      "<li><b>A weekly tournament:</b> every ranked duel gives points. The table starts again every Monday.</li>" +
+      "<li><b>A weekly tournament:</b> every ranked duel gives points. The table starts again every week.</li>" +
       (hasBoss() ? "<li><b>The monthly boss:</b> one big fight each month.</li>" : "") +
       "<li><b>Challenge a friend:</b> see who is online and send them a duel.</li></ul>" +
       '<p class="arNote">Other students only ever see your first name. The Arena never gives XP: it is for fun and practice.</p>' +

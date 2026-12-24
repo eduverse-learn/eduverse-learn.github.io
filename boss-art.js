@@ -4,13 +4,16 @@
 
    window.EVBossArt
      KEYS                      the twelve bosses, January first (the same words as eduverse_boss__cfg() in boss.sql)
-     draw(ctx, key, W, H, t, st)   one frame. W, H in canvas pixels. t in seconds.
-                               st = { phase: 1|2|3, hit: 0..1, atk: 0..1, dead: 0..1, still: bool }
-     mount(canvas, key, opts)  keeps a canvas drawn and animated. opts = { phase, dead (true = already beaten), still, small, cap (most canvas pixels for one CSS pixel) }
-                               returns { set({phase, dead}), hit(strength), attack(), defeat(), stop(), frames() }
+     draw(ctx, key, W, H, t, st)   one frame. W, H in canvas pixels. t in seconds. (back(...) and front(...) draw its two layers.)
+                               st = { phase: 1|2|3, hit: 0..1, atk: 0..1, dead: 0..1, enter: 0..1, surge: 0..1, party: 0..1, still: bool, small: bool }
+     mount(canvas, key, opts)  keeps a canvas drawn and animated. opts = { phase, dead (true = already beaten), still, small,
+                               intro (true = the boss makes its entrance), cap (most canvas pixels for one CSS pixel) }
+                               returns { set({phase, dead}), hit(strength, x, y, combo), attack(), surge(), defeat(), party(on), stop(), frames() }
                                The loop stops by itself when the canvas leaves the page, and pauses while the tab is hidden.
-   Each boss has three looks: phase 1 (calm), 2 (angry, from 66% health) and 3 (furious, from 33%), a flinch when it is
-   hit, a lunge when it strikes back, and a beaten pose (grey, tilted, with dizzy eyes and little stars: nothing gory). */
+   Each boss has three looks: phase 1 (calm), 2 (angry, from 66% health) and 3 (furious, from 33%), a place it lives in
+   (drawn behind it on the big pictures), an entrance, a flinch when it is hit, a lunge when it strikes back, a wave of
+   red light when it changes phase, and a beaten pose (grey, tilted, with dizzy eyes and little stars: nothing gory)
+   with rays of gold behind it and paper streamers. */
 (function () {
   "use strict";
   if (window.EVBossArt) return;
@@ -71,7 +74,7 @@
     circ(g, lk[0] * r * 0.3 - r * 0.3, lk[1] * r * 0.3 - r * 0.32, r * 0.17); g.fillStyle = "rgba(255,255,255,.85)"; g.fill();
     g.restore();
     if (o.slant && (rage > 0 || o.brow)) {            /* the angry brow comes down as the boss gets angrier */
-      var k = 0.25 + rage * 0.5, s = o.slant; g.strokeStyle = S.C(o.brow || BLACK, 1); g.lineWidth = max(2, r * 0.5); g.lineCap = "round";
+      var k = 0.25 + rage * 0.5, s = -o.slant; g.strokeStyle = S.C(o.brow || BLACK, 1); g.lineWidth = max(2, r * 0.5); g.lineCap = "round";
       g.beginPath(); g.moveTo(x - s * r * 1.25, y - r * (1.15 + k * 0.5)); g.lineTo(x + s * r * 1.1, y - r * (1.15 - k * 1.1)); g.stroke();
     }
   }
@@ -213,52 +216,86 @@
     }
   };
 
-  /* 3 - March - Lord Entropy: a storm of disorder around one great eye */
+  /* 3 - March - The Scatterstorm: a whirlwind that lifts tidy notes off the desk (the server still calls this month "entropy") */
   B.entropy = {
-    aura: [190, 90, 255], head: [0, -78],
+    aura: [90, 180, 255], head: [0, -98],
     back: function (g, t, S, vw, vh) {
-      for (var i = 0; i < 46; i++) {
-        var a = rnd(i, 1) * TAU + t * (0.12 + rnd(i, 2) * 0.3) * (i % 2 ? 1 : -1), r = 96 + rnd(i, 3) * 120 + sin(t * (0.6 + S.rage) + i) * (10 + S.rage * 26);
-        circ(g, cos(a) * r * 1.15, sin(a) * r * 0.7 + 10, 1 + rnd(i, 4) * 2.2); g.fillStyle = S.C(i % 3 ? [200, 130, 255] : [90, 225, 255], 0.3 + rnd(i, 5) * 0.5); g.fill();
+      /* loose pages tumbling on the wind */
+      for (var i = 0; i < 8 + S.ph * 3; i++) {
+        var p = drift(i, t, vw + 80, vh, 0.06 + S.rage * 0.05 + rnd(i, 3) * 0.05, 1, 13);
+        g.save(); g.translate(p[0] - (p[2] - 0.5) * 150, p[1]); g.rotate(t * (1 + rnd(i, 1) * 1.6) + i);
+        g.fillStyle = S.C([232, 238, 250], 0.34); g.fillRect(-6, -8, 12, 16); g.fillStyle = S.C([90, 110, 160], 0.4); g.fillRect(-4, -5, 8, 1.4); g.fillRect(-4, -1.5, 8, 1.4); g.fillRect(-4, 2, 5, 1.4); g.restore();
       }
     },
     draw: function (g, t, S) {
-      var VIO = [170, 100, 255], MAG = [255, 80, 200], CY = [90, 225, 255], ph = S.ph, i, j, jit = ph === 3 && !S.still ? 1 : 0;
-      /* a crown of broken shards that turns slowly */
-      for (i = 0; i < 12; i++) {
-        var a = i / 12 * TAU + t * 0.25, r0 = 84 + (ph >= 2 ? rnd(i, 8) * 16 * (ph - 1) : 0) + sin(t * 2 + i) * 3, L = 20 + rnd(i, 9) * 22;
-        g.save(); g.translate(cos(a) * r0, 6 + sin(a) * r0 * 0.92); g.rotate(a + PI / 2 + (ph === 3 ? sin(t * 3 + i) * 0.5 : 0));
-        poly(g, [-7, 0, 0, -L, 7, 0, 0, 7]); g.fillStyle = S.C(i % 2 ? VIO : MAG, 0.9); g.fill(); poly(g, [0, -L, 7, 0, 0, 7]); g.fillStyle = S.C(BLACK, 0.3); g.fill(); g.restore();
+      var ph = S.ph, i, k, down = S.dead > 0.45, CL = ph === 3 ? [122, 108, 176] : [104, 124, 168], CD = ph === 3 ? [44, 32, 84] : [38, 50, 92], BL = [150, 196, 240], WH = [238, 246, 255], BOLT = [255, 244, 170], INK = [70, 86, 140];
+      var spin = t * (2.1 + ph * 1.1) * (1 - S.dead * 0.85), sway = (7 + ph * 3) * (1 - S.dead), sq = 1 - S.dead * 0.3, jit = ph === 3 && !S.still && !S.dead ? sin(t * 33) * 1.4 : 0;
+      /* the funnel is widest under the cloud and comes down to a point; its foot wanders more than its top */
+      function cx(y) { return sin(t * 1.5 + y * 0.024) * sway * (0.25 + (y + 62) / 150) + jit; }
+      function rx(y) { var q = clamp((y + 62) / 180, 0, 1); return lerp(90 + ph * 5, 12, Math.pow(q, 0.7)); }
+      /* the things it has picked up: pages, pencils, rulers, paper planes */
+      function thing(kind, a) {
+        if (kind === 0) { g.fillStyle = S.C(WH, a); g.fillRect(-9, -12, 18, 24); g.fillStyle = S.C([230, 70, 80], a * 0.8); g.fillRect(-6, -12, 1.4, 24); g.fillStyle = S.C(INK, a * 0.6); for (var q = 0; q < 4; q++) g.fillRect(-3, -7 + q * 5, 9 - (q === 3 ? 4 : 0), 1.5); }
+        else if (kind === 1) { g.fillStyle = S.C([255, 204, 70], a); g.fillRect(-13, -2.6, 22, 5.2); poly(g, [9, -2.6, 16, 0, 9, 2.6]); g.fillStyle = S.C([236, 208, 170], a); g.fill(); poly(g, [13.4, -1, 16, 0, 13.4, 1]); g.fillStyle = S.C([40, 40, 50], a); g.fill(); g.fillStyle = S.C([255, 130, 150], a); g.fillRect(-16, -2.6, 3.4, 5.2); }
+        else if (kind === 2) { g.fillStyle = S.C([110, 226, 206], a * 0.9); g.fillRect(-16, -3.4, 32, 6.8); g.fillStyle = S.C([20, 60, 70], a); for (var w = 0; w < 7; w++) g.fillRect(-13 + w * 4.4, -3.4, 1, w % 2 ? 2.4 : 4); }
+        else { poly(g, [-14, -6, 16, 0, -14, 6, -8, 0]); g.fillStyle = S.C(WH, a); g.fill(); poly(g, [-8, 0, 16, 0, -14, 6]); g.fillStyle = S.C(BL, a * 0.8); g.fill(); }
       }
-      /* three rings: whole, then dashed, then in pieces */
+      var N = 8 + ph * 2;
+      function junk(front) {
+        for (i = 0; i < N; i++) {
+          var yy = -36 + rnd(i, 41) * 140, a = spin * (0.45 + rnd(i, 42) * 0.5) + i * 2.4, s = sin(a); if (!down && (s > 0) !== front) continue; if (down && !front) continue;
+          var R = rx(yy) + 14 + rnd(i, 43) * 26, x = cx(yy) + cos(a) * R, y = yy + s * R * 0.2, sc = 0.82 + s * 0.2, rot = a * 1.7 + i;
+          if (down) { x = -104 + i * (208 / (N - 1)); y = 124 - (i % 3) * 2; sc = 0.9; rot = (rnd(i, 44) - 0.5) * 0.5; }          /* the wind has dropped: everything lies on the ground */
+          g.save(); g.translate(x, y); g.rotate(rot); g.scale(sc, sc); thing(i % 4, front ? 1 : 0.62); g.restore();
+        }
+      }
+      junk(false);
+      /* the funnel */
+      g.save(); g.translate(0, 118); g.scale(1, sq); g.translate(0, -118);
+      var ys = [], y; for (y = -62; y <= 118; y += 15) ys.push(y);
+      g.beginPath(); for (k = 0; k < ys.length; k++) { y = ys[k]; if (k) g.lineTo(cx(y) - rx(y), y); else g.moveTo(cx(y) - rx(y), y); } for (k = ys.length - 1; k >= 0; k--) { y = ys[k]; g.lineTo(cx(y) + rx(y), y); } g.closePath();
+      g.fillStyle = vgrad(g, S, -62, 118, CL, CD, 0.96); g.fill();
+      g.beginPath(); for (k = 0; k < ys.length; k++) { y = ys[k]; if (k) g.lineTo(cx(y) + rx(y) * 0.18, y); else g.moveTo(cx(y) + rx(y) * 0.18, y); } for (k = ys.length - 1; k >= 0; k--) { y = ys[k]; g.lineTo(cx(y) + rx(y), y); } g.closePath(); g.fillStyle = S.C(BLACK, 0.2); g.fill();
+      if (ph === 3 && !S.dead) glow(g, S, cx(20), 20, 74, [200, 120, 255], 0.3 + 0.1 * sin(t * 7));
       g.lineCap = "round";
-      for (i = 0; i < 3; i++) {
-        var rot = t * (0.5 + i * 0.22) * (i % 2 ? -1 : 1) + i * 1.1, rx = 104 - i * 12, ry = 34 + i * 16 + sin(t * 1.2 + i) * 6;
-        g.save(); g.translate(0, 6); g.rotate(rot * 0.35 + i * 1.05 + jit * sin(t * 13 + i) * 0.05);
-        g.strokeStyle = S.C([CY, VIO, MAG][i], 0.9); g.lineWidth = 3.4 - i * 0.5;
-        if (ph === 1) { ell(g, 0, 0, rx, ry); g.stroke(); }
-        else { var n = ph === 2 ? 9 : 6; for (j = 0; j < n; j++) { var a0 = j / n * TAU + rot, len = ph === 2 ? 0.5 : 0.28 + rnd(j, i) * 0.35, off = ph === 3 ? (rnd(j, i + 5) - 0.5) * 26 : 0; g.beginPath(); g.ellipse(0, off, rx + off * 0.4, ry, 0, a0, a0 + len); g.stroke(); } }
-        g.restore();
+      for (k = 0; k < ys.length; k++) {                                   /* the rings of the wind, and bright streaks racing round them */
+        y = ys[k]; var ry = rx(y) * 0.2 + 2.5;
+        g.strokeStyle = S.C(WH, 0.15); g.lineWidth = 1.4; g.beginPath(); g.ellipse(cx(y), y, rx(y), ry, 0, 0.06, PI - 0.06); g.stroke();
+        var a0 = ((spin * (1 + k * 0.04) + k * 1.37) % PI + PI) % PI, len = 0.5 + rnd(k, 7) * 0.5;
+        g.strokeStyle = S.C(k % 3 ? WH : BL, 0.62); g.lineWidth = 2.4; g.beginPath(); g.ellipse(cx(y), y, rx(y), ry, 0, a0, min(PI, a0 + len)); g.stroke();
       }
-      /* the eye */
-      var ex = jit * sin(t * 31) * 2, ey = 6 + jit * cos(t * 27) * 2;
-      glow(g, S, ex, ey, 110, ph === 3 ? [255, 90, 80] : MAG, 0.4);
-      circ(g, ex, ey, 54); var gr = g.createRadialGradient(ex - 16, ey - 18, 4, ex, ey, 54); gr.addColorStop(0, S.C([70, 40, 120], 1)); gr.addColorStop(1, S.C([10, 4, 26], 1)); g.fillStyle = gr; g.fill();
-      g.strokeStyle = S.C(VIO, 0.9); g.lineWidth = 3; g.stroke();
-      if (S.dead > 0.45) eye(g, S, ex, ey, 30, { c: MAG });
-      else {
-        var open = 1 - S.blink * 0.9, IR = ph === 3 ? [255, 110, 60] : ph === 2 ? [255, 90, 160] : MAG, lx = sin(t * 0.7) * 8, ly = cos(t * 0.5) * 4;
-        g.save(); g.translate(ex, ey); g.scale(1, max(0.08, open * (1 - ph * 0.06)));
-        poly(g, [-44, 0, -20, -24, 20, -24, 44, 0, 20, 24, -20, 24]); g.fillStyle = S.C([240, 230, 255], 1); g.fill();
-        circ(g, lx, ly, 22); g.fillStyle = S.C(IR, 1); g.fill();
-        for (i = 0; i < 12; i++) { g.strokeStyle = S.C(BLACK, 0.35); g.lineWidth = 1.5; g.beginPath(); g.moveTo(lx + cos(i / 12 * TAU) * 9, ly + sin(i / 12 * TAU) * 9); g.lineTo(lx + cos(i / 12 * TAU) * 21, ly + sin(i / 12 * TAU) * 21); g.stroke(); }
-        ell(g, lx, ly, 5 + ph, 17); g.fillStyle = S.C(BLACK, 1); g.fill(); circ(g, lx - 8, ly - 9, 4.5); g.fillStyle = "rgba(255,255,255,.85)"; g.fill();
-        g.restore();
-        g.strokeStyle = S.C([10, 4, 26], 1); g.lineWidth = 7; g.beginPath(); g.moveTo(-46, ey - 14 - S.rage * 2); g.quadraticCurveTo(0, ey - 34 + S.rage * 22, 46, ey - 14 - S.rage * 2); g.stroke();
+      g.restore();
+      /* dust kicked up where it touches the ground */
+      for (i = 0; i < 6; i++) { var da = spin * 0.8 + i * TAU / 6, dr = 26 + ph * 6; circ(g, cx(118) + cos(da) * dr, 122 + sin(da) * 5, 7 + rnd(i, 9) * 7 + (sin(da) > 0 ? 2 : 0)); g.fillStyle = S.C([176, 186, 208], S.dead ? 0.12 : 0.3); g.fill(); }
+      /* two arms of wind that curl in, one holding a page and one a pencil */
+      function gust(side) {
+        var n = 17, px = side * 56 + cx(-30), py = -32, a = side > 0 ? -0.6 : PI + 0.6, pts = [px, py], w;
+        for (k = 0; k < n; k++) { var q = k / (n - 1); a += side * (0.032 + q * 0.28) * (1 + 0.22 * sin(t * 2.3 + side + k * 0.2)) - side * S.atk * 0.044; px += cos(a) * 8.6; py += sin(a) * 8.6; pts.push(px, py); }
+        g.lineCap = "round"; g.lineJoin = "round";
+        for (w = 0; w < 4; w++) { var m = [n + 1, 14, 10, 6][w]; g.strokeStyle = S.C([WH, [206, 230, 250], [176, 214, 246], BL][w], 1); g.lineWidth = [5, 10, 16, 22][w]; g.beginPath(); g.moveTo(pts[0], pts[1]); for (k = 1; k < m; k++) g.lineTo(pts[2 * k], pts[2 * k + 1]); g.stroke(); }
+        return [px, py, a];
       }
+      if (!down) for (i = -1; i <= 1; i += 2) { var e = gust(i); g.save(); g.translate(e[0], e[1]); g.rotate(sin(t * 2.6 + i) * 0.3 + i * 0.3); g.scale(1.15, 1.15); thing(i > 0 ? 0 : 1, 1); g.restore(); }
+      /* the storm cloud it hangs from: this is its head */
+      var hy = -80 + sin(t * 1.3) * 3, PUFF = [[-88, 8, 28], [-58, -10, 36], [-16, -24, 44], [30, -20, 40], [70, -6, 34], [94, 10, 22], [-34, 12, 34], [16, 14, 36], [56, 16, 28]];
+      g.save(); g.translate(jit, hy);
+      if (ph >= 2 && !S.dead) { var fk = S.still ? 0.5 : max(0, sin(t * 9) * sin(t * 2.3)); glow(g, S, sin(t * 3) * 40, 0, 70, BOLT, 0.25 * fk + 0.08); }
+      for (i = 0; i < PUFF.length; i++) { circ(g, PUFF[i][0], PUFF[i][1], PUFF[i][2] + sin(t * 1.7 + i) * 1.2); g.fillStyle = S.C(i < 6 ? mixc(CD, CL, 0.25 + i * 0.05) : mixc(CD, CL, 0.72), 1); g.fill(); }
+      ell(g, 0, 26, 100, 16); g.fillStyle = S.C(CD, 1); g.fill();
+      g.strokeStyle = S.C(WH, 0.3); g.lineWidth = 3; g.lineCap = "round"; g.beginPath(); g.arc(-16, -24, 36, -2.5, -1.4); g.stroke(); g.beginPath(); g.arc(30, -20, 32, -2.2, -1.3); g.stroke(); g.beginPath(); g.arc(-58, -10, 28, -2.7, -1.9); g.stroke();
+      /* its face */
+      var EC = ph === 3 ? [255, 96, 72] : ph === 2 ? [255, 200, 90] : [255, 240, 150];
+      eye(g, S, -27, 2, 13.5, { c: EC, slant: -1, brow: [22, 26, 54], dark: [14, 16, 36] }); eye(g, S, 27, 2, 13.5, { c: EC, slant: 1, brow: [22, 26, 54], dark: [14, 16, 36] });
+      var mo = 6 + ph * 2 + S.atk * 12 + (S.dead ? 0 : abs(sin(t * 2.1)) * 2.5);
+      ell(g, 0, 27, 10 + S.atk * 9, mo); g.fillStyle = S.C([12, 14, 32], 1); g.fill();
+      if (!S.dead) { g.lineWidth = 2; for (i = -1; i <= 1; i++) { var bl = (t * (1.4 + S.atk * 2) + (i + 1) * 0.33) % 1; g.strokeStyle = S.C(WH, (0.5 + S.atk * 0.4) * (1 - bl)); g.beginPath(); g.moveTo(i * 6, 30 + bl * 10); g.quadraticCurveTo(i * 16, 38 + bl * 22, i * (10 + bl * 22), 44 + bl * (34 + S.atk * 30)); g.stroke(); } }
+      g.restore();
+      junk(true);
       /* lightning from phase 2 */
-      if (ph >= 2 && !S.dead) for (i = 0; i < (ph === 3 ? 5 : 3); i++) {
-        var seed = Math.floor(t * 7) + i * 13, a1 = rnd(seed, 1) * TAU; if (rnd(seed, 2) < 0.55 || S.still) { g.strokeStyle = S.C(i % 2 ? CY : [255, 255, 255], 0.9); g.lineWidth = 2; g.beginPath(); var px = cos(a1) * 54, py = 6 + sin(a1) * 54; g.moveTo(px, py); for (j = 1; j <= 4; j++) { px += cos(a1 + (rnd(seed, j + 3) - 0.5) * 1.6) * 16; py += sin(a1 + (rnd(seed, j + 3) - 0.5) * 1.6) * 16; g.lineTo(px, py); } g.stroke(); }
+      if (ph >= 2 && !S.dead) for (i = 0; i < (ph === 3 ? 3 : 2); i++) {
+        var seed = Math.floor(t * 6) + i * 17; if (!(rnd(seed, 1) < 0.42 || (S.still && i === 0))) continue;
+        var bx = (rnd(seed, 2) - 0.5) * 170, by = hy + 26, tx = bx + (rnd(seed, 3) - 0.5) * 70; g.strokeStyle = S.C(i % 2 ? [190, 230, 255] : BOLT, 0.95); g.lineWidth = 2.6; g.lineJoin = "miter"; g.beginPath(); g.moveTo(bx, by);
+        for (k = 1; k <= 5; k++) g.lineTo(lerp(bx, tx, k / 5) + (k < 5 ? (rnd(seed, k + 4) - 0.5) * 30 : 0), lerp(by, 122, k / 5)); g.stroke(); glow(g, S, tx, 122, 26, BOLT, 0.6);
       }
     }
   };
@@ -309,7 +346,7 @@
     }
   };
 
-  /* 5 - May - Chronos, the Clock Eater: an alarm clock that eats time */
+  /* 5 - May - Ticktock, the Clock Eater: an alarm clock that eats time (the server still calls this month "chronos") */
   B.chronos = {
     aura: [255, 190, 80], head: [0, -100],
     back: function (g, t, S, vw, vh) {
@@ -676,15 +713,160 @@
     }
   };
 
+  /* ---------------------------------------------------------------- the place each boss lives in ---------------------------------------------------------------- */
+  /* Drawn behind the boss, only on the big pictures (the page and the fight), and only a few times a second: see mount().
+     (g, t, S, vw, vh): the middle of the picture is (0, 0), the ground is near y = 132, and the picture can be much
+     wider than it is tall, so everything here is spread over the whole width vw. */
+  var SC = {};
+  function gearPath(g, x, y, r, n, rot) { g.beginPath(); for (var q = 0; q < n * 2; q++) { var a = rot + q / (n * 2) * TAU, r2 = q % 2 ? r : r * 0.84; g.lineTo(x + cos(a - 0.05) * r2, y + sin(a - 0.05) * r2); g.lineTo(x + cos(a + 0.05 + PI / n * 0.6) * r2, y + sin(a + 0.05 + PI / n * 0.6) * r2); } g.closePath(); }
+  function ridge(g, L, R, base, step, lo, hi, seed) { g.beginPath(); g.moveTo(L, base); for (var i = 0, x = L; x < R + step; x += step, i++) { g.lineTo(x + step * 0.5, base - lo - rnd(i, seed) * (hi - lo)); g.lineTo(x + step, base - rnd(i, seed + 1) * lo * 0.6); } g.lineTo(R + step, base + 80); g.lineTo(L, base + 80); g.closePath(); }
+
+  /* an ice cave under the northern lights */
+  SC.glacius = function (g, t, S, vw, vh) {
+    var i, x, y, L = -vw / 2, top = -vh / 2, AUR = [[80, 255, 190], [90, 190, 255], [170, 120, 255]];
+    g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+    for (i = 0; i < 3; i++) { g.strokeStyle = S.C(AUR[i], 0.1 + S.rage * 0.04); g.lineWidth = 30 - i * 6; g.beginPath(); for (x = L - 20; x <= -L + 60; x += 60) { y = top + 44 + i * 24 + sin(x * 0.011 + t * (0.4 + i * 0.13) + i * 2) * 18; if (x === L - 20) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); }
+    g.globalCompositeOperation = "source-over";
+    ridge(g, L, -L, 138, 70, 44, 120, 21); g.fillStyle = S.C([26, 56, 104], 0.6); g.fill();
+    ridge(g, L, -L, 142, 46, 14, 52, 25); g.fillStyle = S.C([60, 110, 170], 0.38); g.fill();
+    g.fillStyle = S.C([150, 210, 255], 0.2); for (i = 0, x = L + 12; x < -L; x += 36, i++) { var len = 16 + rnd(i, 31) * 46; poly(g, [x - 7, top, x + 7, top, x, top + len]); g.fill(); }
+  };
+  /* a tunnel under the ground, with a lantern */
+  SC.mole = function (g, t, S, vw, vh) {
+    var i, x, L = -vw / 2, top = -vh / 2, EARTH = [[50, 32, 22], [62, 40, 26], [44, 28, 20], [70, 46, 30]];
+    for (i = 0; i < 4; i++) { var y0 = top + i * vh / 4; g.beginPath(); g.moveTo(L, y0); for (x = L; x <= -L + 90; x += 90) g.lineTo(x, y0 + sin(x * 0.02 + i * 1.7) * 9); g.lineTo(-L + 90, y0 + vh / 4 + 12); g.lineTo(L, y0 + vh / 4 + 12); g.closePath(); g.fillStyle = S.C(EARTH[i], 0.5); g.fill(); }
+    for (i = 0; i < 22; i++) { ell(g, L + rnd(i, 51) * vw, top + rnd(i, 52) * vh, 4 + rnd(i, 53) * 8, 3 + rnd(i, 54) * 5, rnd(i, 55) * 3); g.fillStyle = S.C([96, 70, 50], 0.3); g.fill(); }
+    ell(g, 0, 44, 176, 156); g.fillStyle = S.C([12, 8, 6], 0.72); g.fill();
+    g.strokeStyle = S.C([124, 84, 46], 0.75); g.lineWidth = 13; g.lineCap = "butt"; g.lineJoin = "miter"; g.beginPath(); g.moveTo(-160, 142); g.lineTo(-146, -92); g.lineTo(146, -92); g.lineTo(160, 142); g.stroke();
+    g.strokeStyle = S.C([70, 46, 26], 0.8); g.lineWidth = 2; g.beginPath(); for (i = -1; i <= 1; i += 2) { g.moveTo(i * 157, 110); g.lineTo(i * 149, -50); g.moveTo(-90 * i, -95); g.lineTo(-20 * i, -93); } g.stroke();
+    var a = S.still ? 0.1 : sin(t * 1.3) * 0.16; g.save(); g.translate(112, -84); g.rotate(a); g.strokeStyle = S.C([170, 150, 120], 0.9); g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 30); g.stroke(); rr(g, -8, 30, 16, 20, 3); g.fillStyle = S.C([255, 204, 96], 0.95); g.fill(); g.fillStyle = S.C([90, 60, 30], 1); g.fillRect(-9, 28, 18, 4); g.fillRect(-9, 48, 18, 4); glow(g, S, 0, 40, 62, [255, 190, 90], 0.36 + 0.07 * sin(t * 7)); g.restore();
+  };
+  /* a storm sky: rolling clouds, slanting rain, lightning far away */
+  SC.entropy = function (g, t, S, vw, vh) {
+    var i, L = -vw / 2, top = -vh / 2, n = Math.ceil(vw / 96) + 2, span = n * 96;
+    ridge(g, L, -L, 140, 110, 20, 60, 71); g.fillStyle = S.C([22, 30, 56], 0.7); g.fill();
+    var fl = S.still ? 0 : max(0, sin(t * 1.7) * sin(t * 4.3) - 0.7) * 3 * (0.5 + S.rage);
+    if (fl > 0.02) glow(g, S, sin(Math.floor(t * 1.7) * 2.3) * vw * 0.3, top + 30, 260, [170, 210, 255], min(0.5, fl));
+    for (i = 0; i < n * 2; i++) { var row = i % 2, x = L - 60 + (((i >> 1) * 96 + row * 48 + t * (7 + row * 6)) % span); circ(g, x, top + 14 + row * 26 + sin(t * 0.6 + i) * 3, 50 + rnd(i, 3) * 22); g.fillStyle = S.C(row ? [46, 56, 88] : [28, 34, 60], 0.78); g.fill(); }
+    g.strokeStyle = S.C([150, 200, 255], 0.26); g.lineWidth = 1.3; g.lineCap = "round"; g.beginPath();
+    for (i = 0; i < 36; i++) { var p = drift(i, t, vw + 80, vh, 0.5 + rnd(i, 7) * 0.4 + S.rage * 0.3, 1, 11); g.moveTo(p[0], p[1]); g.lineTo(p[0] - 7, p[1] + 20); } g.stroke();
+  };
+  /* a library: shelves of past papers on both sides */
+  SC.hydra = function (g, t, S, vw, vh) {
+    var L = -vw / 2, top = -vh / 2, i, j, k, w = 96, cols = Math.ceil(vw / w) + 1, COL = [[128, 62, 52], [62, 94, 128], [128, 106, 52], [72, 116, 84], [104, 72, 116]];
+    for (i = 0; i < cols; i++) {
+      var x = L + i * w - 12, mid = abs(x + w / 2);
+      g.fillStyle = S.C([30, 22, 16], 0.85); g.fillRect(x, top, w - 12, vh);
+      for (j = 0; j < 6; j++) { var y = top + 10 + j * 54; if (y > 150) break; g.fillStyle = S.C([70, 50, 32], 0.9); g.fillRect(x, y + 42, w - 12, 5);
+        if (mid < 60) continue;                                    /* the shelves right behind the boss stay dark */
+        for (k = 0; k < 6; k++) { var hgt = 24 + rnd(i * 7 + j, k) * 15; g.fillStyle = S.C(COL[(i + j * 2 + k) % 5], 0.42); g.fillRect(x + 5 + k * 13, y + 42 - hgt, 11, hgt); } }
+    }
+    ell(g, 0, 30, 210, 190); g.fillStyle = "rgba(5,7,10,.5)"; g.fill();
+  };
+  /* inside a clock tower: a great dial and turning wheels */
+  SC.chronos = function (g, t, S, vw, vh) {
+    var i, a, L = -vw / 2, top = -vh / 2, sp = S.ph, GD = [214, 164, 72];
+    g.strokeStyle = S.C(GD, 0.22); g.lineWidth = 3; circ(g, 0, -4, 182); g.stroke(); g.lineWidth = 1.2; circ(g, 0, -4, 158); g.stroke();
+    g.lineWidth = 2; g.beginPath(); for (i = 0; i < 60; i++) { a = i / 60 * TAU + t * 0.025 * sp; var r0 = i % 5 ? 172 : 162; g.moveTo(cos(a) * r0, -4 + sin(a) * r0); g.lineTo(cos(a) * 182, -4 + sin(a) * 182); } g.stroke();
+    var RN = ["XII", "III", "VI", "IX"]; for (i = 0; i < 4; i++) { a = i / 4 * TAU - PI / 2 + t * 0.025 * sp; txt(g, S, RN[i], cos(a) * 140, -4 + sin(a) * 140, 20, GD, 0.24, a + PI / 2, "800"); }
+    g.lineWidth = 9; g.lineJoin = "round";
+    g.strokeStyle = S.C([150, 104, 44], 0.2); gearPath(g, L + 50, 104, 84, 12, t * 0.25 * sp); g.stroke(); gearPath(g, -L - 44, top + 50, 96, 14, -t * 0.2 * sp); g.stroke();
+    g.strokeStyle = S.C([150, 104, 44], 0.14); gearPath(g, -L - 110, 118, 56, 9, t * 0.4 * sp); g.stroke(); gearPath(g, L + 130, top + 30, 48, 8, -t * 0.45 * sp); g.stroke();
+  };
+  /* the deep sea: light from above, weeds, far fish */
+  SC.kraken = function (g, t, S, vw, vh) {
+    var i, x, k, L = -vw / 2, top = -vh / 2;
+    g.globalCompositeOperation = "lighter";
+    for (i = 0; i < 5; i++) { x = L + (i + 0.5) * vw / 5 + sin(t * 0.3 + i * 1.9) * 30; var w = 24 + rnd(i, 5) * 30; poly(g, [x - w * 0.4, top, x + w * 0.4, top, x + w * 1.7 + 70, 150, x - w * 1.7 + 70, 150]); g.fillStyle = S.C([60, 130, 220], 0.075); g.fill(); }
+    g.globalCompositeOperation = "source-over";
+    for (i = 0; i < 4; i++) { var fx = ((rnd(i, 81) * vw + t * (10 + i * 4) * (i % 2 ? 1 : -1)) % vw + vw) % vw + L, fy = top + 40 + rnd(i, 82) * 120, d = i % 2 ? 1 : -1; ell(g, fx, fy, 11, 4.5); g.fillStyle = S.C([70, 110, 190], 0.3); g.fill(); poly(g, [fx - d * 9, fy, fx - d * 17, fy - 5, fx - d * 17, fy + 5]); g.fill(); }
+    g.beginPath(); g.moveTo(L, 150); for (x = L, i = 0; x <= -L + 60; x += 60, i++) g.lineTo(x, 128 + sin(x * 0.03) * 7 + rnd(i, 4) * 7); g.lineTo(-L + 60, vh / 2 + 4); g.lineTo(L, vh / 2 + 4); g.closePath(); g.fillStyle = S.C([10, 20, 52], 0.85); g.fill();
+    g.lineCap = "round"; g.lineWidth = 4.5;
+    for (i = 0, x = L + 20; x < -L; x += 44 + rnd(i, 6) * 30, i++) { if (abs(x) < 96) continue; var hgt = 34 + rnd(i, 8) * 50; g.strokeStyle = S.C(i % 2 ? [30, 120, 110] : [24, 90, 120], 0.5); g.beginPath(); g.moveTo(x, 140); for (k = 1; k <= 4; k++) g.lineTo(x + sin(t * 1.2 + i + k * 0.9) * 7 * k / 2, 140 - hgt * k / 4); g.stroke(); }
+  };
+  /* a castle hall at night: tall windows and a low mist */
+  SC.ghost = function (g, t, S, vw, vh) {
+    var i, x, L = -vw / 2, top = -vh / 2, n = Math.ceil(vw / 300) + 1;
+    g.fillStyle = S.C([12, 22, 26], 0.6); g.fillRect(L, top, vw, vh);
+    for (i = -n; i <= n; i++) {
+      x = i * 150; if (abs(x) > vw / 2 + 60) continue;
+      g.beginPath(); g.moveTo(x - 34, 70); g.lineTo(x - 34, -56); g.quadraticCurveTo(x - 34, -112, x, -134); g.quadraticCurveTo(x + 34, -112, x + 34, -56); g.lineTo(x + 34, 70); g.closePath();
+      g.fillStyle = S.C(i ? [50, 110, 130] : [70, 150, 160], i ? 0.2 : 0.26); g.fill(); g.strokeStyle = S.C([20, 40, 46], 0.9); g.lineWidth = 5; g.stroke();
+      g.lineWidth = 3; g.beginPath(); g.moveTo(x, -132); g.lineTo(x, 70); g.moveTo(x - 34, -40); g.lineTo(x + 34, -40); g.moveTo(x - 34, 16); g.lineTo(x + 34, 16); g.stroke();
+      g.fillStyle = S.C([16, 30, 34], 0.85); g.fillRect(x + 62, top, 26, vh / 2 + 140);
+    }
+    circ(g, -156, -72, 15); g.fillStyle = S.C([220, 250, 240], 0.55); g.fill(); glow(g, S, -156, -72, 60, [150, 240, 220], 0.3);          /* the moon, through one of the windows */
+    for (i = 0; i < 4; i++) { x = ((i * vw / 3 + t * (9 + i * 3)) % (vw + 400)) + L - 200; ell(g, x, 124 + i * 7, 220, 18 + i * 3); g.fillStyle = S.C([150, 240, 220], 0.07); g.fill(); }
+  };
+  /* a cave, and its hoard: a heap of glowing screens */
+  SC.dragon = function (g, t, S, vw, vh) {
+    var i, x, L = -vw / 2, top = -vh / 2, SCR = [[90, 170, 255], [255, 110, 130], [120, 230, 150], [255, 210, 110]];
+    g.fillStyle = S.C([12, 30, 26], 0.75); for (i = 0, x = L; x < -L; x += 58, i++) { var len = 30 + rnd(i, 91) * 70; poly(g, [x - 6, top, x + 64, top, x + 26 + rnd(i, 92) * 12, top + len]); g.fill(); }
+    ridge(g, L, -L, 142, 84, 16, 54, 93); g.fillStyle = S.C([10, 26, 22], 0.85); g.fill();
+    for (i = 0; i < 18; i++) {
+      x = (rnd(i, 95) - 0.5) * vw; if (abs(x) < 112) x += x < 0 ? -112 : 112; var y = 126 + rnd(i, 96) * 14, w = 15 + rnd(i, 97) * 7, on = S.still ? 0.7 : 0.45 + 0.4 * max(0, sin(t * (1 + rnd(i, 98) * 2) + i * 2)), c = SCR[i % 4];
+      g.save(); g.translate(x, y); g.rotate((rnd(i, 99) - 0.5) * 1.2); rr(g, -w / 2, -w * 0.85, w, w * 1.7, 3); g.fillStyle = S.C([16, 20, 24], 0.95); g.fill(); g.fillStyle = S.C(c, on); g.fillRect(-w / 2 + 2, -w * 0.85 + 3, w - 4, w * 1.7 - 7); g.restore();
+      if (i % 3 === 0) glow(g, S, x, y, 26, c, 0.3 * on);
+    }
+  };
+  /* a hall of graphs: curves that draw themselves, and two long banners */
+  SC.quadratica = function (g, t, S, vw, vh) {
+    var i, x, L = -vw / 2, top = -vh / 2, CV = [[255, 150, 210], [130, 230, 255], [255, 206, 92]];
+    for (i = -1; i <= 1; i += 2) { x = i * min(vw * 0.36, 300); g.fillStyle = S.C([120, 50, 110], 0.3); g.fillRect(x - 26, top, 52, vh * 0.62); poly(g, [x - 26, top + vh * 0.62, x, top + vh * 0.62 + 26, x + 26, top + vh * 0.62]); g.fill(); g.fillStyle = S.C([255, 206, 92], 0.4); g.fillRect(x - 26, top, 4, vh * 0.62); g.fillRect(x + 22, top, 4, vh * 0.62); txt(g, S, "x\u00b2", x, top + vh * 0.3, 22, [255, 226, 150], 0.5, 0, "700 italic"); }
+    g.lineCap = "round"; g.lineJoin = "round";
+    for (i = 0; i < 3; i++) {
+      var a = (0.0035 + i * 0.0025) * (i % 2 ? -1 : 1), h0 = sin(t * 0.22 + i * 2.1) * vw * 0.26, k0 = i % 2 ? -110 : 96, prog = S.still ? 1 : (t * 0.2 + i / 3) % 1.25, X1 = L + vw * min(1, prog), px = 0, py = 0;
+      g.strokeStyle = S.C(CV[i], 0.3); g.lineWidth = 2.2; g.beginPath();
+      for (x = L; x <= X1; x += 18) { px = x; py = a * (x - h0) * (x - h0) + k0; if (x === L) g.moveTo(px, py); else g.lineTo(px, py); } g.stroke();
+      if (prog < 1) glow(g, S, px, py, 12, CV[i], 0.7);
+    }
+  };
+  /* a great web hung from the roof */
+  SC.spider = function (g, t, S, vw, vh) {
+    var cy = -vh / 2 - 12, R = Math.sqrt(vw * vw / 4 + vh * vh) * 1.02, i, j, N = 12, a, a2, r;
+    g.strokeStyle = S.C([150, 255, 200], 0.14); g.lineWidth = 1.2; g.beginPath();
+    for (i = 0; i <= N; i++) { a = PI * (0.03 + i / N * 0.94); g.moveTo(0, cy); g.lineTo(cos(a) * R, cy + sin(a) * R); }
+    for (j = 1; j <= 8; j++) { r = j * R / 9 * (1 + (S.still ? 0 : 0.012 * sin(t * 1.3 + j))); for (i = 0; i < N; i++) { a = PI * (0.03 + i / N * 0.94); a2 = PI * (0.03 + (i + 1) / N * 0.94); var am = (a + a2) / 2; g.moveTo(cos(a) * r, cy + sin(a) * r); g.quadraticCurveTo(cos(am) * r * 0.9, cy + sin(am) * r * 0.9, cos(a2) * r, cy + sin(a2) * r); } }
+    g.stroke();
+    for (i = 0; i < 7; i++) { a = PI * (0.03 + ((i * 5) % (N + 1)) / N * 0.94); r = (((t * 0.07 * (1 + S.rage) + rnd(i, 101)) % 1) + 1) % 1 * R; glow(g, S, cos(a) * r, cy + sin(a) * r, 9, S.ph === 3 ? [255, 110, 110] : [120, 255, 170], 0.7); }
+  };
+  /* a land of fire: far volcanoes, a red sky, a river of lava */
+  SC.magmar = function (g, t, S, vw, vh) {
+    var i, x, L = -vw / 2, top = -vh / 2, gr = g.createLinearGradient(0, 10, 0, 150);
+    gr.addColorStop(0, S.C([255, 80, 20], 0)); gr.addColorStop(1, S.C([255, 90, 24], 0.24 + S.rage * 0.1)); g.fillStyle = gr; g.fillRect(L, 10, vw, 140);
+    for (i = -1; i <= 1; i += 2) { x = i * min(vw * 0.36, 330); poly(g, [x - 120, 142, x - 30, 40, x - 12, 48, x + 8, 38, x + 26, 46, x + 130, 142]); g.fillStyle = S.C([40, 24, 26], 0.88); g.fill(); glow(g, S, x, 40, 34, [255, 120, 40], 0.4 + 0.15 * sin(t * 2 + i)); }
+    ridge(g, L, -L, 144, 64, 8, 30, 111); g.fillStyle = S.C([30, 20, 22], 0.9); g.fill();
+    g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = S.C([255, 110, 30], 0.6); g.lineWidth = 9; g.beginPath(); for (x = L - 10, i = 0; x <= -L + 50; x += 50, i++) { var y = 146 + sin(x * 0.02 + t * 0.6) * 4; if (i) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke(); g.strokeStyle = S.C([255, 226, 110], 0.6); g.lineWidth = 3; g.stroke();
+  };
+  /* the exam hall at night: tall windows, hanging lamps, rows of empty desks */
+  SC.examiner = function (g, t, S, vw, vh) {
+    var i, x, row, L = -vw / 2, top = -vh / 2, n = Math.ceil(vw / 280) + 1;
+    for (i = -n; i <= n; i++) { x = i * 140 + 70; if (abs(x) > vw / 2 + 60) continue; g.fillStyle = S.C([70, 64, 150], 0.2); g.fillRect(x - 30, top + 16, 60, vh * 0.52); g.strokeStyle = S.C([24, 20, 56], 0.9); g.lineWidth = 3; g.beginPath(); g.rect(x - 30, top + 16, 60, vh * 0.52); g.moveTo(x, top + 16); g.lineTo(x, top + 16 + vh * 0.52); g.moveTo(x - 30, top + 16 + vh * 0.26); g.lineTo(x + 30, top + 16 + vh * 0.26); g.stroke(); }
+    g.globalCompositeOperation = "lighter";
+    for (i = -1; i <= 1; i += 2) { x = i * min(vw * 0.3, 260) + (S.still ? 0 : sin(t * 0.9 + i) * 5); poly(g, [x - 8, top + 30, x + 8, top + 30, x + 92, 150, x - 92, 150]); g.fillStyle = S.C([255, 220, 150], 0.055); g.fill(); }
+    g.globalCompositeOperation = "source-over";
+    for (i = -1; i <= 1; i += 2) { x = i * min(vw * 0.3, 260) + (S.still ? 0 : sin(t * 0.9 + i) * 5); g.strokeStyle = S.C([120, 110, 170], 0.7); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x - i * 2, top); g.lineTo(x, top + 22); g.stroke(); poly(g, [x - 16, top + 32, x - 8, top + 20, x + 8, top + 20, x + 16, top + 32]); g.fillStyle = S.C([60, 54, 120], 1); g.fill(); ell(g, x, top + 33, 12, 4); g.fillStyle = S.C([255, 230, 170], 0.9); g.fill(); }
+    for (row = 0; row < 3; row++) {
+      var sc = 0.62 + row * 0.2, y = 104 + row * 17, gap = 86 * sc;
+      for (x = L + (row % 2 ? gap / 2 : 8); x < -L; x += gap) { if (abs(x) < 96 + row * 10) continue; g.fillStyle = S.C([38, 32, 84], 0.5 + row * 0.14); g.fillRect(x - 20 * sc, y, 40 * sc, 5 * sc); g.fillRect(x - 17 * sc, y + 5 * sc, 3 * sc, 15 * sc); g.fillRect(x + 14 * sc, y + 5 * sc, 3 * sc, 15 * sc); g.fillStyle = S.C([226, 222, 240], 0.3 + row * 0.1); g.fillRect(x - 7 * sc, y - 2 * sc, 14 * sc, 2 * sc); }
+    }
+  };
+
   var KEYS = ["glacius", "mole", "entropy", "hydra", "chronos", "kraken", "ghost", "dragon", "quadratica", "spider", "magmar", "examiner"];
 
   /* ---------------------------------------------------------------- one frame ---------------------------------------------------------------- */
-  function draw(ctx, key, W, H, t, st) {
+  /* A frame is two layers. The BACK layer is the light behind the boss, the place it lives in and the things that drift
+     through it. The FRONT layer is the boss itself and everything that happens to it (its entrance, a hit, its strike,
+     a change of phase, its fall, the party afterwards). mount() draws the back layer only a few times a second into a
+     picture of its own, which is what keeps a busy scene smooth on a slow phone. */
+  var CONF = ["255,206,80", "110,226,206", "255,130,170", "255,255,255", "150,170,255"];
+  function prep(key, W, H, t, st) {
     var b = B[key] || B.examiner; st = st || {};
-    var ph = st.phase === 3 ? 3 : st.phase === 2 ? 2 : 1, dead = clamp(st.dead || 0, 0, 1), hit = clamp(st.hit || 0, 0, 1), atk = clamp(st.atk || 0, 0, 1), still = !!st.still;
+    var ph = st.phase === 3 ? 3 : st.phase === 2 ? 2 : 1, dead = clamp(st.dead || 0, 0, 1), still = !!st.still;
     if (still) t = 1.3;
     var deadK = ease(clamp((dead - 0.25) / 0.6, 0, 1));
-    var S = { t: t, ph: ph, rage: (ph - 1) / 2, dead: deadK, hit: hit, atk: atk, still: still, blink: 0,
+    var S = { t: t, ph: ph, rage: (ph - 1) / 2, dead: deadK, hit: clamp(st.hit || 0, 0, 1), atk: clamp(st.atk || 0, 0, 1), still: still, blink: 0,
+      enter: still ? 0 : clamp(st.enter || 0, 0, 1), surge: still ? 0 : clamp(st.surge || 0, 0, 1), small: !!st.small,
       C: function (c, a, raw) {
         var r = c[0], gg = c[1], bb = c[2];
         if (deadK > 0) { var y = (0.3 * r + 0.59 * gg + 0.11 * bb) * 0.8 + 14, k = deadK * 0.8; r += (y - r) * k; gg += (y + 2 - gg) * k; bb += (y + 12 - bb) * k; }
@@ -692,65 +874,136 @@
         return raw ? r + "," + gg + "," + bb : "rgba(" + r + "," + gg + "," + bb + "," + (a == null ? 1 : a) + ")";
       } };
     var bt = (t + 0.7) % 4.6; S.blink = still || dead ? 0 : bt < 0.16 ? sin(bt / 0.16 * PI) : 0;
+    var s = min(W / 300, H / 300);                                  /* the boss lives in a 300 x 300 box in the middle */
+    return { b: b, S: S, t: t, s: s, vw: W / s, vh: H / s, ph: ph, dead: dead, deadK: deadK, still: still };
+  }
+  function drawBack(ctx, key, W, H, t0, st) {
+    var P = prep(key, W, H, t0, st), b = P.b, S = P.S, t = P.t, s = P.s, vw = P.vw, vh = P.vh, ph = P.ph, still = P.still, deadK = P.deadK, i;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
-    var s = min(W / 300, H / 300), vw = W / s, vh = H / s;      /* the boss lives in a 300 x 300 box in the middle */
     ctx.setTransform(s, 0, 0, s, W / 2, H / 2);
-    /* the light behind it */
+    /* the place it lives in (not on the small pictures) */
+    if (!S.small && SC[key]) { ctx.save(); SC[key](ctx, t, S, vw, vh); ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
+    /* the light behind it: stronger while it arrives, strikes or changes phase */
     var ac = ph === 3 ? mixc(b.aura, RED, 0.55) : ph === 2 ? mixc(b.aura, RED, 0.25) : b.aura, pulse = still ? 0.5 : 0.5 + 0.5 * sin(t * (1 + ph * 0.6));
-    var ar = max(vw, vh) * 0.62; ctx.globalAlpha = min(1, 0.3 + 0.08 * pulse + atk * 0.2); ctx.drawImage(sprite(quant(ac, S), true), -ar, -ar, ar * 2, ar * 2); ctx.globalAlpha = 1;
-    if (b.back) { ctx.save(); b.back(ctx, t, S, vw, vh); ctx.restore(); }
-    /* its shadow on the ground */
-    ctx.beginPath(); ctx.ellipse(0, 132, 104 - deadK * 10, 11, 0, 0, TAU); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fill();
-    /* the boss itself: breathing, flinching when hit, lunging when it strikes, falling over when beaten */
-    var sc = (min(vw, vh) >= 300 ? 0.94 : 0.94) * (1 + atk * 0.13 - hit * 0.035), bob = still ? 0 : sin(t * 1.1) * 3 * (1 - deadK);
-    var shx = still ? 0 : (hit * 9 * sin(t * 71) + (dead > 0 && dead < 0.3 ? sin(t * 90) * 7 * (dead / 0.3) : 0)), shy = still ? 0 : hit * 5 * cos(t * 53);
-    ctx.save(); ctx.translate(shx, 8 + bob + shy + atk * 10 + deadK * 16); ctx.rotate(deadK * 0.26 - hit * 0.03); ctx.scale(sc, sc * (1 - hit * 0.05)); ctx.globalAlpha = 1 - deadK * 0.12;
-    b.draw(ctx, t, S);
-    ctx.restore(); ctx.globalAlpha = 1;
-    /* the flash of a hit: one soft white light over the boss (much cheaper than drawing it twice) */
-    if (hit > 0.02 && !still) { ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = hit * 0.55; ctx.drawImage(sprite("248,240,224"), -140, -140, 280, 280); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
-    /* a burst where the hit lands */
-    if (hit > 0.02 && !still) {
-      var hx = (st.hx == null ? 0 : st.hx) * 60, hy = (st.hy == null ? 0 : st.hy) * 50 - 10, k = 1 - hit; ctx.save(); ctx.translate(hx, hy); ctx.globalCompositeOperation = "lighter";
-      ctx.strokeStyle = "rgba(255,246,200," + hit + ")"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; for (var i = 0; i < 9; i++) { var a = i / 9 * TAU + 0.3; ctx.beginPath(); ctx.moveTo(cos(a) * (10 + k * 40), sin(a) * (10 + k * 40)); ctx.lineTo(cos(a) * (26 + k * 76), sin(a) * (26 + k * 76)); ctx.stroke(); }
-      ctx.beginPath(); ctx.arc(0, 0, 14 + k * 64, 0, TAU); ctx.strokeStyle = "rgba(255,255,255," + hit * 0.7 + ")"; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
-    }
-    /* the boss strikes back: three claw marks sweep across */
-    if (atk > 0.02 && !still) {
-      var q = 1 - atk; ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
-      for (var j = -1; j <= 1; j++) { ctx.strokeStyle = "rgba(255,90,70," + atk * 0.9 + ")"; ctx.lineWidth = 7 - abs(j) * 2; ctx.beginPath(); var x0 = -vw * 0.32 + j * 26, y0 = -vh * 0.3 + j * 8; ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x0 + vw * 0.2 * q + 40, y0 + vh * 0.2, x0 + vw * 0.55 * min(1, q * 2.2), y0 + vh * 0.6 * min(1, q * 2.2)); ctx.stroke(); }
+    var ar = max(vw, vh) * 0.62; ctx.globalAlpha = min(1, 0.3 + 0.08 * pulse + S.atk * 0.2 + S.enter * 0.3 + S.surge * 0.3); ctx.drawImage(sprite(quant(ac, S), true), -ar, -ar, ar * 2, ar * 2);
+    /* a pool of light on the ground under it */
+    if (!S.small) { ctx.globalAlpha = 0.5 + 0.1 * pulse; ctx.drawImage(sprite(quant(ac, S)), -170, 132 - 26, 340, 52); }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+    /* beaten: slow rays of gold turn behind it */
+    if (deadK > 0.3 && !S.small) {
+      ctx.save(); ctx.translate(0, -10); ctx.rotate(still ? 0.2 : t * 0.12); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = "rgba(255,206,90," + 0.085 * deadK + ")"; var rr2 = max(vw, vh);
+      for (i = 0; i < 9; i++) { var a = i / 9 * TAU; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(cos(a - 0.11) * rr2, sin(a - 0.11) * rr2); ctx.lineTo(cos(a + 0.11) * rr2, sin(a + 0.11) * rr2); ctx.closePath(); ctx.fill(); }
       ctx.restore();
     }
-    /* beaten: little stars go round its head, and gold sparks fly */
-    if (deadK > 0.2) {
+    if (b.back) { ctx.save(); b.back(ctx, t, S, vw, vh); ctx.restore(); }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  function drawFront(ctx, key, W, H, t0, st) {
+    st = st || {};
+    var P = prep(key, W, H, t0, st), b = P.b, S = P.S, t = P.t, s = P.s, vw = P.vw, vh = P.vh, still = P.still, dead = P.dead, deadK = P.deadK, hit = S.hit, atk = S.atk, en = S.enter, su = S.surge, i, a, k;
+    var hx0 = st.hx == null ? 0 : st.hx, hy0 = st.hy == null ? 0 : st.hy, e3 = en * en * en;
+    ctx.setTransform(s, 0, 0, s, W / 2, H / 2);
+    /* its shadow on the ground */
+    ctx.beginPath(); ctx.ellipse(0, 132, (104 - deadK * 10) * (1 - en * 0.5), 11 * (1 - en * 0.5), 0, 0, TAU); ctx.fillStyle = "rgba(0,0,0," + 0.5 * (1 - e3) + ")"; ctx.fill();
+    /* the boss itself: it rises out of the dark when it arrives, breathes, flinches away from a hit, lunges when it
+       strikes, swells when it gets angrier, and falls over when it is beaten */
+    var arrive = en > 0 ? 1 + 0.14 * sin((1 - en) * PI) : 1, swell = su > 0 ? 1 + 0.09 * sin((1 - su) * PI * 3) * su : 1;
+    var sc = 0.98 * (1 + atk * 0.18 - hit * 0.04) * arrive * swell, bob = still ? 0 : sin(t * 1.1) * 3 * (1 - deadK), breathe = still ? 0 : sin(t * 1.9) * 0.012 * (1 - deadK);
+    var shx = still ? 0 : (hit * 9 * sin(t * 71) - hx0 * hit * 12 + (dead > 0 && dead < 0.3 ? sin(t * 90) * 7 * (dead / 0.3) : 0)), shy = still ? 0 : hit * 5 * cos(t * 53);
+    ctx.save(); ctx.translate(shx, 8 + bob + shy + atk * 12 + deadK * 16 + e3 * 170); ctx.rotate(deadK * 0.26 - hit * 0.04 * (hx0 < 0 ? -1 : 1)); ctx.scale(sc * (1 - breathe), sc * (1 + breathe) * (1 - hit * 0.06)); ctx.globalAlpha = (1 - deadK * 0.12) * (1 - e3);
+    b.draw(ctx, t, S);
+    ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+    if (still) { deadStars(); ctx.setTransform(1, 0, 0, 1, 0, 0); return; }
+    /* it lands: a ring runs out over the ground */
+    if (en > 0.02 && en < 0.8) {
+      k = 1 - en / 0.8; ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = 5 * (1 - k) + 1; ctx.strokeStyle = "rgba(" + S.C(b.aura, 1, true) + "," + 0.8 * (1 - k) + ")";
+      ctx.beginPath(); ctx.ellipse(0, 132, 40 + k * 230, 7 + k * 34, 0, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.ellipse(0, 132, 20 + k * 150, 4 + k * 22, 0, 0, TAU); ctx.stroke(); ctx.restore();
+    }
+    /* a hit: a flash of light over the boss, the stroke that made it, a burst where it lands, sparks that fly off */
+    if (hit > 0.02) {
+      var cb = st.combo | 0, HC = cb >= 4 ? "255,150,210" : cb >= 2 ? "255,196,96" : "255,246,200", hx = hx0 * 60, hy = hy0 * 50 - 10; k = 1 - hit;
+      ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = hit * 0.6; ctx.drawImage(sprite("248,240,224"), -150, -150, 300, 300); ctx.globalAlpha = 1;
+      ctx.save(); ctx.translate(hx, hy); ctx.lineCap = "round";
+      var sa = -0.85 + hx0 * 0.5, sl = 70 + k * 150; ctx.strokeStyle = "rgba(255,255,255," + hit + ")"; ctx.lineWidth = 1.5 + hit * 8; ctx.beginPath(); ctx.moveTo(-cos(sa) * sl, -sin(sa) * sl); ctx.quadraticCurveTo(16, -12, cos(sa) * sl, sin(sa) * sl); ctx.stroke();
+      var nr = 10 + min(cb, 4) * 2; ctx.strokeStyle = "rgba(" + HC + "," + hit + ")"; ctx.lineWidth = 3.6; ctx.beginPath();
+      for (i = 0; i < nr; i++) { a = i / nr * TAU + 0.3; var r0 = 12 + k * 42, r1 = (i % 2 ? 30 : 46) + k * (i % 2 ? 70 : 104); ctx.moveTo(cos(a) * r0, sin(a) * r0); ctx.lineTo(cos(a) * r1, sin(a) * r1); } ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 14 + k * 70, 0, TAU); ctx.strokeStyle = "rgba(255,255,255," + hit * 0.75 + ")"; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = "rgba(" + HC + "," + min(1, hit * 1.6) + ")";
+      for (i = 0; i < 11; i++) { a = rnd(i, st.hs || 1) * TAU; var d = (34 + rnd(i, 2) * 96) * k, px = cos(a) * d, py = sin(a) * d * 0.8 + 80 * k * k; star(ctx, px, py, 2.5 + (1 - k) * 4.5, a + t * 6); ctx.fill(); }
+      ctx.restore(); ctx.globalCompositeOperation = "source-over";
+    }
+    /* the boss strikes back: three claw marks sweep across, and red lines rush past */
+    if (atk > 0.02) {
+      var q = 1 - atk; ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+      for (var j = -1; j <= 1; j++) {                               /* three marks side by side, drawn from the top left to the bottom right */
+        var go = min(1, q * 2.4), x0 = -128 + j * 44, y0 = -122 - j * 20, x2 = x0 + 236 * go, y2 = y0 + 228 * go, x1 = x0 + 150 * go, y1 = y0 + 60 * go;
+        ctx.strokeStyle = "rgba(255,80,64," + atk * 0.9 + ")"; ctx.lineWidth = 10 - abs(j) * 3; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x1, y1, x2, y2); ctx.stroke();
+        ctx.strokeStyle = "rgba(255,236,226," + atk * 0.75 + ")"; ctx.lineWidth = 2.8 - abs(j) * 0.7; ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(255,70,60," + atk * 0.5 + ")"; ctx.lineWidth = 2; ctx.beginPath();
+      for (i = 0; i < 12; i++) { a = i / 12 * TAU + 0.2; var ra = max(vw, vh) * (0.3 + q * 0.14), rb = ra + 30 + rnd(i, 5) * 50; ctx.moveTo(cos(a) * ra, sin(a) * ra * 0.7); ctx.lineTo(cos(a) * rb, sin(a) * rb * 0.7); } ctx.stroke();
+      ctx.restore();
+    }
+    /* it gets angrier: rings of red light run out from it */
+    if (su > 0.02) {
+      k = 1 - su; var R = max(vw, vh) * 0.62; ctx.save(); ctx.globalCompositeOperation = "lighter";
+      if (su > 0.82) { ctx.fillStyle = "rgba(255,220,200," + (su - 0.82) * 2.6 + ")"; ctx.fillRect(-vw / 2, -vh / 2, vw, vh); }
+      for (i = 0; i < 2; i++) { var kk = clamp(k * 1.25 - i * 0.22, 0, 1); if (kk <= 0 || kk >= 1) continue; ctx.strokeStyle = "rgba(255,96,70," + (1 - kk) * 0.85 + ")"; ctx.lineWidth = 2 + (1 - kk) * 8; ctx.beginPath(); ctx.ellipse(0, 6, kk * R, kk * R * 0.78, 0, 0, TAU); ctx.stroke(); }
+      ctx.strokeStyle = "rgba(255,150,110," + su * 0.6 + ")"; ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.beginPath();
+      for (i = 0; i < 16; i++) { a = i / 16 * TAU + 0.1; var rs = 120 + k * 80, re = rs + 26 + su * 70; ctx.moveTo(cos(a) * rs, 6 + sin(a) * rs * 0.8); ctx.lineTo(cos(a) * re, 6 + sin(a) * re * 0.8); } ctx.stroke();
+      ctx.restore();
+    }
+    deadStars();
+    /* beaten: gold sparks fly */
+    if (dead > 0 && dead < 1) {
+      for (var n2 = 0; n2 < 26; n2++) { var a3 = rnd(n2, 1) * TAU, sp = 60 + rnd(n2, 2) * 200, dd = dead, px2 = cos(a3) * sp * dd, py2 = sin(a3) * sp * dd * 0.8 + 120 * dd * dd - 10; star(ctx, px2, py2, 3 + rnd(n2, 3) * 4, a3 + t * 3); ctx.fillStyle = "rgba(" + (n2 % 3 ? "255,206,80" : "255,255,255") + "," + (1 - dd) + ")"; ctx.fill(); }
+      if (dead < 0.25) { ctx.fillStyle = "rgba(255,255,255," + (0.5 * (1 - dead / 0.25)) + ")"; ctx.fillRect(-vw / 2, -vh / 2, vw, vh); }
+    }
+    /* the party: paper streamers come down */
+    var pk = clamp(st.party || 0, 0, 1);
+    if (pk > 0.01) {
+      for (i = 0; i < 44; i++) { var life = (rnd(i, 61) + (1 - pk) * (2.2 + rnd(i, 62) * 2)) % 1, cx2 = (rnd(i, 63) - 0.5) * vw + sin(t * 2 + i) * 14, cy2 = -vh / 2 - 12 + life * (vh + 24);
+        ctx.save(); ctx.translate(cx2, cy2); ctx.rotate(t * (2 + rnd(i, 64) * 3) + i); ctx.fillStyle = "rgba(" + CONF[i % 5] + "," + min(1, pk * 5) + ")"; ctx.fillRect(-4.5, -2.5, 9, 1.5 + 4 * abs(cos(t * 3 + i))); ctx.restore(); }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    /* beaten: little stars go round its head */
+    function deadStars() {
+      if (deadK <= 0.2) return;
       var hd = b.head || [0, -100], cx = hd[0] * 0.9 + 22 * deadK, cy = hd[1] * 0.86 + 30 * deadK;
       for (var m = 0; m < 5; m++) { var a2 = (still ? 0.6 : t * 2.2) + m * TAU / 5, sx = cx + cos(a2) * 44, sy = cy + sin(a2) * 11; star(ctx, sx, sy, 6 + (sin(a2) > 0 ? 1.5 : 0), a2); ctx.fillStyle = "rgba(255,214,90," + (0.5 + 0.5 * deadK) * (sin(a2) > 0 ? 1 : 0.55) + ")"; ctx.fill(); }
     }
-    if (dead > 0 && dead < 1 && !still) {
-      for (var n2 = 0; n2 < 26; n2++) { var a3 = rnd(n2, 1) * TAU, sp = 60 + rnd(n2, 2) * 200, d = dead, px = cos(a3) * sp * d, py = sin(a3) * sp * d * 0.8 + 120 * d * d - 10; star(ctx, px, py, 3 + rnd(n2, 3) * 4, a3 + t * 3); ctx.fillStyle = "rgba(" + (n2 % 3 ? "255,206,80" : "255,255,255") + "," + (1 - d) + ")"; ctx.fill(); }
-      if (dead < 0.25) { ctx.fillStyle = "rgba(255,255,255," + (0.5 * (1 - dead / 0.25)) + ")"; ctx.fillRect(-vw / 2, -vh / 2, vw, vh); }
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
+  function draw(ctx, key, W, H, t, st) { drawBack(ctx, key, W, H, t, st); drawFront(ctx, key, W, H, t, st); }
 
   /* ---------------------------------------------------------------- a canvas that keeps itself drawn ---------------------------------------------------------------- */
-  var LIVE = [];          /* every running loop, so the tests (and boss.js) can see that nothing is left running */
+  var LIVE = [], BACK_EVERY = 3;          /* every running loop, so the tests (and boss.js) can see that nothing is left running */
   function mount(canvas, key, opts) {
     opts = opts || {};
-    var ctx = canvas.getContext("2d"), st = { phase: opts.phase || 1, hit: 0, atk: 0, dead: opts.dead ? 1 : 0, still: !!opts.still, hx: 0, hy: 0 };
-    var raf = 0, alive = true, last = 0, t0 = 0, frames = 0, falling = false, W = 0, H = 0, ema = 0.0167, calm = 0, cap = opts.cap || (opts.small ? 1.5 : 2);
+    var ctx = canvas.getContext("2d"), st = { phase: opts.phase || 1, hit: 0, atk: 0, dead: opts.dead ? 1 : 0, still: !!opts.still, small: !!opts.small, hx: 0, hy: 0, hs: 1, combo: 0, surge: 0, party: 0,
+      enter: opts.intro && !opts.still && !opts.dead ? 1 : 0 };
+    var raf = 0, alive = true, last = 0, t0 = 0, frames = 0, falling = false, W = 0, H = 0, ema = 0.0167, calm = 0, cap = opts.cap || (opts.small ? 1.5 : 2), bg = null, bgx = null, bgAt = -99;
     function size() {
       var r = canvas.getBoundingClientRect(), dpr = min(window.devicePixelRatio || 1, cap), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
-      if (w && h && (w !== W || h !== H)) { W = canvas.width = w; H = canvas.height = h; return true; } return false;
+      if (w && h && (w !== W || h !== H)) { W = canvas.width = w; H = canvas.height = h; bgAt = -99; return true; } return false;
     }
-    function paint(now) { if (!W) size(); if (!W) return; draw(ctx, key, W, H, (now - t0) / 1000, st); frames++; }
-    function stop() { alive = false; if (raf) cancelAnimationFrame(raf); raf = 0; var i = LIVE.indexOf(api); if (i >= 0) LIVE.splice(i, 1); }
+    function paint(now) {
+      if (!W) size(); if (!W) return;
+      var tt = (now - t0) / 1000;
+      if (st.still) { draw(ctx, key, W, H, tt, st); frames++; return; }
+      /* the back layer is kept in a picture of its own and drawn again only every third frame */
+      if (!bg) { bg = document.createElement("canvas"); bgx = bg.getContext("2d"); }
+      if (bg.width !== W || bg.height !== H) { bg.width = W; bg.height = H; bgAt = -99; }
+      if (frames - bgAt >= BACK_EVERY) { drawBack(bgx, key, W, H, tt, st); bgAt = frames; }
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H); ctx.drawImage(bg, 0, 0);
+      drawFront(ctx, key, W, H, tt, st); frames++;
+    }
+    function stop() { alive = false; if (raf) cancelAnimationFrame(raf); raf = 0; bg = bgx = null; var i = LIVE.indexOf(api); if (i >= 0) LIVE.splice(i, 1); }
     function loop(now) {
       raf = 0; if (!alive) return;
       if (!canvas.isConnected) { stop(); return; }                    /* the page moved on: stop by itself */
       var raw = last ? (now - last) / 1000 : 0.016, dt = min(0.1, raw); last = now;
       if (!document.hidden) {
-        st.hit = max(0, st.hit - dt * 3.2); st.atk = max(0, st.atk - dt * 1.9);
+        st.hit = max(0, st.hit - dt * 2.8); st.atk = max(0, st.atk - dt * 1.9); st.enter = max(0, st.enter - dt / 1.15); st.surge = max(0, st.surge - dt / 1.05); st.party = max(0, st.party - dt / 7);
         if (falling) { st.dead = min(1, st.dead + dt / 2.4); if (st.dead >= 1) falling = false; }
         /* a slow phone: draw fewer pixels rather than fewer frames. When the frames take longer than about 26 ms on
            average the canvas gets a quarter less sharp, down to three quarters of a CSS pixel; it never goes back up. */
@@ -759,11 +1012,16 @@
       }
       raf = requestAnimationFrame(loop);
     }
-    function once() { size(); paint(performance.now()); }
+    function once() { size(); bgAt = -99; paint(performance.now()); }
     var api = {
-      set: function (o) { if (!o) return; if (o.phase) st.phase = o.phase; if (o.dead != null) { st.dead = o.dead ? 1 : 0; falling = false; } if (st.still) once(); },
-      hit: function (k, x, y) { st.hit = clamp(k == null ? 1 : k, 0.3, 1); st.hx = x == null ? (Math.random() - 0.5) * 1.4 : x; st.hy = y == null ? (Math.random() - 0.5) * 1.4 : y; if (st.still) once(); },
+      set: function (o) { if (!o) return; if (o.phase) st.phase = o.phase; if (o.dead != null) { st.dead = o.dead ? 1 : 0; falling = false; } bgAt = -99; if (st.still) once(); },
+      /* a hit lands. k = how hard (0.3 to 1), x and y = where (-1 to 1, left out = somewhere on the boss), combo = right answers in a row */
+      hit: function (k, x, y, combo) { st.hit = clamp(k == null ? 1 : k, 0.3, 1); st.hx = x == null ? (Math.random() - 0.5) * 1.4 : x; st.hy = y == null ? (Math.random() - 0.5) * 1.4 : y; st.hs = 1 + Math.floor(Math.random() * 90); st.combo = combo | 0; if (st.still) once(); },
       attack: function () { st.atk = 1; if (st.still) once(); },
+      /* the boss changes phase: a wave of red light */
+      surge: function () { if (!st.still) st.surge = 1; },
+      /* streamers for about seven seconds (party(false) stops them) */
+      party: function (on) { st.party = on === false || st.still ? 0 : 1; },
       defeat: function () { if (st.still) { st.dead = 1; once(); } else if (st.dead < 1) falling = true; },
       stop: stop, frames: function () { return frames; }, sharp: function () { return cap; }, redraw: once, state: st, key: key
     };
@@ -772,5 +1030,5 @@
     return api;
   }
 
-  window.EVBossArt = { KEYS: KEYS, draw: draw, mount: mount, live: function () { return LIVE.length; } };
+  window.EVBossArt = { KEYS: KEYS, draw: draw, back: drawBack, front: drawFront, mount: mount, live: function () { return LIVE.length; } };
 })();

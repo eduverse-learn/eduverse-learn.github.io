@@ -3,21 +3,38 @@
    and offers a practice run that records nothing.
 
    The idea
-     One boss for each calendar month (the month in Pakistan time), twelve in a fixed yearly cycle. Everyone on EduVerse
-     fights the same boss. An attack is one run of 8 timed questions from the student's own flashcards (chosen with
-     EV.fresh.pick so they do not repeat), typed and marked on the device with EV.judge() exactly like a duel.
-     Right answers in a row build a combo (up to x2), fast right answers add a little, a miss lets the boss strike back
-     (the combo is lost, nothing else). Up to 3 runs a day. Only the marks (1, 0.5, 0) and the time of each answer go to
-     the server; the SERVER works out the damage with the same formula (boss.sql), so what a student types never leaves
-     the device and the page cannot send a damage number. The boss gives no XP.
-     Damage done while in a squad also counts for that squad. Four badges show in Achievements.
+     One boss for each calendar month, twelve in a fixed yearly cycle. Everyone on EduVerse fights the same boss.
+     An attack is one run of 8 timed GENERAL questions: a mix from the student's own subjects (liked subjects, the
+     subjects of their general duels and their universe, recent subjects; with none of those, the core subjects of
+     their qualification, and the page says so). There is no subject chooser. Never SAT, ACT or IELTS. The cards are
+     chosen with EV.fresh.pick and a card counts as "shown" only when its question really appears.
+     Answers are typed and marked on the device with EV.judge() exactly like a duel. Right answers in a row build a
+     combo (up to x2), fast right answers add a little, a miss lets the boss strike back (the combo is lost, nothing
+     else). Up to 3 runs a day. Only the marks (1, 0.5, 0) and the time of each answer go to the server; the SERVER
+     works out the damage with the same formula (boss.sql), so what a student types never leaves the device and the
+     page cannot send a damage number. The boss gives no XP.
+
+   The rules a student meets
+     ONLY SQUADS CAN DAMAGE THE BOSS. A student who is not in a squad sees "Join a squad to attack" (one button to
+       #squad) and can still do a practice run. The server refuses a real run from a student without a squad.
+     GENERAL TIME. The month and the day change at 00:00 UTC on the server. The page never names a place or a time
+       zone: it shows countdowns ("leaves in 2 d 4 h") and, where a moment is named, that moment on the student's own
+       device clock.
+     LEAVING A FIGHT. The Leave button, the Escape key and the Back button all open the same screen inside the fight:
+       what leaving costs, "Keep fighting" (the safe choice, it has the keyboard) and "Leave the fight". The question
+       clock does NOT stop while that screen is open; if it runs out, that question is marked as missed and the next
+       one waits (it is not shown) until the student chooses. Once the first question has appeared, leaving ends the
+       attack: it is sent with what was answered (the rest count as missed) and uses one of the day's attacks. Leaving
+       during the 3, 2, 1 countdown costs nothing. Going to another page in the middle of an attack counts as leaving.
+     ONLY WHAT WAS REACHED IS SHOWN. The result lists the questions that really appeared on screen, never a question
+       the student did not reach, and only those are saved on the device.
 
    Pages and parts
      #boss                       the page: the boss (drawn by boss-art.js, loaded only when needed), its health with the
                                  two phase marks, my numbers, my squad, the two top-10 tables, the badges, last month
      a full-screen fight         #bsRoot on <body>, body.bsOpen (a real run, or a practice run that records nothing)
-     the result                  on the page after the fight: damage, best combo, every question with the model answer and
-                                 the student's own answer, "Add my misses to Mistakes", "Ask Knovo"
+     the result                  on the page after the fight: damage, best combo, each question the student reached with
+                                 the model answer and their own answer, "Add my misses to Mistakes", "Ask Knovo"
    For other code
      EV.boss.open()              go to #boss
      EV.boss.cardHTML()          a compact card for the Arena page (it paints its own small picture after it is placed);
@@ -27,33 +44,35 @@
      EV.boss.busy()              true while a fight is on screen
      EV.ranksExtra               gets two entries: "Boss: players" and "Boss: squads"
      EV.badges()                 is wrapped: the four boss badges are appended (group 2, so the achievement wheel's set is unchanged)
-   Saved on the device (EV.ST.boss): my badges as last told by the server, the subject I chose, my last run (my own
-   typed answers), and which month's defeat scene I have already seen. */
+   Saved on the device (EV.ST.boss): my badges as last told by the server, my last run (the questions I reached and my
+   own typed answers), and which month's defeat scene and month-over scene I have already seen. */
 (function () {
   "use strict";
   var EV = window.EV, LV = window.EVLive; if (!EV || !LV || !LV.rpc || !EV.views || EV.boss) return;
   var ST = EV.ST, esc = EV.esc, V = EV.views;
   var REF_RE = /^[a-z0-9][a-z0-9/_-]{0,59}$/, MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  var POLL = 45000, FRESH = 20000, GUARD = 1300, FB_MS = 1150, FB_STILL = 750;
+  var POLL = 45000, FRESH = 20000, GUARD = 1300, FB_MS = 1150, FB_STILL = 750, END_MS = 2600, END_STILL = 1500, WIN_MS = 9000;
   /* the same numbers as eduverse_boss__cfg() in boss.sql; the server's own copy (state.rules) replaces them when it answers */
   var RULES = { q_n: 8, q_secs: 25, q_floor_ms: 1200, runs_day: 3, gap_secs: 20, base: 100, combo_step: 20, combo_cap: 200, fast_ms: 8000, fast_bonus: 25, quick_ms: 14000, quick_bonus: 10, run_max: 1500, pace_pct: 7, slayer_min: 1500, hero_top: 10, hero_min: 1500, squad_members: 2, squad_min: 300 };
-  var PRACTICE_HP = 1000;
+  var PRACTICE_HP = 1000, SQUAD_MAX = 15;
 
   /* ------------------------------------------------------------------ the twelve bosses ------------------------------------------------------------------ */
+  /* The words on the left are what the server stores (boss.sql). Two of them are older than the names students see:
+     "entropy" is now The Scatterstorm and "chronos" is Ticktock. The stored words stay so that nothing on the server changes. */
   var KEYS = ["glacius", "mole", "entropy", "hydra", "chronos", "kraken", "ghost", "dragon", "quadratica", "spider", "magmar", "examiner"];
   var BOSS = {
-    glacius:    { name: "Glacius, the Blank Page", short: "Glacius", theme: "Getting started", story: "He freezes every pen before the first word is written. Answer anything at all and the ice begins to crack.", c: "#8fd0ff" },
+    glacius:    { name: "Glacius, the Blank Page", short: "Glacius", theme: "Getting started", story: "It freezes every pen before the first word is written. Answer anything at all and the ice begins to crack.", c: "#8fd0ff" },
     mole:       { name: "The Mole Monster", short: "The Mole Monster", theme: "Careful working", story: "It digs through your working and swaps the numbers while you are not looking. Check each step and it has nowhere to hide.", c: "#ffc15a" },
-    entropy:    { name: "Lord Entropy", short: "Lord Entropy", theme: "Order out of chaos", story: "He turns tidy notes into a storm. Every clear answer puts one more piece back where it belongs.", c: "#c58bff" },
+    entropy:    { name: "The Scatterstorm", short: "The Scatterstorm", theme: "Tidy notes", story: "A whirlwind that lifts your tidy notes off the desk and spins them out of order. Every clear answer catches a page and puts it back where it belongs.", c: "#7fd8ff" },
     hydra:      { name: "The Paper Hydra", short: "The Paper Hydra", theme: "Past papers", story: "Finish one past paper and two more appear. Keep answering: even a hydra runs out of heads.", c: "#f3e7b5" },
-    chronos:    { name: "Chronos, the Clock Eater", short: "Chronos", theme: "Exam timing", story: "He eats every minute you waste. Answer quickly and calmly, and he goes hungry.", c: "#ffc766" },
+    chronos:    { name: "Ticktock, the Clock Eater", short: "Ticktock", theme: "Exam timing", story: "It eats every minute you waste. Answer quickly and calmly, and it goes hungry.", c: "#ffc766" },
     kraken:     { name: "The Careless Kraken", short: "The Careless Kraken", theme: "Careless mistakes", story: "Its ink hides minus signs, units and the word \u201cnot\u201d. Read each question twice and the ink clears.", c: "#8fb0ff" },
     ghost:      { name: "Sir Forget-a-Lot", short: "Sir Forget-a-Lot", theme: "Memory", story: "This ghost knight makes facts fade the day after you learn them. Recall them again, and he is the one who fades.", c: "#8ff0d8" },
     dragon:     { name: "The Distraction Dragon", short: "The Distraction Dragon", theme: "Focus", story: "Every scale is a notification, and it grows each time you look away. Stay with the question and it shrinks.", c: "#7fe3a8" },
     quadratica: { name: "Queen Quadratica", short: "Queen Quadratica", theme: "Showing your method", story: "She rules by formula and forgives no missing step. Show your method and her crown begins to slip.", c: "#ff9cc8" },
     spider:     { name: "The Syntax Spider", short: "The Syntax Spider", theme: "Exact answers", story: "One missing bracket and you are caught in its web. Careful, exact answers cut every thread.", c: "#7dffad" },
     magmar:     { name: "Magmar, the Mock Volcano", short: "Magmar", theme: "Mock exam pressure", story: "The pressure of mock exams has built a volcano. Steady practice lets the heat out, a little every day.", c: "#ffa45c" },
-    examiner:   { name: "The Final Examiner", short: "The Final Examiner", theme: "The whole year", story: "The last test of the year. He has heard every excuse and marks without mercy. Show him what you have learned.", c: "#b3a6ff" }
+    examiner:   { name: "The Final Examiner", short: "The Final Examiner", theme: "The whole year", story: "The last test of the year. This examiner has heard every excuse and marks every line. Show what you have learned.", c: "#b3a6ff" }
   };
   var PHASE = { 1: "Awake", 2: "Angry", 3: "Furious" };
   var BADGE = {
@@ -76,26 +95,41 @@
   }
   function store() { if (!ST.boss || typeof ST.boss !== "object" || Array.isArray(ST.boss)) ST.boss = {}; return ST.boss; }
   function save() { try { if (EV.save) EV.save(); } catch (e) { } }
-  function subjName(o) { return o ? (o.s.name + " " + (o.s.code || "")).trim() : "A subject"; }
   function monthName(ym) { var m = /^(\d{4})-(\d{2})$/.exec(String(ym || "")); return m ? MONTHS[+m[2] - 1] + " " + m[1] : ""; }
+  function monthOnly(ym) { var m = /^(\d{4})-(\d{2})$/.exec(String(ym || "")); return m ? MONTHS[+m[2] - 1] : ""; }
   function bossOf(key) { return BOSS[key] || BOSS.examiner; }
+  function plural(n, one, many) { return num(n) + " " + (Number(n) === 1 ? one : many); }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
-  /* the month in Pakistan time, worked out on the device (used before the server answers, and when its step is missing) */
-  function localMonth() {
-    var now = new Date(), y, m, d;
-    try {
-      var p = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now), o = {};
-      p.forEach(function (x) { o[x.type] = x.value; }); y = +o.year; m = +o.month; d = +o.day;
-    } catch (e) { y = 0; }
-    if (!y || !m || !d) { var k = new Date(now.getTime() + 5 * 3600000); y = k.getUTCFullYear(); m = k.getUTCMonth() + 1; d = k.getUTCDate(); }
-    var next = Date.UTC(y, m, 1) - 5 * 3600000;
+  /* ------------------------------------------------------------------ general time ------------------------------------------------------------------ */
+  /* the month on the world's standard clock (UTC), worked out on the device: used before the server answers, and when
+     its step is missing. The server is the one that decides; this only chooses which picture to show meanwhile. */
+  function deviceMonth() {
+    var now = new Date(), y = now.getUTCFullYear(), m = now.getUTCMonth() + 1, d = now.getUTCDate(), next = Date.UTC(y, m, 1);
     return { month: y + "-" + ("0" + m).slice(-2), key: KEYS[m - 1], n: m, day: d, ends: Math.max(0, Math.floor((next - now.getTime()) / 1000)) };
   }
-  function rules() { var r = S.st && S.st.rules; if (!r) return RULES; var o = {}, k; for (k in RULES) o[k] = Number(r[k]) > 0 ? Number(r[k]) : RULES[k]; return o; }
+  function rules() {
+    var r = S.st && S.st.rules, o = {}, k; for (k in RULES) o[k] = r && Number(r[k]) > 0 ? Number(r[k]) : RULES[k];
+    o.squad_needed = r && r.squad_needed != null && Number(r.squad_needed) === 0 ? 0 : 1;      /* only the server can switch the squad rule off */
+    return o;
+  }
+  /* seconds the server gave, less the time that has passed since it answered */
+  function secsNow(base) { base = Number(base); if (!(base >= 0)) return null; return Math.max(0, base - Math.max(0, (Date.now() - S.at) / 1000)); }
   function leftText(secs) {
     secs = Math.max(0, Number(secs) || 0); var d = Math.floor(secs / 86400), h = Math.floor(secs / 3600), mi = Math.floor(secs / 60);
     if (d >= 2) return d + " days left"; if (h >= 24) return "1 day left"; if (h >= 2) return h + " hours left"; if (mi >= 2) return mi + " minutes left"; return "Ends in a moment";
   }
+  /* "2 d 4 h", "5 h 12 min", "12 min" */
+  function inText(secs) {
+    secs = Math.max(0, Number(secs) || 0); var d = Math.floor(secs / 86400), h = Math.floor((secs % 86400) / 3600), mi = Math.floor((secs % 3600) / 60);
+    if (d >= 1) return d + " d " + h + " h"; if (h >= 1) return h + " h " + mi + " min"; if (mi >= 1) return mi + " min"; return "less than a minute";
+  }
+  /* a moment on the student's OWN device clock (no time zone is asked for, so the device's own is used) */
+  function whenText(secs) {
+    var d = new Date(Math.round((Date.now() + Math.max(0, Number(secs) || 0) * 1000) / 60000) * 60000);
+    try { return d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) { return d.toDateString(); }
+  }
+  function dateText(iso) { var d = new Date(iso); if (isNaN(d.getTime())) return "this month"; try { return d.toLocaleDateString("en-GB", { day: "numeric", month: "long" }); } catch (e) { return d.toDateString(); } }
 
   /* ------------------------------------------------------------------ the damage of a run (the same sums as eduverse_boss__damage in boss.sql) ------------------------------------------------------------------ */
   /* one answer: m = mark (1, 0.5, 0), t = milliseconds, k = combo before it. Gives { pts, k (combo after), mult } */
@@ -114,6 +148,66 @@
     for (i = 0; i < marks.length; i++) { s = strike(Number(marks[i]) || 0, Number(ms[i]) || 0, k, R); k = s.k; best = Math.max(best, k); total += s.pts; per.push(s.pts); }
     return { damage: Math.min(total, R.run_max), combo: best, per: per };
   }
+  function multOf(k, R) { R = R || rules(); return Math.min(R.combo_cap, 100 + R.combo_step * Math.max((k || 0) - 1, 0)) / 100; }
+
+  /* ------------------------------------------------------------------ general questions: which subjects, which cards ------------------------------------------------------------------ */
+  var OFF_LEVEL = { sat: 1, act: 1, ielts: 1 }, MY_LEVEL = { olevel: 1, alevel: 1, alevel_edx: 1 }, CORE = ["Mathematics", "English Language", "Physics", "Chemistry", "Biology"], MIN_DECK = 4, MIX_MAX = 8;
+  function fits(o) { return !!(o && o.ref && REF_RE.test(o.ref) && !OFF_LEVEL[o.lk] && !o.soon && EV.cardsFor(o).length >= MIN_DECK); }
+  /* the student's own subjects, the same places a general duel looks: liked subjects, the subjects ticked for general
+     duels, the subjects of their universe, then the ones they opened lately */
+  function ownSubjects() {
+    var out = [], seen = {};
+    function add(r) { var o = typeof r === "string" ? (EV.BYREF || {})[r] : null; if (o && !seen[o.ref] && fits(o)) { seen[o.ref] = 1; out.push(o); } }
+    (ST.favs || []).forEach(add); (Array.isArray(ST.duelGen) ? ST.duelGen : []).forEach(add);
+    (ST.universe && Array.isArray(ST.universe.refs) ? ST.universe.refs : []).forEach(add);
+    (ST.recent || []).forEach(add);
+    return out;
+  }
+  function myLevels() {
+    var t = ST.tour && Array.isArray(ST.tour.levels) ? ST.tour.levels.filter(function (k, i, a) { return MY_LEVEL[k] && a.indexOf(k) === i; }) : [];
+    return t.length ? t : ["olevel"];
+  }
+  /* no subject chosen yet: the core subjects of the student's qualification (O Level / IGCSE when that is not known either) */
+  function coreSubjects() {
+    var out = [];
+    myLevels().forEach(function (lk) {
+      var lv = (EV.LEVELS || []).filter(function (l) { return l.lk === lk; })[0], subs = lv ? lv.subjects.filter(fits) : [], got = [];
+      CORE.forEach(function (nm) { var o = subs.filter(function (x) { return x.s.name === nm; })[0]; if (o) got.push(o); });
+      subs.forEach(function (o) { if (got.length < 3 && got.indexOf(o) < 0) got.push(o); });
+      got.forEach(function (o) { if (out.indexOf(o) < 0) out.push(o); });
+    });
+    return out;
+  }
+  function levelWords() { return myLevels().map(function (lk) { var m = (EV.LEVEL_META || {})[lk]; return m && m.short ? String(m.short).replace(/\s*\u00b7.*$/, "") : lk; }).join(" and "); }
+  function mixNow() { var own = ownSubjects(); return own.length ? { own: true, list: own } : { own: false, list: coreSubjects() }; }
+  function namesText(list, max) {
+    var nm = [], seen = {}; list.forEach(function (o) { if (!seen[o.s.name]) { seen[o.s.name] = 1; nm.push(o.s.name); } });
+    max = max || 4; return nm.length <= max ? nm.join(", ") : nm.slice(0, max - 1).join(", ") + " and " + (nm.length - max + 1) + " more";
+  }
+  /* n card numbers of one subject, new ones first. Looking only: a card is remembered as shown when its question appears. */
+  function pickCards(o, n, skip) {
+    var cs = EV.cardsFor(o), p = null, seen = {}, out = [];
+    if (n <= 0) return out;
+    if (EV.fresh && typeof EV.fresh.pick === "function") { try { p = EV.fresh.pick(o, n, { tiers: [1, 2, 3, 4], note: false, avoid: skip || [] }); } catch (e) { p = null; if (window.console) console.error(e); } }
+    (skip || []).forEach(function (i) { seen[i] = 1; });
+    if (Array.isArray(p)) p.forEach(function (i) { if (i === Math.floor(i) && i >= 0 && i < cs.length && !seen[i] && out.length < n) { seen[i] = 1; out.push(i); } });
+    if (out.length < n) shuffle(cs.map(function (c, i) { return i; })).forEach(function (i) { if (!seen[i] && out.length < n) { seen[i] = 1; out.push(i); } });
+    return out;
+  }
+  /* the n questions of one attack: spread as evenly as possible over up to 8 of the subjects, then mixed */
+  function pickGeneral(n) {
+    var mx = mixNow(), list = shuffle(mx.list.slice()).slice(0, Math.min(MIX_MAX, n)), k = list.length, out = [], took = {};
+    if (!k) return null;
+    function take(o, cnt) {
+      took[o.ref] = took[o.ref] || [];
+      pickCards(o, cnt, took[o.ref]).forEach(function (i) { var c = EV.cardsFor(o)[i]; took[o.ref].push(i); out.push({ ref: o.ref, i: i, q: c.q, a: c.a, tp: c.tp || "", sub: o.s.name }); });
+    }
+    list.forEach(function (o, j) { take(o, Math.floor(n / k) + (j < n % k ? 1 : 0)); });          /* the list is in a random order, so the extra questions fall on random subjects */
+    for (var r = 0; out.length < n && r < 3; r++) list.forEach(function (o) { if (out.length < n) take(o, Math.min(n - out.length, 2)); });      /* a very small deck: the others fill in */
+    if (out.length < n) return null;
+    return { qs: shuffle(out.slice(0, n)), own: mx.own, subs: list };
+  }
+  function shown(q) { try { if (EV.fresh && typeof EV.fresh.seen === "function" && EV.BYREF[q.ref]) EV.fresh.seen(EV.BYREF[q.ref], q.i); } catch (e) { if (window.console) console.error(e); } }
 
   /* ------------------------------------------------------------------ the server state ------------------------------------------------------------------ */
   var S = { st: null, at: 0, err: "", setup: false, setupAt: 0, loading: null, top: null, topAt: 0, topLoading: null, sig: "" };
@@ -150,6 +244,7 @@
       .then(function () { S.topLoading = null; fire("ev-ranks"); return S.top; });
     return S.topLoading;
   }
+  function needSquad(st) { return !!(st && rules().squad_needed && !st.squad); }
 
   /* ------------------------------------------------------------------ the pictures (boss-art.js is fetched only when a boss is shown) ------------------------------------------------------------------ */
   var artP = null, ARTS = [];
@@ -162,10 +257,10 @@
   /* draws a boss into a canvas. Returns a small handle at once; the picture appears when the art file has arrived. */
   function art(canvas, key, opts) {
     var h = { api: null, gone: false, q: [], key: key };
-    ["set", "hit", "attack", "defeat"].forEach(function (fn) { h[fn] = function () { var a = arguments; if (h.api) h.api[fn].apply(h.api, a); else h.q.push([fn, a]); }; });
+    ["set", "hit", "attack", "defeat", "surge", "party"].forEach(function (fn) { h[fn] = function () { var a = arguments; if (h.api) { if (typeof h.api[fn] === "function") h.api[fn].apply(h.api, a); } else h.q.push([fn, a]); }; });
     h.stop = function () { h.gone = true; if (h.api) h.api.stop(); var i = ARTS.indexOf(h); if (i >= 0) ARTS.splice(i, 1); };
     ARTS.push(h);
-    loadArt().then(function (A) { if (h.gone || !canvas.isConnected) { h.stop(); return; } h.api = A.mount(canvas, key, opts || {}); h.q.forEach(function (c) { h.api[c[0]].apply(h.api, c[1]); }); h.q = []; }, function () { canvas.classList.add("bsNoArt"); });
+    loadArt().then(function (A) { if (h.gone || !canvas.isConnected) { h.stop(); return; } h.api = A.mount(canvas, key, opts || {}); h.q.forEach(function (c) { if (typeof h.api[c[0]] === "function") h.api[c[0]].apply(h.api, c[1]); }); h.q = []; }, function () { canvas.classList.add("bsNoArt"); });
     return h;
   }
   /* the small still pictures (the Arena card, the row of twelve): any <canvas data-bs-art="key"> that is not painted yet */
@@ -179,89 +274,107 @@
   function minisSoon() { setTimeout(paintMinis, 0); setTimeout(paintMinis, 200); }
 
   /* ------------------------------------------------------------------ style ------------------------------------------------------------------ */
-  var CSS =
-    ".bsPage .btn{white-space:normal;text-align:center;line-height:1.25}.bsPage .btn.sm,.bsMiniCard .btn.sm,.bsRk .btn.sm{min-height:40px;padding:0 16px;font-size:.84rem}.bsPage .btn:focus-visible,.bsMiniCard .btn:focus-visible,.bsRk .btn:focus-visible,.bsPage summary:focus-visible,.bsPage select:focus-visible,.bsWho:focus-visible{outline:2px solid var(--gold);outline-offset:2px}" +
-    ".bsPage .muted,.bsMiniCard .muted,.bsRk .muted{color:#a9b0b8}.bsPage .small{font-size:.84rem}" +
-    ".bsHero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);padding:0;overflow:hidden;border-color:var(--rim2);background:linear-gradient(180deg,#0d1118,#080a0e)}" +
-    ".bsStage{position:relative;min-height:400px;background:radial-gradient(120% 90% at 50% 40%,rgba(255,255,255,.05),rgba(0,0,0,0) 60%),#05070a;overflow:hidden}" +
-    ".bsStage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}.bsStage.bsBeaten canvas{height:calc(100% - 64px)}.bsNoArt{opacity:0}" +
-    ".bsTags{position:absolute;left:14px;right:14px;top:14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;pointer-events:none}.bsTags .pill{background:rgba(3,4,5,.72);color:var(--ivory);border-color:var(--rim2);font-size:.72rem;padding:5px 11px}" +
-    ".bsBanner{position:absolute;left:0;right:0;bottom:0;padding:26px 18px 16px;text-align:center;background:linear-gradient(180deg,rgba(3,4,5,0),rgba(3,4,5,.92) 55%)}.bsBanner b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.6rem,5vw,2.4rem);letter-spacing:.08em;color:var(--gold);line-height:1.1}.bsBanner span{display:block;color:#c9cfd6;font-size:.88rem;margin-top:4px}" +
-    ".bsSide{padding:26px;display:grid;gap:16px;align-content:center;min-width:0}" +
-    ".bsHpTop{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}.bsHpTop b{font-family:var(--display);font-weight:800;font-size:1.5rem;line-height:1.1;font-variant-numeric:tabular-nums}.bsHpTop span{color:#a9b0b8;font-size:.84rem}" +
-    ".bsHp{position:relative;height:20px;border-radius:99px;background:var(--deck3);border:1px solid var(--rim2);overflow:hidden}.bsHp i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#e5484d,#f0b429 70%,#ffd36b);transition:width .5s ease-out}" +
-    ".bsHp u{position:absolute;top:0;bottom:0;width:2px;background:rgba(255,255,255,.75);text-decoration:none}.bsHp.bsDown i{background:#3a424c}" +
-    ".bsMarks{position:relative;height:1.2em;font-size:.72rem;color:#a9b0b8;margin-top:4px}.bsMarks span{position:absolute;transform:translateX(-50%);white-space:nowrap}" +
-    ".bsShield{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:12px;border:1px solid var(--tealline);background:var(--tealsoft);font-size:.86rem;line-height:1.5}.bsShield b{color:var(--teal)}" +
-    ".bsCta{display:grid;gap:10px}.bsCta .btn.gold{min-height:54px;font-size:1.02rem;font-weight:800}.bsCta .field{margin:0;display:grid;gap:5px;font-size:.78rem;color:#a9b0b8}.bsCta select{min-height:46px}" +
-    ".bsRow2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.bsMsg{margin:0;font-size:.86rem;min-height:1.3em;color:#c9cfd6}.bsMsg.bsBad{color:var(--bad)}" +
-    ".bsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}.bsGrid>.card{align-content:start}.bsOne{margin-top:14px}" +
-    ".bsNums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.bsNum{padding:12px 10px;border-radius:12px;border:1px solid var(--rim);background:var(--deck2);min-width:0}.bsNum b{display:block;font-family:var(--display);font-weight:800;font-size:1.35rem;line-height:1.15;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}.bsNum span{display:block;font-size:.72rem;color:#a9b0b8;line-height:1.3}" +
-    ".bsLine{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 12px;border-radius:12px;border:1px solid var(--rim);min-height:48px}.bsLine.bsMe{border-color:var(--goldline);background:var(--goldsoft)}.bsLine .bsPos{font-family:var(--display);font-weight:800;min-width:1.6em;text-align:center;color:#a9b0b8}.bsLine.bsMe .bsPos{color:var(--gold)}" +
-    ".bsLine .bsNm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.bsLine .bsNm small{font-weight:500;color:#a9b0b8;font-size:.78rem;margin-left:6px}.bsLine .bsD{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}.bsLine .bsD small{font-weight:500;color:#a9b0b8;font-size:.72rem;margin-left:4px}" +
-    ".bsWho{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left;min-height:40px;min-width:40px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;text-decoration:underline;text-decoration-color:var(--rim2);text-underline-offset:3px}" +
-    ".bsList{display:grid;gap:6px}.bsEmpty{margin:0;color:#a9b0b8;font-size:.88rem;line-height:1.55}" +
-    ".bsBadges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.bsBadge{display:grid;gap:4px;justify-items:center;text-align:center;padding:16px 10px;border-radius:14px;border:1px dashed var(--rim2);background:var(--deck2);min-width:0}.bsBadge .e{font-size:1.9rem;line-height:1;filter:grayscale(1);opacity:.55}.bsBadge b{font-family:var(--display);font-size:.98rem}.bsBadge span{font-size:.76rem;color:#a9b0b8;line-height:1.4}.bsBadge i{font-style:normal;font-size:.68rem;font-weight:800;letter-spacing:.1em;color:#a9b0b8}" +
-    ".bsBadge.on{border-style:solid;border-color:var(--goldline);background:var(--goldsoft)}.bsBadge.on .e{filter:none;opacity:1}.bsBadge.on i{color:var(--gold)}.bsBadge.on span{color:#d6dbe0}" +
-    ".bsYear{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.bsMon{display:grid;gap:2px;justify-items:center;text-align:center;padding:8px 4px 10px;border-radius:12px;border:1px solid var(--rim);background:var(--deck2);min-width:0}.bsMon canvas{width:100%;max-width:96px;aspect-ratio:1;display:block}.bsMon b{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:#a9b0b8}.bsMon span{font-size:.74rem;line-height:1.25;overflow-wrap:anywhere}.bsMon.on{border-color:var(--goldline);background:var(--goldsoft)}.bsMon.on b{color:var(--gold)}" +
-    ".bsHow{margin:0;padding-left:1.2em;color:#c9cfd6;font-size:.9rem;line-height:1.7}.bsPage details>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700;list-style:none}.bsPage details>summary::-webkit-details-marker{display:none}.bsPage details>summary::after{content:\"\\25BE\";margin-left:8px;color:#a9b0b8}.bsPage details[open]>summary::after{content:\"\\25B4\"}" +
-    ".bsRes{border-color:var(--goldline);scroll-margin-top:96px}.bsRes:focus{outline:none}.bsBig{font-family:var(--display);font-weight:800;font-size:clamp(2.4rem,8vw,3.6rem);line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}" +
-    ".bsRev{display:grid;gap:6px;padding:12px 14px;border-radius:12px;border:1px solid var(--rim);font-size:.9rem;line-height:1.5;overflow-wrap:anywhere;min-width:0}.bsRev p{margin:0}.bsRev .bsMine{color:#a9b0b8}.bsRev .bsPills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.bsRev .pill{font-size:.72rem}" +
-    "@media(max-width:860px){.bsHero{grid-template-columns:minmax(0,1fr)}.bsStage{min-height:300px}.bsSide{padding:18px}.bsGrid{grid-template-columns:minmax(0,1fr)}.bsBadges{grid-template-columns:repeat(2,minmax(0,1fr))}.bsYear{grid-template-columns:repeat(4,minmax(0,1fr))}}" +
-    "@media(max-width:420px){.bsNums{grid-template-columns:repeat(2,minmax(0,1fr))}.bsYear{grid-template-columns:repeat(3,minmax(0,1fr))}}" +
+  var CSS = [
+    ".bsPage .btn{white-space:normal;text-align:center;line-height:1.25}.bsPage .btn.sm,.bsMiniCard .btn.sm,.bsRk .btn.sm{min-height:40px;padding:0 16px;font-size:.84rem}.bsPage .btn:focus-visible,.bsMiniCard .btn:focus-visible,.bsRk .btn:focus-visible,.bsPage summary:focus-visible,.bsWho:focus-visible,.bsMix a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}",
+    ".bsPage .muted,.bsMiniCard .muted,.bsRk .muted{color:#a9b0b8}.bsPage .small{font-size:.84rem}",
+    /* the boss and its stage */
+    ".bsHero{--bsC:#f0b429;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);padding:0;overflow:hidden;border-color:var(--rim2);background:linear-gradient(180deg,#0d1118,#080a0e);box-shadow:0 18px 60px -30px var(--bsC)}",
+    ".bsStage{position:relative;min-height:460px;background:#05070a;overflow:hidden}",
+    ".bsStage::after{content:\"\";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 95% at 50% 42%,rgba(0,0,0,0) 52%,rgba(0,0,0,.62) 100%)}",
+    ".bsStage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}.bsNoArt{opacity:0}",
+    ".bsIn0 canvas{animation:bsIn0 .7s cubic-bezier(.2,.8,.2,1) both}@keyframes bsIn0{0%{opacity:0;transform:scale(1.08)}100%{opacity:1;transform:none}}",
+    ".bsTags{position:absolute;left:14px;right:14px;top:14px;z-index:2;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;pointer-events:none}.bsTags .pill{background:rgba(3,4,5,.78);color:var(--ivory);border-color:var(--rim2);font-size:.72rem;padding:5px 11px;font-weight:700}",
+    ".bsTags .pill.bsP2{border-color:#f0b429;color:#ffd98a}.bsTags .pill.bsP3{position:relative;border-color:#ff6b6b;color:#ffb3b3}.bsTags .pill.bsP3::after,#bsAttack:not([disabled])::after{content:\"\";position:absolute;inset:-2px;border-radius:inherit;border:2px solid #ff6b6b;opacity:0;pointer-events:none;animation:bsRing 1.6s ease-out infinite;will-change:transform,opacity}@keyframes bsRing{0%{opacity:.7;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.14,1.5)}}",
+    ".bsPlate{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:44px 18px 14px;text-align:center;pointer-events:none;background:linear-gradient(180deg,rgba(3,4,5,0),rgba(3,4,5,.9) 62%)}.bsPlate span{display:block;font-size:.66rem;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--bsC)}.bsPlate b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.25rem,3.6vw,1.9rem);line-height:1.12;color:#fff;text-shadow:0 2px 14px #000}",
+    ".bsBanner{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:40px 18px 16px;text-align:center;background:linear-gradient(180deg,rgba(3,4,5,0),rgba(3,4,5,.94) 50%)}.bsBanner i{display:block;font-style:normal;font-size:1.7rem;line-height:1}.bsBanner b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.7rem,5vw,2.6rem);letter-spacing:.1em;line-height:1.1;color:var(--gold);text-shadow:0 0 26px rgba(240,180,41,.55)}.bsBanner span{display:block;color:#d6dbe0;font-size:.88rem;margin-top:4px}",
+    ".bsSide{padding:24px;display:grid;gap:14px;align-content:center;min-width:0}",
+    ".bsHpTop{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}.bsHpTop b{font-family:var(--display);font-weight:800;font-size:1.7rem;line-height:1.1;font-variant-numeric:tabular-nums}.bsHpTop span{color:#a9b0b8;font-size:.84rem}",
+    /* the health bar: the bright part is the health, the pale part behind it is the hit that has just landed */
+    ".bsHp{position:relative;height:22px;border-radius:99px;background:#0a0d11;border:1px solid var(--rim2);overflow:hidden;box-shadow:inset 0 2px 6px rgba(0,0,0,.7)}",
+    ".bsHp s{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:#fff;opacity:.6;text-decoration:none;transition:width .9s ease-out .3s}",
+    ".bsHp i{position:absolute;left:0;top:0;bottom:0;display:block;border-radius:99px;background:linear-gradient(90deg,#17b890,#8be36b);transition:width .35s ease-out;overflow:hidden}",
+    ".bsHp i::after{content:\"\";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 58%)}",
+    ".bsHp i::before{content:\"\";position:absolute;top:0;bottom:0;left:0;width:60px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.5),rgba(255,255,255,0));transform:translateX(-80px);animation:bsShine 3.2s ease-in-out infinite}@keyframes bsShine{0%,55%{transform:translateX(-80px)}100%{transform:translateX(900px)}}",
+    ".bsHp.bsH2 i{background:linear-gradient(90deg,#f0802b,#f0b429)}.bsHp.bsH3 i{background:linear-gradient(90deg,#d83a3f,#ff7a59)}",
+    ".bsHp u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:rgba(255,255,255,.85);text-decoration:none;z-index:2}.bsHp.bsDown i,.bsHp.bsDown s{background:#3a424c}.bsHp.bsDown i::before{display:none}",
+    ".bsHit .bsHp{animation:bsHpHit .32s linear}@keyframes bsHpHit{0%,100%{transform:none}25%{transform:translate(-3px,1px)}50%{transform:translate(3px,-1px)}75%{transform:translate(-2px,0)}}",
+    ".bsMarks{position:relative;height:1.2em;font-size:.72rem;color:#a9b0b8;margin-top:4px}.bsMarks span{position:absolute;transform:translateX(-50%);white-space:nowrap}",
+    ".bsShield{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:12px;border:1px solid var(--tealline);background:var(--tealsoft);font-size:.86rem;line-height:1.5}.bsShield b{color:var(--teal)}",
+    ".bsNeed{display:grid;gap:4px;padding:12px 14px;border-radius:12px;border:1px solid var(--goldline);background:var(--goldsoft);font-size:.88rem;line-height:1.5}.bsNeed b{font-family:var(--display);font-size:1.08rem;color:var(--gold)}.bsNeed span{color:#d6dbe0}",
+    ".bsCta{display:grid;gap:10px}.bsCta .btn.gold{min-height:56px;font-size:1.04rem;font-weight:800}#bsAttack:not([disabled]){position:relative;overflow:visible}#bsAttack:not([disabled])::after{border-color:var(--gold);animation-duration:2.2s;animation-name:bsRing2}@keyframes bsRing2{0%{opacity:.75;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.05,1.4)}}",
+    ".bsRow2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.bsMsg{margin:0;font-size:.86rem;min-height:1.3em;color:#c9cfd6}.bsMsg:empty{min-height:0}.bsMsg.bsBad{color:var(--bad)}",
+    ".bsMix{margin:0;font-size:.82rem;line-height:1.5;color:#b9c0c8}.bsMix b{color:var(--ivory)}.bsMix a{color:var(--gold);font-weight:700;text-underline-offset:3px;display:inline-block;padding:9px 0}",
+    ".bsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}.bsGrid>.card{align-content:start}.bsOne{margin-top:14px}",
+    ".bsNums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.bsNum{padding:12px 10px;border-radius:12px;border:1px solid var(--rim);background:var(--deck2);min-width:0}.bsNum b{display:block;font-family:var(--display);font-weight:800;font-size:1.35rem;line-height:1.15;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}.bsNum span{display:block;font-size:.72rem;color:#a9b0b8;line-height:1.3}",
+    ".bsLine{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 12px;border-radius:12px;border:1px solid var(--rim);min-height:48px}.bsLine.bsMe{border-color:var(--goldline);background:var(--goldsoft)}.bsLine .bsPos{font-family:var(--display);font-weight:800;min-width:1.6em;text-align:center;color:#a9b0b8}.bsLine.bsMe .bsPos{color:var(--gold)}",
+    ".bsLine .bsNm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.bsLine .bsNm small{font-weight:500;color:#a9b0b8;font-size:.78rem;margin-left:6px}.bsLine .bsD{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}.bsLine .bsD small{font-weight:500;color:#a9b0b8;font-size:.72rem;margin-left:4px}",
+    ".bsWho{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left;min-height:40px;min-width:40px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;text-decoration:underline;text-decoration-color:var(--rim2);text-underline-offset:3px}",
+    ".bsList{display:grid;gap:6px}.bsEmpty{margin:0;color:#a9b0b8;font-size:.88rem;line-height:1.55}",
+    ".bsBadges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.bsBadge{display:grid;gap:4px;justify-items:center;text-align:center;padding:16px 10px;border-radius:14px;border:1px dashed var(--rim2);background:var(--deck2);min-width:0}.bsBadge .e{font-size:1.9rem;line-height:1;filter:grayscale(1);opacity:.55}.bsBadge b{font-family:var(--display);font-size:.98rem}.bsBadge span{font-size:.76rem;color:#a9b0b8;line-height:1.4}.bsBadge i{font-style:normal;font-size:.68rem;font-weight:800;letter-spacing:.1em;color:#a9b0b8}",
+    ".bsBadge.on{border-style:solid;border-color:var(--goldline);background:var(--goldsoft)}.bsBadge.on .e{filter:none;opacity:1}.bsBadge.on i{color:var(--gold)}.bsBadge.on span{color:#d6dbe0}",
+    ".bsYear{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.bsMon{display:grid;gap:2px;justify-items:center;text-align:center;padding:8px 4px 10px;border-radius:12px;border:1px solid var(--rim);background:var(--deck2);min-width:0}.bsMon canvas{width:100%;max-width:96px;aspect-ratio:1;display:block}.bsMon b{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:#a9b0b8}.bsMon span{font-size:.74rem;line-height:1.25;overflow-wrap:anywhere}.bsMon.on{border-color:var(--goldline);background:var(--goldsoft)}.bsMon.on b{color:var(--gold)}",
+    ".bsHow{margin:0;padding-left:1.2em;color:#c9cfd6;font-size:.9rem;line-height:1.7}.bsPage details>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700;list-style:none}.bsPage details>summary::-webkit-details-marker{display:none}.bsPage details>summary::after{content:\"\\25BE\";margin-left:8px;color:#a9b0b8}.bsPage details[open]>summary::after{content:\"\\25B4\"}",
+    ".bsRes{border-color:var(--goldline);scroll-margin-top:96px}.bsRes:focus{outline:none}.bsBig{font-family:var(--display);font-weight:800;font-size:clamp(2.4rem,8vw,3.6rem);line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}",
+    ".bsRev{display:grid;gap:6px;padding:12px 14px;border-radius:12px;border:1px solid var(--rim);font-size:.9rem;line-height:1.5;overflow-wrap:anywhere;min-width:0}.bsRev p{margin:0}.bsRev .bsMine{color:#a9b0b8}.bsRev .bsPills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.bsRev .pill{font-size:.72rem}",
+    /* the month that has just ended */
+    ".bsOver{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;align-items:center}.bsOver.bsOverNew{border-color:var(--goldline);background:radial-gradient(520px 220px at 0% 0%,rgba(240,180,41,.14),transparent 70%),var(--deck)}",
+    ".bsOverArt{position:relative;width:150px;height:150px;border-radius:16px;overflow:hidden;background:#05070a}.bsOverArt canvas{width:150px;height:150px;display:block}.bsStamp{position:absolute;left:50%;bottom:10px;transform:translateX(-50%) rotate(-7deg);padding:3px 10px;border-radius:8px;border:2px solid currentColor;font-family:var(--display);font-weight:800;font-size:.8rem;letter-spacing:.12em;white-space:nowrap;background:rgba(3,4,5,.82)}.bsStamp.ok{color:#5ee39a}.bsStamp.no{color:#ffb3b3}",
+    ".bsOverT{display:grid;gap:8px;min-width:0}.bsOverT h3{font-size:1.3rem;line-height:1.15}.bsOverT p{margin:0}",
+    "@media(max-width:860px){.bsHero{grid-template-columns:minmax(0,1fr)}.bsStage{min-height:340px}.bsSide{padding:18px}.bsGrid{grid-template-columns:minmax(0,1fr)}.bsBadges{grid-template-columns:repeat(2,minmax(0,1fr))}.bsYear{grid-template-columns:repeat(4,minmax(0,1fr))}}",
+    "@media(max-width:520px){.bsOver{grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:start}.bsOverArt,.bsOverArt canvas{width:96px;height:96px}.bsStamp{font-size:.62rem;bottom:6px;padding:2px 6px}}",
+    "@media(max-width:420px){.bsNums{grid-template-columns:repeat(2,minmax(0,1fr))}.bsYear{grid-template-columns:repeat(3,minmax(0,1fr))}}",
     /* the compact card for the Arena page, and the Ranks tabs */
-    ".bsMiniCard{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;align-items:center}.bsMiniCard canvas{width:112px;height:112px;border-radius:14px;background:#05070a;display:block}.bsMiniCard h3{font-size:1.25rem;line-height:1.15}.bsMiniCard .bsMiniT{display:grid;gap:8px;min-width:0}.bsMiniCard .bsHp{height:12px}.bsMiniCard p{margin:0}" +
-    "@media(max-width:420px){.bsMiniCard{grid-template-columns:84px minmax(0,1fr);gap:12px}.bsMiniCard canvas{width:84px;height:84px}}" +
-    ".bsRk{display:grid;gap:12px;min-width:0}.bsRkHead{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.bsRkHead h3{font-size:1.2rem}" +
+    ".bsMiniCard{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;align-items:center}.bsMiniCard canvas{width:112px;height:112px;border-radius:14px;background:#05070a;display:block}.bsMiniCard h3{font-size:1.25rem;line-height:1.15}.bsMiniCard .bsMiniT{display:grid;gap:8px;min-width:0}.bsMiniCard .bsHp{height:12px}.bsMiniCard p{margin:0}",
+    "@media(max-width:420px){.bsMiniCard{grid-template-columns:84px minmax(0,1fr);gap:12px}.bsMiniCard canvas{width:84px;height:84px}}",
+    ".bsRk{display:grid;gap:12px;min-width:0}.bsRkHead{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.bsRkHead h3{font-size:1.2rem}",
     /* the fight */
-    "body.bsOpen{overflow:hidden}body.bsOpen #voiceAsk,body.bsOpen #voiceFloat,body.bsOpen #voiceBubble{display:none!important}" +
-    "#bsRoot:focus{outline:none}#bsRoot{position:fixed;left:0;top:0;width:100%;height:100vh;height:100dvh;z-index:9990;background:var(--void);color:var(--ivory);display:flex;flex-direction:column;font-family:var(--body)}" +
-    ".bsTop{padding:10px 14px;border-bottom:1px solid var(--rim2);background:var(--deck);flex:none}.bsTopIn{max-width:760px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:7px}" +
-    ".bsHead{display:flex;align-items:center;gap:10px}.bsHead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.95rem}.bsHead .pill{flex:none}" +
-    ".bsHead button{font:inherit;font-size:.84rem;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--rim2);background:transparent;color:var(--ivory);cursor:pointer;flex:none}.bsHead button:focus-visible,#bsGo:focus-visible,.bsEnd .btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}" +
-    ".bsHpRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;font-size:.8rem;color:#b9c0c8;font-variant-numeric:tabular-nums}.bsTop .bsHp{height:14px}" +
-    ".bsArena{position:relative;flex:none;height:clamp(150px,34vh,330px);background:#05070a;overflow:hidden;border-bottom:1px solid var(--rim)}.bsArena canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}" +
-    ".bsChip{position:absolute;bottom:10px;padding:6px 12px;border-radius:999px;background:rgba(3,4,5,.78);border:1px solid var(--rim2);font-size:.8rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.bsChip b{color:var(--gold)}.bsChip.bsL{left:10px}.bsChip.bsR{right:10px}.bsChip.bsHot{border-color:var(--goldline);background:rgba(40,28,0,.85)}" +
-    ".bsFloat{position:absolute;left:50%;top:34%;transform:translate(-50%,0);font-family:var(--display);font-weight:800;font-size:clamp(1.7rem,7vw,2.7rem);line-height:1;color:var(--gold);text-shadow:0 2px 0 #000,0 0 8px #000,0 0 18px rgba(240,180,41,.6);pointer-events:none;white-space:nowrap;will-change:transform,opacity;animation:bsRise 1.05s cubic-bezier(.2,.8,.2,1) forwards}.bsFloat small{display:block;font-family:var(--body);font-size:.8rem;font-weight:800;color:#fff;text-align:center;letter-spacing:.04em;text-shadow:0 1px 0 #000,0 0 6px #000,0 0 10px #000;margin-top:4px}" +
-    ".bsFloat.bsMiss{color:var(--bad);text-shadow:0 2px 0 #000,0 0 18px rgba(255,107,107,.6)}.bsFloat.bsHalf{color:#ffd98a}" +
-    "@keyframes bsRise{0%{opacity:0;transform:translate(-50%,18px) scale(.6)}18%{opacity:1;transform:translate(-50%,0) scale(1.12)}32%{transform:translate(-50%,-4px) scale(1)}100%{opacity:0;transform:translate(-50%,-54px) scale(1)}}" +
-    ".bsVig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(229,72,77,0) 45%,rgba(229,72,77,.7) 100%);opacity:0;will-change:opacity}.bsVig.on{animation:bsVig .7s ease-out}@keyframes bsVig{0%{opacity:1}100%{opacity:0}}" +
-    "#bsRoot.bsShake .bsMain{animation:bsShake .38s linear;will-change:transform}@keyframes bsShake{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}" +
-    ".bsMain{flex:1;min-height:0;overflow:auto;padding:12px 14px;display:flex;justify-content:center}.bsIn{width:100%;max-width:760px;display:grid;gap:10px;align-content:start}" +
-    ".bsHud{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.84rem;color:#b9c0c8}.bsHud b{color:var(--gold)}.bsHud .bsSecs{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ivory)}.bsHud .bsSecs.bsLow{color:var(--bad)}" +
-    ".bsTime{height:8px;border-radius:99px;background:var(--deck3);overflow:hidden}.bsTime i{display:block;height:100%;width:100%;border-radius:99px;background:var(--teal)}.bsTime.bsLow i{background:var(--bad)}" +
-    ".bsQCard{background:var(--deck2);border:1px solid var(--rim2);border-radius:16px;padding:14px 16px}.bsTp{font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);margin:0 0 6px}.bsQ{font-size:1.15rem;line-height:1.45;margin:0;overflow-wrap:anywhere}" +
-    ".bsLast{margin:0;font-size:.88rem;font-weight:600;min-height:1.4em}.bsLast.bsG{color:var(--ok)}.bsLast.bsP{color:#ffd98a}.bsLast.bsM{color:var(--bad)}" +
-    ".bsFoot{padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--rim2);background:var(--deck);flex:none}.bsFootIn{max-width:760px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}" +
-    "#bsA{width:100%;box-sizing:border-box;min-height:52px;max-height:120px;font:500 16px/1.4 var(--body);padding:12px;border-radius:12px;border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);resize:none}#bsA:focus{outline:2px solid var(--gold);outline-offset:1px}#bsGo{min-height:52px;min-width:88px}" +
-    ".bsCount{display:grid;gap:8px;justify-items:center;text-align:center;align-content:center;min-height:34vh}.bsCount .bsNumBig{font-family:var(--display);font-weight:800;font-size:clamp(3.6rem,20vw,7rem);line-height:1;color:var(--gold)}.bsCount p{margin:0;color:#b9c0c8}.bsCount h2{font-size:clamp(1.4rem,5vw,2rem)}" +
-    ".bsEnd{display:grid;gap:12px;justify-items:center;text-align:center;align-content:center;min-height:30vh}.bsEnd p{margin:0;color:#c9cfd6;max-width:46ch}.bsEnd .bsRow2{justify-content:center}" +
+    "body.bsOpen{overflow:hidden}body.bsOpen #voiceAsk,body.bsOpen #voiceFloat,body.bsOpen #voiceBubble{display:none!important}",
+    "#bsRoot:focus{outline:none}#bsRoot{--bsC:#f0b429;position:fixed;left:0;top:0;width:100%;height:100vh;height:100dvh;z-index:9990;background:var(--void);color:var(--ivory);display:flex;flex-direction:column;font-family:var(--body)}",
+    ".bsTop{padding:10px 14px;border-bottom:1px solid var(--rim2);background:var(--deck);flex:none}.bsTopIn{max-width:760px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:7px}",
+    ".bsHead{display:flex;align-items:center;gap:10px}.bsHead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--display);font-size:1.02rem}.bsHead .pill{flex:none}",
+    ".bsHead button{font:inherit;font-size:.84rem;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--rim2);background:transparent;color:var(--ivory);cursor:pointer;flex:none}.bsHead button:focus-visible,#bsGo:focus-visible,.bsEnd .btn:focus-visible,.bsAskIn .btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}",
+    ".bsHpRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;font-size:.8rem;color:#b9c0c8;font-variant-numeric:tabular-nums}.bsTop .bsHp{height:16px}",
+    ".bsArena{position:relative;flex:none;height:clamp(170px,38vh,400px);background:#05070a;overflow:hidden;border-bottom:1px solid var(--rim)}.bsArena canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}",
+    ".bsArena::after{content:\"\";position:absolute;inset:0;pointer-events:none;background:radial-gradient(110% 100% at 50% 45%,rgba(0,0,0,0) 55%,rgba(0,0,0,.6) 100%)}",
+    ".bsChip{position:absolute;bottom:10px;z-index:3;padding:6px 12px;border-radius:999px;background:rgba(3,4,5,.8);border:1px solid var(--rim2);font-size:.8rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.bsChip b{color:var(--gold)}.bsChip.bsL{left:10px}.bsChip.bsR{right:10px}.bsChip.bsHot{border-color:var(--gold);background:rgba(46,30,0,.9);box-shadow:0 0 18px rgba(240,180,41,.45)}.bsChip.bsPop{animation:bsPop .34s cubic-bezier(.2,.9,.3,1.4)}@keyframes bsPop{0%{transform:scale(1)}45%{transform:scale(1.22)}100%{transform:scale(1)}}",
+    ".bsFloat{position:absolute;left:50%;top:30%;z-index:3;transform:translate(-50%,0);font-family:var(--display);font-weight:800;font-size:clamp(1.9rem,8vw,3.1rem);line-height:1;color:var(--gold);text-shadow:0 2px 0 #000,0 0 8px #000,0 0 22px rgba(240,180,41,.7);pointer-events:none;white-space:nowrap;text-align:center;will-change:transform,opacity;animation:bsRise 1.05s cubic-bezier(.2,.8,.2,1) forwards}.bsFloat small{display:block;font-family:var(--body);font-size:.82rem;font-weight:800;color:#fff;text-align:center;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 0 #000,0 0 6px #000,0 0 10px #000;margin-top:4px}",
+    ".bsFloat.bsMiss{color:#ff7b7b;text-shadow:0 2px 0 #000,0 0 8px #000,0 0 22px rgba(255,107,107,.7)}.bsFloat.bsHalf{color:#ffd98a}.bsFloat.bsCrit{color:#fff3c4;font-size:clamp(2.2rem,9.5vw,3.7rem);text-shadow:0 2px 0 #000,0 0 10px #000,0 0 30px rgba(255,200,60,.95)}",
+    "@keyframes bsRise{0%{opacity:0;transform:translate(-50%,22px) scale(.5) rotate(var(--bsTilt,0deg))}16%{opacity:1;transform:translate(-50%,0) scale(1.2) rotate(var(--bsTilt,0deg))}30%{transform:translate(-50%,-4px) scale(1) rotate(var(--bsTilt,0deg))}100%{opacity:0;transform:translate(-50%,-60px) scale(1) rotate(var(--bsTilt,0deg))}}",
+    ".bsVig{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,rgba(229,72,77,0) 40%,rgba(229,72,77,.78) 100%);opacity:0;will-change:opacity}.bsVig.on{animation:bsVig .75s ease-out}@keyframes bsVig{0%{opacity:1}100%{opacity:0}}",
+    ".bsGlow{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,rgba(255,236,170,.5),rgba(255,236,170,0) 62%);opacity:0;will-change:opacity}.bsGlow.on{animation:bsVig .42s ease-out}",
+    ".bsCry{position:absolute;left:0;right:0;top:50%;z-index:4;transform:translateY(-50%);padding:10px 0;text-align:center;pointer-events:none;background:linear-gradient(90deg,rgba(229,72,77,0),rgba(229,72,77,.82) 22%,rgba(229,72,77,.82) 78%,rgba(229,72,77,0));animation:bsCry 1.7s cubic-bezier(.2,.8,.2,1) forwards;will-change:transform,opacity}.bsCry b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.6rem,7vw,2.6rem);letter-spacing:.14em;line-height:1;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.6)}.bsCry span{display:block;font-size:.74rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#ffe1e1;margin-top:3px}",
+    "@keyframes bsCry{0%{opacity:0;transform:translateY(-50%) scaleX(.2)}14%{opacity:1;transform:translateY(-50%) scaleX(1.04)}22%{transform:translateY(-50%) scaleX(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-50%) scaleX(1)}}",
+    "#bsRoot.bsShake .bsMain{animation:bsShake .38s linear;will-change:transform}@keyframes bsShake{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}",
+    ".bsMain{flex:1;min-height:0;overflow:auto;padding:12px 14px;display:flex;justify-content:center}.bsIn{width:100%;max-width:760px;display:grid;gap:10px;align-content:start}",
+    ".bsHud{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;font-size:.84rem;color:#b9c0c8}.bsHud b{color:var(--gold)}.bsHud .bsSecs{font-variant-numeric:tabular-nums;font-weight:800;color:var(--ivory);min-width:2.6em;text-align:right}.bsHud .bsSecs.bsLow{color:var(--bad)}",
+    ".bsPips{display:flex;gap:5px;justify-content:center;min-width:0}.bsPips i{width:100%;max-width:26px;height:6px;border-radius:99px;background:var(--deck3);border:1px solid var(--rim2)}.bsPips i.bsPg{background:var(--ok);border-color:var(--ok)}.bsPips i.bsPp{background:#ffd98a;border-color:#ffd98a}.bsPips i.bsPm{background:var(--bad);border-color:var(--bad)}.bsPips i.bsPc{border-color:var(--gold);background:rgba(240,180,41,.35)}",
+    ".bsTime{height:8px;border-radius:99px;background:var(--deck3);overflow:hidden}.bsTime i{display:block;height:100%;width:100%;border-radius:99px;background:var(--teal)}.bsTime.bsMid i{background:var(--gold)}.bsTime.bsLow i{background:var(--bad)}",
+    ".bsQCard{background:var(--deck2);border:1px solid var(--rim2);border-left:4px solid var(--bsC);border-radius:16px;padding:14px 16px;animation:bsQIn .28s ease-out both}@keyframes bsQIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}.bsTp{font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);margin:0 0 6px;font-weight:700}.bsQ{font-size:1.15rem;line-height:1.45;margin:0;overflow-wrap:anywhere}",
+    ".bsLast{margin:0;font-size:.88rem;font-weight:600;min-height:1.4em}.bsLast.bsG{color:var(--ok)}.bsLast.bsP{color:#ffd98a}.bsLast.bsM{color:var(--bad)}",
+    ".bsFoot{padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--rim2);background:var(--deck);flex:none}.bsFootIn{max-width:760px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}",
+    "#bsA{width:100%;box-sizing:border-box;min-height:52px;max-height:120px;font:500 16px/1.4 var(--body);padding:12px;border-radius:12px;border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);resize:none}#bsA:focus{outline:2px solid var(--gold);outline-offset:1px}#bsGo{min-height:52px;min-width:88px}",
+    ".bsCount{display:grid;gap:8px;justify-items:center;text-align:center;align-content:center;min-height:30vh}.bsCount p{margin:0;color:#b9c0c8;max-width:48ch}",
+    ".bsCount .bsK{font-size:.7rem;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--bsC);animation:bsQIn .4s ease-out both}.bsCount h2{font-size:clamp(1.5rem,6vw,2.4rem);line-height:1.1;animation:bsName .6s cubic-bezier(.2,.8,.2,1) both}@keyframes bsName{0%{opacity:0;transform:scale(1.35,1.15)}100%{opacity:1;transform:none}}",
+    ".bsCount .bsNumBig{font-family:var(--display);font-weight:800;font-size:clamp(3.6rem,20vw,6.4rem);line-height:1;color:var(--gold);text-shadow:0 0 34px rgba(240,180,41,.5)}.bsNumBig.bsTick{animation:bsTick .5s cubic-bezier(.2,.9,.3,1.3)}@keyframes bsTick{0%{transform:scale(1.7);opacity:.2}100%{transform:scale(1);opacity:1}}",
+    ".bsEnd{display:grid;gap:12px;justify-items:center;text-align:center;align-content:center;min-height:30vh}.bsEnd p{margin:0;color:#c9cfd6;max-width:46ch}.bsEnd .bsRow2{justify-content:center}.bsEnd .bsIc{font-size:2.2rem;line-height:1}.bsEnd .bsBig{animation:bsTick .5s cubic-bezier(.2,.9,.3,1.3)}.bsEnd.bsWin h2{color:var(--gold);font-size:clamp(1.7rem,7vw,2.6rem);text-shadow:0 0 26px rgba(240,180,41,.5)}.bsEnd .btn{min-width:160px;min-height:48px}",
+    ".bsStats{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.bsStats .pill{font-size:.78rem;padding:6px 12px}",
+    /* "Leave the fight?" */
+    "#bsRoot.bsAsking .bsMain,#bsRoot.bsAsking .bsFoot{visibility:hidden}#bsAsk{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,4,5,.82);overflow:auto}",
+    ".bsAskIn{width:100%;max-width:460px;display:grid;gap:12px;padding:22px;border-radius:18px;border:1px solid var(--goldline);background:var(--deck);box-shadow:0 30px 80px -20px #000;animation:bsQIn .22s ease-out both}.bsAskIn h2{font-size:1.5rem;line-height:1.15}.bsAskIn p{margin:0;color:#d6dbe0;font-size:.95rem;line-height:1.55}",
+    ".bsAskL{margin:0;padding-left:1.2em;display:grid;gap:6px;color:#d6dbe0;font-size:.95rem;line-height:1.5}.bsAskL b,.bsAskIn p b{color:var(--ivory)}.bsAskClock{padding:9px 12px;border-radius:10px;border:1px solid var(--rim2);background:var(--deck2)}.bsAskClock b{font-variant-numeric:tabular-nums;color:var(--gold)!important}",
+    ".bsAskBtns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:4px}.bsAskBtns .btn{min-height:50px;white-space:normal;line-height:1.2}#bsQuit{color:#ffb3b3;border-color:rgba(255,107,107,.45)}@media(max-width:420px){.bsAskBtns{grid-template-columns:minmax(0,1fr)}.bsAskIn{padding:18px}}",
     /* a phone with its keyboard up: the boss gets small so that the question and the answer box both stay on screen */
-    "#bsRoot.bsTight .bsArena{height:88px}#bsRoot.bsTight .bsTop{padding:6px 14px}#bsRoot.bsTight .bsMain{padding:8px 14px}#bsRoot.bsTight .bsIn{gap:6px}#bsRoot.bsTight .bsChip{bottom:6px;padding:4px 10px;font-size:.74rem}#bsRoot.bsTight .bsFloat{top:8%;font-size:1.5rem}#bsRoot.bsTight .bsFloat small{display:none}" +
-    "#bsRoot.bsTight .bsLast{font-size:.8rem;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bsRoot.bsTight .bsQCard{padding:10px 12px}#bsRoot.bsTight .bsQ{font-size:1.05rem}#bsRoot.bsTight .bsFoot{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}" +
-    "@media(prefers-reduced-motion:reduce){.bsFloat{animation:none;opacity:1;top:22%}.bsVig.on{animation:none;opacity:.6}#bsRoot.bsShake .bsMain{animation:none}.bsHp i{transition:none}}";
+    "#bsRoot.bsTight .bsArena{height:88px}#bsRoot.bsTight .bsTop{padding:6px 14px}#bsRoot.bsTight .bsMain{padding:8px 14px}#bsRoot.bsTight .bsIn{gap:6px}#bsRoot.bsTight .bsChip{bottom:6px;padding:4px 10px;font-size:.74rem}#bsRoot.bsTight .bsFloat{top:8%;font-size:1.5rem}#bsRoot.bsTight .bsFloat small,#bsRoot.bsTight .bsCry span{display:none}#bsRoot.bsTight .bsCry{padding:4px 0}#bsRoot.bsTight .bsCry b{font-size:1.3rem}",
+    "#bsRoot.bsTight .bsLast{font-size:.8rem;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bsRoot.bsTight .bsQCard{padding:10px 12px}#bsRoot.bsTight .bsQ{font-size:1.05rem}#bsRoot.bsTight .bsFoot{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}#bsRoot.bsTight .bsCount{min-height:0}#bsRoot.bsTight .bsCount .bsNumBig{font-size:3rem}",
+    "@media(prefers-reduced-motion:reduce){.bsFloat{animation:none;opacity:1;top:22%}.bsVig.on{animation:none;opacity:.6}.bsGlow.on{animation:none;opacity:0}#bsRoot.bsShake .bsMain{animation:none}.bsHp i,.bsHp s{transition:none}.bsHp i::before{animation:none;display:none}.bsHit .bsHp{animation:none}.bsCry{animation:none;opacity:1}.bsChip.bsPop,.bsNumBig.bsTick,.bsEnd .bsBig,.bsQCard,.bsCount h2,.bsCount .bsK,.bsAskIn,.bsIn0 canvas{animation:none}.bsTags .pill.bsP3::after,#bsAttack:not([disabled])::after{animation:none;display:none}}"
+  ].join("");
   function css() { if (document.getElementById("bsCss")) return; var s = document.createElement("style"); s.id = "bsCss"; s.textContent = CSS; document.head.appendChild(s); }
 
   /* ------------------------------------------------------------------ pieces of the page ------------------------------------------------------------------ */
   function pct(left, max) { max = Number(max) || 0; if (max <= 0) return 0; var p = 100 * (Number(left) || 0) / max; return p <= 0 ? 0 : p < 1 ? 1 : p > 99 && p < 100 ? 99 : Math.round(p); }
+  function hpClass(p, down) { return "bsHp" + (down ? " bsDown" : p <= 33 ? " bsH3" : p <= 66 ? " bsH2" : ""); }
   function hpBar(p, down, label) {
-    return '<div class="bsHp' + (down ? " bsDown" : "") + '" role="progressbar" aria-label="' + esc(label || "Boss health") + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p + '" aria-valuetext="' + p + ' percent health left"><i style="width:' + p + '%"></i><u style="left:33%"></u><u style="left:66%"></u></div>';
-  }
-  function decks() { return (EV.SUBJ || []).filter(function (o) { return o && o.ref && REF_RE.test(o.ref) && EV.cardsFor(o).length >= RULES.q_n; }); }
-  function myRef(list) {
-    var ok = {}; list.forEach(function (o) { ok[o.ref] = 1; });
-    var b = store(), pick = b.ref && ok[b.ref] ? b.ref : "";
-    if (!pick) (ST.favs || []).concat(ST.recent || []).forEach(function (r) { if (!pick && ok[r]) pick = r; });
-    return pick || (list[0] ? list[0].ref : "");
-  }
-  function refOptions(list, cur) {
-    var mine = [], seen = {}, h = "";
-    (ST.favs || []).concat(ST.recent || []).forEach(function (r) { var o = EV.BYREF[r]; if (o && !seen[r] && list.indexOf(o) >= 0) { seen[r] = 1; mine.push(o); } });
-    function opt(o) { return '<option value="' + esc(o.ref) + '"' + (o.ref === cur ? " selected" : "") + ">" + esc(subjName(o)) + "</option>"; }
-    if (mine.length) h += '<optgroup label="Your subjects">' + mine.map(opt).join("") + "</optgroup>";
-    var rest = list.filter(function (o) { return !seen[o.ref]; });
-    if (rest.length) h += (mine.length ? '<optgroup label="All subjects">' : "") + rest.map(opt).join("") + (mine.length ? "</optgroup>" : "");
-    return h;
+    return '<div class="' + hpClass(p, down) + '" role="progressbar" aria-label="' + esc(label || "Boss health") + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p + '" aria-valuetext="' + p + ' percent health left"><s style="width:' + p + '%"></s><i style="width:' + p + '%"></i><u style="left:33%"></u><u style="left:66%"></u></div>';
   }
   function who(p) {
     var nm = esc(p.name || "Student");
@@ -286,14 +399,16 @@
   }
   function howHTML() {
     var R = rules();
-    return '<details class="card bsOne"><summary>How the fight works</summary><ol class="bsHow">' +
-      "<li><b>One boss a month.</b> Everyone on EduVerse fights the same boss. A new one arrives on the 1st of each month (Pakistan time).</li>" +
-      "<li><b>An attack is " + R.q_n + " questions</b> from your own flashcards, " + R.q_secs + " seconds each. You type the answer; it is checked on your device and what you type is never sent anywhere.</li>" +
+    return '<details class="card bsOne" id="bsHowBox"><summary>How the fight works</summary><ol class="bsHow">' +
+      "<li><b>One boss a month.</b> Everyone on EduVerse fights the same boss. The countdown at the top shows when it leaves and the next one arrives.</li>" +
+      "<li><b>Only squads can damage the boss.</b> You must be in a squad (up to " + SQUAD_MAX + " members) to attack. A practice run needs no squad and records nothing.</li>" +
+      "<li><b>An attack is " + R.q_n + " general questions</b>, " + R.q_secs + " seconds each: a mix from your own subjects. You cannot choose the subject. If you have not chosen any subjects yet, the mix comes from the core subjects of your level. You type the answer; it is checked on your device and what you type is never sent anywhere.</li>" +
       "<li><b>Damage:</b> a right answer does " + R.base + ", a half-right answer " + Math.round(R.base / 2) + ". Right answers in a row build a combo: each one adds " + R.combo_step + "%, up to \u00d7" + (R.combo_cap / 100) + ". A right answer in " + Math.round(R.fast_ms / 1000) + " seconds or less adds " + R.fast_bonus + " more.</li>" +
       "<li><b>A miss</b> lets the boss strike back: your combo goes back to zero. Nothing else is lost. A half-right answer keeps your combo.</li>" +
-      "<li><b>" + R.runs_day + " attacks a day.</b> The best possible attack does " + num(R.run_max) + " damage.</li>" +
+      "<li><b>" + R.runs_day + " attacks a day.</b> New ones arrive once a day, for everyone at the same moment; the page shows how long is left. The best possible attack does " + num(R.run_max) + " damage.</li>" +
+      "<li><b>Leaving a fight:</b> you are always asked first, and the question clock does not stop while you decide. Once the first question has appeared, leaving ends the attack: it uses one of today\u2019s attacks, the damage you had done still counts, and the questions you had not answered count as missed. Leaving during the 3, 2, 1 countdown costs nothing. Afterwards you see only the questions you reached.</li>" +
       "<li><b>The boss grows</b> when more students join, and it can lose at most " + R.pace_pct + "% of its health for each day of the month, so nobody misses the fight. Damage above that still counts for you, your squad and the tables.</li>" +
-      "<li><b>Squads:</b> the damage you do while you are in a squad (up to 10 members) also counts for your squad.</li>" +
+      "<li><b>Squads:</b> all the damage you do counts for you and for the squad you are in when you attack. If you leave a squad you keep your own damage and your place on the players\u2019 table; what you did for that squad stays with it.</li>" +
       "<li><b>Badges:</b> Boss Slayer (" + num(R.slayer_min) + " damage in a month when the boss is beaten), Raid Hero (top " + R.hero_top + " of the month), Squad of the Month, and Final Blow. They appear in your Achievements.</li>" +
       "<li>The boss is for practice and fun. It gives no XP and no credits.</li></ol></details>";
   }
@@ -301,34 +416,51 @@
     return '<section class="card stack bsOne" aria-label="The twelve bosses of the year"><div class="hd"><h3>The twelve bosses of the year</h3><span class="pill">One each month</span></div><div class="bsYear">' +
       KEYS.map(function (k, i) { return '<div class="bsMon' + (k === curKey ? " on" : "") + '"><canvas data-bs-art="' + k + '" width="96" height="96" aria-hidden="true"></canvas><b>' + MONTHS[i].slice(0, 3) + (k === curKey ? " \u00b7 now" : "") + "</b><span>" + esc(BOSS[k].short) + "</span></div>"; }).join("") + "</div></section>";
   }
+  /* which subjects the questions come from, in words */
+  function mixHTML() {
+    var mx = mixNow(); if (!mx.list.length) return "";
+    if (mx.own) return '<p class="bsMix" id="bsMix"><b>General questions:</b> a mix from your subjects (' + esc(namesText(mx.list)) + ").</p>";
+    return '<p class="bsMix" id="bsMix"><b>General questions:</b> you have not chosen your subjects yet, so the mix comes from the ' + esc(levelWords()) + " core subjects (" + esc(namesText(mx.list, 5)) + '). Like a subject and the boss will ask about it. <a href="#subjects" id="bsMixPick">Choose my subjects</a></p>';
+  }
 
-  /* my last run, shown at the top of the page after a fight */
+  /* my last run, shown at the top of the page after a fight. Only the questions that appeared on screen are in it. */
   var LAST = null;
   function mWord(m) { return m >= 1 ? "Right" : m > 0 ? "Half right" : "Missed"; }
   function mIcon(m) { return m >= 1 ? "\u2713" : m > 0 ? "\u25D0" : "\u2717"; }
   function mPill(m) { return m >= 1 ? "ok" : m > 0 ? "gold" : "bad"; }
+  /* a result kept by an older copy of this file may hold questions the student never reached: it is not used */
+  function lastOk(r) { return !!(r && typeof r === "object" && r.v === 2 && Array.isArray(r.qs) && r.qs.length <= 8); }
   function resultHTML(r) {
-    if (!r || !Array.isArray(r.qs)) return "";
-    var B = bossOf(r.key), misses = r.qs.filter(function (q) { return q.m === 0; }).length, rights = r.qs.filter(function (q) { return q.m >= 1; }).length;
-    var h = '<section class="card stack bsRes bsOne" id="bsRes" tabindex="-1" aria-label="Your attack"><div class="hd"><h3>' + (r.practice ? "Practice run" : "Your attack") + " on " + esc(B.short) + '</h3><span class="pill' + (r.practice ? " teal" : " gold") + '">' + (r.practice ? "Practice: nothing was recorded" : esc(r.title || "")) + "</span></div>" +
+    if (!lastOk(r)) return "";
+    var B = bossOf(r.key), R = rules(), of = Number(r.of) || R.q_n, n = r.qs.length, misses = r.qs.filter(function (q) { return q.m === 0; }).length, rights = r.qs.filter(function (q) { return q.m >= 1; }).length;
+    var tag = r.practice ? "Practice: nothing was recorded" : r.lost ? "Not counted" : r.left ? "You left after question " + n : "General questions";
+    var h = '<section class="card stack bsRes bsOne" id="bsRes" tabindex="-1" aria-label="Your attack"><div class="hd"><h3>' + (r.practice ? "Practice run" : "Your attack") + " on " + esc(B.short) + '</h3><span class="pill' + (r.practice ? " teal" : r.lost ? " bad" : " gold") + '">' + esc(tag) + "</span></div>" +
       '<div><div class="bsBig" id="bsResDmg">' + num(r.damage) + '</div><div class="muted small">damage' + (r.killing ? " \u00b7 and the final blow!" : "") + "</div></div>" +
-      '<div class="bsNums"><div class="bsNum"><b>' + rights + " / " + r.qs.length + '</b><span>right answers</span></div><div class="bsNum"><b>\u00d7' + (Math.min(rules().combo_cap, 100 + rules().combo_step * Math.max((r.combo || 0) - 1, 0)) / 100) + '</b><span>best combo (' + (r.combo || 0) + ' in a row)</span></div><div class="bsNum"><b>' + misses + '</b><span>missed</span></div><div class="bsNum"><b>' + num(Math.max.apply(null, r.qs.map(function (q) { return q.pts || 0; }).concat([0]))) + "</b><span>best single hit</span></div></div>";
+      '<div class="bsNums"><div class="bsNum"><b>' + rights + " / " + n + '</b><span>right answers</span></div><div class="bsNum"><b>\u00d7' + multOf(r.combo, R) + '</b><span>best combo (' + (r.combo || 0) + ' in a row)</span></div><div class="bsNum"><b>' + misses + '</b><span>missed</span></div><div class="bsNum"><b>' + num(Math.max.apply(null, r.qs.map(function (q) { return q.pts || 0; }).concat([0]))) + "</b><span>best single hit</span></div></div>";
+    if (r.lost) h += '<p style="margin:0" id="bsResLost"><b style="color:var(--bad)">This attack could not be sent, so it was not counted.</b> The number of attacks you have left today is shown above.</p>';
+    else if (r.wait) h += '<p class="small muted" style="margin:0">Sending your attack\u2026</p>';
+    if (r.left && !r.practice && !r.lost) h += '<p class="small muted" style="margin:0" id="bsResLeft">You left this attack, so it ended there. ' + (n < of ? "The " + plural(of - n, "question", "questions") + " you did not reach counted as missed and " + (of - n === 1 ? "is" : "are") + " not shown. " : "") + "It used one of today\u2019s attacks.</p>";
+    if (r.left && r.practice) h += '<p class="small muted" style="margin:0" id="bsResLeft">You left this practice run' + (n < of ? ", so only the " + plural(n, "question", "questions") + " you reached " + (n === 1 ? "is" : "are") + " shown" : "") + ".</p>";
     if (!r.practice && r.killing) h += '<p style="margin:0"><b style="color:var(--gold)">\uD83D\uDCA5 You struck the final blow.</b> The boss is beaten, and the Final Blow badge is yours.</p>';
     else if (!r.practice && r.shield) h += '<p class="small muted" style="margin:0">\uD83D\uDEE1\uFE0F The boss has reached today\u2019s limit, so its health bar waits until tomorrow. All ' + num(r.damage) + " of your damage still counts for you, your squad and the tables.</p>";
     else if (!r.practice && r.down) h += '<p class="small muted" style="margin:0">The boss is already beaten this month. Your damage still counts for you, your squad and the tables.</p>';
     if (r.practice) h += '<p class="small muted" style="margin:0">That was a practice shadow of the boss. Real attacks count for you, your squad and the whole of EduVerse.</p>';
-    h += '<div class="bsRow2">' + (misses && !r.added ? '<button class="btn teal sm" type="button" id="bsAdd">Add my ' + (misses === 1 ? "miss" : misses + " misses") + " to Mistakes</button>" : misses ? '<span class="pill ok" id="bsAdded">\u2713 Added to your Mistakes</span>' : '<span class="pill ok">No misses. Well done!</span>') +
-      '<button class="btn sm ghost" type="button" id="bsResX">Hide this</button></div><p class="bsMsg" id="bsResMsg" role="status" aria-live="polite"></p>' +
-      '<details' + (misses ? " open" : "") + '><summary>The ' + r.qs.length + ' questions and the model answers</summary><div class="bsList">' + r.qs.map(function (q, i) {
-        return '<div class="bsRev"><div class="bsPills"><span class="pill ' + mPill(q.m) + '">' + mIcon(q.m) + " " + mWord(q.m) + '</span><span class="pill">' + (q.pts ? "+" + num(q.pts) + " damage" : "no damage") + "</span>" + (q.fast ? '<span class="pill">too fast to count</span>' : "") + "</div>" +
-          "<p><b>" + (i + 1) + ". " + esc(q.q) + "</b></p><p><b>Model answer:</b> " + esc(q.a) + '</p><p class="bsMine"><b>You wrote:</b> ' + (q.said ? esc(q.said) : "<i>nothing</i>") + "</p>" +
-          (q.m < 1 ? '<div><button class="btn sm ghost" type="button" data-bs-ask="' + i + '">Ask Knovo to explain</button></div>' : "") + "</div>";
-      }).join("") + "</div></details></section>";
-    return h;
+    h += '<div class="bsRow2">' + (!n ? "" : misses && !r.added ? '<button class="btn teal sm" type="button" id="bsAdd">Add my ' + (misses === 1 ? "miss" : misses + " misses") + " to Mistakes</button>" : misses ? '<span class="pill ok" id="bsAdded">\u2713 Added to your Mistakes</span>' : '<span class="pill ok">No misses. Well done!</span>') +
+      '<button class="btn sm ghost" type="button" id="bsResX">Hide this</button></div><p class="bsMsg" id="bsResMsg" role="status" aria-live="polite"></p>';
+    if (n) h += '<details' + (misses ? " open" : "") + '><summary>' + (n < of ? "The " + plural(n, "question", "questions") + " you reached" : "The " + n + " questions") + ' and the model answers</summary><div class="bsList">' + r.qs.map(function (q, i) {
+      return '<div class="bsRev"><div class="bsPills"><span class="pill ' + (q.un ? "bad" : mPill(q.m)) + '">' + (q.un ? "\u2717 Not answered: you left here" : mIcon(q.m) + " " + mWord(q.m)) + '</span><span class="pill">' + (q.pts ? "+" + num(q.pts) + " damage" : "no damage") + "</span>" + (q.fast ? '<span class="pill">too fast to count</span>' : "") + (q.sub ? '<span class="pill">' + esc(q.sub) + "</span>" : "") + "</div>" +
+        "<p><b>" + (i + 1) + ". " + esc(q.q) + "</b></p><p><b>Model answer:</b> " + esc(q.a) + "</p>" + (q.un ? "" : '<p class="bsMine"><b>You wrote:</b> ' + (q.said ? esc(q.said) : "<i>nothing</i>") + "</p>") +
+        (q.m < 1 ? '<div><button class="btn sm ghost" type="button" data-bs-ask="' + i + '">Ask Knovo to explain</button></div>' : "") + "</div>";
+    }).join("") + "</div></details>";
+    return h + "</section>";
   }
 
   /* ------------------------------------------------------------------ the page ------------------------------------------------------------------ */
   var PG = null;          /* the open page: { el, art, poll, key } */
+  /* The three countdowns on the page stand in the HTML as marks and are filled in afterwards. When only they have
+     changed, only their own text is replaced: the page (and the moving picture of the boss) is not drawn again. */
+  var MARK = { ends: "\u0001E", when: "\u0001W", back: "\u0001B" };
+  function fillMarks(h, dyn) { return h.split(MARK.ends).join(dyn.ends).split(MARK.when).join(dyn.when).split(MARK.back).join(dyn.back); }
   function stopPage() {
     var p = PG; PG = null; if (!p) return;
     if (p.poll) clearInterval(p.poll);
@@ -344,57 +476,69 @@
     document.addEventListener("ev-boss", p.onBoss); document.addEventListener("ev-flash", p.onFlash); document.addEventListener("visibilitychange", p.onVis);
     p.poll = setInterval(function () {
       if (PG !== p || !el.isConnected || !EV.route || EV.route.name !== "boss") { if (PG === p) stopPage(); else clearInterval(p.poll); return; }
-      if (!document.hidden && !F && signedIn()) refresh(true);
+      if (!document.hidden && !F && signedIn()) refresh(true).then(function () { if (PG === p && !F) paint(); });         /* the countdowns move on even when nothing else changed */
     }, POLL);
-    EV.cleanup = function () { closeFight(); stopPage(); };
-    if (!LAST && store().last && typeof store().last === "object") LAST = store().last;
+    /* the site draws a page again before it shows another one. Only really going to another page is "leaving the fight". */
+    EV.cleanup = function () { if (!(EV.route && EV.route.name === "boss")) leavePage(); stopPage(); };
+    var b = store(); if (b.ref) { delete b.ref; save(); }                                    /* the subject chooser is gone */
+    if (b.last && !lastOk(b.last)) { delete b.last; save(); }
+    if (!LAST && lastOk(b.last)) LAST = b.last;
     S.sig = sigOf(); paint();
     if (signedIn()) refresh(Date.now() - S.at > 3000);
   }
   function paint() {
     var p = PG; if (!p || !p.el.isConnected || !EV.route || EV.route.name !== "boss") return;
-    var el = p.el, st = signedIn() ? S.st : null, L = localMonth(), key = st ? st.boss.key : L.key, B = bossOf(key), month = st ? st.month : L.month, ends = st ? st.ends_in_secs : L.ends;
-    var down = !!(st && st.boss.defeated_at), phase = st ? (Number(st.boss.phase) || 1) : 1, R = rules();
+    var el = p.el, st = signedIn() ? S.st : null, L = deviceMonth(), key = st ? st.boss.key : L.key, B = bossOf(key), month = st ? st.month : L.month, ends = st ? secsNow(st.ends_in_secs) : L.ends;
+    var down = !!(st && st.boss.defeated_at), phase = st ? (Number(st.boss.phase) || 1) : 1, R = rules(), b = store();
     var head = '<span class="eyebrow"><b>Arena</b> \u00b7 Monthly boss \u00b7 ' + esc(monthName(month)) + "</span><h1>" + esc(B.name) + '</h1><p class="sub">' + esc(B.story) + "</p>";
     /* the boss and its health */
     var hp = st ? pct(st.boss.hp_left, st.boss.hp_max) : 100, h = "";
-    h += '<section class="card bsHero" aria-label="This month\u2019s boss"><div class="bsStage' + (down ? " bsBeaten" : "") + '"><canvas id="bsArt" role="img" aria-label="' + esc(B.name + (down ? ", beaten" : ", " + PHASE[phase].toLowerCase())) + '"></canvas>' +
-      '<div class="bsTags"><span class="pill" id="bsPhase">' + (down ? "Beaten" : "Phase " + phase + " of 3 \u00b7 " + PHASE[phase]) + '</span><span class="pill" id="bsEnds">' + esc(leftText(ends)) + "</span></div>" +
-      (down ? '<div class="bsBanner" id="bsBanner"><b>DEFEATED</b><span>Beaten on ' + esc(dateText(st.boss.defeated_at)) + " by the whole of EduVerse</span></div>" : "") + "</div>" +
+    h += '<section class="card bsHero" style="--bsC:' + B.c + '" aria-label="This month\u2019s boss"><div class="bsStage' + (down ? " bsBeaten" : "") + '" id="bsStage"><canvas id="bsArt" role="img" aria-label="' + esc(B.name + (down ? ", beaten" : ", " + PHASE[phase].toLowerCase())) + '"></canvas>' +
+      '<div class="bsTags"><span class="pill' + (down ? "" : phase === 3 ? " bsP3" : phase === 2 ? " bsP2" : "") + '" id="bsPhase">' + (down ? "Beaten" : "Phase " + phase + " of 3 \u00b7 " + PHASE[phase]) + '</span><span class="pill" id="bsEnds">' + MARK.ends + "</span></div>" +
+      (down ? '<div class="bsBanner" id="bsBanner"><i aria-hidden="true">\uD83C\uDFC6</i><b>DEFEATED</b><span>Beaten on ' + esc(dateText(st.boss.defeated_at)) + " by the whole of EduVerse" + (st.boss.final_me ? ". You struck the final blow!" : st.boss.final_by ? ". Final blow: " + esc(st.boss.final_by) : "") + "</span></div>"
+        : '<div class="bsPlate" aria-hidden="true"><span>The boss of ' + esc(monthOnly(month)) + "</span><b>" + esc(B.name) + "</b></div>") + "</div>" +
       '<div class="bsSide">';
+    var when = '<p class="small muted" id="bsWhen" style="margin:6px 0 0">' + MARK.when + "</p>", dayLeft = st ? secsNow(st.day_ends_in_secs) : null;
+    var dyn = { ends: '<span aria-hidden="true">\u23F3 </span>' + esc(leftText(ends)),
+      when: (down ? "The next boss arrives in " : "This boss leaves in ") + "<b style=\"color:var(--ivory)\">" + esc(inText(ends)) + "</b> (" + esc(whenText(ends)) + ", your time).",
+      back: esc(plural(R.runs_day, "new attack arrives", "new attacks arrive") + (dayLeft == null ? " tomorrow." : " in " + inText(dayLeft) + ".")) };
     if (st) {
       h += '<div><div class="bsHpTop"><b id="bsHpNum">' + (down ? "0" : num(st.boss.hp_left)) + '</b><span>of ' + num(st.boss.hp_max) + " health \u00b7 " + hp + "% left</span></div>" + hpBar(hp, down) +
         '<div class="bsMarks" aria-hidden="true"><span style="left:33%">Furious</span><span style="left:66%">Angry</span></div>' +
-        '<p class="small muted" style="margin:6px 0 0">' + (Number(st.players) === 1 ? "1 student has" : num(st.players) + " students have") + " joined the fight. Theme: <b style=\"color:var(--ivory)\">" + esc(B.theme) + "</b>.</p></div>";
+        '<p class="small muted" style="margin:6px 0 0">' + (Number(st.players) === 1 ? "1 student has" : num(st.players) + " students have") + " joined the fight. Theme: <b style=\"color:var(--ivory)\">" + esc(B.theme) + "</b>.</p>" + when + "</div>";
       if (st.boss.shield && !down) h += '<div class="bsShield" id="bsShield"><span aria-hidden="true">\uD83D\uDEE1\uFE0F</span><span><b>Shield up for today.</b> The boss can lose only ' + R.pace_pct + "% of its health for each day of the month, and today\u2019s share is gone. Attacks still count for you, your squad and the tables; its health bar moves again tomorrow.</span></div>";
     } else {
-      h += '<div><div class="bsHpTop"><b>' + esc(B.short) + "</b><span>Theme: " + esc(B.theme) + "</span></div>" + hpBar(100, false) + '<div class="bsMarks" aria-hidden="true"><span style="left:33%">Furious</span><span style="left:66%">Angry</span></div></div>';
+      h += '<div><div class="bsHpTop"><b>' + esc(B.short) + "</b><span>Theme: " + esc(B.theme) + "</span></div>" + hpBar(100, false) + '<div class="bsMarks" aria-hidden="true"><span style="left:33%">Furious</span><span style="left:66%">Angry</span></div>' + when + "</div>";
     }
     h += ctaHTML(st, B) + "</div></section>";
     if (LAST) h += resultHTML(LAST);
+    /* the month that has just ended: shown once near the top to a student who fought in it, afterwards lower down */
+    var over = st && st.last ? st.last : null, overNew = !!(over && Number(over.my_damage) > 0 && b.seenOver !== over.month);
+    if (overNew) h += lastHTML(over, true, B);
     if (!LV.hasSession()) {
       h += '<div class="empty bsOne"><b>Sign in to join the fight</b><span>The boss uses your EduVerse account, so your damage counts for you and your squad.</span><a class="btn gold sm" href="#signin">Sign in</a></div>';
     } else if (st) {
       var me = st.me || {}, need = Math.max(0, R.slayer_min - (Number(me.damage) || 0)), sq = st.squad;
       h += '<div class="bsGrid"><section class="card stack" aria-label="Your damage"><div class="hd"><h3>Your damage</h3><span class="pill' + (me.rank ? " gold" : "") + '">' + (me.rank ? "#" + num(me.rank) + " of " + num(st.players) : "Not on the table yet") + "</span></div>" +
-        '<div class="bsNums"><div class="bsNum"><b id="bsMyDmg">' + num(me.damage) + '</b><span>damage this month</span></div><div class="bsNum"><b>' + num(me.best_run) + '</b><span>best attack</span></div><div class="bsNum"><b>' + num(me.runs) + '</b><span>attacks</span></div><div class="bsNum"><b>' + (me.best_combo ? "\u00d7" + (Math.min(R.combo_cap, 100 + R.combo_step * Math.max(me.best_combo - 1, 0)) / 100) : "\u2013") + "</b><span>best combo</span></div></div>" +
+        '<div class="bsNums"><div class="bsNum"><b id="bsMyDmg">' + num(me.damage) + '</b><span>damage this month</span></div><div class="bsNum"><b>' + num(me.best_run) + '</b><span>best attack</span></div><div class="bsNum"><b>' + num(me.runs) + '</b><span>attacks</span></div><div class="bsNum"><b>' + (me.best_combo ? "\u00d7" + multOf(me.best_combo, R) : "\u2013") + "</b><span>best combo</span></div></div>" +
         '<div><div class="row" style="justify-content:space-between"><b class="small">\uD83D\uDC09 Boss Slayer badge</b><span class="small muted">' + (need ? num(need) + " damage to go" : "Damage reached \u2713") + '</span></div><div class="bar" role="progressbar" aria-label="Progress to the Boss Slayer badge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, Math.round(100 * (Number(me.damage) || 0) / R.slayer_min)) + '"><i style="width:' + Math.min(100, Math.round(100 * (Number(me.damage) || 0) / R.slayer_min)) + '%"></i></div>' +
         '<p class="small muted" style="margin:6px 0 0">' + (need ? "Do " + num(R.slayer_min) + " damage this month. If the boss is beaten, the badge is yours." : down ? "You have the damage and the boss is beaten: the badge is yours." : "You have the damage. Now the boss has to fall before the month ends.") + "</p></div></section>";
-      h += '<section class="card stack" aria-label="Your squad"><div class="hd"><h3>' + (sq ? "\uD83D\uDC65 " + esc(sq.name) : "Your squad") + "</h3>" + (sq ? '<span class="pill' + (sq.rank ? " gold" : "") + '">' + (sq.rank ? "Squad #" + num(sq.rank) : "No damage yet") + "</span>" : "") + "</div>";
+      h += '<section class="card stack" aria-label="Your squad" id="bsSquad"><div class="hd"><h3>' + (sq ? "\uD83D\uDC65 " + esc(sq.name) : "Your squad") + "</h3>" + (sq ? '<span class="pill' + (sq.rank ? " gold" : "") + '">' + (sq.rank ? "Squad #" + num(sq.rank) : "No damage yet") + "</span>" : '<span class="pill">Not in a squad</span>') + "</div>";
       if (sq) {
         var mx = Math.max.apply(null, (sq.members || []).map(function (m) { return Number(m.damage) || 0; }).concat([1]));
         h += '<p style="margin:0"><b style="font-family:var(--display);font-size:1.5rem">' + num(sq.damage) + '</b> <span class="muted small">squad damage this month</span></p><div class="bsList">' + (sq.members || []).map(function (m) {
           return '<div class="bsLine' + (m.is_me ? " bsMe" : "") + '" style="grid-template-columns:minmax(0,1fr) auto"><span class="bsNm">' + who(m) + (m.is_me ? "<small>you</small>" : "") + '<span class="bar" style="display:block;margin-top:6px"><i style="width:' + Math.round(100 * (Number(m.damage) || 0) / mx) + '%"></i></span></span><span class="bsD">' + num(m.damage) + "</span></div>";
         }).join("") + "</div>" + (Number(sq.former) > 0 ? '<p class="small muted" style="margin:0">' + num(sq.former) + " more came from students who have since left the squad.</p>" : "") +
-          '<p class="small muted" style="margin:0">Damage counts for the squad you are in when you attack.</p>';
+          '<p class="small muted" style="margin:0">Damage counts for the squad you are in when you attack. A squad has up to ' + SQUAD_MAX + " members.</p>";
       } else {
-        h += '<p class="bsEmpty">Fight together: the damage you do while you are in a squad (up to 10 members) also counts for the squad, and the top squad of the month earns a badge.</p><div class="bsRow2"><a class="btn teal sm" href="#squad">\uD83D\uDC65 Find or make a squad</a></div>';
+        h += '<p class="bsEmpty">' + (R.squad_needed ? "Only squads can damage the boss. " : "") + "Find a public squad or create your own (up to " + SQUAD_MAX + " members): all the damage you do then counts for you and for your squad, and the top squad of the month earns a badge." +
+          (Number(me.damage) > 0 ? " The " + num(me.damage) + " damage you have already done this month stays yours." : "") + '</p><div class="bsRow2"><a class="btn teal sm" href="#squad">\uD83D\uDC65 Find or create a squad</a></div>';
       }
       h += "</section></div>";
       h += '<div class="bsGrid"><section class="card stack" aria-label="Top players"><div class="hd"><h3>\uD83C\uDFC6 Top players</h3>' + (V.ranks ? '<a class="btn sm ghost" href="#ranks">All ranks</a>' : "") + '</div><div class="bsList" id="bsTopP">' + (playerLines(st.top_players) || '<p class="bsEmpty">Nobody has attacked yet this month. Be the first.</p>') + "</div></section>" +
         '<section class="card stack" aria-label="Top squads"><div class="hd"><h3>\uD83D\uDC51 Top squads</h3></div><div class="bsList" id="bsTopS">' + (squadLines(st.top_squads) || '<p class="bsEmpty">No squad has done damage yet this month.</p>') + "</div></section></div>";
       h += '<section class="card stack bsOne" aria-label="Boss badges"><div class="hd"><h3>\uD83C\uDFC5 Boss badges</h3><span class="pill">They show in your Achievements</span></div>' + badgeTiles() + "</section>";
-      if (st.last) h += lastHTML(st.last);
+      if (over && !overNew) h += lastHTML(over, false, B);
     } else if (S.setup) {
       h += '<section class="card stack bsOne" aria-label="Boss badges"><div class="hd"><h3>\uD83C\uDFC5 Boss badges</h3><span class="pill">Coming with the fight</span></div>' + badgeTiles() + "</section>";
     }
@@ -404,32 +548,47 @@
     var root = $(".bsPage", el), hd = root && $("#bsHead", root), body = root && $("#bsBody", root);
     if (!root || !hd || !body) { el.innerHTML = '<div class="in page bsPage"><div class="pageHead" id="bsHead"></div><div id="bsBody"></div></div>'; root = $(".bsPage", el); hd = $("#bsHead", root); body = $("#bsBody", root); p.html = ""; p.head = ""; }
     if (head !== p.head) { p.head = head; hd.innerHTML = head; }
-    if (h === p.html) return;
-    /* keep what the student is doing: the chosen subject, the keyboard's place, the scroll */
-    var keepRef = $("#bsRef", el) ? $("#bsRef", el).value : "", hadFocus = document.activeElement && body.contains(document.activeElement) ? document.activeElement.id : "", sy = window.scrollY;
+    if (h === p.html) {                                   /* nothing but the countdowns can have changed */
+      [["#bsEnds", dyn.ends], ["#bsWhen", dyn.when], ["#bsBack[data-bs-back]", dyn.back]].forEach(function (x) { var e = $(x[0], body); if (e && e.__t !== x[1]) { e.__t = x[1]; e.innerHTML = x[1]; } });
+      return;
+    }
+    /* keep what the student is doing: the open "How the fight works", the keyboard's place, the scroll */
+    var hadFocus = document.activeElement && body.contains(document.activeElement) ? document.activeElement.id : "", sy = window.scrollY, howOpen = !!($("#bsHowBox", el) && $("#bsHowBox", el).open);
     if (p.art) { p.art.stop(); p.art = null; }
-    p.html = h; body.innerHTML = h;
-    if (keepRef && $("#bsRef", el)) { var op = [].filter.call($("#bsRef", el).options, function (o) { return o.value === keepRef; })[0]; if (op) $("#bsRef", el).value = keepRef; }
+    p.html = h; body.innerHTML = fillMarks(h, dyn);
+    if (howOpen && $("#bsHowBox", el)) $("#bsHowBox", el).open = true;
     if (hadFocus && document.getElementById(hadFocus)) { try { document.getElementById(hadFocus).focus({ preventScroll: true }); } catch (e) { } }
     if (sy && Math.abs(window.scrollY - sy) > 4) window.scrollTo(0, sy);
     wire(el);
-    /* the picture. A boss that fell since the last visit falls once in front of the student. */
-    var cv = $("#bsArt", el), b = store(), fresh = down && b.seenDef !== month;
-    if (cv) { p.art = art(cv, key, { phase: phase, dead: down && !fresh, still: still() }); if (fresh) { b.seenDef = month; save(); setTimeout(function () { if (PG === p && p.art) p.art.defeat(); }, 500); } }
+    /* the picture. The boss makes its entrance once for each visit; one that fell since the last visit falls once in front of the student. */
+    var cv = $("#bsArt", el), fresh = down && b.seenDef !== month, artSig = key + "|" + (down ? 1 : 0), first = p.artSig !== artSig;
+    p.artSig = artSig;
+    if (cv) {
+      var calm = still();
+      if (first && !calm) $("#bsStage", el).classList.add("bsIn0");
+      p.art = art(cv, key, { phase: phase, dead: down && !fresh, still: calm, intro: first && !down });
+      if (fresh) { b.seenDef = month; save(); setTimeout(function () { if (PG === p && p.art) { p.art.defeat(); p.art.party(true); } }, 500); }
+    }
     minisSoon();
   }
-  function dateText(iso) { var d = new Date(iso); if (isNaN(d.getTime())) return "this month"; try { return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Asia/Karachi" }); } catch (e) { return d.toLocaleDateString("en-GB", { day: "numeric", month: "long" }); } }
   function ctaHTML(st, B) {
     var R = rules(), h = '<div class="bsCta">';
     if (!LV.hasSession()) return h + '<a class="btn gold" href="#signin">Sign in to attack</a><p class="bsMsg">Everyone on EduVerse fights the same boss each month.</p></div>';
     if (!EV.flashReady) return h + '<button class="btn gold" type="button" disabled>Loading the questions\u2026</button><p class="bsMsg" role="status">One moment.</p></div>';
-    var list = decks(); if (!list.length) return h + '<p class="bsMsg">There are no flashcards to fight with yet. Open a subject first.</p></div>';
-    h += '<label class="field" for="bsRef">Fight with questions from<select id="bsRef">' + refOptions(list, myRef(list)) + "</select></label>";
+    if (!mixNow().list.length) return h + '<p class="bsMsg">There are no flashcards to fight with yet. Open a subject first.</p></div>';
+    var what = R.q_n + " general questions \u00b7 " + R.q_secs + " seconds each";
     if (st) {
       var left = Number((st.me || {}).runs_left) || 0, down = !!st.boss.defeated_at;
-      h += '<button class="btn gold" type="button" id="bsAttack"' + (left ? "" : ' disabled aria-disabled="true"') + ">" + (left ? "\u2694\uFE0F Attack \u00b7 " + left + " of " + R.runs_day + " left today" : "No attacks left today") + "</button>" +
-        '<div class="bsRow2"><button class="btn sm ghost" type="button" id="bsPractice">Practice run</button><span class="small muted">' + (left ? R.q_n + " questions \u00b7 " + R.q_secs + " seconds each" : "Three new attacks arrive at midnight (Pakistan time).") + "</span></div>" +
-        '<p class="bsMsg" id="bsMsg" role="status" aria-live="polite">' + (down && left ? "The boss is beaten, but your attacks still count on the tables until the month ends." : "") + "</p>";
+      if (needSquad(st)) {
+        h += '<div class="bsNeed" id="bsNeed"><b>\uD83D\uDC65 Join a squad to attack</b><span>Only squads can damage the boss. Find a public squad or create your own (up to ' + SQUAD_MAX + " members), then come back" + (left ? ": your " + plural(left, "attack", "attacks") + " for today " + (left === 1 ? "is" : "are") + " waiting." : ".") + "</span></div>" +
+          '<a class="btn gold" href="#squad" id="bsToSquad">\uD83D\uDC65 Find or create a squad</a>' +
+          '<div class="bsRow2"><button class="btn sm ghost" type="button" id="bsPractice">Practice run</button><span class="small muted">A practice run needs no squad. Nothing is recorded.</span></div>' +
+          '<p class="bsMsg" id="bsMsg" role="status" aria-live="polite"></p>';
+      } else {
+        h += '<button class="btn gold" type="button" id="bsAttack"' + (left ? "" : ' disabled aria-disabled="true"') + ">" + (left ? "\u2694\uFE0F Attack \u00b7 " + left + " of " + R.runs_day + " left today" : "No attacks left today") + "</button>" +
+          '<div class="bsRow2"><button class="btn sm ghost" type="button" id="bsPractice">Practice run</button><span class="small muted" id="bsBack"' + (left ? ">" + what : " data-bs-back>" + MARK.back) + "</span></div>" +
+          '<p class="bsMsg" id="bsMsg" role="status" aria-live="polite">' + (down && left ? "The boss is beaten, but your attacks still count on the tables until the month ends." : "") + "</p>";
+      }
     } else if (S.setup) {
       h += '<button class="btn gold" type="button" id="bsPractice">\u2694\uFE0F Practice run</button>' +
         '<p class="bsMsg" id="bsMsg" role="status" aria-live="polite"><b>Attacks are almost ready.</b> The last step of setting up the boss has not been finished yet. Until then you can fight a practice shadow of ' + esc(B.short) + ": nothing is recorded.</p>";
@@ -438,14 +597,16 @@
     } else {
       h += '<button class="btn gold" type="button" disabled>Finding the boss\u2026</button><p class="bsMsg" id="bsMsg" role="status" aria-live="polite">Checking on the boss.</p>';
     }
-    return h + "</div>";
+    return h + mixHTML() + "</div>";
   }
-  function lastHTML(l) {
-    var B = bossOf(l.key), mine = Array.isArray(l.my_badges) ? l.my_badges.filter(function (k) { return BADGE[k]; }) : [];
-    return '<section class="card bsOne bsMiniCard" aria-label="Last time"><canvas data-bs-art="' + esc(l.key) + '" data-bs-phase="3" data-bs-dead="' + (l.defeated ? 1 : 0) + '" width="112" height="112" aria-hidden="true"></canvas><div class="bsMiniT"><span class="eyebrow"><b>' + esc(monthName(l.month)) + "</b> \u00b7 the boss before this one</span><h3>" + esc(B.name) + "</h3>" +
+  /* the boss before this one: beaten or got away, who struck the final blow, the Squad of the Month, my own part */
+  function lastHTML(l, isNew, B) {
+    var Bl = bossOf(l.key), mine = Array.isArray(l.my_badges) ? l.my_badges.filter(function (k) { return BADGE[k]; }) : [], mo = monthOnly(l.month) || "Last month";
+    return '<section class="card bsOne bsOver' + (isNew ? " bsOverNew" : "") + '" id="bsOver" aria-label="Last time"><div class="bsOverArt"><canvas data-bs-art="' + esc(l.key) + '" data-bs-phase="3" data-bs-dead="' + (l.defeated ? 1 : 0) + '" width="150" height="150" aria-hidden="true"></canvas><span class="bsStamp ' + (l.defeated ? "ok" : "no") + '" aria-hidden="true">' + (l.defeated ? "BEATEN" : "GOT AWAY") + '</span></div><div class="bsOverT"><span class="eyebrow"><b>' + esc(monthName(l.month)) + "</b> \u00b7 " + (isNew ? "the month is over" : "the boss before this one") + "</span><h3>" + (isNew ? esc(mo) + " is over: " : "") + esc(Bl.name) + "</h3>" +
       "<p>" + (l.defeated ? "<b style=\"color:var(--ok)\">\u2713 Beaten</b> by " + num(l.players) + " student" + (Number(l.players) === 1 ? "" : "s") + (l.final_by ? ". Final blow: <b>" + esc(l.final_by) + "</b>" : "") + "." : "<b>It got away.</b> " + num(l.players) + " student" + (Number(l.players) === 1 ? "" : "s") + " fought it, but its health did not reach zero.") +
       (l.squad_of_month ? " Squad of the Month: <b>" + esc(l.squad_of_month) + "</b>." : "") + "</p>" +
-      '<p class="small muted">You did ' + num(l.my_damage) + " damage." + (mine.length ? " Your badges: " + mine.map(function (k) { return BADGE[k].ic + " " + BADGE[k].t; }).join(", ") + "." : "") + "</p></div></section>";
+      '<p class="small muted">You did ' + num(l.my_damage) + " damage." + (mine.length ? " Your badges: " + mine.map(function (k) { return BADGE[k].ic + " " + BADGE[k].t; }).join(", ") + "." : "") + "</p>" +
+      (isNew ? '<div class="bsRow2"><button class="btn gold sm" type="button" id="bsOverOk">Now meet ' + esc(B.short) + "</button></div>" : "") + "</div></section>";
   }
   function say(t, bad) { var m = document.getElementById("bsMsg"); if (!m) { EV.toast(t); return; } m.textContent = t; m.classList.toggle("bsBad", !!bad); }
   function wire(el) {
@@ -457,6 +618,7 @@
       if (t.closest("#bsAttack")) { start(false); return; }
       if (t.closest("#bsPractice")) { start(true); return; }
       if (t.closest("#bsResX")) { LAST = null; delete store().last; save(); if (PG) { PG.html = ""; paint(); } return; }
+      if (t.closest("#bsOverOk")) { var st = S.st; if (st && st.last) { store().seenOver = st.last.month; save(); } if (PG) { PG.html = ""; paint(); } try { window.scrollTo(0, 0); } catch (x) { } return; }
       if (t.closest("#bsAdd")) { addMisses(); return; }
       if ((b = t.closest("[data-bs-ask]"))) {
         var q = LAST && LAST.qs[+b.getAttribute("data-bs-ask")], m = document.getElementById("bsResMsg"); if (!q) return;
@@ -464,11 +626,10 @@
         EV.askKnovo("Explain this flashcard question in simple steps, say what a full answer needs, then ask me one quick question to check I understand.\n\nQuestion: " + q.q + "\nModel answer: " + q.a + (q.said ? "\nMy answer: " + q.said : ""));
       }
     });
-    root.addEventListener("change", function (e) { var s = e.target.closest("#bsRef"); if (s) { store().ref = s.value; save(); } });
   }
   function addMisses() {
     var r = LAST; if (!r || r.added) return;
-    var n = 0; r.qs.forEach(function (q) { if (q.m !== 0) return; n++; try { EV.attempt({ id: "boss:" + r.ref + ":" + q.i, ref: EV.BYREF[r.ref] ? r.ref : null, q: q.q, a: q.a, src: "Monthly boss" }, false); } catch (x) { if (window.console) console.error(x); } });
+    var n = 0; r.qs.forEach(function (q) { if (q.m !== 0) return; n++; try { EV.attempt({ id: "boss:" + q.ref + ":" + q.i, ref: EV.BYREF[q.ref] ? q.ref : null, q: q.q, a: q.a, src: "Monthly boss" }, false); } catch (x) { if (window.console) console.error(x); } });
     r.added = 1; store().last = r; save();
     var btn = document.getElementById("bsAdd"), msg = document.getElementById("bsResMsg"), x = document.getElementById("bsResX");
     if (btn) btn.outerHTML = '<span class="pill ok" id="bsAdded">\u2713 Added to your Mistakes</span>';
@@ -479,31 +640,23 @@
 
   /* ------------------------------------------------------------------ the fight (full screen) ------------------------------------------------------------------ */
   var F = null;
-  function pickQs(o, n) {
-    var cs = EV.cardsFor(o), p = null, seen = {};
-    if (EV.fresh && typeof EV.fresh.pick === "function") { try { p = EV.fresh.pick(o, n, { tiers: [1, 2, 3, 4] }); } catch (e) { p = null; if (window.console) console.error(e); } }
-    if (!Array.isArray(p) || p.length !== n || !p.every(function (i) { var good = i === Math.floor(i) && i >= 0 && i < cs.length && !seen[i]; seen[i] = 1; return good; })) {
-      var all = cs.map(function (c, i) { return i; }), j, t; for (j = all.length - 1; j > 0; j--) { var k = Math.floor(Math.random() * (j + 1)); t = all[j]; all[j] = all[k]; all[k] = t; } p = all.slice(0, n);
-    }
-    return p.map(function (i) { return { i: i, q: cs[i].q, a: cs[i].a, tp: cs[i].tp || "" }; });
-  }
   function start(practice) {
     if (F) return;
     if (!LV.hasSession()) { EV.go("signin"); return; }
     if (!EV.flashReady) { say("The questions are still loading. Try again in a moment."); return; }
-    var sel = document.getElementById("bsRef"), list = decks(), ref = sel && sel.value ? sel.value : myRef(list), o = EV.BYREF[ref], st = S.st, R = rules();
-    if (!o || list.indexOf(o) < 0) { say("Choose a subject first.", true); return; }
+    var st = S.st, R = rules();
     if (!practice) {
       if (!st) { say(S.setup ? "Attacks are almost ready. You can do a practice run for now." : "The boss has not answered yet. Please try again.", true); return; }
-      if (!(Number((st.me || {}).runs_left) > 0)) { say("You have used your " + R.runs_day + " attacks for today. Come back tomorrow.", true); return; }
+      if (needSquad(st)) { say("Only squads can damage the boss. Join or create a squad first.", true); return; }
+      if (!(Number((st.me || {}).runs_left) > 0)) { say("You have used your " + R.runs_day + " attacks for today.", true); return; }
     }
-    store().ref = ref; save();
-    var L = localMonth(), key = st ? st.boss.key : L.key, qs = pickQs(o, R.q_n);
-    if (qs.length !== R.q_n) { say("This subject does not have enough flashcards yet. Choose another one.", true); return; }
+    var g = pickGeneral(R.q_n);
+    if (!g) { say("There are not enough flashcards to fight with yet. Open a subject first.", true); return; }
+    var L = deviceMonth(), key = st ? st.boss.key : L.key;
     var hpMax = practice || !st ? PRACTICE_HP : Number(st.boss.hp_max) || 1, hpLeft = practice || !st ? PRACTICE_HP : Math.max(0, Number(st.boss.hp_left) || 0);
-    F = { practice: !!practice, o: o, ref: ref, key: key, month: st ? st.month : L.month, title: subjName(o), qs: qs, R: R, i: 0, k: 0, best: 0, total: 0, marks: [], ms: [], said: [], per: [], fast: [],
+    F = { practice: !!practice, ref: "general", key: key, month: st ? st.month : L.month, title: namesText(g.subs), own: g.own, qs: g.qs, R: R, i: 0, k: 0, best: 0, total: 0, marks: [], ms: [], said: [], per: [], seen: 0,
       phase: "", timers: [], hpMax: hpMax, hp0: hpLeft, floor: practice || !st || st.boss.defeated_at ? 0 : Math.min(hpLeft, Math.max(0, Number(st.boss.floor_left) || 0)), down: !practice && !!(st && st.boss.defeated_at),
-      look: practice || !st ? 1 : Number(st.boss.phase) || 1, still: still(), sent: false, startedAt: Date.now() };
+      look: practice || !st ? 1 : Number(st.boss.phase) || 1, still: still(), sent: false, sending: false, failed: false, left: false, ask: false, pend: null, runsLeft: st ? Number((st.me || {}).runs_left) || 0 : 0, startedAt: Date.now() };
     openStage();
   }
   function after(ms, fn) { var f = F, id = setTimeout(function () { if (F === f) fn(); }, ms); if (f) f.timers.push(id); return id; }
@@ -513,72 +666,102 @@
   function openStage() {
     css(); var f = F, B = bossOf(f.key);
     var root = document.createElement("div"); root.id = "bsRoot"; root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", (f.practice ? "Practice run against " : "Boss fight: ") + B.name); root.tabIndex = -1;
-    root.innerHTML = '<div class="bsTop"><div class="bsTopIn"><div class="bsHead"><b>' + esc(B.name) + "</b>" + (f.practice ? '<span class="pill teal">Practice</span>' : '<span class="pill gold" id="bsLook">Phase ' + f.look + "</span>") + '<button type="button" id="bsX">Leave</button></div>' +
+    root.style.setProperty("--bsC", B.c);
+    root.innerHTML = '<div class="bsTop" id="bsTop"><div class="bsTopIn"><div class="bsHead"><b>' + esc(B.name) + "</b>" + (f.practice ? '<span class="pill teal">Practice</span>' : '<span class="pill gold" id="bsLook">Phase ' + f.look + "</span>") + '<button type="button" id="bsX">Leave</button></div>' +
       '<div class="bsHpRow"><div id="bsHpBox">' + hpBar(pct(hpNow(), f.hpMax), f.down, f.practice ? "Practice shadow health" : "Boss health") + '</div><span id="bsHpTxt"></span></div></div></div>' +
-      '<div class="bsArena" id="bsArena"><canvas id="bsFArt" aria-hidden="true"></canvas><div class="bsVig" id="bsVig"></div><span class="bsChip bsL" id="bsCombo">Combo <b>\u00d71</b></span><span class="bsChip bsR" id="bsDmg">Damage <b>0</b></span></div>' +
+      '<div class="bsArena" id="bsArena"><canvas id="bsFArt" aria-hidden="true"></canvas><div class="bsVig" id="bsVig"></div><div class="bsGlow" id="bsGlow"></div><span class="bsChip bsL" id="bsCombo">Combo <b>\u00d71</b></span><span class="bsChip bsR" id="bsDmg">Damage <b>0</b></span></div>' +
       '<div class="bsMain" id="bsMain"></div><div class="bsFoot" id="bsFoot" hidden></div><p class="sr" id="bsLive" role="status" aria-live="polite"></p>';
     var old = document.getElementById("bsRoot"); if (old) old.remove();
     document.body.appendChild(root); document.body.classList.add("bsOpen"); f.root = root;
     try { root.focus({ preventScroll: true }); } catch (e) { }
-    f.art = art($("#bsFArt", root), f.key, { phase: f.look, dead: f.down, still: f.still, cap: 1.5 });      /* a little softer than the page picture: the fight has to stay smooth on a phone */
+    f.art = art($("#bsFArt", root), f.key, { phase: f.look, dead: f.down, still: f.still, cap: 1.5, intro: !f.down });      /* a little softer than the page picture: the fight has to stay smooth on a phone */
+    f.lookShown = f.look;
     root.addEventListener("click", function (e) {
+      if (e.target.closest("#bsStay")) { askClose(true); return; }
+      if (e.target.closest("#bsQuit")) { quit(); return; }
+      if (f.ask) return;
       if (e.target.closest("#bsGo")) { submit(false); return; }
       if (e.target.closest("#bsX")) { leave(); return; }
+      if (e.target.closest("#bsDone")) { done(); return; }
       if (e.target.closest("#bsRetrySend")) { send(); return; }
-      if (e.target.closest("#bsGiveUp")) { closeFight(); if (PG) { PG.html = ""; paint(); } return; }
+      if (e.target.closest("#bsGiveUp")) { closeFight(); if (PG) { PG.html = ""; paint(); } if (signedIn()) refresh(true); return; }
     });
     root.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && e.target.id === "bsA" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(false); return; }
-      if (e.key !== "Tab") return;        /* keep the keyboard inside the fight */
-      var c = [].slice.call(root.querySelectorAll("button,textarea")).filter(function (x) { return !x.disabled && x.offsetParent !== null; });
+      if (e.key === "Enter" && e.target.id === "bsA" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat && !f.ask) submit(false); return; }
+      if (e.key !== "Tab") return;        /* keep the keyboard inside the fight (inside the question about leaving while it is open) */
+      var c = [].slice.call((f.ask ? $("#bsAsk", root) : root).querySelectorAll("button,textarea")).filter(function (x) { return !x.disabled && x.offsetParent !== null; });
       if (!c.length) return; var a = c[0], z = c[c.length - 1];
-      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+      if (e.shiftKey && (document.activeElement === a || c.indexOf(document.activeElement) < 0)) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && (document.activeElement === z || c.indexOf(document.activeElement) < 0)) { e.preventDefault(); a.focus(); }
     });
+    /* Escape asks the same question as the Leave button (and closes that question again: the safe choice) */
+    f.onKey = function (e) { if (e.key !== "Escape" || F !== f) return; e.preventDefault(); e.stopPropagation(); leave(); };
+    document.addEventListener("keydown", f.onKey, true);
+    /* closing the tab in the middle of a real attack: the browser asks first, in its own words */
+    f.onUnload = function (e) { if (F === f && !f.practice && f.seen > 0 && !f.sent && !f.failed) { e.preventDefault(); e.returnValue = ""; return ""; } };
+    window.addEventListener("beforeunload", f.onUnload);
     /* a phone keyboard covers the bottom of the page: keep the whole fight inside the part that is still visible */
     var vv = window.visualViewport;
     f.fit = function () { var hgt = vv ? vv.height : window.innerHeight; if (vv) { root.style.height = vv.height + "px"; root.style.top = vv.offsetTop + "px"; } root.classList.toggle("bsTight", hgt < 560); };
     if (vv) { vv.addEventListener("resize", f.fit); vv.addEventListener("scroll", f.fit); } window.addEventListener("resize", f.fit); f.fit();
     hud();
-    /* get ready: 3, 2, 1 */
+    /* the entrance: the boss arrives, its name, then 3, 2, 1 */
     f.phase = "count"; f.goAt = Date.now() + 3200;
-    $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><h2>' + (f.practice ? "Practice run" : "Attack!") + "</h2><p>" + f.R.q_n + " questions from " + esc(f.title) + " \u00b7 " + f.R.q_secs + ' seconds each</p><div class="bsNumBig" id="bsNum" aria-hidden="true">3</div><p>' +
+    $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2><div class="bsNumBig" id="bsNum" aria-hidden="true">3</div><p>' + f.R.q_n + " general questions \u00b7 " + f.R.q_secs + " seconds each</p><p>" + (f.own ? "A mix from your subjects: " : "A mix of core subjects: ") + esc(f.title) + ".</p><p>" +
       (f.practice ? "This is a practice shadow. Nothing is recorded." : f.down ? "The boss is beaten. Your damage still counts on the tables." : "Right answers in a row hit harder. A miss lets the boss strike back.") + "</p></div></div>";
-    live((f.practice ? "Practice run. " : "Attack. ") + f.R.q_n + " questions, " + f.R.q_secs + " seconds each. Get ready.");
+    live((f.practice ? "Practice run. " : "Attack. ") + f.R.q_n + " general questions, " + f.R.q_secs + " seconds each. Get ready.");
     f.loop = setInterval(frame, 100); frame();
   }
-  function hud() {
+  function hud(hitNow) {
     var f = F; if (!f || !f.root) return; var left = hpNow(), p = pct(left, f.hpMax), look = lookNow();
-    var box = $("#bsHpBox", f.root), i = box && box.querySelector("i"), bar = box && box.firstChild;
-    if (i) i.style.width = p + "%"; if (bar) { bar.setAttribute("aria-valuenow", p); bar.setAttribute("aria-valuetext", p + " percent health left"); }
+    var box = $("#bsHpBox", f.root), bar = box && box.firstChild, i = bar && bar.querySelector("i"), tr = bar && bar.querySelector("s");
+    if (i) i.style.width = p + "%"; if (tr) tr.style.width = p + "%";
+    if (bar) { bar.className = hpClass(p, f.down); bar.setAttribute("aria-valuenow", p); bar.setAttribute("aria-valuetext", p + " percent health left"); }
+    if (box && hitNow && !f.still) { box.classList.remove("bsHit"); void box.offsetWidth; box.classList.add("bsHit"); }
     var tx = $("#bsHpTxt", f.root); if (tx) tx.textContent = f.down ? "Beaten" : num(left) + " / " + num(f.hpMax);
     var lk = $("#bsLook", f.root); if (lk) lk.textContent = f.down ? "Beaten" : "Phase " + look;
-    var cb = $("#bsCombo", f.root), mult = Math.min(f.R.combo_cap, 100 + f.R.combo_step * Math.max(f.k - 1, 0)) / 100;
-    if (cb) { cb.innerHTML = "Combo <b>\u00d7" + mult + "</b>"; cb.classList.toggle("bsHot", f.k >= 2); }
+    var cb = $("#bsCombo", f.root), mult = multOf(f.k, f.R);
+    if (cb) { var was = cb.getAttribute("data-m"); cb.innerHTML = (f.k >= 2 ? "\uD83D\uDD25 " : "") + "Combo <b>\u00d7" + mult + "</b>"; cb.setAttribute("data-m", mult); cb.classList.toggle("bsHot", f.k >= 2); if (was && was !== String(mult) && mult > 1 && !f.still) { cb.classList.remove("bsPop"); void cb.offsetWidth; cb.classList.add("bsPop"); } }
     var dm = $("#bsDmg", f.root); if (dm) dm.innerHTML = "Damage <b>" + num(f.total) + "</b>";
-    if (f.art && look !== f.lookShown) { f.lookShown = look; f.art.set({ phase: look }); }
+    /* the boss gets angrier: a new look, a wave of light, and a banner across the arena */
+    if (f.art && look !== f.lookShown) {
+      var up = look > f.lookShown; f.lookShown = look; f.art.set({ phase: look });
+      if (up && !f.down) { f.art.surge(); cry(PHASE[look].toUpperCase() + "!", "Phase " + look + " of 3"); return "The boss is now " + PHASE[look].toLowerCase() + "."; }
+    }
+    return "";
+  }
+  function cry(big, small) {
+    var f = F, ar = f && f.root && $("#bsArena", f.root); if (!ar) return;
+    [].forEach.call(ar.querySelectorAll(".bsCry"), function (x) { x.remove(); });
+    var d = document.createElement("div"); d.className = "bsCry"; d.id = "bsCry"; d.setAttribute("aria-hidden", "true"); d.innerHTML = "<b>" + esc(big) + "</b><span>" + esc(small) + "</span>"; ar.appendChild(d);
+    after(f.still ? 1200 : 1750, function () { if (d.parentNode) d.remove(); });
   }
   function frame() {
     var f = F; if (!f || !f.root) return;
     if (!f.root.isConnected) { closeFight(); return; }
+    if (f.ask) askTick();
     if (f.phase === "count") {
       var left = f.goAt - Date.now(), n = document.getElementById("bsNum"), txt = left > 0 ? String(Math.min(3, Math.ceil(left / 1000))) : "";
-      if (left <= 0) { showQ(); return; }
-      if (n && n.textContent !== txt) n.textContent = txt;
+      if (left <= 0) { if (f.ask) { f.pend = showQ; return; } showQ(); return; }          /* the first question waits behind the question about leaving */
+      if (n && n.textContent !== txt) { n.textContent = txt; if (!f.still) { n.classList.remove("bsTick"); void n.offsetWidth; n.classList.add("bsTick"); } }
       return;
     }
     if (f.phase !== "q") return;
     var ql = f.deadline - Date.now(), secs = Math.max(0, Math.ceil(ql / 1000)), se = document.getElementById("bsSecs"), tb = document.getElementById("bsTime");
-    if (se && se.textContent !== secs + " s") { se.textContent = secs + " s"; se.classList.toggle("bsLow", secs <= 5); if (secs === 10 || secs === 5) live(secs + " seconds left."); }
-    if (tb) { tb.classList.toggle("bsLow", secs <= 5); tb.firstChild.style.width = Math.max(0, Math.min(100, ql / (f.R.q_secs * 10))) + "%"; }
+    if (se && se.textContent !== secs + " s") { se.textContent = secs + " s"; se.classList.toggle("bsLow", secs <= 5); if ((secs === 10 || secs === 5) && !f.ask) live(secs + " seconds left."); }
+    if (tb) { tb.classList.toggle("bsLow", secs <= 5); tb.classList.toggle("bsMid", secs > 5 && secs <= 10); tb.firstChild.style.width = Math.max(0, Math.min(100, ql / (f.R.q_secs * 10))) + "%"; }
     if (ql <= 0) submit(true);
+  }
+  function pipsHTML() {
+    var f = F, h = "", i; for (i = 0; i < f.qs.length; i++) h += '<i class="' + (i < f.marks.length ? (f.marks[i] >= 1 && f.ms[i] >= f.R.q_floor_ms ? "bsPg" : f.marks[i] > 0 && f.ms[i] >= f.R.q_floor_ms ? "bsPp" : "bsPm") : i === f.i ? "bsPc" : "") + '"></i>';
+    return h;
   }
   function showQ() {
     var f = F, q = f.qs[f.i], n = f.qs.length, root = f.root;
-    f.phase = "q"; f.shownAt = Date.now(); f.deadline = f.shownAt + f.R.q_secs * 1000;
+    f.phase = "q"; f.shownAt = Date.now(); f.deadline = f.shownAt + f.R.q_secs * 1000; f.seen = f.i + 1; shown(q);
     var last = f.last;
     $("#bsMain", root).innerHTML = '<div class="bsIn"><p class="bsLast ' + (last ? (last.m >= 1 ? "bsG" : last.m > 0 ? "bsP" : "bsM") : "") + '" id="bsLast">' + (last ? esc(last.text) : "") + "</p>" +
-      '<div class="bsHud"><span>Question <b>' + (f.i + 1) + "</b> of " + n + '</span><span class="bsSecs" id="bsSecs">' + f.R.q_secs + ' s</span></div><div class="bsTime" id="bsTime"><i></i></div>' +
-      '<div class="bsQCard"><p class="bsTp">' + esc(q.tp || f.title) + '</p><p class="bsQ" id="bsQ">' + esc(q.q) + "</p></div></div>";
+      '<div class="bsHud"><span>Question <b>' + (f.i + 1) + "</b> of " + n + '</span><span class="bsPips" id="bsPips" aria-hidden="true">' + pipsHTML() + '</span><span class="bsSecs" id="bsSecs">' + f.R.q_secs + ' s</span></div><div class="bsTime" id="bsTime"><i></i></div>' +
+      '<div class="bsQCard"><p class="bsTp">' + esc(q.sub + (q.tp ? " \u00b7 " + q.tp : "")) + '</p><p class="bsQ" id="bsQ">' + esc(q.q) + "</p></div></div>";
     var foot = $("#bsFoot", root);
     if (foot.hidden || !$("#bsA", root)) {
       foot.hidden = false;
@@ -587,15 +770,18 @@
     var a = $("#bsA", root); a.value = ""; a.readOnly = false; $("#bsGo", root).disabled = false;
     $("#bsMain", root).scrollTop = 0;
     try { a.focus({ preventScroll: true }); } catch (e) { a.focus(); }
-    live((last ? last.text + " " : "") + "Question " + (f.i + 1) + " of " + n + ". " + q.q);
+    live((last ? last.text + " " : "") + "Question " + (f.i + 1) + " of " + n + ". " + q.sub + ". " + q.q);
     if (f.fit) f.fit(); frame();
   }
   function floater(cls, big, small) {
     var f = F, ar = f && f.root && $("#bsArena", f.root); if (!ar) return;
     [].forEach.call(ar.querySelectorAll(".bsFloat"), function (x) { x.remove(); });
-    var d = document.createElement("div"); d.className = "bsFloat" + (cls ? " " + cls : ""); d.setAttribute("aria-hidden", "true"); d.innerHTML = esc(big) + (small ? "<small>" + esc(small) + "</small>" : ""); ar.appendChild(d);
+    var d = document.createElement("div"); d.className = "bsFloat" + (cls ? " " + cls : ""); d.setAttribute("aria-hidden", "true"); d.innerHTML = esc(big) + (small ? "<small>" + esc(small) + "</small>" : "");
+    if (!f.still) { d.style.left = (50 + Math.round((Math.random() - 0.5) * 24)) + "%"; d.style.setProperty("--bsTilt", Math.round((Math.random() - 0.5) * 12) + "deg"); }
+    ar.appendChild(d);
     after(f.still ? FB_STILL : 1100, function () { if (d.parentNode) d.remove(); });
   }
+  function pulse(id) { var f = F, e = f && f.root && $(id, f.root); if (e) { e.classList.remove("on"); void e.offsetWidth; e.classList.add("on"); } }
   function submit(auto) {
     var f = F; if (!f || f.phase !== "q" || f.i >= f.qs.length) return;
     var took = Date.now() - f.shownAt;
@@ -608,56 +794,144 @@
     if (m >= 1) text = "Question " + f.i + ": right. " + num(pts) + " damage" + (f.k >= 2 ? ", combo " + f.k + " in a row" : "") + ".";
     else if (m > 0) text = "Question " + f.i + ": half right. " + num(pts) + " damage. Your combo is safe.";
     else text = (auto ? "Time ran out. " : "") + "Question " + f.i + ": missed. The boss strikes back" + (had >= 2 ? " and your combo is lost." : ".");
-    f.last = { m: m, text: text };
+    f.last = { m: m, text: text, auto: !!auto };
     f.phase = "fb"; if (a) a.value = "";
     var go = document.getElementById("bsGo"); if (go) go.disabled = true;
     var lastEl = document.getElementById("bsLast"); if (lastEl) { lastEl.textContent = text; lastEl.className = "bsLast " + (m >= 1 ? "bsG" : m > 0 ? "bsP" : "bsM"); }
-    if (pts > 0) { f.art.hit(m >= 1 ? 1 : 0.6); floater(m >= 1 ? "" : "bsHalf", "\u2212" + num(pts), m >= 1 ? (f.k >= 2 ? "Combo \u00d7" + (s.mult / 100) : "Hit!") : "Half right"); }
-    else { f.art.attack(); floater("bsMiss", had >= 2 ? "Combo lost" : "Miss", "The boss strikes back"); var vg = $("#bsVig", f.root); if (vg) { vg.classList.remove("on"); void vg.offsetWidth; vg.classList.add("on"); } if (!f.still) { f.root.classList.remove("bsShake"); void f.root.offsetWidth; f.root.classList.add("bsShake"); } }
-    hud(); live(text);
-    if (!wasDown && hpNow() <= 0 && f.practice && !f.fell) { f.fell = true; f.art.defeat(); }
-    after(f.still ? FB_STILL : FB_MS, function () { if (f.i >= f.qs.length) finish(); else showQ(); });
+    var pp = document.getElementById("bsPips"); if (pp) pp.innerHTML = pipsHTML();
+    if (pts > 0) {
+      f.art.hit(m >= 1 ? Math.min(1, 0.72 + f.k * 0.07) : 0.5, null, null, f.k);
+      floater(m >= 1 ? (f.k >= 3 ? "bsCrit" : "") : "bsHalf", "\u2212" + num(pts), m >= 1 ? (f.k >= 2 ? "Combo \u00d7" + (s.mult / 100) : "Hit!") : "Half right");
+      if (!f.still) pulse("#bsGlow");
+    } else {
+      f.art.attack(); floater("bsMiss", had >= 2 ? "Combo lost" : "Miss", "The boss strikes back"); pulse("#bsVig");
+      if (!f.still) { f.root.classList.remove("bsShake"); void f.root.offsetWidth; f.root.classList.add("bsShake"); }
+    }
+    var more = hud(pts > 0); live(text + (more ? " " + more : ""));
+    if (!wasDown && hpNow() <= 0 && f.practice && !f.fell) { f.fell = true; f.art.defeat(); f.art.party(true); }
+    if (f.ask) askPaint();
+    after(f.still ? FB_STILL : FB_MS, step);
   }
-  function record() {
-    var f = F, c = calc(f.marks, f.ms, f.R);
-    return { practice: f.practice, key: f.key, month: f.month, ref: f.ref, title: f.title, damage: c.damage, combo: c.combo, at: Date.now(), added: 0,
-      qs: f.qs.map(function (q, i) { var done = i < f.said.length; return { i: q.i, q: q.q, a: q.a, said: done ? f.said[i] : "", m: done ? (f.ms[i] < f.R.q_floor_ms ? 0 : f.marks[i]) : 0, pts: c.per[i] || 0, fast: done && f.ms[i] < f.R.q_floor_ms && f.marks[i] > 0 ? 1 : 0 }; }) };
+  /* after an answer: the next question, or the end. While the question about leaving is open the next question waits (it is not shown). */
+  function step() {
+    var f = F; if (!f) return;
+    if (f.i >= f.qs.length) { if (f.ask) askClose(false); finish(); return; }
+    if (f.ask) { f.pend = step; askPaint(); return; }
+    showQ();
+  }
+
+  /* ---- "Leave the fight?": the same screen for the Leave button, the Escape key and the Back button ---- */
+  function leave() {
+    var f = F; if (!f) return;
+    if (f.ask) { askClose(true); return; }                              /* pressed again: stay (the safe choice) */
+    if (f.phase === "end") { done(); return; }                          /* the run is over and counted: nothing to ask */
+    if (f.phase === "send") return;                                     /* being sent: a moment */
+    if (f.phase === "fail") { var b = $("#bsRetrySend", f.root) || $("#bsGiveUp", f.root); if (b) try { b.focus(); } catch (e) { } return; }
+    askOpen();
+  }
+  function askBody() {
+    var f = F, R = f.R, n = f.qs.length, did = f.said.length, rest = n - did, h, clock = "";
+    if (f.phase === "q") clock = '<p class="bsAskClock"><span aria-hidden="true">\u23F1 </span>The clock does not stop: <b id="bsAskSecs">' + Math.max(0, Math.ceil((f.deadline - Date.now()) / 1000)) + " s</b> left for this question.</p>";
+    else if (f.seen > 0) clock = '<p class="bsAskClock" id="bsAskWait">' + (f.last && f.last.auto ? "Time ran out on question " + f.i + " while you were deciding, so it was marked as missed. " : "") + "The next question waits until you choose.</p>";
+    if (f.practice) return "<p>This is a practice run. Nothing is recorded, so <b>leaving costs nothing</b>.</p>" + clock;
+    if (!f.seen) return "<p>The attack has not started yet, so <b>leaving now costs nothing</b>. You keep all " + f.runsLeft + " of today\u2019s attacks.</p>";
+    h = '<p><b>If you leave now:</b></p><ul class="bsAskL"><li>This attack ends and <b>uses 1 of today\u2019s ' + R.runs_day + " attacks</b>. You will have " + Math.max(0, f.runsLeft - 1) + " left today.</li>" +
+      (f.total > 0 ? "<li>The <b>" + num(f.total) + " damage</b> you have done so far still counts for you and your squad.</li>" : "<li>You have done no damage yet, so this attack will count as <b>0 damage</b>.</li>") +
+      "<li>The " + (rest === 1 ? "1 question you have not answered counts" : rest + " questions you have not answered count") + " as missed.</li></ul>";
+    return h + clock;
+  }
+  function askOpen() {
+    var f = F; if (!f || f.ask || !f.root) return;
+    f.ask = true; f.root.classList.add("bsAsking");
+    var d = document.createElement("div"); d.id = "bsAsk"; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "bsAskT"); d.setAttribute("aria-describedby", "bsAskB");
+    d.innerHTML = '<div class="bsAskIn"><h2 id="bsAskT">Leave the fight?</h2><div id="bsAskB" style="display:grid;gap:10px">' + askBody() + '</div><div class="bsAskBtns"><button class="btn gold" type="button" id="bsStay">Keep fighting</button><button class="btn ghost" type="button" id="bsQuit">Leave the fight</button></div></div>';
+    f.root.appendChild(d);
+    ["#bsTop", "#bsArena", "#bsMain", "#bsFoot"].forEach(function (s) { var e = $(s, f.root); if (e) { e.setAttribute("inert", ""); e.setAttribute("aria-hidden", "true"); } });
+    try { $("#bsStay", d).focus({ preventScroll: true }); } catch (e) { }
+    live("Leave the fight? " + $("#bsAskB", d).textContent.replace(/\s+/g, " ").trim());
+  }
+  function askPaint() { var f = F, b = f && f.root && $("#bsAskB", f.root); if (b) b.innerHTML = askBody(); }
+  function askTick() { var f = F, e = f && f.root && $("#bsAskSecs", f.root); if (e && f.phase === "q") { var t = Math.max(0, Math.ceil((f.deadline - Date.now()) / 1000)) + " s"; if (e.textContent !== t) e.textContent = t; } }
+  function askClose(resume) {
+    var f = F; if (!f || !f.ask) return;
+    f.ask = false; f.root.classList.remove("bsAsking"); var d = $("#bsAsk", f.root); if (d) d.remove();
+    ["#bsTop", "#bsArena", "#bsMain", "#bsFoot"].forEach(function (s) { var e = $(s, f.root); if (e) { e.removeAttribute("inert"); e.removeAttribute("aria-hidden"); } });
+    var fn = f.pend; f.pend = null;
+    if (!resume) return;
+    if (fn) { fn(); return; }
+    var a = f.phase === "q" ? $("#bsA", f.root) : null;
+    try { (a || f.root).focus({ preventScroll: true }); } catch (e) { }
+    live("You are still in the fight.");
+  }
+  function quit() {
+    var f = F; if (!f) return;
+    askClose(false);
+    f.timers.forEach(function (id) { clearTimeout(id); }); f.timers = [];
+    if (!f.seen) { closeFight(); if (PG) { PG.html = ""; paint(); } return; }          /* still in the 3, 2, 1: nothing has happened yet */
+    f.left = f.i < f.qs.length; finish();          /* (all answered already: the run is simply complete) */
+  }
+
+  /* ---- the end of a run ---- */
+  /* what is kept of a run: only the questions that appeared on screen (answered, timed out, or on screen when the student left) */
+  function record(f) {
+    var c = calc(f.marks, f.ms, f.R), did = f.said.length, reached = Math.min(f.qs.length, Math.max(did, f.seen));
+    return { v: 2, practice: f.practice, key: f.key, month: f.month, ref: "general", title: f.title, damage: c.damage, combo: c.combo, at: Date.now(), added: 0, left: f.left ? 1 : 0, of: f.qs.length,
+      qs: f.qs.slice(0, reached).map(function (q, i) { var ans = i < did; return { ref: q.ref, i: q.i, sub: q.sub, q: q.q, a: q.a, said: ans ? f.said[i] : "", m: ans ? (f.ms[i] < f.R.q_floor_ms ? 0 : f.marks[i]) : 0, pts: ans ? c.per[i] || 0 : 0, fast: ans && f.ms[i] < f.R.q_floor_ms && f.marks[i] > 0 ? 1 : 0, un: ans ? 0 : 1 }; }) };
+  }
+  function pad(f) { while (f.marks.length < f.R.q_n) { f.marks.push(0); f.ms.push(0); } }          /* questions that were not reached count as missed */
+  function endHTML(r, kind, f) {
+    var B = bossOf(f.key), n = r.qs.length, rights = r.qs.filter(function (q) { return q.m >= 1; }).length, title, line, ic;
+    if (kind === "kill") { ic = "\uD83C\uDFC6"; title = "The final blow!"; line = "damage. " + esc(B.short) + " is beaten!"; }
+    else if (kind === "practice") { ic = "\uD83C\uDFAF"; title = hpNow() <= 0 ? "The practice shadow is down!" : f.left ? "Practice run ended" : "Practice run finished"; line = "damage. Nothing was recorded."; }
+    else if (kind === "left") { ic = "\uD83D\uDEAA"; title = "You left the fight"; line = "damage. Your attack was counted and it used one of today\u2019s attacks."; }
+    else { ic = "\u2694\uFE0F"; title = "Attack finished"; line = "damage."; }
+    return '<div class="bsIn"><div class="bsEnd' + (kind === "kill" ? " bsWin" : "") + '" id="bsEnd"><span class="bsIc" aria-hidden="true">' + ic + "</span><h2>" + title + '</h2><div class="bsBig" id="bsEndDmg">' + num(r.damage) + "</div><p>" + line + "</p>" +
+      '<div class="bsStats"><span class="pill">' + rights + " of " + n + ' right</span><span class="pill">Best combo \u00d7' + multOf(r.combo, f.R) + "</span>" + (kind === "practice" ? "" : '<span class="pill">' + plural(Math.max(0, f.runsLeft - 1), "attack", "attacks") + " left today</span>") + "</div>" +
+      '<button class="btn gold" type="button" id="bsDone">' + (kind === "kill" ? "See the boss fall" : "Continue") + "</button></div></div>";
+  }
+  function endShow(r, kind) {
+    var f = F; f.phase = "end";
+    $("#bsMain", f.root).innerHTML = endHTML(r, kind, f);
+    live($("#bsEnd", f.root).textContent.replace(/\s+/g, " ").replace(/Continue$|See the boss fall$/, "").trim());
+    var b = $("#bsDone", f.root); if (b) try { b.focus({ preventScroll: true }); } catch (e) { }
+    after(kind === "kill" ? WIN_MS : f.still ? END_STILL : END_MS, done);
   }
   function finish() {
     var f = F; if (!f) return;
     f.phase = "send";
     var foot = $("#bsFoot", f.root); if (foot) { foot.hidden = true; foot.innerHTML = ""; }
-    while (f.marks.length < f.R.q_n) { f.marks.push(0); f.ms.push(0); }           /* questions that were not reached count as missed */
-    if (f.practice) {
-      var r = record(); LAST = r; store().last = r; save();
-      $("#bsMain", f.root).innerHTML = '<div class="bsIn"><div class="bsEnd"><h2>' + (hpNow() <= 0 ? "The practice shadow is down!" : "Practice run finished") + '</h2><div class="bsBig">' + num(r.damage) + "</div><p>damage. Nothing was recorded.</p></div></div>";
-      live("Practice run finished. " + num(r.damage) + " damage. Nothing was recorded.");
-      after(f.still ? 900 : 1700, done); return;
-    }
+    f.rec = record(f); pad(f);
+    if (f.practice) { LAST = f.rec; store().last = f.rec; save(); endShow(f.rec, "practice"); return; }
     send();
   }
-  function send() {
-    var f = F; if (!f || f.sending) return; f.sending = true;
-    $("#bsMain", f.root).innerHTML = '<div class="bsIn"><div class="bsEnd"><h2>The dust settles\u2026</h2><p role="status">Counting your damage.</p></div></div>';
-    live("Counting your damage.");
-    rpc("eduverse_boss_hit", { p_ref: f.ref, p_marks: f.marks.slice(0, f.R.q_n), p_ms: f.ms.slice(0, f.R.q_n) }).then(function (res) {
-      if (F !== f) return; f.sending = false; f.sent = true;
-      var r = record();
+  /* sends one run once. It works with or without the fight on screen, so a student who walks away still has the run counted. */
+  function post(f) {
+    f.sending = true;
+    return rpc("eduverse_boss_hit", { p_ref: "general", p_marks: f.marks.slice(0, f.R.q_n), p_ms: f.ms.slice(0, f.R.q_n) }).then(function (res) {
+      f.sending = false; f.sent = true;
+      var r = f.rec; delete r.wait;
       if (res && typeof res === "object") {
         if (Number(res.damage) >= 0) r.damage = Number(res.damage); if (Number(res.combo) >= 0) r.combo = Number(res.combo);
-        if (Array.isArray(res.per) && res.per.length === r.qs.length) r.qs.forEach(function (q, i) { q.pts = Number(res.per[i]) || 0; });
+        if (Array.isArray(res.per)) r.qs.forEach(function (q, i) { if (!q.un) q.pts = Number(res.per[i]) || 0; });
         r.killing = !!res.killing; r.shield = !!res.shield; r.applied = Number(res.applied) || 0; r.down = f.down;
         if (res.state) take(res.state);
       }
       LAST = r; store().last = r; if (r.killing) store().seenDef = "";      /* the student who beat it sees it fall */
       save(); S.topAt = 0;
       if (changed()) { fire("ev-boss"); fire("ev-ranks"); }
-      $("#bsMain", f.root).innerHTML = '<div class="bsIn"><div class="bsEnd"><h2>' + (r.killing ? "The final blow!" : "Attack finished") + '</h2><div class="bsBig">' + num(r.damage) + "</div><p>damage" + (r.killing ? ". " + esc(bossOf(f.key).short) + " is beaten!" : ".") + "</p></div></div>";
-      live((r.killing ? "The final blow! " : "Attack finished. ") + num(r.damage) + " damage.");
-      if (r.killing) { f.down = true; hud(); if (f.art) f.art.defeat(); }
-      after(f.still ? 900 : (r.killing ? 2800 : 1500), done);
+      return r;
+    }, function (e) { f.sending = false; throw e; });
+  }
+  function send() {
+    var f = F; if (!f || f.sending) return; f.phase = "send"; f.failed = false;
+    $("#bsMain", f.root).innerHTML = '<div class="bsIn"><div class="bsEnd"><h2>The dust settles\u2026</h2><p role="status">Counting your damage.</p></div></div>';
+    live("Counting your damage.");
+    post(f).then(function (r) {
+      if (F !== f) return;
+      if (r.killing) { f.down = true; hud(); if (f.art) { f.art.defeat(); f.art.party(true); } }
+      endShow(r, r.killing ? "kill" : f.left ? "left" : "hit");
     }, function (e) {
-      if (F !== f) return; f.sending = false;
+      if (F !== f) return; f.phase = "fail"; f.failed = true;
       var gone = e.setup, msg = gone ? "Attacks are almost ready: the last step of setting up the boss is not finished yet. This run could not be counted." : (e.message || "Could not send your attack.");
       $("#bsMain", f.root).innerHTML = '<div class="bsIn"><div class="bsEnd"><h2>Your attack was not counted yet</h2><p id="bsFail" role="alert">' + esc(msg) + '</p><div class="bsRow2">' + (gone ? "" : '<button class="btn gold" type="button" id="bsRetrySend">Try again</button>') + '<button class="btn ghost" type="button" id="bsGiveUp">' + (gone ? "Back to the boss" : "Leave without counting it") + "</button></div></div></div>";
       live(msg); var b = $("#bsRetrySend", f.root) || $("#bsGiveUp", f.root); if (b) try { b.focus(); } catch (x) { }
@@ -673,44 +947,50 @@
     var f = F; if (!f) return; F = null;
     clearInterval(f.loop); f.timers.forEach(function (id) { clearTimeout(id); });
     if (f.art) f.art.stop();
+    if (f.onKey) document.removeEventListener("keydown", f.onKey, true);
+    if (f.onUnload) window.removeEventListener("beforeunload", f.onUnload);
     var vv = window.visualViewport; if (vv && f.fit) { vv.removeEventListener("resize", f.fit); vv.removeEventListener("scroll", f.fit); } if (f.fit) window.removeEventListener("resize", f.fit);
     if (f.root && f.root.parentNode) f.root.parentNode.removeChild(f.root);
     document.body.classList.remove("bsOpen");
   }
-  function leave() {
+  /* the student went to another page in the middle of a fight. That is leaving too: a real attack whose first question
+     had appeared is sent with what was answered (it uses one of the day's attacks); anything else simply closes. */
+  function leavePage() {
     var f = F; if (!f) return;
-    if (f.phase === "send") { if (f.sending) return; closeFight(); if (PG) { PG.html = ""; paint(); } return; }
-    if (f.practice || f.i === 0) { if (f.i > 0 && !window.confirm("Leave the practice run?")) return; closeFight(); return; }
-    if (!window.confirm("Leave the fight? The " + num(f.total) + " damage you have done so far will still count, and this uses one of today\u2019s attacks.")) return;
-    f.timers.forEach(function (id) { clearTimeout(id); }); f.timers = [];
-    finish();
+    if (f.practice || !f.seen || f.sent || f.failed || f.phase === "end") { closeFight(); return; }
+    if (!f.sending) {
+      f.left = true; f.rec = record(f); pad(f); f.rec.wait = 1; LAST = f.rec; store().last = f.rec; save();
+      post(f).then(function (r) { try { EV.toast("You left the fight. Your attack was counted: " + num(r.damage) + " damage."); } catch (e) { } if (PG) { PG.html = ""; paint(); } },
+        function () { var r = f.rec; delete r.wait; r.lost = 1; if (LAST === r) { store().last = r; save(); } try { EV.toast("You left the fight. Your attack could not be sent, so it was not counted."); } catch (e) { } if (PG) { PG.html = ""; paint(); } });
+    }
+    closeFight();
   }
 
   /* ------------------------------------------------------------------ the compact card for the Arena page ------------------------------------------------------------------ */
   function cardHTML() {
     css();
-    var st = signedIn() ? S.st : null, L = localMonth(), key = st ? st.boss.key : L.key, B = bossOf(key), down = !!(st && st.boss.defeated_at), phase = st ? Number(st.boss.phase) || 1 : 1;
-    var hp = st ? pct(st.boss.hp_left, st.boss.hp_max) : 100, left = st ? Number((st.me || {}).runs_left) || 0 : 0;
+    var st = signedIn() ? S.st : null, L = deviceMonth(), key = st ? st.boss.key : L.key, B = bossOf(key), down = !!(st && st.boss.defeated_at), phase = st ? Number(st.boss.phase) || 1 : 1;
+    var hp = st ? pct(st.boss.hp_left, st.boss.hp_max) : 100, left = st ? Number((st.me || {}).runs_left) || 0 : 0, need = needSquad(st);
     if (signedIn() && !st && !S.loading) refresh(false);
     minisSoon();
     return '<div class="card bsMiniCard" id="bsArenaCard"><canvas data-bs-art="' + key + '" data-bs-phase="' + phase + '" data-bs-dead="' + (down ? 1 : 0) + '" width="112" height="112" aria-hidden="true"></canvas><div class="bsMiniT">' +
       '<span class="eyebrow"><b>Monthly boss</b> \u00b7 ' + esc(monthName(st ? st.month : L.month)) + "</span><h3>" + esc(B.name) + "</h3>" +
-      (st ? hpBar(hp, down) + '<p class="small muted">' + (down ? "Beaten! Attacks still count on the tables" : hp + "% health left") + " \u00b7 " + esc(leftText(st.ends_in_secs)) + " \u00b7 your damage: <b style=\"color:var(--ivory)\">" + num((st.me || {}).damage) + "</b></p>"
+      (st ? hpBar(hp, down) + '<p class="small muted">' + (down ? "Beaten! Attacks still count on the tables" : hp + "% health left") + " \u00b7 " + esc(leftText(secsNow(st.ends_in_secs))) + " \u00b7 your damage: <b style=\"color:var(--ivory)\">" + num((st.me || {}).damage) + "</b>" + (need ? " \u00b7 only squads can attack" : "") + "</p>"
           : '<p class="small muted">' + (S.setup ? "Attacks are almost ready. You can meet the boss and try a practice run." : !signedIn() ? "Everyone on EduVerse fights the same boss each month." : S.err ? esc(S.err) : "Checking on the boss\u2026") + " \u00b7 " + esc(leftText(L.ends)) + "</p>") +
-      '<div class="bsRow2"><a class="btn gold sm" href="#boss">' + (st && left ? "\u2694\uFE0F Attack \u00b7 " + left + " left today" : st ? "See the boss" : S.setup ? "Meet the boss" : "\u2694\uFE0F Open the boss") + "</a></div></div></div>";
+      '<div class="bsRow2"><a class="btn gold sm" href="#boss">' + (need ? "\uD83D\uDC65 Join a squad to attack" : st && left ? "\u2694\uFE0F Attack \u00b7 " + left + " left today" : st ? "See the boss" : S.setup ? "Meet the boss" : "\u2694\uFE0F Open the boss") + "</a></div></div></div>";
   }
 
   /* ------------------------------------------------------------------ the two Ranks tabs ------------------------------------------------------------------ */
   function ranksHTML(kind) {
     css();
-    var st = signedIn() ? S.st : null, T = S.top && st && S.top.month === st.month ? S.top : null, L = localMonth(), key = st ? st.boss.key : L.key, B = bossOf(key);
+    var st = signedIn() ? S.st : null, T = S.top && st && S.top.month === st.month ? S.top : null, L = deviceMonth(), key = st ? st.boss.key : L.key, B = bossOf(key);
     var head = '<div class="bsRk" data-bs-rk="' + kind + '"><div class="bsRkHead"><div><span class="eyebrow"><b>Monthly boss</b> \u00b7 ' + esc(monthName(st ? st.month : L.month)) + "</span><h3>" + esc(B.name) + (kind === "players" ? ": top players" : ": top squads") + '</h3></div><a class="btn gold sm" href="#boss">\u2694\uFE0F Open the boss</a></div>';
     if (!signedIn()) return head + '<p class="bsEmpty">Sign in to see who is doing the most damage this month.</p></div>';
     if (!st) return head + '<p class="bsEmpty">' + (S.setup ? "The boss tables are almost ready. The last step of setting up the boss has not been finished yet." : S.err ? esc(S.err) : "Loading the boss tables\u2026") + "</p></div>";
     var list = kind === "players" ? (T ? T.top_players : st.top_players) : (T ? T.top_squads : st.top_squads), body;
     if (kind === "players") {
-      var me = st.me || {}, shown = (list || []).some(function (p) { return p.is_me; });
-      body = (me.rank && !shown ? playerLines([{ pos: me.rank, name: me.name || "You", handle: "", damage: me.damage, is_me: true }]) : "") + (playerLines(list) || '<p class="bsEmpty">Nobody has attacked yet this month. Be the first.</p>') +
+      var me = st.me || {}, shownMe = (list || []).some(function (p) { return p.is_me; });
+      body = (me.rank && !shownMe ? playerLines([{ pos: me.rank, name: me.name || "You", handle: "", damage: me.damage, is_me: true }]) : "") + (playerLines(list) || '<p class="bsEmpty">Nobody has attacked yet this month. Be the first.</p>') +
         '<p class="small muted" style="margin:0">' + num(st.players) + " student" + (Number(st.players) === 1 ? "" : "s") + " in the fight. First names only. The table starts again with a new boss each month.</p>";
     } else {
       var sq = st.squad, shownS = (list || []).some(function (q) { return q.is_mine; });
@@ -754,16 +1034,18 @@
   if (EV.backnav) {
     EV.backnav.parent("boss", function () { return V.arena ? { to: "#arena", label: "Arena" } : { to: "#dashboard", label: "Dashboard" }; });
     EV.backnav.title("boss", function () { return "Monthly boss"; });
-    /* the phone's Back button asks before leaving a running fight */
+    /* the phone's Back button asks before leaving a running fight (the same screen as the Leave button) */
     EV.backnav.overlay({ id: "boss", isOpen: function () { return !!document.getElementById("bsRoot"); }, close: leave });
   }
-  window.addEventListener("hashchange", function () { if (F && (location.hash || "") !== "#boss") closeFight(); });
+  window.addEventListener("hashchange", function () { if (F && (location.hash || "") !== "#boss") leavePage(); });
 
   EV.boss = {
     open: function () { EV.go("boss"); }, cardHTML: cardHTML, state: function () { return S.st; }, refresh: refresh, busy: function () { return !!F; },
     KEYS: KEYS.slice(), info: function (key) { var b = BOSS[key]; return b ? { key: key, name: b.name, short: b.short, theme: b.theme, story: b.story } : null; },
     calc: function (marks, ms) { return calc(marks, ms, rules()); },
+    /* which subjects an attack would use now: { own: true|false, refs: [...] } */
+    mix: function () { var m = mixNow(); return { own: m.own, refs: m.list.map(function (o) { return o.ref; }) }; },
     /* for the tests: what is still running */
-    _live: function () { return { fight: !!F, page: !!PG, poll: !!(PG && PG.poll), arts: ARTS.length, loops: window.EVBossArt ? window.EVBossArt.live() : 0, look: F ? F.lookShown || F.look : 0, fell: !!(F && F.fell), phase: F ? F.phase : "", i: F ? F.i : -1 }; }
+    _live: function () { return { fight: !!F, page: !!PG, poll: !!(PG && PG.poll), arts: ARTS.length, loops: window.EVBossArt ? window.EVBossArt.live() : 0, look: F ? F.lookShown || F.look : 0, fell: !!(F && F.fell), phase: F ? F.phase : "", i: F ? F.i : -1, seen: F ? F.seen : -1, ask: !!(F && F.ask), wait: !!(F && F.pend) }; }
   };
 })();
