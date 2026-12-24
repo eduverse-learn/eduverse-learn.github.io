@@ -601,6 +601,7 @@
     /* A computer that draws WebGL without a graphics card (a software renderer) gets no edge smoothing and a small
        picture. That has to be known before the real context is made, so a tiny one is asked first. */
     try { var pc = env.probeCanvas(), pg = pc && (pc.getContext("webgl2") || pc.getContext("webgl")); if (pg) { var dbg = pg.getExtension("WEBGL_debug_renderer_info"); soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(pg.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : pg.RENDERER) || "")); var lc = pg.getExtension("WEBGL_lose_context"); if (lc) lc.loseContext(); } } catch (e) { }
+    if (env.flags.notSoft) soft = false;                      /* for the tests: let the automatic quality run on a software renderer too */
     /* the context is asked for here, so that a device without WebGL is found out quietly (three.js would write an error) */
     var attrs = { alpha: false, depth: true, stencil: false, antialias: !soft && !(coarse && dpr >= 2), premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: "default" };
     try { gl = canvas.getContext("webgl2", attrs) || canvas.getContext("webgl", attrs) || canvas.getContext("experimental-webgl", attrs); } catch (e) { gl = null; }
@@ -614,7 +615,7 @@
     /* what is bound to the page right now (nothing while the student is on another page) */
     var bound = false, everBound = false, lost = false, dead = false, ready = false, model = [], extent = 12, reduced = false, comet = null;
     var raf = 0, frames = 0, drawn = 0, texs = [], scale = 1, level = "low", auto = true, steps = [.6, .8, 1, 1], stepI = 0, stepMax = 3;
-    var tune = { n: 0, sum: 0, slow: 0, skip: 12, ceil: 9, neutral: 0, done: false, until: 0, ups: 0, downs: 0 };
+    var tune = { n: 0, sum: 0, slow: 0, skip: 12, ceil: 9, neutral: 0, done: false, until: 0, ups: 0, downs: 0, log: [] };
     var worst = { upload: 0, frame: 0 }, uploadsDone = 0, lastDraw = 0, activeUntil = 0, visible = true, hidden = false, infoUntil = 0, infoAt = 0;
     function keep(t) { texs.push(t); return t; }
     function unkeep(t) { if (!t) return; var i = texs.indexOf(t); if (i >= 0) texs.splice(i, 1); t.dispose(); }
@@ -832,7 +833,7 @@
     /* ---- the probe: a point of light that flies to a region and lands ---- */
     var probeS = new THREE.Sprite(new THREE.SpriteMaterial({ map: tGlow, color: 0x9ff4ff, transparent: true, opacity: 1, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending })), probe = null;
     probeS.visible = false; probeS.renderOrder = 9; scene.add(probeS);
-    function landAt(P, c) { P.mat.uniforms.uPulseAt.value.set(c[0], c[1], c[2]); P.pulse = 1; kick(3200); }
+    function landAt(P, c) { if (reduced) return; P.mat.uniforms.uPulseAt.value.set(c[0], c[1], c[2]); P.pulse = 1; kick(3200); }      /* the spreading ring is motion: not shown with reduced motion */
     function updateProbe(dt) {
       if (!probe) return; var P = probe.P; if (planets.indexOf(P) < 0) { probeS.visible = false; emit("landed", probe.token); probe = null; return; }
       probe.t = Math.min(1, probe.t + dt / probe.dur); var e = ease(probe.t), c = probe.c;
@@ -907,7 +908,7 @@
     function wake() { if (bound && !lost && !raf && !hidden && visible) { lastDraw = 0; raf = env.raf(frame); } }
     function sleep() { if (raf) env.caf(raf); raf = 0; }
     /* keep drawing at full speed for a while (milliseconds). Without it the loop falls back to the slow, resting rate. */
-    function kick(ms) { var t = performance.now() + (ms || 900); if (t > activeUntil) activeUntil = t; if (!raf) wake(); }
+    function kick(ms) { var t = performance.now() + (reduced ? 60 : (ms || 900)); if (t > activeUntil) activeUntil = t; if (!raf) wake(); }      /* with reduced motion nothing eases, so a few frames are enough */
 
     /* ---- pointer, wheel, pick: the page sends what the student's hand does (positions inside the picture) ---- */
     var pts = {}, np = 0, drag = null, pinch = null, ray = new THREE.Vector3(), ro3 = new THREE.Vector3(), hoverI = -1, kbHover = -1, hoverT = -1;
@@ -1072,7 +1073,7 @@
     function tuneFrame(dtms, clean) {
       if (tune.done || soft || reduced) return; if (tune.skip > 0) { tune.skip--; return; } if (!clean || dtms > 250) return;
       tune.n++; tune.sum += dtms; if (dtms > 34) tune.slow++; if (tune.n < 40) return;
-      var avg = tune.sum / tune.n, slow = tune.slow; tune.n = tune.sum = tune.slow = 0;
+      var avg = tune.sum / tune.n, slow = tune.slow; tune.n = tune.sum = tune.slow = 0; if (tune.log.length < 24) tune.log.push([stepI, Math.round(avg * 10) / 10, slow, drawn]);
       if (avg > 30 || slow > 16) { tune.ceil = Math.max(0, stepI - 1); tune.downs++; if (stepI > 0) { stepI--; applyStep(true); } }
       else if (avg < 21 && slow <= 4) { if (stepI < stepMax && stepI < tune.ceil) { stepI++; tune.ups++; applyStep(true); } }
       else if (++tune.neutral >= 2) tune.ceil = Math.min(tune.ceil, stepI);
@@ -1136,7 +1137,7 @@
     }
     function sendInfo(token) {
       var mem = renderer.info.memory; infoAt = performance.now();
-      emit("info", token, { mode: "3d", ready: ready, bound: bound, built: planets.length > 0 && builtN() === planets.length, builtN: builtN(), frames: frames, drawn: drawn, running: !!raf, hidden: hidden, visible: visible, ms: Math.round(msAvg * 10) / 10, cpu: Math.round(cpuAvg * 100) / 100, fps: Math.round(1000 / Math.max(1, msAvg)), scale: Math.round(scale * 100) / 100, level: level, auto: auto, soft: soft, step: stepI, tuned: tune.done, ups: tune.ups, downs: tune.downs,
+      emit("info", token, { mode: "3d", ready: ready, bound: bound, built: planets.length > 0 && builtN() === planets.length, builtN: builtN(), frames: frames, drawn: drawn, running: !!raf, hidden: hidden, visible: visible, ms: Math.round(msAvg * 10) / 10, cpu: Math.round(cpuAvg * 100) / 100, fps: Math.round(1000 / Math.max(1, msAvg)), scale: Math.round(scale * 100) / 100, level: level, auto: auto, soft: soft, step: stepI, tuned: tune.done, ups: tune.ups, downs: tune.downs, tuneLog: tune.log,
         pr: renderer.getPixelRatio(), focus: foc, sel: selT, flying: !!fly, uploads: upQ.length, staged: stageQ.length, uploaded: uploadsDone, textures: mem.textures, geometries: mem.geometries, programs: (renderer.info.programs || []).length, kept: texs.length, worst: { upload: Math.round(worst.upload * 10) / 10, frame: Math.round(worst.frame * 10) / 10 },
         cam: { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, x: camera.position.x, y: camera.position.y, z: camera.position.z }, tex: BASE, focusTex: HI, stars: q.stars, size: [W, H], sky: skyOn, comet: cometOn, sun: { x: sunInfo.x, y: sunInfo.y, r: sunInfo.r }, flare: uFlare.value, probe: !!probe, idle: q.idle,
         planets: planets.map(function (P) { return { x: P.pos.x, y: P.pos.y, z: P.pos.z, built: P.built, hi: !!(P.hi && P.hi.ready), spin: P.mesh.rotation.y, moons: P.moons.length, aurora: P.mat.uniforms.uAurora.value, fill: P.ring ? P.ring.material.uniforms.uFillK.value : null, pulse: P.pulse, born: P.born, data: !!P.dataTex }; }) });
@@ -1149,7 +1150,7 @@
       zoom: function (f) { goalDist = clampDist(goalDist * f); if (fly) fly.d1 = goalDist; if (foc < 0) userSys = true; else userFoc = true; idleAt = performance.now() + 4000; kick(); },
       /* keyboard: turn the view (or the planet in focus) by small steps */
       turn: function (dx, dy) { var P = planets[foc]; if (P) { P.mesh.rotation.y += dx * .22; P.hand = 1; P.handV = 0; P.handAt = performance.now(); if (P.spinTo && !P.spinTo.hold) P.spinTo = { hold: true }; cam.pitch = clampPitch(cam.pitch + dy * .12); } else { cam.yaw += dx * .16; cam.pitch = clampPitch(cam.pitch + dy * .1); userSys = true; } if (fly) fly.user = true; idleAt = performance.now() + 6000; kick(); },
-      flare: function () { uFlare.value = 1; kick(2400); },
+      flare: function () { if (reduced) return; uFlare.value = 1; kick(2400); },
       /* fly a probe to a region of the planet in focus; "landed" is sent back when it is down */
       launch: function (ti, token) { var P = planets[foc], c = P && P.reg && P.reg.cen[ti]; if (!bound || !P || !c) { emit("landed", token); return; } if (reduced) { landAt(P, c); emit("landed", token); return; } probe = { P: P, c: c, t: 0, dur: 1.5, token: token }; kick(1800); },
       pulse: function (ti) { var P = planets[foc], c = P && P.reg && P.reg.cen[ti]; if (P && c) landAt(P, c); },
@@ -1205,8 +1206,8 @@
   function makeProxy(o) {
     var canvas = null, worker = null, eng = null, mode = "", booted = false, dead = false, lostFlag = false;
     var hooks = {}, model = [], extent = 12, comet = null, stage = null, host = null, bound = false, sent = {}, byKey = {}, jobs = {}, cbs = {}, cbN = 0;
-    var mirror = { ready: false, level: "low", canIn: true, canOut: true }, snap = null, infoAsk = 0, io = null, ro = null, offs = [], held = 0, lastHover = 0, wheelAt = 0, wheelPage = false, visible = true, quality = "auto", reduced = false;
-    var flags = { coarse: !!o.coarse, lowMem: !!(navigator.deviceMemory && navigator.deviceMemory <= 2), dpr: window.devicePixelRatio || 1 };
+    var mirror = { ready: false, level: "low", canIn: true, canOut: true }, snap = null, infoAsk = 0, io = null, ro = null, offs = [], held = 0, lastHover = 0, hoverMsg = null, hoverTimer = 0, wheelAt = 0, wheelPage = false, visible = true, quality = "auto", reduced = false;
+    var flags = { coarse: !!o.coarse, lowMem: !!(navigator.deviceMemory && navigator.deviceMemory <= 2), dpr: window.devicePixelRatio || 1, notSoft: !!window.EV_UNIVERSE_NOTSOFT };
     COUNT.engines++;
 
     function send(m, tr) { if (dead) return; if (mode === "worker") { try { worker.postMessage(m, tr || []); } catch (e) { if (typeof console !== "undefined") console.error(e); } } else if (eng) eng.recv(m); }
@@ -1250,8 +1251,13 @@
       });
       c.addEventListener("pointermove", function (e) {
         if (!bound) return;
-        if (!held) { if (e.pointerType !== "mouse") return; var now = performance.now(); if (now - lastHover < 70) return; lastHover = now; }
-        var r = c.getBoundingClientRect(); send({ t: "in", k: "move", id: e.pointerId, x: e.clientX - r.left, y: e.clientY - r.top, pt: e.pointerType });
+        var r = c.getBoundingClientRect(), msg = { t: "in", k: "move", id: e.pointerId, x: e.clientX - r.left, y: e.clientY - r.top, pt: e.pointerType };
+        if (!held) {                                          /* the mouse just passing over: about 14 times a second is enough, and the last place always counts */
+          if (e.pointerType !== "mouse") return; var now = performance.now();
+          if (now - lastHover < 70) { hoverMsg = msg; if (!hoverTimer) hoverTimer = setTimeout(function () { hoverTimer = 0; lastHover = performance.now(); if (bound && hoverMsg && !held) send(hoverMsg); hoverMsg = null; }, 72 - (now - lastHover)); return; }
+          lastHover = now; hoverMsg = null;
+        }
+        send(msg);
       });
       function up(e) { if (!held) return; held = Math.max(0, held - 1); try { c.releasePointerCapture(e.pointerId); } catch (x) { } var r = c.getBoundingClientRect(); send({ t: "in", k: e.type === "pointerup" ? "up" : "cancel", id: e.pointerId, x: e.clientX - r.left, y: e.clientY - r.top }); if (!held && bound && hooks.drag) hooks.drag(false); }
       c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
@@ -1334,7 +1340,7 @@
       offs.forEach(function (f) { try { f(); } catch (e) { } }); offs = []; if (io) io.disconnect(); if (ro) ro.disconnect(); io = ro = null;
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
       Object.keys(cbs).forEach(function (k) { var f = cbs[k]; delete cbs[k]; try { f(null); } catch (e) { } });
-      hooks = {}; stage = host = null; held = 0; mirror.ready = false;
+      hooks = {}; stage = host = null; held = 0; mirror.ready = false; if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = 0; } hoverMsg = null;
     }
     function dispose() {
       if (dead) return; unbind(); send({ t: "dispose" }); dead = true; Object.keys(jobs).forEach(function (k) { jobs[k].cancel(); }); jobs = {};
@@ -1379,6 +1385,8 @@
   }
   window.EVUniverse3D = {
     forge: FORGE, attach: attach, release: release, surfKey: surfKey, surfSpec: surfSpec,
+    /* for the tests: a fresh report from the engine, also while the student is on another page (a promise; null when there is no engine) */
+    ask: function () { return ENG ? ENG.view.sync() : Promise.resolve(null); },
     stats: function () { return { engine: !!ENG, bound: !!(ENG && ENG.isBound()), thread: ENG ? ENG.mode() : "", engines: COUNT.engines, attaches: COUNT.attaches, freed: COUNT.freed, fallbacks: COUNT.fallbacks, forge: FORGE.stats() }; }
   };
 })();

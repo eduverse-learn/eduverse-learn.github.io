@@ -88,32 +88,32 @@
      type = which surface the 3D scene builds (0 land and sea · 1 gas bands · 2 ice · 3 craters · 4 desert).
      pal  = six colours whose meaning depends on the type (see universe-3d.js). P and Q are numbers for that surface. */
   var KIND = {
-    terran: { name: "Living world", type: 0, R: 1.15, rank: 3, clouds: .95, spec: 1, bump: 1.1, air: 1, P: [.05, .80, 1, 0], Q: [1.35, 1, 1, 0], moons: [1, 1],
+    terran: { name: "Living world", type: 0, R: 1.15, rank: 3, clouds: .95, spec: 1, bump: 1.1, air: 1, P: [.05, .80, 1, 0], Q: [1.35, 1, 1, 0],
       v: { A: { pal: pal("051238 0d4470 3a6420 a08656 6d5e4f eef3fa"), atmo: hex("5a9cff"), light: hex("ffc773") },
            B: { pal: pal("041a33 0f5a68 2a6a35 8f844f 63594a eef5f7"), atmo: hex("4db3f2"), light: hex("ffd18a") } } },
-    ocean: { name: "Ocean world", type: 0, R: 1.2, rank: 4, clouds: 1.15, spec: 1.15, bump: 1, air: 1.1, P: [.27, .87, .7, -.2], Q: [1.7, 1.2, 1, 0], moons: [0, 1],
+    ocean: { name: "Ocean world", type: 0, R: 1.2, rank: 4, clouds: 1.15, spec: 1.15, bump: 1, air: 1.1, P: [.27, .87, .7, -.2], Q: [1.7, 1.2, 1, 0],
       v: { A: { pal: pal("030f40 0a5a85 36702e cdb880 6a6052 f2f6fb"), atmo: hex("4d9eff"), light: hex("ffd08a") },
            B: { pal: pal("03183a 0c6f7a 3d7a2c d9c489 6e6455 f2f7f8"), atmo: hex("52c2f0"), light: hex("ffe0a0") } } },
-    exotic: { name: "Exotic world", type: 0, R: 1.1, rank: 5, clouds: .7, spec: .9, bump: 1.1, air: 1.05, P: [.03, .85, 1.1, .05], Q: [1.5, .8, 1, 0], moons: [0, 2],
+    exotic: { name: "Exotic world", type: 0, R: 1.1, rank: 5, clouds: .7, spec: .9, bump: 1.1, air: 1.05, P: [.03, .85, 1.1, .05], Q: [1.5, .8, 1, 0],
       v: { A: { pal: pal("00261f 0d7358 6b2a6b bf8c59 4d384d e6f2e6"), atmo: hex("4df2b3"), light: hex("99ffcc") },
            B: { pal: pal("0a0838 332e8c 8c2e4d cc9980 59404d f2e6f2"), atmo: hex("b380ff"), light: hex("ffb3e6") } } },
-    desert: { name: "Desert world", type: 4, R: 1.0, rank: 2, clouds: 0, spec: 0, bump: 1.3, air: .55, P: [22, 1, .88, .6], Q: [1, 0, 1, 0], moons: [0, 2],
+    desert: { name: "Desert world", type: 4, R: 1.0, rank: 2, clouds: 0, spec: 0, bump: 1.3, air: .55, P: [22, 1, .88, .6], Q: [1, 0, 1, 0],
       v: { A: { pal: pal("38241a 99522a cc944d e6c794 4d261a f2ede6"), atmo: hex("ffa666"), light: hex("99e6ff") },
            B: { pal: pal("2e1a17 8c3a24 bf6b3d d9a67a 401a14 f2e9e4"), atmo: hex("ff8c5a"), light: hex("a6ecff") } } },
-    rocky: { name: "Rocky world", type: 3, R: .85, rank: 1, clouds: 0, spec: 0, bump: 1.5, air: .3, P: [1, 1, .5, 1], Q: [1, 0, 1, 0], moons: [0, 1],
+    rocky: { name: "Rocky world", type: 3, R: .85, rank: 1, clouds: 0, spec: 0, bump: 1.5, air: .3, P: [1, 1, .5, 1], Q: [1, 0, 1, 0],
       v: { A: { pal: pal("3d3d42 8c8a85 6b5a4d c7c4bd 000000 000000"), atmo: hex("99aacc"), light: hex("8fe3ff") },
            B: { pal: pal("47261c 9e5a3d 73402e d9a68c 000000 000000"), atmo: hex("e6997a"), light: hex("9be8ff") },
            C: { pal: pal("3a2c24 9a7a52 b06a3a d9c09a 000000 000000"), atmo: hex("d9b380"), light: hex("9be8ff") } } },
-    ice: { name: "Ice world", type: 2, R: .95, rank: 8, clouds: 0, spec: .7, bump: 1.2, air: .5, P: [1, .6, .72, .3], Q: [2.2, 0, 1, 0], moons: [0, 1],
+    ice: { name: "Ice world", type: 2, R: .95, rank: 8, clouds: 0, spec: .7, bump: 1.2, air: .5, P: [1, .6, .72, .3], Q: [2.2, 0, 1, 0],
       v: { A: { pal: pal("e6edf5 a6bfd9 6b4033 5a7a99 000000 fafcff"), atmo: hex("99ccff"), light: hex("66e0ff") },
            B: { pal: pal("def2f0 8cc7c7 2e4d66 4d8c8c 000000 f7ffff"), atmo: hex("80e6e6"), light: hex("80ffe6") },
            C: { pal: pal("ece6f5 b8a6d9 593a66 7a6699 000000 fcfaff"), atmo: hex("c2a6ff"), light: hex("d9b3ff") } } },
-    gas: { name: "Gas giant", type: 1, R: 1.9, rank: 6, clouds: 0, spec: 0, bump: 0, air: .8, P: [9, 1, -.32, .17], Q: [1.2, 1, .5, .35], moons: [1, 2],
+    gas: { name: "Gas giant", type: 1, R: 1.9, rank: 6, clouds: 0, spec: 0, bump: 0, air: .8, P: [9, 1, -.32, .17], Q: [1.2, 1, .5, .35],
       v: { A: { pal: pal("d9bf99 9e6b42 e6d9c2 6b4530 c2452e 73665a"), atmo: hex("ffcc99"), light: hex("b3e6ff") },
            B: { pal: pal("2e59bf 173a8c 6b9ee6 d9e6f7 e6f0ff 1a2e66"), atmo: hex("6699ff"), light: hex("b3f0ff") },
            C: { pal: pal("e6b3cc a66b99 f2d9e6 73477a ffe0b3 59405e"), atmo: hex("ffb3e0"), light: hex("ffe6b3") },
            E: { pal: pal("5ac2a6 2e8073 b3e6d0 1f5a59 f2f2c2 1f4d4d"), atmo: hex("73f2cc"), light: hex("ccfff0") } } },
-    ringed: { name: "Ringed giant", type: 1, R: 1.6, rank: 7, clouds: 0, spec: 0, bump: 0, air: .8, P: [12, .65, .3, .09], Q: [2.5, 1, .45, .22], moons: [1, 2], ring: 1,
+    ringed: { name: "Ringed giant", type: 1, R: 1.6, rank: 7, clouds: 0, spec: 0, bump: 0, air: .8, P: [12, .65, .3, .09], Q: [2.5, 1, .45, .22], ring: 1,
       v: { D: { pal: pal("e6cc8c c29e5a f2e6c2 99733d f2e0b3 7a664d"), atmo: hex("ffd98c"), light: hex("b3e6ff"), ring: pal("d9c8a6 a68c66") },
            C: { pal: pal("bfa6d9 8c66b3 e0d0f2 5a3d80 f2d9ff 473366"), atmo: hex("c299ff"), light: hex("ffe0b3"), ring: pal("cfc0e6 8f7ab3") } } }
   };
@@ -250,7 +250,13 @@
 
   /* ------------------------------------------------------------ which subjects */
   function state() { var st = S(); if (!st.universe || typeof st.universe !== "object") st.universe = { refs: null, q: "auto" }; return st.universe; }
-  function allSubjects() { return (EV.SUBJ || []).filter(function (o) { return usable(o) && ((EV.cardsFor(o) || []).length || (EV.notesOf(o) || []).length); }); }
+  /* subjects that have something to map (flashcards or notes). Worked out once: asking every subject for its cards made the chooser slow to open. */
+  var SUBS = null;
+  function allSubjects() {
+    if (SUBS && SUBS.n === (EV.SUBJ || []).length && SUBS.f === !!EV.flashReady) return SUBS.list;
+    var list = (EV.SUBJ || []).filter(function (o) { if (!usable(o)) return false; var f = o.s.flash; return (Array.isArray(f) ? f.length : (EV.cardsFor(o) || []).length) || (EV.notesOf(o) || []).length; });
+    SUBS = { n: (EV.SUBJ || []).length, f: !!EV.flashReady, list: list }; return list;
+  }
   function chosenRefs() {
     var u = state(), st = S();
     if (!Array.isArray(u.refs)) {
@@ -478,7 +484,7 @@
     el.innerHTML = shell();
     TIMES.at = performance.now(); TIMES.model = TIMES.ready = 0;
     var m = M = { el: el, stage: el.querySelector("#uvStage"), host: el.querySelector("#uvHost"), labels: el.querySelector("#uvLabels"), panel: el.querySelector("#uvPanel"),
-      off: [], gone: false, planets: [], refs: [], ready: false, focus: -1, sel: null, scene: null, mode: "", open: 0, plEls: [], mkEls: [], cmEl: null, hover: -1, timers: [], comet: { n: 0, list: [] }, tour: null, probing: false, want2d: null, extent: 8 };
+      off: [], gone: false, planets: [], early: [], refs: [], ready: false, focus: -1, sel: null, scene: null, mode: "", open: 0, plEls: [], mkEls: [], cmEl: null, hover: -1, timers: [], comet: { n: 0, list: [] }, tour: null, probing: false, want2d: null, extent: 8 };
     EV.cleanup = function () { teardown(m); };
     wire(m); watchSizes(m); awayAt = 0;
     if (!EV.flashReady) { var go = function () { document.removeEventListener("ev-flash", go); setTimeout(function () { if (!m.gone && !m.started) start(m); }, 0); }; document.addEventListener("ev-flash", go); m.off.push(function () { document.removeEventListener("ev-flash", go); }); return; }
@@ -501,6 +507,7 @@
     m.extent = layout(ps);
     ps.forEach(function (p) { seen[p.name] = (seen[p.name] || 0) + 1; });
     ps.forEach(function (p) { p.label = seen[p.name] > 1 ? p.name + " (" + (p.o.lk === "olevel" ? "O Level" : p.o.lk === "alevel" ? "A Level" : p.o.lk === "alevel_edx" ? "IAL" : p.code) + ")" : p.name; });
+    m.early = ps;                                   /* the scene may start making these at once: what a planet is made of does not depend on the student's topics */
     var cold = ps.filter(function (p) { return !p.warm; });
     function finish() { ps.forEach(function (p) { if (p.warm !== 2) topicsOf(p); p.warm = 1; }); m.planets = ps; m.ready = true; m.focus = -1; m.sel = null; cometOf(m); badgeCheck(m); TIMES.model = performance.now() - TIMES.at; done(); }
     if (!cold.length) { finish(); return; }
@@ -1003,7 +1010,7 @@
       if (m.gone) return; var F = forge(); if (F) F.resume(); askAll(m);
       if (!can3d) { to2D(m, force2d ? "" : "This device cannot draw 3D, so here is the 2D map. Everything else works the same."); return; }
       var sc = null, three = function () { var had = typeof window.THREE !== "undefined"; return EV.loadThree ? EV.loadThree().then(function () { if (!had) LOADS.three++; }) : Promise.reject(new Error("three")); };
-      try { sc = window.EVUniverse3D.attach({ stage: m.stage, host: m.host, planets: m.ready ? m.planets : [], extent: m.extent, comet: m.comet, hooks: hooks(m), quality: u.q || "auto", reduced: reduced(), coarse: coarse(), loadThree: three }); } catch (e) { if (window.console) console.error(e); sc = null; }
+      try { sc = window.EVUniverse3D.attach({ stage: m.stage, host: m.host, planets: m.ready ? m.planets : (m.early || []), extent: m.extent, comet: m.comet, hooks: hooks(m), quality: u.q || "auto", reduced: reduced(), coarse: coarse(), loadThree: three }); } catch (e) { if (window.console) console.error(e); sc = null; }
       if (!sc) { to2D(m, "This device cannot draw 3D, so here is the 2D map. Everything else works the same."); return; }
       m.scene = sc; m.quality = sc.quality(); paintTop(m); inset(m); askMeasure(m);
     }, function () { if (!m.gone) { shownOnce = true; to2D(m, "The picture could not be loaded. Your planets are listed below, and the picture will be back next time."); } });
@@ -1132,35 +1139,46 @@
   }
 
   function chooser(m, opener) {
-    var cur = (m.refs || []).slice(), all = allSubjects(), groups = [];
-    (EV.LEVELS || []).forEach(function (L) { var subs = L.subjects.filter(function (o) { return all.indexOf(o) >= 0; }); if (subs.length) groups.push({ name: (L.meta && L.meta.short) || L.title, subs: subs }); });
+    var cur = (m.refs || []).slice(), groups = [];
     var h = '<div class="uvDlg" role="dialog" aria-modal="true" aria-labelledby="uvChT" tabindex="-1"><header><div><h2 id="uvChT">Choose my subjects</h2><p class="small muted" style="margin-top:4px">Each subject becomes a planet. Pick 1 to ' + MAXP + '.</p></div><button type="button" class="btn ghost sm" data-x aria-label="Close without saving">✕ Close</button></header>' +
-      '<div class="srch"><label class="field" for="uvChQ">Search subjects<input id="uvChQ" type="search" placeholder="For example: Physics" autocomplete="off"></label></div><div class="body" id="uvChBody">';
-    groups.forEach(function (g, gi) {
-      h += '<fieldset class="uvGrp"><legend>' + esc(g.name) + '</legend><div class="uvOpts">' + g.subs.map(function (o) {
-        var k = kindFor(o, hash32("universe:" + o.ref));
-        return '<label class="uvOpt" data-n="' + esc((o.s.name + " " + (o.s.code || "") + " " + g.name).toLowerCase()) + '"><input type="checkbox" value="' + esc(o.ref) + '"' + (cur.indexOf(o.ref) >= 0 ? " checked" : "") + '><span><span aria-hidden="true">' + esc(o.s.icon || "") + '</span> ' + esc(o.s.name) + '<small>' + esc(o.s.code || "") + ' · ' + KIND[k.kind].name + '</small></span></label>';
-      }).join("") + '</div></fieldset>';
-    });
-    h += '<p class="small muted" id="uvChNone" hidden style="margin-top:16px">No subject matches that search.</p></div><footer><span id="uvChN" role="status" aria-live="polite" class="small"></span><span class="row"><button type="button" class="btn ghost" data-x>Cancel</button><button type="button" class="btn gold" id="uvChSave">Save my universe</button></span></footer></div>';
-    var d = dialog(h, opener), box = d.box, boxes = Array.prototype.slice.call(box.querySelectorAll('input[type=checkbox]')), nEl = box.querySelector("#uvChN"), save = box.querySelector("#uvChSave");
+      '<div class="srch"><label class="field" for="uvChQ">Search subjects<input id="uvChQ" type="search" placeholder="For example: Physics" autocomplete="off"></label></div><div class="body" id="uvChBody">' +
+      '<p class="small muted" id="uvChNone" hidden style="margin-top:16px">No subject matches that search.</p></div><footer><span id="uvChN" role="status" aria-live="polite" class="small"></span><span class="row"><button type="button" class="btn ghost" data-x>Cancel</button><button type="button" class="btn gold" id="uvChSave" disabled>Save my universe</button></span></footer></div>';
+    var d = dialog(h, opener), box = d.box, body = box.querySelector("#uvChBody"), none = box.querySelector("#uvChNone"), boxes = [], nEl = box.querySelector("#uvChN"), save = box.querySelector("#uvChSave"), srch = box.querySelector("#uvChQ"), loaded = false;
     function count() {
       var n = boxes.filter(function (b) { return b.checked; }).length;
       boxes.forEach(function (b) { b.disabled = !b.checked && n >= MAXP; });
-      nEl.textContent = n + " of " + MAXP + " chosen" + (n >= MAXP ? ". That is the most a universe can hold." : n === 0 ? ". Choose at least one." : ".");
-      save.disabled = n < 1;
+      nEl.textContent = !loaded ? "Listing the subjects…" : n + " of " + MAXP + " chosen" + (n >= MAXP ? ". That is the most a universe can hold." : n === 0 ? ". Choose at least one." : ".");
+      save.disabled = !loaded || n < 1;
     }
-    box.addEventListener("change", count); count();
-    box.querySelector("#uvChQ").addEventListener("input", function () {
-      var s = this.value.trim().toLowerCase(), any = false;
+    function filter() {
+      var s = srch.value.trim().toLowerCase(), any = false;
       Array.prototype.forEach.call(box.querySelectorAll(".uvGrp"), function (g) { var vis = 0; Array.prototype.forEach.call(g.querySelectorAll(".uvOpt"), function (o) { var ok = !s || o.dataset.n.indexOf(s) >= 0; o.hidden = !ok; if (ok) vis++; }); g.hidden = !vis; if (vis) any = true; });
-      box.querySelector("#uvChNone").hidden = any;
+      none.hidden = any || !loaded;
+    }
+    /* the window opens at once; the list is filled one level at a time in spare moments (there are well over a hundred subjects) */
+    count();
+    later(function () {
+      if (!box.isConnected) return; var all = allSubjects();
+      (EV.LEVELS || []).forEach(function (L) { var subs = L.subjects.filter(function (o) { return all.indexOf(o) >= 0; }); if (subs.length) groups.push({ name: (L.meta && L.meta.short) || L.title, subs: subs }); });
+      var gi = 0;
+      (function fill() {
+        if (!box.isConnected) return;
+        if (gi >= groups.length) { loaded = true; count(); filter(); return; }
+        var g = groups[gi++], fs = document.createElement("fieldset"); fs.className = "uvGrp";
+        fs.innerHTML = '<legend>' + esc(g.name) + '</legend><div class="uvOpts">' + g.subs.map(function (o) {
+          var k = kindFor(o, hash32("universe:" + o.ref));
+          return '<label class="uvOpt" data-n="' + esc((o.s.name + " " + (o.s.code || "") + " " + g.name).toLowerCase()) + '"><input type="checkbox" value="' + esc(o.ref) + '"' + (cur.indexOf(o.ref) >= 0 ? " checked" : "") + '><span><span aria-hidden="true">' + esc(o.s.icon || "") + '</span> ' + esc(o.s.name) + '<small>' + esc(o.s.code || "") + ' · ' + KIND[k.kind].name + '</small></span></label>';
+        }).join("") + '</div>';
+        body.insertBefore(fs, none); Array.prototype.push.apply(boxes, fs.querySelectorAll("input[type=checkbox]")); count(); filter(); later(fill);
+      })();
     });
+    box.addEventListener("change", count);
+    srch.addEventListener("input", filter);
     box.addEventListener("click", function (e) {
       if (e.target.closest("[data-x]")) { d.close(); return; }
       if (e.target.closest("#uvChSave")) {
         var picked = boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
-        if (picked.length < 1 || picked.length > MAXP) return;
+        if (!loaded || picked.length < 1 || picked.length > MAXP) return;
         /* keep the order the student already had, new ones at the end */
         var out = cur.filter(function (r) { return picked.indexOf(r) >= 0; }); picked.forEach(function (r) { if (out.indexOf(r) < 0) out.push(r); });
         var u = state(); u.refs = out; EV.save(); d.close(true);
@@ -1168,7 +1186,7 @@
         if (EV.route && EV.route.name === "universe") EV.render();
       }
     });
-    setTimeout(function () { var i = box.querySelector("#uvChQ"); if (i && !coarse()) i.focus(); }, 30);
+    setTimeout(function () { if (srch.isConnected && !coarse()) srch.focus(); }, 30);
   }
 
   /* Revise one topic: that topic's own flashcards (the ones the Weak topics page counts for it), least known first.
