@@ -17,6 +17,11 @@
      "My focus" shows, for each day, the larger of what this device counted and what the account has on the server, so a
      new device shows the account's numbers and a phone that slept still shows the time the student really sat.
      Squad numbers (the Squads page, the "Squad focus" table on Ranks) are the server's only.
+   Days and weeks
+     One clock for every student, wherever they live: a day runs from 00:00 to 00:00 in world time (UTC) and a week
+     starts on Monday, on the server and on this device alike (the device keeps its days under the same dates as the
+     server, so the two never count one session on two different days). The page never names a time zone. It shows a
+     countdown ("ends in 2 d 4 h") and says when a new day starts on the student's OWN clock ("5:00 AM").
    A session counts as finished (streak, achievements) when its timer reaches the end, or when it is ended early after
    at least 10 minutes of focus. Focus sessions give no XP: XP comes only from questions, topics and exams.
    Sound: a soft chime at the end ONLY when the student switched it on (the same setting as the dashboard focus timer,
@@ -42,9 +47,21 @@
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function clock(secs) { secs = Math.max(0, Math.ceil(secs)); var h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = secs % 60; return (h ? h + ":" + pad(m) : pad(m)) + ":" + pad(s); }
   function dur(min) { min = Math.max(0, Math.floor(Number(min) || 0)); if (min < 60) return min + " min"; var h = Math.floor(min / 60), m = min % 60; return h + " h" + (m ? " " + m + " min" : ""); }
-  function dayKey(t) { var d = new Date(t); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
-  function keyAdd(key, n) { var p = String(key).split("-"); return dayKey(new Date(+p[0], +p[1] - 1, +p[2] + n, 12).getTime()); }
-  function keyDow(key) { var p = String(key).split("-"); return new Date(+p[0], +p[1] - 1, +p[2], 12).getDay(); }
+  /* a day is the world-time (UTC) day, the same as on the server: see "Days and weeks" above */
+  function dayKey(t) { var d = new Date(t); return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate()); }
+  function keyAdd(key, n) { var p = String(key).split("-"); return dayKey(Date.UTC(+p[0], +p[1] - 1, +p[2] + n, 12)); }
+  function keyDow(key) { var p = String(key).split("-"); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2], 12)).getUTCDay(); }
+  /* the moments the day and the week end, and how to say them without naming a time zone */
+  function dayEnd(t) { var d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1); }
+  function weekEnd(t) { var d = new Date(t), dow = (d.getUTCDay() + 6) % 7; return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - dow + 7); }
+  function inText(ms) { var m = Math.max(1, Math.ceil(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mi = m % 60; return d ? d + " d " + h + " h" : h ? h + " h " + mi + " min" : mi + " min"; }
+  /* "A new day starts at 5:00 AM on your clock, and a new week every Monday at 5:00 AM." (the student's own clock) */
+  function rollText() {
+    var de = dayEnd(now()), we = weekEnd(now()), tm = timeOfDay(de), wd;
+    try { wd = new Date(we).toLocaleDateString("en-US", { weekday: "long" }); } catch (e) { wd = WD[new Date(we).getDay()]; }
+    if (new Date(de).getHours() === 0 && new Date(de).getMinutes() === 0) return "A new day starts at midnight on your clock, and a new week every " + wd + ".";
+    return "A new day starts at " + tm + " on your clock, and a new week every " + wd + " at " + timeOfDay(we) + ".";
+  }
   function timeOfDay(t) { try { return new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { var d = new Date(t); return d.getHours() + ":" + pad(d.getMinutes()); } }
   /* the hall offers school subjects only (O Level, IGCSE, A Level, Edexcel IAL): no SAT, ACT or IELTS */
   function school(o) { return !!o && !/^(sat|act|ielts)(\/|$)/i.test(String(o.ref || "")) && !/^(sat|act|ielts)$/i.test(String(o.lk || "")); }
@@ -429,12 +446,13 @@
     var m = mine(), max = Math.max(30, Math.max.apply(null, m.days.map(function (d) { return d.min; })));
     var label = "Minutes of focus in the last 7 days. " + m.days.map(function (d) { return (d.today ? "Today" : d.wd) + ": " + d.min; }).join(", ") + ".";
     return '<h2 class="hlH" id="hlMineH">My focus</h2><div class="hlStats">' +
-      stat("Today", dur(m.today), m.today ? "of focus" : "Nothing yet today", "hlToday") + stat("This week", dur(m.week), "since Monday", "hlWeek") +
+      stat("Today", dur(m.today), m.today ? "of focus" : "Nothing yet today", "hlToday") + stat("This week", dur(m.week), "ends in " + inText(weekEnd(now()) - now()), "hlWeek") +
       stat("Streak", plural(m.streak, "day"), m.streak ? "with a finished session" : "Finish a session to start one", "hlStreak") + stat("Best streak", plural(m.best, "day"), plural(m.done, "session") + " on this device", "hlBest") + "</div>" +
       '<figure class="hlChart" id="hlChart"><figcaption>Last 7 days, in minutes</figcaption><div class="hlBars" role="img" aria-label="' + esc(label) + '">' +
       m.days.map(function (d) { var z = !d.min; return '<div class="hlCol" title="' + esc((d.today ? "Today" : d.wd) + ": " + dur(d.min)) + '"><span class="v' + (z ? " z" : "") + '">' + d.min + '</span><span class="b' + (z ? " z" : "") + '" style="height:' + (z ? 2 : Math.max(4, Math.round(100 * d.min / max))) + (z ? "px" : "%") + '"></span></div>'; }).join("") +
       '</div><div class="hlDays" aria-hidden="true">' + m.days.map(function (d) { return "<span" + (d.today ? ' class="t"' : "") + ">" + (d.today ? "Today" : d.wd.slice(0, 3)) + "</span>"; }).join("") + "</div></figure>" +
       '<p class="hlFine">A session counts for your streak when you finish it, or stop after at least 10 minutes. ' + (can() && !SRV.err && SRV.st ? "Your squad\u2019s focus minutes are counted by EduVerse while a session runs and this page stays awake." : "These numbers are kept on this device.") + "</p>" +
+      '<p class="hlFine" id="hlRoll">' + esc(rollText()) + " It is the same moment for every student.</p>" +
       (SRV.st && SRV.st.me && SRV.st.me.capped ? '<p class="hlFine" id="hlCap">You have reached ' + dur(SRV.st.me.cap_min || 360) + " of counted focus today. That is a lot: time to rest.</p>" : "");
   }
   function paintMine() {
@@ -537,7 +555,7 @@
       return '<div class="hlTopRow' + (s.mine ? " me" : "") + '"><span class="pos">' + (Number(s.pos) || "") + '</span><div><b class="nm">' + esc(String(s.name || "Squad")) + (s.mine ? " (your squad)" : "") + '</b><div class="small muted">' + plural(Number(s.members) || 0, "member") + '</div></div><span class="mn">' + dur(s.week_min) + "</span></div>";
     }).join("");
     if (d.mine && !d.top.some(function (s) { return s.mine; })) h += '<div class="hlTopRow me" id="hlTopMine"><span class="pos">' + (Number(d.mine.pos) || "") + '</span><div><b class="nm">' + esc(String(d.mine.name || "My squad")) + ' (your squad)</b></div><span class="mn">' + dur(d.mine.week_min) + "</span></div>";
-    return h + '<p class="small muted" style="margin:0">Focus minutes are counted while a focus session runs in the Study hall. They give no XP. Weeks start on Monday (Pakistan time).</p></div></div>';
+    return h + '<p class="small muted" style="margin:0" id="hlTopWeek">Focus minutes are counted while a focus session runs in the Study hall. They give no XP. This week ends in ' + inText(weekEnd(now()) - now()) + ", for every squad at the same moment.</p></div></div>";
   }
   document.addEventListener("click", function (e) { var b = e.target && e.target.closest && e.target.closest('[data-hl-top="retry"]'); if (!b) return; TOP.err = ""; TOP.data = undefined; ranksChanged(); loadTop(true); });
   EV.ranksExtra = EV.ranksExtra || [];
@@ -559,6 +577,6 @@
   EV.hall = {
     open: function () { EV.go("hall"); }, load: load, state: snapshot, top: function () { return TOP; },
     session: function () { var c = cur(); return c ? { phase: c.phase, paused: !!c.pausedAt, left: c.phase === "focus" ? c.len - elapsed(c, now()) : c.phase === "break" ? Math.max(0, (c.bEnd - now()) / 1000) : 0, ref: c.ref || "" } : null; },
-    mine: mine, dur: dur, subject: subject, timers: function () { return { tick: !!T.tick, page: !!T.page }; }
+    mine: mine, dur: dur, subject: subject, weekEnd: function () { return weekEnd(now()); }, timers: function () { return { tick: !!T.tick, page: !!T.page }; }
   };
 })();

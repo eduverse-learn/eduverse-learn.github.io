@@ -50,7 +50,7 @@
   function paint(box) {
     if (!box.isConnected) return;
     var c = CH.cur, h = '<div class="card stack"><div class="hd"><h3>⚔️ Squad challenge</h3>' + (c && c.active ? '<span class="pill gold" id="chLeft">' + esc(left(c.ends_at)) + '</span>' : '') + '</div>';
-    if (CH.err === 'setup') { box.innerHTML = h + '<p class="small muted">Squad challenges are almost ready. The squad owner’s database step has not been finished yet.</p></div>'; return; }
+    if (CH.err === 'setup') { box.innerHTML = h + '<p class="small muted">Squad challenges are almost ready. The squad challenges database step has not been finished yet.</p></div>'; return; }
     if (CH.err) { box.innerHTML = h + '<p class="small" style="color:var(--bad)">' + esc(CH.err) + '</p><button class="btn sm" type="button" id="chRetry">Try again</button></div>'; wire(box); return; }
     if (c) {
       var me = (c.scores || []).filter(function (s) { return s.is_me; })[0], taken = !!me || (ST.chTaken && ST.chTaken[c.id]);
