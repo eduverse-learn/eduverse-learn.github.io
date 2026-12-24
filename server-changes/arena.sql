@@ -2,12 +2,16 @@
 -- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 -- Run it AFTER duels-ranked.sql (the ranked duel step). It changes no table and no function of that file.
 --
+-- THIS IS AN UPGRADE of the Arena step you already ran. It keeps every table and every row (the weeks that were
+-- closed and their winners). One rule changes: GENERAL TIME, see "THE CLOCK" below.
+--
 -- What it adds
 --   * A weekly tournament made from the RANKED duels against a random opponent that students already play.
 --     Nothing new is written while a duel runs: the table is worked out from public.duel_matches (one row for each
 --     random-opponent duel; settled_at and result are written once, by eduverse_ranked__settle, when the duel ends).
---   * A week runs from Monday 00:00 to Sunday 23:59 in ONE time zone (Asia/Karachi, set below). A duel belongs to the
---     week in which it ENDED.
+--   * A week runs from Monday 00:00 to the next Monday 00:00 on ONE clock: UTC, the world's standard time (set
+--     below). The site shows a countdown and each student's own local time, never the name of a place. A duel belongs
+--     to the week in which it ENDED.
 --   * Points: a win 3, a draw 1, a loss 0. Equal points: more wins first, then fewer games, then the higher duel rating
 --     (the general rating straight after the player's last ranked duel of that week), then whoever won first.
 --   * Only ranked duels count. Not-ranked duels and duels with a friend never count (they are not rated).
@@ -28,6 +32,19 @@
 --
 -- One small addition to an existing table: an INDEX on duel_matches (settled_at), so reading one week does not read
 -- every duel ever played. It changes no column and no rule of that table.
+--
+-- =================================================================================================================
+-- THE CLOCK: what happens when this upgrade is run on a database that already has tournament weeks.
+-- =================================================================================================================
+--   Before this upgrade a week ended 5 hours before Monday 00:00 UTC. From now on it ends at Monday 00:00 UTC.
+--   * Weeks follow each other with no gap and no overlap: a week starts at the moment the week before it ended, as
+--     that week was closed. So every ranked duel counts for exactly one week, never for two and never for none.
+--     (public.arena_weeks gets one new column for this, ends_at. For the weeks closed before this upgrade it is
+--     filled in once, below.)
+--   * The week that is running when you run this file keeps all its points. It ends 5 hours later than it would have.
+--   * If you run this file in the last 5 hours of a week (UTC), the old clock has already closed that week and written
+--     down its winners. They are never changed. The new week it started simply goes on, and lasts 7 days and 5 hours.
+--   * Past winners and titles are never worked out again.
 
 do $$ begin
   if to_regclass('public.duel_matches') is null or to_regclass('public.duel_accounts') is null
@@ -45,7 +62,7 @@ end $$;
 create or replace function public.eduverse_arena__cfg()
 returns jsonb language sql immutable set search_path = public, pg_temp as $$
   select jsonb_build_object(
-    'tz',           'Asia/Karachi',  -- the ONE time zone of the tournament week (Monday 00:00 to Sunday 23:59 there)
+    'tz',           'UTC',           -- the ONE clock of the tournament week (UTC = the world's standard time)
     'win',          3,               -- points for a win
     'draw',         1,               -- points for a draw
     'loss',         0,               -- points for a loss
@@ -61,13 +78,13 @@ returns timestamptz language sql stable set search_path = public, pg_temp as $$
   select clock_timestamp()
 $$;
 
--- The Monday (a calendar date in the tournament's time zone) of the week that holds the moment p_at.
+-- The Monday (a calendar date on the tournament's clock) of the week that holds the moment p_at.
 create or replace function public.eduverse_arena__monday(p_at timestamptz)
 returns date language sql stable set search_path = public, pg_temp as $$
   select date_trunc('week', p_at at time zone (public.eduverse_arena__cfg() ->> 'tz'))::date
 $$;
 
--- The moment a calendar day starts (00:00) in the tournament's time zone.
+-- The moment a calendar day starts (00:00) on the tournament's clock.
 create or replace function public.eduverse_arena__at(p_day date)
 returns timestamptz language sql stable set search_path = public, pg_temp as $$
   select p_day::timestamp at time zone (public.eduverse_arena__cfg() ->> 'tz')
@@ -79,10 +96,16 @@ $$;
 
 -- One row for each week that has been closed (also a week in which nobody played).
 create table if not exists public.arena_weeks (
-  week_start date primary key,                      -- the Monday of the week, in the tournament's time zone
+  week_start date primary key,                      -- the Monday of the week
   players integer not null default 0 check (players >= 0),
-  closed_at timestamptz not null default now()
+  closed_at timestamptz not null default now(),
+  ends_at timestamptz                               -- the moment this week ended = the moment the next one started
 );
+-- The upgrade (see "THE CLOCK" at the top): the new column, and its value for the weeks that were closed before it
+-- existed. Those weeks ended 5 hours before Monday 00:00 UTC. Weeks closed from now on always get their own value,
+-- so running this file again changes nothing here.
+alter table public.arena_weeks add column if not exists ends_at timestamptz;
+update public.arena_weeks set ends_at = ((week_start + 7)::timestamp at time zone 'UTC') - interval '5 hours' where ends_at is null;
 
 -- The top three of a closed week. Written once, never changed afterwards.
 create table if not exists public.arena_week_winners (
@@ -151,13 +174,28 @@ language sql stable security definer set search_path = public, pg_temp as $$
     from t
 $$;
 
+-- The Monday of the week that is running now. Nearly always that is simply the Monday of today's week. The one
+-- exception: a week that has already been closed is never opened again, so if this week's Monday already has a row
+-- (only possible in the hours after the clock was changed, see "THE CLOCK"), the running week is the next one.
+create or replace function public.eduverse_arena__this()
+returns date language sql stable security definer set search_path = public, pg_temp as $$
+  select case when exists (select 1 from public.arena_weeks w where w.week_start = t.d) then t.d + 7 else t.d end
+    from (select public.eduverse_arena__monday(public.eduverse_arena__now()) as d) t
+$$;
+
+-- The moment the week of p_monday starts: the moment the week before it ended, as it was closed; else Monday 00:00.
+create or replace function public.eduverse_arena__from(p_monday date)
+returns timestamptz language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select w.ends_at from public.arena_weeks w where w.week_start = p_monday - 7), public.eduverse_arena__at(p_monday))
+$$;
+
 -- Writes down the top three of every week that has ended and has not been closed yet. Called by the two site
--- functions, so the first student who opens the Arena after Sunday midnight closes the week. Safe when many students
+-- functions, so the first student who opens the Arena after a week has ended closes it. Safe when many students
 -- do that at the same moment: one of them does the work under a lock, the others wait and find it done.
 create or replace function public.eduverse_arena__close()
 returns void language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_this date := public.eduverse_arena__monday(public.eduverse_arena__now());
-        v_prev date; v_last date; v_w date; v_first timestamptz; v_new integer; v_players integer;
+declare v_this date := public.eduverse_arena__this();
+        v_prev date; v_last date; v_w date; v_first timestamptz; v_new integer; v_players integer; v_from timestamptz; v_to timestamptz;
 begin
   v_prev := v_this - 7;
   select max(w.week_start) into v_last from public.arena_weeks w;
@@ -173,13 +211,14 @@ begin
   end if;
   v_w := greatest(v_w, v_prev - 7 * 156);                                         -- never more than three years in one go
   while v_w <= v_prev loop
-    select count(*) into v_players from public.eduverse_arena__board(public.eduverse_arena__at(v_w), public.eduverse_arena__at(v_w + 7));
-    insert into public.arena_weeks (week_start, players) values (v_w, v_players) on conflict do nothing;
+    v_from := public.eduverse_arena__from(v_w); v_to := public.eduverse_arena__at(v_w + 7);
+    select count(*) into v_players from public.eduverse_arena__board(v_from, v_to);
+    insert into public.arena_weeks (week_start, players, ends_at) values (v_w, v_players, v_to) on conflict do nothing;
     get diagnostics v_new = row_count;
     if v_new = 1 then
       insert into public.arena_week_winners (week_start, pos, user_id, points, wins, draws, losses, games, elo)
       select v_w, b.pos, b.user_id, b.points, b.wins, b.draws, b.losses, b.games, b.elo
-        from public.eduverse_arena__board(public.eduverse_arena__at(v_w), public.eduverse_arena__at(v_w + 7)) b
+        from public.eduverse_arena__board(v_from, v_to) b
        where b.pos <= 3
       on conflict do nothing;
     end if;
@@ -192,8 +231,9 @@ end $$;
 -- =================================================================================================================
 
 -- This week's tournament.
---   week_start, week_end   the moment the week starts and the moment it ends (the next Monday 00:00)
---   starts_on, ends_on     the same as calendar dates in the tournament's time zone (Monday and Sunday), tz = that zone
+--   week_start, week_end   the moment the week starts and the moment it ends (the next Monday 00:00 UTC). The site
+--                          shows week_end in each student's own local time.
+--   starts_on, ends_on     the week's Monday and Sunday as calendar dates on the tournament's clock, tz = that clock
 --   ends_in_secs           seconds until the table starts again from zero
 --   total                  how many students are on this week's table
 --   top                    the best p_limit (at most 50): pos, handle, name (first name), points, wins, draws, losses,
@@ -214,8 +254,8 @@ begin
   perform public.eduverse_arena__close();
   v_lim := least(greatest(coalesce(p_limit, (cfg ->> 'top')::integer), 1), (cfg ->> 'top')::integer);
   v_now := public.eduverse_arena__now();
-  v_this := public.eduverse_arena__monday(v_now);
-  v_from := public.eduverse_arena__at(v_this); v_to := public.eduverse_arena__at(v_this + 7);
+  v_this := public.eduverse_arena__this();
+  v_from := public.eduverse_arena__from(v_this); v_to := public.eduverse_arena__at(v_this + 7);
 
   select count(*), coalesce(jsonb_agg(jsonb_build_object('pos', b.pos, 'handle', a.handle, 'name', public.eduverse_ranked__name(b.user_id),
            'points', b.points, 'wins', b.wins, 'draws', b.draws, 'losses', b.losses, 'games', b.games, 'elo', b.elo,
@@ -226,7 +266,7 @@ begin
     from public.eduverse_arena__board(v_from, v_to) b
     join public.duel_accounts a on a.user_id = b.user_id;
 
-  select jsonb_build_object('week_start', public.eduverse_arena__at(v_this - 7), 'starts_on', to_char(v_this - 7, 'YYYY-MM-DD'),
+  select jsonb_build_object('week_start', public.eduverse_arena__from(v_this - 7), 'starts_on', to_char(v_this - 7, 'YYYY-MM-DD'),
            'winners', jsonb_agg(jsonb_build_object('pos', w.pos, 'handle', a.handle, 'name', public.eduverse_ranked__name(w.user_id),
                         'points', w.points, 'is_me', w.user_id = v_me) order by w.pos))
     into v_last
@@ -257,7 +297,7 @@ begin
     'You are asking very often. Please wait a few minutes.');
   if p_handle is null or btrim(p_handle) = '' then v_who := v_me; else v_who := public.eduverse_ranked__who(p_handle); end if;
   perform public.eduverse_arena__close();
-  v_this := public.eduverse_arena__monday(public.eduverse_arena__now());
+  v_this := public.eduverse_arena__this();
   return (
     select jsonb_build_object(
              'golds',   (count(*) filter (where w.pos = 1))::integer,
@@ -271,7 +311,8 @@ end $$;
 -- Who may call what. Only signed-in students may call the two site functions; nobody may call the helpers or read the tables.
 -- =================================================================================================================
 revoke execute on function public.eduverse_arena__cfg(), public.eduverse_arena__now(), public.eduverse_arena__monday(timestamptz),
-  public.eduverse_arena__at(date), public.eduverse_arena__board(timestamptz, timestamptz), public.eduverse_arena__close()
+  public.eduverse_arena__at(date), public.eduverse_arena__board(timestamptz, timestamptz), public.eduverse_arena__close(),
+  public.eduverse_arena__this(), public.eduverse_arena__from(date)
   from public, anon, authenticated;
 revoke execute on function public.eduverse_arena_week(integer), public.eduverse_arena_titles(text) from public, anon;
 grant execute on function public.eduverse_arena_week(integer), public.eduverse_arena_titles(text) to authenticated;

@@ -51,10 +51,10 @@
       { r: "duel", t: "1v1 duels", d: "Race another student on the same questions" },
       { r: "boss", t: "Monthly boss", d: "Everyone fights one boss each month" }] },
     { id: "squads", t: "Squads", ic: "👥", subs: [
-      { r: "squad", t: "My squad", d: "Study with up to 10 friends" },
+      { r: "squad", t: "My squad", d: "Study with up to 15 friends" },
       { r: "hall", t: "Study hall", d: "Study quietly together with a timer" },
       { r: "friends", t: "Friends", d: "Add friends and challenge them" },
-      { r: "classes", t: "My class", t2: "My classes", d: "Work from your teacher", d2: "Your classes and their scores" },
+      { r: "classes", t: "My class", t2: "My classes", d: "Messages and work from your teacher", d2: "Your classes and their scores" },
       { r: "invite", t: "Invite friends", d: "You both get bonus Knovo credits" }] },
     { id: "ranks", t: "Ranks", ic: "🏆", subs: [
       { r: "ranks", t: "Ranks", d: "The leaderboards and where you stand" }] },
@@ -110,6 +110,7 @@
     ".nmCaret{width:7px;height:7px;flex:none;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:translateY(-2px) rotate(45deg);opacity:.75;transition:transform .2s}" +
     ".nav a[aria-expanded=true] .nmCaret{transform:translateY(1px) rotate(225deg)}" +
     ".nmBadge{flex:none;font-style:normal;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--gold);color:#1a1300;font:800 .66rem/18px var(--body);text-align:center}" +
+    ".snTabs .nmBadge{position:relative}" +   /* keeps the hidden screen-reader word inside the badge, so the row of sub-pages cannot push the page sideways */
     /* the panels */
     "#nmPanels{position:absolute;left:0;right:0;top:100%;height:0;pointer-events:none}" +
     ".nmPanel{position:absolute;top:8px;left:0;width:min(372px,calc(100vw - 16px));max-height:calc(100vh - 86px);overflow-y:auto;pointer-events:auto;padding:16px 10px 10px;border-radius:20px;border:1px solid var(--rim2);background:linear-gradient(170deg,#0e131a,#07090c);box-shadow:0 34px 70px rgba(0,0,0,.72),0 0 0 1px rgba(0,0,0,.4);opacity:0;transform:translateY(-6px);transition:opacity .18s ease,transform .22s cubic-bezier(.2,.8,.2,1)}" +

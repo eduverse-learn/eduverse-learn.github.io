@@ -5,12 +5,25 @@
 --   2. duels-ranked.sql    (player codes, first names, the ban check and the rate-limit helper: this file CALLS them)
 -- It does not change or replace anything of those files. If you run them again, you do NOT need to run this one again.
 --
+-- THIS IS AN UPGRADE of the boss step you already ran. It keeps every table and every row (this month's boss, the
+-- damage, the runs, the badges). Three rules change; they are marked "NEW" below.
+--
 -- What it adds
---   * One boss for each calendar month (the month in Pakistan time, Asia/Karachi). Twelve bosses in a fixed yearly
---     cycle: January is always the first one in the list below, December the last.
+--   * One boss for each calendar month. Twelve bosses in a fixed yearly cycle: January is always the first one in
+--     the list below, December the last.
+--   * NEW: GENERAL TIME. The month and the day now change at 00:00 UTC (the world's standard clock), not in one
+--     country's time. The site shows a countdown and each student's own local time, never the name of a place.
+--     What happens at the moment you run this file is written at "THE CLOCK" below. Nothing is lost or counted twice.
 --   * The whole of EduVerse fights the same boss. A student attacks with one "run" of 8 flashcard questions,
---     at most 3 runs a day. Every run does damage. The damage a student does while they are in a squad also counts
---     for that squad.
+--     at most 3 runs a day. Every run does damage, and it counts for the student and for their squad.
+--   * NEW: ONLY SQUADS CAN DAMAGE THE BOSS. A run is refused, with a plain message, when the student is not in a
+--     squad at that moment (squad_needed below; 0 switches the rule off). A practice run on the site needs no squad
+--     and never reaches this file. A student who leaves a squad, or whose squad is closed, keeps all the damage they
+--     have done (their place on the players' table and their badges do not change). The damage they did for the squad
+--     stays with that squad while the squad exists.
+--   * NEW: GENERAL QUESTIONS. The site no longer lets the student choose one subject: a run mixes the student's own
+--     subjects, and sends the word 'general' where the subject used to be. Older copies of the site that still send a
+--     subject keep working: the server only writes that word down, it never used it for the damage.
 --   * The boss's health grows with the number of students who have joined the fight (the formula is explained at
 --     the numbers below). It never goes down when students join.
 --   * Tables: the top players and the top squads of the month.
@@ -26,7 +39,9 @@
 --     2. A run is exactly 8 marks, each one 0, 0.5 or 1. Anything else is refused.
 --     3. An answer that arrives faster than 1.2 seconds after its question is counted as missed.
 --     4. One run can never do more than 1,500 damage (the best possible honest run).
---     5. At most 3 runs a day for each account, and at least 20 seconds between two runs.
+--     5. At most 3 runs a day for each account, and at least 20 seconds between two runs. A student who leaves a
+--        fight after the first question has appeared has still used that run: the site sends what they answered and
+--        the questions they did not reach count as missed.
 --     6. The boss cannot fall faster than 7% of its health for each day of the month, however much damage arrives,
 --        so one account (or a few) cannot end the month's fight for everyone in the first days.
 --   So the most a forged account can do is 4,500 damage a day. The boss gives NO XP and no Knovo credits: a forged
@@ -45,6 +60,21 @@
 --
 -- It needs these, which the site already has: auth.users, public.profiles, public.account_bans, public.squads,
 -- public.squad_members (squads.sql) and the helpers of duels-ranked.sql.
+--
+-- =================================================================================================================
+-- THE CLOCK: what happens when this upgrade is run on a database that already has boss rows.
+-- =================================================================================================================
+--   Before this upgrade the month and the day changed 5 hours before 00:00 UTC. From now on they change at 00:00 UTC.
+--   * This month's boss keeps its row, its health and everybody's damage: a month is stored as the date of its first
+--     day, and that date is the same on both clocks.
+--   * The boss simply lives 5 hours longer than it would have (until 00:00 UTC on the 1st).
+--   * If you run this file in the last 5 hours of a month (UTC), the NEXT month's boss may already have been opened by
+--     the old clock. A month that has been opened is never closed again: that boss stays the boss of the moment, the
+--     month that ended stays ended (its badges were given once and are not given again), and the day counts as day 1.
+--   * "3 runs a day" is counted for each calendar day. A day's runs are stored under that day's date, so no date can
+--     ever hold more than 3 runs for one student, whichever clock wrote them.
+--   * Badges: nothing is given twice (each badge is one row for one student and one month) and no month is settled
+--     twice (settled_at).
 
 do $$ begin
   if to_regclass('public.squads') is null or to_regclass('public.squad_members') is null then
@@ -95,7 +125,7 @@ end $$;
 create or replace function public.eduverse_boss__cfg()
 returns jsonb language sql immutable set search_path = public, pg_temp as $$
   select jsonb_build_object(
-    'tz',            'Asia/Karachi',  -- the month and the day change at midnight in this time zone
+    'tz',            'UTC',  -- the month and the day change at 00:00 on this clock (UTC = the world's standard time)
     -- the twelve bosses, January first. The site has the picture and the story of each one under the same word.
     'bosses',        jsonb_build_array('glacius', 'mole', 'entropy', 'hydra', 'chronos', 'kraken',
                                        'ghost', 'dragon', 'quadratica', 'spider', 'magmar', 'examiner'),
@@ -103,6 +133,7 @@ returns jsonb language sql immutable set search_path = public, pg_temp as $$
     'q_secs',        25,     -- seconds for each question
     'q_floor_ms',    1200,   -- an answer faster than this (milliseconds) is counted as missed
     'runs_day',      3,      -- runs one student can make in a day
+    'squad_needed',  1,      -- 1 = only a student who is in a squad can attack the boss; 0 = anyone can
     'gap_secs',      20,     -- seconds that must pass between two runs of the same student
     'base',          100,    -- damage of a right answer before the combo
     'combo_step',    20,     -- each right answer in a row adds this many percent
@@ -128,7 +159,7 @@ $$;
 -- =================================================================================================================
 -- Tables. All closed: the site can only use the functions below.
 -- =================================================================================================================
--- One row for each month that has been opened. month is the first day of that month (Pakistan time).
+-- One row for each month that has been opened. month is the first day of that month.
 create table if not exists public.boss_months (
   month date primary key,
   boss_key text not null,
@@ -166,15 +197,15 @@ create table if not exists public.boss_runs (
   id bigint generated always as identity primary key,
   month date not null references public.boss_months(month) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
-  day date not null,                                                -- the day in Pakistan time (for "3 runs a day")
-  ref text not null,                                                -- the subject the questions came from
+  day date not null,                                                -- the calendar day of the run (for "3 runs a day")
+  ref text not null,                                                -- 'general' (a mix of the student's subjects); older rows: one subject
   marks jsonb not null,
   ms jsonb not null,
   damage integer not null check (damage >= 0),
   combo integer not null check (combo >= 0),
   applied integer not null check (applied >= 0),                    -- how much of it reached the boss's health
   killing boolean not null default false,
-  squad_id uuid,                                                    -- the squad it counted for (null = none)
+  squad_id uuid,                                                    -- the squad it counted for (null = none: only rows from before squads were needed)
   at timestamptz not null default now()
 );
 create index if not exists boss_runs_user_idx on public.boss_runs (user_id, day);
@@ -182,6 +213,7 @@ create index if not exists boss_runs_month_idx on public.boss_runs (month, at);
 
 -- The damage each student did FOR a squad in a month. A run counts for the squad the student is in at that moment:
 -- leaving a squad does not take the damage away from it, and joining one does not bring old damage along.
+-- (If a squad is closed, its rows here go with it. The students keep their own damage in boss_players.)
 create table if not exists public.boss_squad_damage (
   month date not null references public.boss_months(month) on delete cascade,
   squad_id uuid not null references public.squads(id) on delete cascade,
@@ -220,10 +252,19 @@ returns timestamptz language sql volatile set search_path = public, pg_temp as $
   select clock_timestamp()
 $$;
 
--- The month a moment belongs to (its first day), in the boss's time zone.
+-- The month a moment belongs to (its first day), on the boss's clock.
+-- A month that has been opened is never closed again: if the NEXT month already has a row (it can only have one when
+-- the clock was changed in the last hours of a month, see "THE CLOCK" at the top), that month is the month of the moment.
 create or replace function public.eduverse_boss__month(p_at timestamptz)
+returns date language sql stable security definer set search_path = public, pg_temp as $$
+  select greatest(c.m, coalesce((select max(b.month) from public.boss_months b where b.month <= (c.m + interval '1 month')::date), c.m))
+    from (select date_trunc('month', p_at at time zone (public.eduverse_boss__cfg() ->> 'tz'))::date as m) c
+$$;
+
+-- The calendar day a moment belongs to, on the boss's clock, never before the first day of p_month (see above).
+create or replace function public.eduverse_boss__day(p_at timestamptz, p_month date)
 returns date language sql stable set search_path = public, pg_temp as $$
-  select date_trunc('month', p_at at time zone (public.eduverse_boss__cfg() ->> 'tz'))::date
+  select greatest((p_at at time zone (public.eduverse_boss__cfg() ->> 'tz'))::date, p_month)
 $$;
 
 -- The boss of a month: January the first of the list, December the last, every year the same.
@@ -382,11 +423,13 @@ returns integer language sql stable security definer set search_path = public, p
 $$;
 
 -- Everything the boss page shows, for one student at one moment.
+-- 'squad' is null when the student is not in a squad: the page then explains that only squads can attack.
 create or replace function public.eduverse_boss__view(p_me uuid, p_now timestamptz)
 returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare c jsonb := public.eduverse_boss__cfg(); v_tz text := c ->> 'tz';
-        v_month date := public.eduverse_boss__month(p_now); v_day date := (p_now at time zone v_tz)::date;
+        v_month date := public.eduverse_boss__month(p_now); v_day date := public.eduverse_boss__day(p_now, v_month);
         v_next timestamptz := ((v_month + interval '1 month')::timestamp at time zone v_tz);
+        v_morrow timestamptz := ((v_day + 1)::timestamp at time zone v_tz);
         m public.boss_months%rowtype; my public.boss_players%rowtype; lm public.boss_months%rowtype;
         v_runs integer; v_cap bigint; v_me jsonb; v_sid uuid; v_squad jsonb; v_last jsonb; v_sq record; v_mine bigint; v_tot bigint;
 begin
@@ -430,9 +473,13 @@ begin
     'month', to_char(v_month, 'YYYY-MM'),
     'boss', jsonb_build_object('key', m.boss_key, 'n', m.boss_n, 'hp_max', m.hp_max, 'hp_left', m.hp_max - m.dealt, 'phase', m.phase,
                                'defeated_at', m.defeated_at,
+                               'final_by', case when m.final_by is not null and not exists (select 1 from public.account_bans b where b.user_id = m.final_by)
+                                                then public.eduverse_ranked__name(m.final_by) end,
+                               'final_me', (m.final_by is not null and m.final_by = p_me),
                                'shield', (m.defeated_at is null and v_cap < m.hp_max and m.dealt >= v_cap),
                                'floor_left', m.hp_max - v_cap),
     'ends_in_secs', greatest(0, floor(extract(epoch from (v_next - p_now)))::bigint),
+    'day_ends_in_secs', greatest(0, floor(extract(epoch from (v_morrow - p_now)))::bigint),
     'day', extract(day from v_day)::integer,
     'players', m.players,
     'me', v_me,
@@ -451,7 +498,8 @@ end $$;
 
 -- The boss page: this month's boss, its health, my numbers, my squad, the two top-10 tables, the boss before this
 -- one and my badges. It also opens a new month the first time anyone looks, and gives last month's badges once.
---   { month, boss: { key, n, hp_max, hp_left, phase, defeated_at, shield, floor_left }, ends_in_secs, day, players,
+--   { month, boss: { key, n, hp_max, hp_left, phase, defeated_at, final_by, final_me, shield, floor_left }, ends_in_secs,
+--     day_ends_in_secs (seconds until the 3 runs of a day come back), day, players,
 --     me: { handle, name, damage, runs, best_run, best_combo, runs_today, runs_left, rank },
 --     squad: { name, damage, rank, former, members: [{ handle, name, damage, is_me }] } | null,
 --     top_players: [{ pos, handle, name, damage, is_me }], top_squads: [{ pos, name, damage, is_mine }],
@@ -469,21 +517,23 @@ begin
   return public.eduverse_boss__view(v_me, v_now);
 end $$;
 
--- One finished run. p_ref: the subject. p_marks: 8 marks (0, 0.5 or 1). p_ms: how long each answer took (milliseconds).
+-- One finished run. p_ref: 'general' (older copies of the site send one subject; both are accepted and only written
+-- down). p_marks: 8 marks (0, 0.5 or 1). p_ms: how long each answer took (milliseconds).
+-- The student must be in a squad (squad_needed): if not, the run is refused and nothing is written.
 -- The SERVER works out the damage. Returns { damage, combo, per: [...], marks: [...], applied (how much reached the
 -- boss's health), killing (this run beat the boss), shield (the daily limit held some of it back), state: {...} }.
 create or replace function public.eduverse_boss_hit(p_ref text, p_marks jsonb, p_ms jsonb)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_me uuid := public.eduverse_ranked__gate(); c jsonb := public.eduverse_boss__cfg();
-        v_now timestamptz := public.eduverse_boss__now(); v_tz text := c ->> 'tz';
-        v_month date := public.eduverse_boss__month(v_now); v_day date := (v_now at time zone v_tz)::date;
+        v_now timestamptz := public.eduverse_boss__now();
+        v_month date := public.eduverse_boss__month(v_now); v_day date := public.eduverse_boss__day(v_now, v_month);
         v_ref text := lower(btrim(coalesce(p_ref, ''))); v_n integer := (c ->> 'q_n')::integer;
         m public.boss_months%rowtype; my public.boss_players%rowtype;
         v_calc jsonb; v_dmg integer; v_runs integer; v_last timestamptz; v_share integer := 0; v_new boolean := false;
         v_cap bigint; v_room bigint; v_applied bigint := 0; v_kill boolean := false; v_phase integer; v_left bigint; v_sid uuid; v_shield boolean := false;
         h_sum bigint; h_max bigint; h_dealt bigint; h_players integer; h_phase integer; h_def timestamptz; h_final uuid;
 begin
-  if v_ref !~ '^[a-z0-9][a-z0-9/_-]{0,59}$' then raise exception 'Choose a subject first.'; end if;
+  if v_ref !~ '^[a-z0-9][a-z0-9/_-]{0,59}$' then raise exception 'That attack was not valid. Please try again.'; end if;
   if p_marks is null or p_ms is null or jsonb_typeof(p_marks) <> 'array' or jsonb_typeof(p_ms) <> 'array'
      or jsonb_array_length(p_marks) <> v_n or jsonb_array_length(p_ms) <> v_n then
     raise exception 'An attack has exactly % questions.', v_n;
@@ -499,6 +549,13 @@ begin
                          else (e.value::text)::numeric < 0 or (e.value::text)::numeric > 600000
                               or (e.value::text)::numeric <> floor((e.value::text)::numeric) end) then
     raise exception 'The answer times were not valid.';
+  end if;
+  -- Only squads can damage the boss. The student's membership row is held until this run is written, so "leaves the
+  -- squad" and "attacks" can never cross: either the run comes first and counts for that squad, or leaving comes first
+  -- and the run is refused.
+  select sm.squad_id into v_sid from public.squad_members sm where sm.user_id = v_me for share;
+  if v_sid is null and (c ->> 'squad_needed')::integer <> 0 then
+    raise exception 'Only squads can damage the boss. Join or create a squad, then attack again.';
   end if;
   perform public.eduverse_ranked__ensure(v_me);
   perform public.eduverse_boss__open(v_month);
@@ -547,7 +604,6 @@ begin
   update public.boss_players set damage = damage + v_dmg, runs = runs + 1, best_run = greatest(best_run, v_dmg),
          best_combo = greatest(best_combo, (v_calc ->> 'combo')::integer), hp_share = hp_share + v_share, last_at = v_now
    where month = v_month and user_id = v_me;
-  select squad_id into v_sid from public.squad_members where user_id = v_me;
   if v_sid is not null and v_dmg > 0 then
     insert into public.boss_squad_damage (month, squad_id, user_id, damage, last_at) values (v_month, v_sid, v_me, v_dmg, v_now)
     on conflict (month, squad_id, user_id) do update set damage = public.boss_squad_damage.damage + excluded.damage, last_at = excluded.last_at;
@@ -611,7 +667,7 @@ end $$;
 -- Who may call what. Only signed-in students may call the four site functions; nobody may call the helpers or read the tables.
 -- =================================================================================================================
 revoke execute on function public.eduverse_boss__cfg(), public.eduverse_boss__now(), public.eduverse_boss__month(timestamptz),
-  public.eduverse_boss__key(date), public.eduverse_boss__share(date), public.eduverse_boss__cap(bigint, date),
+  public.eduverse_boss__day(timestamptz, date), public.eduverse_boss__key(date), public.eduverse_boss__share(date), public.eduverse_boss__cap(bigint, date),
   public.eduverse_boss__damage(jsonb, jsonb), public.eduverse_boss__open(date), public.eduverse_boss__settle(date),
   public.eduverse_boss__badges(uuid), public.eduverse_boss__top_players(date, uuid, integer), public.eduverse_boss__squads(date),
   public.eduverse_boss__pos(date, uuid), public.eduverse_boss__view(uuid, timestamptz) from public, anon, authenticated;

@@ -1,7 +1,7 @@
 -- EduVerse Study hall: a live, silent study room with a focus timer.
 -- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 -- Run it AFTER duels-ranked.sql (friends, player codes, online status) and squads.sql (study squads).
--- Run squads-10.sql too (before or after this file): the Squads page then knows the squad size from the server.
+-- Run squads-public.sql too (before or after this file): the Squads page then knows the squad size from the server.
 -- It does not replace or change any function or table of another file. It only CALLS the helpers of duels-ranked.sql
 -- (sign-in and suspension check, first names, player codes, friendships, online status, the limit counter).
 --
@@ -36,7 +36,17 @@
 --   to their squad's numbers only when that session has ended, so nobody can watch them study minute by minute.
 --   No chat, no messages, no free text of any kind: the subject is one of the site's own subject codes.
 --
--- A day and a week are those of Pakistan (Asia/Karachi). A week starts on Monday.
+-- Days and weeks: one clock for every student, wherever they live. A day runs from 00:00 to 00:00 UTC (world time)
+-- and a week starts on Monday at 00:00 UTC. The site never shows the name of a time zone: it shows a countdown, or the
+-- moment on the student's own clock.
+--
+-- Running this file on a database that used the older version of it (days of another time zone)
+--   Nothing is deleted and nothing is moved: every focus second stays in the day it was counted in, and from now on new
+--   seconds go into the UTC day. The older zone was ahead of UTC, so a student who studied in the first hours of that
+--   zone's new day has one row dated a day ahead. That row is not shown and not added to anything until its date begins
+--   in UTC (a few hours later); from then on it is that day's row. So no second is counted twice, in a day or in a week,
+--   and no finished session is lost. The only visible effect, for those few students: in the hours after the switch
+--   "this week" can show a little less than before, and it is back when the next day starts.
 
 do $$ begin
   if to_regclass('public.duel_accounts') is null or to_regprocedure('public.eduverse_ranked__gate()') is null
@@ -54,7 +64,7 @@ end $$;
 create or replace function public.eduverse_hall__cfg()
 returns jsonb language sql immutable set search_path = public, pg_temp as $$
   select jsonb_build_object(
-    'tz',             'Asia/Karachi',  -- the time zone of "today" and "this week"
+    'tz',             'UTC',  -- the clock of "today" and "this week": one for all students (see "Days and weeks" above)
     'min_minutes',    10,     -- shortest session a student can plan
     'max_minutes',    120,    -- longest session a student can plan
     'gap_secs',       190,    -- no beat for longer than this (about 3 minutes) ends the session; that gap is not counted
@@ -116,13 +126,14 @@ returns date language sql stable set search_path = public, pg_temp as $$
   select (p_at at time zone (public.eduverse_hall__cfg() ->> 'tz'))::date
 $$;
 
--- The focus seconds of one student from p_from (a day) onwards, as OTHER students may see them.
+-- The focus seconds of one student from p_from (a day) up to today, as OTHER students may see them.
 -- For a student who switched their online status off, the seconds of a session that is still running are held back
 -- until that session has ended (see "Privacy" at the top).
 create or replace function public.eduverse_hall__shown_secs(p_user uuid, p_from date)
 returns integer language sql stable security definer set search_path = public, pg_temp as $$
   select greatest(0,
-           coalesce((select sum(d.secs) from public.hall_days d where d.user_id = p_user and d.day >= p_from), 0)
+           coalesce((select sum(d.secs) from public.hall_days d where d.user_id = p_user and d.day >= p_from
+                        and d.day <= public.eduverse_hall__day(public.eduverse_hall__now())), 0)
            - coalesce((select h.secs from public.hall_sessions h
                         where h.user_id = p_user
                           and h.last_beat > public.eduverse_hall__now() - make_interval(secs => (public.eduverse_hall__cfg() ->> 'gap_secs')::integer)
@@ -241,7 +252,7 @@ begin
       into v_members, v_squad_secs
       from (select a.handle, public.eduverse_ranked__name(sm.user_id) as name, sm.user_id = p_me as is_me,
                    public.eduverse_hall__shown_secs(sm.user_id, v_week) as secs,
-                   coalesce((select sum(x.xp) from public.xp_entries x where x.user_id = sm.user_id and x.awarded_at >= date_trunc('week', now())), 0)::integer as xp,
+                   coalesce((select sum(x.xp) from public.xp_entries x where x.user_id = sm.user_id and x.awarded_at >= date_trunc('week', now() at time zone 'UTC') at time zone 'UTC'), 0)::integer as xp,
                    public.eduverse_ranked__status(sm.user_id) as status,
                    exists (select 1 from public.hall_sessions h where h.user_id = sm.user_id and h.last_beat > v_live
                              and (sm.user_id = p_me or coalesce(a.show_status, false))) as studying
