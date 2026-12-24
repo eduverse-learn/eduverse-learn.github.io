@@ -158,7 +158,6 @@ function inView(el) {
     /* The number on "My class" in the row of sub-pages (drawn by navmenu.js) carries a hidden word for screen readers that is
        placed with position:absolute. Inside that sideways-scrolling row it is not held by the row, so on a phone it made the
        whole page scroll sideways as soon as the number showed. Holding it inside the number fixes that. */
-    ".snTabs .nmBadge{position:relative}" +
     ".cbUn{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:var(--gold);color:#1b1300;font:700 .72rem var(--body)}" +
     "@media(max-width:560px){.cbForm,.cbMsg{padding:14px}.cbFoot .btn{flex:1}.cbActs .btn{flex:1 1 auto}}" +
     "@media(prefers-reduced-motion:no-preference){.cbBar i{transition:width .4s ease}}";

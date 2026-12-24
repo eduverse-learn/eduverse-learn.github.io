@@ -210,7 +210,7 @@
   });
 
   /* ------------------------------------------------------------------ the Ranks page ------------------------------------------------------------------ */
-  var TAB = { cur: "", chosen: false }, SQ = { sq: undefined, top: [], err: "", at: 0, wait: null }, SQMAX = 10;
+  var TAB = { cur: "", chosen: false }, SQ = { sq: undefined, top: [], err: "", at: 0, wait: null }, SQMAX = 15;
   function loadSquad(force) {
     if (!signedIn()) return Promise.resolve();
     if (SQ.wait) return SQ.wait;
