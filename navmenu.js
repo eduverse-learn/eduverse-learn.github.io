@@ -23,7 +23,7 @@
   var ST = EV.ST, esc = EV.esc;
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
-  function teacher() { try { return !!(LV && ((LV.user() || {}).role === "teacher" || (LV.isEducator && LV.isEducator()))); } catch (e) { return false; } }
+  function teacher() { try { return !!(LV && ((LV.user() || {}).role === "teacher" || (LV.isEducator && LV.isEducator()) || (LV.isOwner && LV.isOwner()))); } catch (e) { return false; } }
 
   /* ------------------------------------------------------------------ the map ------------------------------------------------------------------ */
   var MAP = [

@@ -24,7 +24,8 @@ function rpc(name, body) {
     var x = new Error(missing ? "setup" : (e.message || "Something went wrong")); x.setup = missing; throw x;
   });
 }
-function isTeacher() { return !!(LV.isEducator && LV.isEducator()); }
+/* who may make and run classes: a verified educator, or the site owner or a co-owner (the server checks the same) */
+function isTeacher() { return !!((LV.isEducator && LV.isEducator()) || (LV.isOwner && LV.isOwner())); }
 
 /* ------------------------------------------------------------------ small helpers */
 function siteUrl() { return location.origin + location.pathname.replace(/index\.html$/, ""); }
@@ -271,6 +272,10 @@ V.classes = function (el, r) {
   }
   S.sel = sel;
   if (!gate(el)) return;
+  /* the owner check comes from the server: ask once, then draw again */
+  if (!isTeacher() && LV.checkOwner && !S.askedOwner) {
+    S.askedOwner = true; LV.checkOwner().then(function () { if (isTeacher() && live(el)) EV.render(); }, function () { });
+  }
   /* someone who signed up as an educator: ask once whether they are verified, then draw again */
   if (!isTeacher() && (LV.user() || {}).role === "teacher" && LV.educatorStatus && !S.asked) {
     S.asked = true; LV.educatorStatus().then(function () { if (isTeacher() && live(el)) EV.render(); }, function () { });
