@@ -318,7 +318,8 @@
   function pic(cv, p, rot) {
     var key = rot + "|" + p.sig + "|" + p.regSig; cv._want = key;
     if (!p.alb || !p.reg) { cv.style.background = "radial-gradient(circle at 36% 32%," + rgb(p.pal[p.type === 3 ? 1 : 2], .75) + "," + rgb(p.pal[1], .5) + " 46%,#05070c 60%,transparent 62%)"; return; }
-    function put(src) { var g = cv.getContext("2d", { willReadFrequently: true }); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(src, 0, 0, cv.width, cv.height); cv.style.background = ""; }
+    if (cv._drawn === key) return;                             /* this canvas shows exactly this already */
+    function put(src) { var g = cv.getContext("2d", { willReadFrequently: true }); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(src, 0, 0, cv.width, cv.height); cv.style.background = ""; cv._drawn = key; }
     var hit = p.pics[key]; if (hit && hit.done) { put(hit.c); return; }
     if (hit) { hit.wait.push(cv); return; }                    /* being drawn already: this canvas is filled with the others */
     var job = p.pics[key] = { c: null, done: false, wait: [cv] }, ks = Object.keys(p.pics); if (ks.length > 6) delete p.pics[ks[0]];
@@ -454,7 +455,7 @@
   var M = null;                                   /* the open page (one at a time) */
   var LOADS = { three: 0, scene: 0 };
   var WORLD = {};                                 /* every planet made since the site was opened, by subject. Kept between pages. */
-  var awayAt = 0, shownOnce = false, useN = 0;
+  var awayAt = 0, shownOnce = false, useN = 0, LASTCOMET = null;
   var KEYS = "Keys for the star map: the arrow keys turn the view, or the planet you are on. Plus and minus zoom. N goes to the next planet and B to the one before. Home shows the whole system. T starts or stops the tour. P saves a picture. L launches a probe at the planet you are on. C catches the comet. Escape goes back.";
   function on(m, target, type, fn, opts) { target.addEventListener(type, fn, opts); m.off.push(function () { target.removeEventListener(type, fn, opts); }); }
   function q(m, sel) { return m.el.querySelector(sel); }
@@ -509,7 +510,13 @@
     ps.forEach(function (p) { p.label = seen[p.name] > 1 ? p.name + " (" + (p.o.lk === "olevel" ? "O Level" : p.o.lk === "alevel" ? "A Level" : p.o.lk === "alevel_edx" ? "IAL" : p.code) + ")" : p.name; });
     m.early = ps;                                   /* the scene may start making these at once: what a planet is made of does not depend on the student's topics */
     var cold = ps.filter(function (p) { return !p.warm; });
-    function finish() { ps.forEach(function (p) { if (p.warm !== 2) topicsOf(p); p.warm = 1; }); m.planets = ps; m.ready = true; m.focus = -1; m.sel = null; cometOf(m); badgeCheck(m); TIMES.model = performance.now() - TIMES.at; done(); }
+    /* A planet that was read before is shown with what was known last time, at once; its topics are then read again in
+       spare moments (the student may have studied on another page) and the page is corrected if anything changed. */
+    function finish() {
+      var again = ps.filter(function (p) { return p.warm === 1; }); ps.forEach(function (p) { p.warm = 1; });
+      m.planets = ps; m.ready = true; m.focus = -1; m.sel = null; if (LASTCOMET && ps.length && !cold.length) m.comet = LASTCOMET; else cometOf(m); badgeCheck(m); TIMES.model = performance.now() - TIMES.at; done();
+      if (again.length) recheck(m, again);
+    }
     if (!cold.length) { finish(); return; }
     var i = 0;
     function next() { if (m.gone) return; if (i >= cold.length) { finish(); return; } topicsOf(cold[i]); cold[i].warm = 2; i++; setTimeout(next, 0); }
@@ -523,7 +530,17 @@
     var st = S(), now = Date.now(), refs = {}, list = [], cards = st.cards || {};
     m.planets.forEach(function (p) { refs[p.ref] = 1; });
     for (var k in cards) { var c = cards[k]; if (!c || (c.lv || 0) < 2 || !c.t || now - c.t < OLD) continue; var h = k.lastIndexOf("#"), ref = k.slice(4, h); if (k.slice(0, 4) === "fc2:" && h > 4 && refs[ref] === 1) list.push({ key: k, ref: ref, i: +k.slice(h + 1), t: c.t }); }
-    list.sort(function (a, b) { return a.t - b.t; }); m.comet = { n: list.length, list: list.slice(0, 5) }; return m.comet;
+    list.sort(function (a, b) { return a.t - b.t; }); m.comet = LASTCOMET = { n: list.length, list: list.slice(0, 5) }; return m.comet;
+  }
+  function recheck(m, list) {
+    var changed = false;
+    list.forEach(function (p) { later(function () { if (m.gone || m.planets.indexOf(p) < 0) return; var sig = p.sig; topicsOf(p); if (p.sig !== sig) { changed = true; var i = m.planets.indexOf(p); if (m.scene) m.scene.refresh(i); } askRegion(p); }); });
+    later(function () {
+      if (m.gone) return; var n0 = m.comet.n; cometOf(m);
+      if (!changed && m.comet.n === n0) return;
+      if (m.sel) { var f = m.planets[m.focus]; if (!f || tIndex(f, m.sel) < 0) m.sel = null; }
+      badgeCheck(m); paint(m); if (m.scene && m.scene.setComet) m.scene.setComet(m.comet); if (m.scene && m.scene.redraw) m.scene.redraw();
+    });
   }
   function askAll(m) { if (!forge() || !m.ready) return; m.planets.forEach(function (p) { askRegion(p); if (m.is2d) askFlat(p); }); }
   /* the planets' numbers are ready: ask for what is missing and show them */
@@ -685,7 +702,7 @@
       [["🌙", "Moons", "A planet gets one moon for each Strong topic, up to 8."], ["🪐", "Rings", "The rings of a ringed giant fill in as its topics get strong."], ["🌌", "Auroras", "Lights at the poles while your streak of days is going."], ["☄", "A comet", "It passes when flashcards you knew are due another look."], ["☀", "A flare", "The star flares when a topic becomes Strong."]].map(function (k) {
         return '<li><i aria-hidden="true" style="display:grid;place-items:center;font-style:normal;font-size:1.2rem;background:rgba(255,255,255,.05)">' + k[0] + '</i><b>' + k[1] + '</b><span>' + k[2] + '</span></li>';
       }).join("") + '</ul><p class="uvKeys" style="margin-top:14px">' + (m.is2d ? '' : '<b>With a keyboard:</b> move to the star map with Tab, then <kbd>← ↑ ↓ →</kbd> turn it, <kbd>+</kbd> <kbd>−</kbd> zoom, <kbd>N</kbd> <kbd>B</kbd> next and previous planet, <kbd>Home</kbd> whole system, <kbd>T</kbd> tour, <kbd>P</kbd> picture, <kbd>L</kbd> probe, <kbd>C</kbd> comet, <kbd>Esc</kbd> back. ') + 'None of this gives XP: it only shows what you have learned.</p></section>';
-    b.innerHTML = h;
+    if (b._h !== h) { b._h = h; b.innerHTML = h; }                /* written again only when something in it changed */
     Array.prototype.forEach.call(b.querySelectorAll(".uvRow canvas"), function (c, i) { pic(c, m.planets[i], .6 + i); });
   }
 

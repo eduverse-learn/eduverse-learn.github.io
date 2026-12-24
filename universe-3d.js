@@ -405,7 +405,7 @@
     function toLocal() {
       if (mode === "local") return; if (w) { try { w.terminate(); } catch (e) { } w = null; }
       mode = "local";
-      local = forgeCode({ slice: 5, send: function (m) { setTimeout(function () { onMsg(m); }, 0); }, defer: function (f) { setTimeout(f, 9); } });
+      local = forgeCode({ slice: 7, send: function (m) { setTimeout(function () { onMsg(m); }, 0); }, defer: function (f) { setTimeout(f, 7); } });
       Object.keys(live).forEach(function (id) { local.recv(live[id].msg); }); if (paused) local.recv({ op: "pause" });
     }
     function boot() {
@@ -855,7 +855,7 @@
     function sysFit() { var a = avail(), Rm = extent + .8, p = sysPitch(), dh = Rm * H / (tanV * a.w * .95), dv = Rm * (Math.sin(p) + .14) * H / (tanV * a.h * .92); return Math.max(dh, dv); }
     function sysDist() { return sysFit() * (small() && model.length > 4 ? .72 : 1); }
     function sysMax() { return sysFit() * 1.1; }
-    function reff(P) { return P.p.R * (P.p.ring ? P.p.ring.outer * .8 : 1); }
+    function reff(P) { return P.p.R * (P.p.ring ? P.p.ring.outer * .66 : 1); }
     function focusDist(P) { var a = avail(), px = .6 * Math.min(a.w, a.h) / 2; return reff(P) * (H / 2) / (tanV * px); }
     function limits() { var P = planets[foc]; return P ? [P.p.R * 2.0, reff(P) * 11] : [SUN_R * 5, sysMax()]; }
     function clampDist(d) { var l = limits(); return clamp(d, l[0], l[1]); }
