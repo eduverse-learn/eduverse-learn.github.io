@@ -1,5 +1,6 @@
 -- EduVerse: ALL new server features in ONE file (squads of up to 10, squad challenges, My tests & community library, teacher classes, 1v1 duels, ranked duels with friends and ratings, the Arena weekly tournament, the Monthly Boss, the Study hall).
 -- Paste ALL of this into the Supabase SQL Editor and press Run once. Safe to run again.
+-- If the SQL Editor says the query is too large, use the seven small files in server-changes/paste-in-order/ instead (same SQL, pasted in the order of their numbers).
 -- Order inside this file: squads, squad challenges, tests and sheets, teacher classes, 1v1 duels, ranked duels, squads of 10, Arena, Monthly Boss, Study hall.
 
 -- EduVerse squads + squad challenges: ONE file. Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
