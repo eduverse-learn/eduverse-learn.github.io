@@ -142,6 +142,11 @@
     var d = performance.now() - t0, st = STEPS.spare || (STEPS.spare = { max: 0, n: 0, sum: 0 }); st.n++; st.sum += d; if (d > st.max) st.max = d;
     if (LQ.length) setTimeout(runLater, 6); else lqOn = false;
   }
+  /* bigger pieces of the page (the row of planets, the labels, the list under the map) are written one per picture frame:
+     the browser then lays out one piece at a time instead of all of them in one long go */
+  var FQ = [], fqOn = false;
+  function perFrame(fn) { FQ.push(fn); if (!fqOn) { fqOn = true; requestAnimationFrame(runFrame); } }
+  function runFrame() { setTimeout(function () { var f = FQ.shift(); if (f) try { f(); } catch (e) { if (window.console) console.error(e); } if (FQ.length) requestAnimationFrame(runFrame); else fqOn = false; }, 0); }
   function forge() { return window.EVUniverse3D ? window.EVUniverse3D.forge : null; }
   /* how long the page's own steps take (the longest of each kind, in milliseconds): the tests read these, and they cost nothing */
   var STEPS = {}, TIMES = { open: 0, model: 0, ready: 0, at: 0 };
@@ -575,11 +580,11 @@
   /* the panel and the top row at once; the row of planets, the labels and the list under the map each in a spare moment of their own */
   function paint(m) {
     paintTop(m); paintPanel(m);
-    if (!m.chipQ) { m.chipQ = true; later(function () { m.chipQ = false; if (!m.gone) paintChips(m); }); }
-    if (!m.labQ) { m.labQ = true; later(function () { m.labQ = false; if (!m.gone) paintLabels(m); }); }
+    if (!m.chipQ) { m.chipQ = true; perFrame(function () { m.chipQ = false; if (!m.gone) paintChips(m); }); }
+    if (!m.labQ) { m.labQ = true; perFrame(function () { m.labQ = false; if (!m.gone) paintLabels(m); }); }
     belowSoon(m);
   }
-  function belowSoon(m) { if (m.belowQ) return; m.belowQ = true; later(function () { m.belowQ = false; if (!m.gone) paintBelow(m); }); }
+  function belowSoon(m) { if (m.belowQ) return; m.belowQ = true; perFrame(function () { m.belowQ = false; if (!m.gone) paintBelow(m); }); }
   function paintTop(m) {
     var p = m.planets[m.focus], b = q(m, "#uvBackB"), w = q(m, "#uvWhere"), u = state(), qb = q(m, "#uvQ"), h = q(m, "#uvHint");
     b.hidden = !p; w.textContent = m.tour && p ? "Tour: stop " + (m.tour.k + 1) + " of " + m.tour.order.length + " · " + p.label : p ? p.label + " · " + p.kindName : (m.planets.length ? sysName() + " · " + plural(m.planets.length, "planet") : sysName());
@@ -1280,7 +1285,7 @@
     info: function () {
       var s = M && M.scene ? M.scene.info() : null;
       return { open: !!M, ready: !!(M && M.ready), focus: M ? M.focus : -1, sel: M ? M.sel : null, is2d: !!(M && M.is2d), quality: M ? M.quality : "", listeners: M ? M.off.length : 0, scene: s, loads: { three: LOADS.three, scene: LOADS.scene }, dialog: !!DLG,
-        canvases: document.querySelectorAll("canvas.uvGL").length, world: Object.keys(WORLD).length, queue: LQ.length, tour: !!(M && M.tour), comet: M ? M.comet.n : 0, name: sysName(), photo: M ? M.lastPhoto || null : null, timers: M ? M.timers.length : 0,
+        canvases: document.querySelectorAll("canvas.uvGL").length, world: Object.keys(WORLD).length, queue: LQ.length + FQ.length, tour: !!(M && M.tour), comet: M ? M.comet.n : 0, name: sysName(), photo: M ? M.lastPhoto || null : null, timers: M ? M.timers.length : 0,
         pics: M ? M.planets.filter(function (p) { return p.alb && p.reg; }).length : 0, spots: M && M.lastP ? M.lastP.map(function (a) { return { x: a.x, y: a.y, r: a.r, on: a.on, behind: !!a.behind }; }) : [], sun: M ? M.lastSun || null : null, times: { model: Math.round(TIMES.model), ready: Math.round(TIMES.ready) },
         steps: (function () { var o = {}; Object.keys(STEPS).forEach(function (k) { var e = STEPS[k]; o[k] = { max: Math.round(e.max * 10) / 10, n: e.n, avg: Math.round(e.sum / Math.max(1, e.n) * 10) / 10 }; }); return o; })(), stats: window.EVUniverse3D ? window.EVUniverse3D.stats() : null };
     },
