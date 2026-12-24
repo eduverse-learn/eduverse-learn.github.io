@@ -478,7 +478,7 @@
     var PLANET_V = "varying vec2 vUv;varying vec3 vNw;varying vec3 vPw;varying vec3 vNo;void main(){vUv=uv;vNo=normalize(position);vNw=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vPw=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}";
     /* one program for every planet: clouds, ring shadow, fine grain, aurora and the probe's ripple are switched by numbers */
     var PLANET_F = [
-      "uniform sampler2D tS,tM,tD,tC,tN,tRing;uniform vec3 uSun,uCenter,uAxis,uAtmo,uLight,uRingN,uBarren,uPulseAt;",
+      "uniform sampler2D tS,tM,tD,tC,tN,tRing;uniform vec3 uSun,uCenter,uAxis,uAtmo,uLight,uRingN,uPulseAt;",
       "uniform float uTime,uR,uFocus,uCloudRot,uCloud,uSpec,uGloss,uBump,uAir,uGas,uDetail,uNight,uFill,uBorn,uPulse,uAurora;uniform vec4 uRing;",
       "varying vec2 vUv;varying vec3 vNw;varying vec3 vPw;varying vec3 vNo;",
       "void main(){vec3 N=normalize(vNw),V=normalize(cameraPosition-vPw),L=uSun;",
@@ -489,8 +489,8 @@
       " vec3 w3=abs(vNo);w3=w3*w3*w3*w3;w3/=(w3.x+w3.y+w3.z);float dn=texture2D(tN,vNo.yz*7.).r*w3.x+texture2D(tN,vNo.zx*7.).r*w3.y+texture2D(tN,vNo.xy*7.).r*w3.z;",
       " vec3 Nn=normalize(N-uBump*(.6+.4*alive)*(g.x*T+g.y*B));",
       " vec3 alb=S.rgb;float lum=dot(alb,vec3(.3,.59,.11));",
-      " vec3 barren=uBarren*(.2+.95*lum)*(.82+.36*det);",
-      " alb=mix(barren,alb,alive);alb*=1.+(dn-.5)*uDetail;",
+      " vec3 asleep=mix(vec3(lum),alb,.74)*(.82+.14*det);",   /* not studied yet: the planet's own colours, quieter */
+      " alb=mix(asleep,alb*1.06,alive);alb*=1.+(dn-.5)*uDetail;",
       " alb=mix(alb,alb*vec3(.5,.26,.22)+vec3(.035,.008,.004),weak*.85);",
       " float nl=dot(Nn,L),nlg=dot(N,L);float day=smoothstep(-.1,.22,nlg);",
       " float dif=clamp(nl,0.,1.);dif=mix(dif,smoothstep(-.15,.95,nlg),.22*uAir+.06)*day;",
@@ -499,13 +499,14 @@
       " vec3 sunC=vec3(1.,.955,.88);",
       " vec3 col=alb*sunC*dif*sh*1.2;",
       " col*=mix(vec3(1.,.62,.38),vec3(1.),smoothstep(-.02,.34,nlg)*uAir*alive+(1.-uAir*alive));",
-      " float sm=max(clamp((.5-S.a)*2.,0.,1.),uGloss)*alive,lm=clamp((S.a-.5)*2.,0.,1.);",
+      " float sm=max(clamp((.5-S.a)*2.,0.,1.),uGloss)*(.45+.55*alive),lm=clamp((S.a-.5)*2.,0.,1.);",
       " vec3 Hh=normalize(L+V);float nh=max(dot(Nn,Hh),0.);col+=sunC*(pow(nh,420.)*1.05+pow(nh,60.)*.16+pow(nh,10.)*.045)*sm*uSpec*day*sh;",
-      " vec2 cuv=vec2(vUv.x+uCloudRot,vUv.y);float cl=uCloud*smoothstep(.1,.7,life)*uBorn;",
+      " vec2 cuv=vec2(vUv.x+uCloudRot,vUv.y);float cl=uCloud*mix(.6,1.,smoothstep(.1,.7,life))*uBorn;",
       " float c=texture2D(tC,cuv).r*cl;float cs=texture2D(tC,cuv+vec2(dot(L,T),dot(L,B))*.011).r*cl;col*=1.-cs*.42*day;",
       " vec3 cc=vec3(1.,.99,.97)*(clamp(nlg*1.1+.08,0.,1.)*.96*day)*mix(vec3(1.,.6,.4),vec3(1.),smoothstep(-.05,.3,nlg));col=mix(col,cc*sh,c*.93);",
       " float night=smoothstep(.14,-.2,nlg);",
       " col+=alb*vec3(.62,.72,1.)*uFill*(1.-day)*(.55+.45*max(dot(N,V),0.));",
+      " col+=mix(uAtmo,vec3(.6,.72,1.),.35)*pow(1.-max(dot(N,V),0.),2.6)*(1.-day)*.42;",   /* a rim of light on the dark side, so a planet in front of the star is never a black hole */
       " float tw=.8+.2*sin(uTime*2.3+det*37.+vUv.x*211.)*sin(uTime*1.1+vUv.y*157.);",
       " col+=uLight*lm*alive*(.3+.7*life)*night*uNight*tw*(1.-c*.75);",
       " col+=uLight*uGas*alive*life*night*.035;",
@@ -516,7 +517,7 @@
       /* aurora: two ovals round the poles, curtains that drift, strongest on the night side */
       " float al=abs(vNo.y);float ov=exp(-pow((al-.9)/.032,2.));float cu=texture2D(tN,vec2(vUv.x*5.+uTime*.013,uTime*.021+al)).r;float cu2=texture2D(tN,vec2(vUv.x*13.-uTime*.02,.3+uTime*.016)).r;",
       " col+=mix(vec3(.12,1.,.5),vec3(.55,.3,1.),smoothstep(.5,.8,cu2))*ov*smoothstep(.38,.7,cu)*(.35+.65*cu2)*uAurora*(.2+.9*night)*1.25;",
-      " float fr=pow(1.-max(dot(N,V),0.),3.4);float air=uAir*(.3+.7*life);",
+      " float fr=pow(1.-max(dot(N,V),0.),3.4);float air=uAir*(.7+.3*life);",
       " col=mix(col,uAtmo*(.3+.95*smoothstep(-.2,.5,nlg)),fr*.7*air*smoothstep(-.4,.2,nlg));",
       " col+=vec3(.9,.16,.06)*weak*fr*.55*(.7+.3*pulse);",
       " float bd=D.b;col+=vec3(.5,.78,1.)*bd*bd*uFocus*.2*(.3+day);col+=vec3(1.,.74,.2)*D.a*uFocus*(.05+.6*bd*bd);",
@@ -531,7 +532,7 @@
       "void main(){vec3 d=normalize(vPw-cameraPosition);vec3 oc=uCenter-cameraPosition;float tc=dot(oc,d);vec3 pc=cameraPosition+d*tc;float b=length(pc-uCenter);",
       " float x=clamp((b-uR)/(uRa-uR),0.,1.);float i=pow(1.-x,2.6)+exp(-x*16.)*.55;vec3 n=normalize(pc-uCenter);float nl=dot(n,uSun);",
       " float s=smoothstep(-.32,.42,nl);float fwd=pow(max(dot(d,uSun),0.),5.);vec4 D=texture2D(tD,vUv);",
-      " vec3 col=uAtmo*s*(1.+fwd*2.2)*uAir*(.3+.7*D.r);col=mix(col,col*vec3(1.,.5,.35),smoothstep(.3,-.2,nl)*.7);",
+      " vec3 col=uAtmo*s*(1.+fwd*2.2)*uAir*(.7+.3*D.r);col=mix(col,col*vec3(1.,.5,.35),smoothstep(.3,-.2,nl)*.7);",
       " col+=vec3(1.,.2,.07)*D.g*(.5+.2*sin(uTime*1.4))*.9;",
       " float la=abs(dot(n,uAxis));col+=mix(vec3(.1,1.,.5),vec3(.5,.3,1.),x)*smoothstep(.8,.96,la)*uAurora*(.55+.45*sin(uTime*1.1+la*30.+x*6.))*(1.-.6*s)*.85;",
       " gl_FragColor=vec4(col,min(i,1.));}"
@@ -542,10 +543,10 @@
     var RING_F = [
       "uniform sampler2D tRing;uniform vec3 uSun,uCenter,uRingN;uniform float uR,uLife,uFillK;varying vec3 vPw;varying float vT;",
       "void main(){float t=vT;vec4 rg=texture2D(tRing,vec2(t,.5));float a=rg.a*smoothstep(0.,.025,t)*smoothstep(1.,.975,t);",
-      " float full=smoothstep(uFillK+.03,uFillK-.03,t);a*=mix(.2,1.,full);",
+      " float full=smoothstep(uFillK+.03,uFillK-.03,t);a*=mix(.5,1.,full);",
       " vec3 oc=vPw-uCenter;float b=dot(oc,uSun);float sh=1.;if(b<0.){sh=smoothstep(uR*.97,uR*1.05,length(oc-uSun*b));}",
       " vec3 V=normalize(cameraPosition-vPw);float side=dot(V,uRingN)*dot(uSun,uRingN);float lit=mix(.42+.5*(1.-rg.a),1.,step(0.,side));float fwd=pow(max(dot(-V,uSun),0.),4.)*.5;",
-      " vec3 base=mix(vec3(dot(rg.rgb,vec3(.33)))*.8,rg.rgb,(.35+.65*uLife)*mix(.25,1.,full));vec3 col=base*(lit+fwd)*(.6+.55*abs(dot(uSun,uRingN)));col*=mix(.05,1.,sh);",
+      " vec3 base=mix(vec3(dot(rg.rgb,vec3(.33)))*.8,rg.rgb,(.7+.3*uLife)*mix(.6,1.,full));vec3 col=base*(lit+fwd)*(.6+.55*abs(dot(uSun,uRingN)));col*=mix(.05,1.,sh);",
       " gl_FragColor=vec4(col,a*(.75+.25*uLife));}"
     ].join("\n");
 
@@ -729,8 +730,8 @@
       return new THREE.ShaderMaterial({ vertexShader: PLANET_V, fragmentShader: PLANET_F,
         uniforms: { tS: { value: tGrey }, tM: { value: tMid }, tD: { value: tNone }, tC: { value: tZero }, tN: uGrain, tRing: { value: tZero },
           uSun: { value: new THREE.Vector3(1, 0, 0) }, uCenter: { value: new THREE.Vector3() }, uAxis: { value: new THREE.Vector3(0, 1, 0) }, uAtmo: { value: v3(p.atmo) }, uLight: { value: v3(p.light) }, uRingN: { value: new THREE.Vector3(0, 1, 0) }, uPulseAt: { value: new THREE.Vector3(0, 1, 0) },
-          uBarren: { value: new THREE.Vector3(.58, .56, .54) }, uTime: uTime, uR: { value: p.R }, uFocus: { value: 0 }, uCloudRot: { value: 0 }, uCloud: { value: 0 }, uSpec: { value: p.spec || 0 }, uGloss: { value: p.type === 2 ? .55 : 0 },
-          uBump: { value: p.bump || 0 }, uAir: { value: p.air || 0 }, uGas: { value: p.type === 1 ? 1 : 0 }, uDetail: { value: 0 }, uNight: { value: p.type === 1 ? 1.15 : 1.7 }, uFill: { value: .2 }, uBorn: { value: 0 }, uPulse: { value: 0 }, uAurora: { value: 0 }, uRing: { value: new THREE.Vector4(0, 0, 0, 1) } } });
+          uTime: uTime, uR: { value: p.R }, uFocus: { value: 0 }, uCloudRot: { value: 0 }, uCloud: { value: 0 }, uSpec: { value: p.spec || 0 }, uGloss: { value: p.type === 2 ? .55 : 0 },
+          uBump: { value: p.bump || 0 }, uAir: { value: p.air || 0 }, uGas: { value: p.type === 1 ? 1 : 0 }, uDetail: { value: 0 }, uNight: { value: p.type === 1 ? 1.15 : 1.7 }, uFill: { value: .34 }, uBorn: { value: 0 }, uPulse: { value: 0 }, uAurora: { value: 0 }, uRing: { value: new THREE.Vector4(0, 0, 0, 1) } } });
     }
     function useSet(P, set) { var u = P.mat.uniforms; u.tS.value = set.S; u.tM.value = set.M; u.tC.value = set.C || tZero; u.uCloud.value = set.C ? (P.p.clouds || 0) : 0; kick(); }
     function freeSet(set) { if (!set) return; if (set.job) set.job.cancel(); (set.ups || []).forEach(function (u) { u.dead = true; }); unkeep(set.S); unkeep(set.M); unkeep(set.C); set.S = set.M = set.C = null; set.dead = true; }
@@ -785,7 +786,7 @@
     /* things that follow the planet's mastery as a whole: air, rings, aura, moons, aurora, the colour of its orbit */
     function applyState(P) {
       var p = P.p, s = P.s, lit = clamp((s.lit || 0) / 100, 0, 1), n = s.n || 0, started = n ? (s.started || 0) / n : 0, strong = n ? (s.green || 0) / n : 0, weak = s.weak > 0;
-      P.atmo.material.uniforms.uAir.value = p.air * (0.2 + 1.0 * Math.max(lit, started * .5)) * 1.4;
+      P.atmo.material.uniforms.uAir.value = p.air * (0.6 + 0.6 * Math.max(lit, started * .5)) * 1.4;
       if (P.ring) { P.ring.material.uniforms.uLife.value = Math.max(lit, started * .4); P.fillTo = .12 + .88 * strong; }
       P.auraTo = s.full ? .34 : 0; P.aurTo = s.aurora || 0; P.line.material.uniforms.uCol.value.set(weak ? .95 : .55, weak ? .5 : .68, weak ? .42 : 1);
       var want = Math.min(8, s.moonN || 0), r, base = p.ring ? p.ring.outer * 1.16 : 1.65;
@@ -872,7 +873,7 @@
     function sysPitch() { return small() ? .5 : .4; }
     /* computers and tablets see the whole system; a phone starts closer (the planets would be dots) and can pinch out to see it all */
     function sysFit() { var a = avail(), Rm = extent + .8, p = sysPitch(), dh = Rm * H / (tanV * a.w * .95), dv = Rm * (Math.sin(p) + .14) * H / (tanV * a.h * .92); return Math.max(dh, dv); }
-    function sysDist() { return sysFit() * (small() && model.length > 4 ? .72 : 1); }
+    function sysDist() { return sysFit() * (small() ? (model.length > 4 ? .72 : 1) : .86); }
     function sysMax() { return sysFit() * 1.1; }
     function reff(P) { return P.p.R * (P.p.ring ? P.p.ring.outer * .66 : 1); }
     function focusDist(P) { var a = avail(), px = .6 * Math.min(a.w, a.h) / 2; return reff(P) * (H / 2) / (tanV * px); }
@@ -1046,7 +1047,7 @@
         P.tilt.getWorldQuaternion(wq); u.uAxis.value.set(0, 1, 0).applyQuaternion(wq); u.uRingN.value.copy(u.uAxis.value);
         if (!reduced) u.uCloudRot.value = (T * .0016 * (1 + (p.seed % 7) * .1)) % 1;
         P.focusK += (f - P.focusK) * (reduced ? 1 : Math.min(1, dt * 3)); if (Math.abs(f - P.focusK) > .01) kick(120); u.uFocus.value = P.focusK;
-        var hi = f === 1 || P.focusK > .04; if (hi !== P.isHi) { P.isHi = hi; P.mesh.geometry = hi ? GEO.hi : GEO.lo; P.atmo.geometry = hi ? GEO.hi : GEO.lo; } u.uFill.value = .2 * (1 - P.focusK) + .012;
+        var hi = f === 1 || P.focusK > .04; if (hi !== P.isHi) { P.isHi = hi; P.mesh.geometry = hi ? GEO.hi : GEO.lo; P.atmo.geometry = hi ? GEO.hi : GEO.lo; } u.uFill.value = .34 * (1 - P.focusK) + .03;
         u.uDetail.value = (p.type === 1 ? .35 : 1) * q.detail * (uGrain.value === tHalf ? 0 : 1);
         if (P.built && P.born < 1) { P.born = Math.min(1, P.born + (reduced ? 1 : dt * .8)); u.uBorn.value = P.born * P.born * (3 - 2 * P.born); kick(120); }
         if (P.pulse > 0) { P.pulse = Math.max(0, P.pulse - dt * (reduced ? 1.2 : .42)); u.uPulse.value = P.pulse; kick(120); }
