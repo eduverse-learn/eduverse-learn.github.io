@@ -3,7 +3,7 @@
    WHAT IT IS
    Every subject the student chooses is a planet around one star. Every topic of that subject owns a region of the
    planet's surface. The regions change with what the student has learned:
-     Not started   dark, bare rock
+     Not started   the planet's own colours, quieter, no lights
      Early days    a few dim lights            (a few results so far)
      Getting there patches of life, dim lights
      Strong        the region is alive: colour, cloud, bright lights on the night side
@@ -122,10 +122,10 @@
     [/physics/i, "ringed", "D"], [/chemistry/i, "exotic", "A"], [/marine/i, "ocean", "A"], [/biology/i, "terran", "A"],
     [/environment/i, "terran", "B"], [/food/i, "terran", "B"], [/geograph/i, "terran", "A"], [/travel/i, "ocean", "B"],
     [/global/i, "terran", "B"], [/pakistan/i, "terran", "B"], [/computer/i, "gas", "B"], [/\bict\b|information/i, "ice", "B"],
-    [/account/i, "rocky", "C"], [/business/i, "desert", "A"], [/econom/i, "gas", "A"], [/commerce/i, "desert", "B"],
-    [/history/i, "rocky", "B"], [/islamiyat/i, "desert", "A"], [/sociolog/i, "exotic", "B"], [/law/i, "rocky", "A"],
-    [/thinking/i, "ice", "C"], [/literature/i, "exotic", "B"], [/english/i, "ocean", "A"], [/urdu/i, "terran", "A"],
-    [/media/i, "ringed", "C"], [/\bart\b/i, "gas", "C"], [/psycholog/i, "exotic", "B"], [/design/i, "rocky", "C"]
+    [/account/i, "gas", "E"], [/business/i, "desert", "A"], [/econom/i, "gas", "A"], [/commerce/i, "desert", "B"],
+    [/history/i, "desert", "B"], [/islamiyat/i, "ocean", "B"], [/sociolog/i, "exotic", "B"], [/law/i, "gas", "C"],
+    [/thinking/i, "ice", "C"], [/literature/i, "exotic", "B"], [/first language/i, "ringed", "C"], [/second language/i, "exotic", "B"], [/english/i, "ocean", "A"], [/urdu/i, "terran", "A"],
+    [/media/i, "ringed", "C"], [/\bart\b/i, "gas", "C"], [/psycholog/i, "exotic", "B"], [/design/i, "ice", "C"]
   ];
   function kindFor(o, seed) {
     var nm = String(o.s.name || "");
@@ -171,7 +171,7 @@
   function makePlanet(ref) {
     var o = EV.BYREF[ref]; if (!usable(o)) return null;
     var seed = hash32("universe:" + ref), r = rng(seed), k = kindFor(o, seed), K = KIND[k.kind], vr = K.v[k.v] || K.v[Object.keys(K.v)[0]];
-    var dh = (r() - .5) * .05, br = .95 + r() * .1, R = K.R * (.92 + r() * .16);
+    var dh = (r() - .5) * .05, br = .95 + r() * .1, R = K.R * 1.22 * (.92 + r() * .16);
     var p = { ref: ref, o: o, slug: o.slug, name: o.s.name, code: o.s.code || "", icon: o.s.icon || "🪐", level: (o.level && o.level.meta && o.level.meta.short) || (o.level && o.level.title) || "",
       seed: seed, kind: k.kind, kindName: K.name, type: K.type, rank: K.rank, R: R,
       pal: vr.pal.map(function (c) { return shift(c, dh, br); }), atmo: shift(vr.atmo, dh, 1), light: vr.light.slice(),
@@ -281,16 +281,16 @@
       var ri = Math.min(reg.H - 1, (v * reg.H) | 0) * reg.W + Math.min(reg.W - 1, (u * reg.W) | 0), fu = u * AW - .5, fv = clamp(v * AH - .5, 0, AH - 1), iu = Math.floor(fu), iv = Math.floor(fv), tu = fu - iu, tv = fv - iv;
       var u0 = ((iu % AW) + AW) % AW, u1 = (u0 + 1) % AW, v1 = Math.min(AH - 1, iv + 1), a00 = (iv * AW + u0) * 4, a10 = (iv * AW + u1) * 4, a01 = (v1 * AW + u0) * 4, a11 = (v1 * AW + u1) * 4, w00 = (1 - tu) * (1 - tv), w10 = tu * (1 - tv), w01 = (1 - tu) * tv, w11 = tu * tv;
       var br = alb[a00] * w00 + alb[a10] * w10 + alb[a01] * w01 + alb[a11] * w11, bg = alb[a00 + 1] * w00 + alb[a10 + 1] * w10 + alb[a01 + 1] * w01 + alb[a11 + 1] * w11, bb = alb[a00 + 2] * w00 + alb[a10 + 2] * w10 + alb[a01 + 2] * w01 + alb[a11 + 2] * w11, grow = (alb[a00 + 3] * w00 + alb[a10 + 3] * w10 + alb[a01 + 3] * w01 + alb[a11 + 3] * w11) / 255;
-      var id = reg.ids[ri], life = L[id] / 255, weak = Wk[id] / 255, lum = (.3 * br + .59 * bg + .11 * bb), gy = 44 + lum * .6;
+      var id = reg.ids[ri], life = L[id] / 255, weak = Wk[id] / 255, lum = (.3 * br + .59 * bg + .11 * bb), sr0 = (lum + (br - lum) * .74) * .86, sg0 = (lum + (bg - lum) * .74) * .86, sb0 = (lum + (bb - lum) * .74) * .86;
       var hsh = (Math.imul(ri | 0, 2654435761) ^ (id * 83492791)) >>> 0, rnd = (hsh % 1000) / 1000, al = sstep(grow - .13, grow + .13, life * 1.26 - .13);
-      var r = gy * 1.02 + (br - gy * 1.02) * al, gg = gy + (bg - gy) * al, b = gy * .97 + (bb - gy * .97) * al;
+      var r = sr0 + (br - sr0) * al, gg = sg0 + (bg - sg0) * al, b = sb0 + (bb - sb0) * al;
       if (weak) { r = r * .55 + 20; gg *= .32; b *= .3; }
       var nl = x * lx + y * ly + z * lz, day = sstep(-.1, .25, nl), dif = Math.max(0, nl) * .95 + .05;
       r *= dif * day; gg *= dif * day; b *= dif * day;
       var night = 1 - sstep(-.15, .2, nl);
       if (al > .5 && rnd > 1 - life * .07) { r += li[0] * 235 * night; gg += li[1] * 235 * night; b += li[2] * 235 * night; }
       if (weak) { var ck = 1 - Math.abs(grow * 6 % 1 - .5) * 2, gl = (.22 + .78 * sstep(.55, .95, ck)) * (.5 + .5 * night); r += 235 * gl; gg += 70 * gl * (ck > .9 ? 2 : 1); b += 14 * gl; }
-      var rim = Math.pow(1 - z, 2.6) * sstep(-.3, .4, nl) * p.air * (.25 + .75 * p.lit / 100);
+      var rim = Math.pow(1 - z, 2.6) * sstep(-.3, .4, nl) * p.air * (.65 + .35 * p.lit / 100);
       r += at[0] * 255 * rim * .8; gg += at[1] * 255 * rim * .8; b += at[2] * 255 * rim * .8;
       if (opt.borders) { var e = reg.edge[ri] / 255; if (e > .45) { var bo = (e - .45) * (id === sel || sel < 0 ? .5 : .28) * (.4 + day); r += 150 * bo; gg += 200 * bo; b += 255 * bo; } if (id === sel) { r += 26; gg += 20; b += 2; } }
       var o = (py * n + px) * 4, a = clamp((1 - Math.sqrt(r2)) * R * 1.2, 0, 1);
@@ -563,7 +563,7 @@
     var dark = m.planets.filter(function (p) { return p.T.length && !p.started; })[0];
     if (dark) return { p: dark, t: null, head: "Land on a new world", text: "Nothing is lit on " + dark.label + " yet. Try a few flashcards and watch the first region wake up.", btn: "Fly to " + dark.label };
     var any = m.planets.filter(function (p) { return p.T.length && p.counts.none; }).sort(function (a, b) { return b.lit - a.lit; })[0];
-    if (any) return { p: any, t: null, head: "Light up a new region", text: any.label + " still has " + plural(any.counts.none, "dark region") + ". Pick one and start.", btn: "Fly to " + any.label };
+    if (any) return { p: any, t: null, head: "Light up a new region", text: any.label + " still has " + plural(any.counts.none, "quiet region") + ". Pick one and start.", btn: "Fly to " + any.label };
     var top = m.planets[0]; return top ? { p: top, t: null, head: "Keep your worlds alive", text: "Everything is lit. Revise now and then so nothing fades.", btn: "Fly to " + top.label } : null;
   }
 
@@ -621,7 +621,7 @@
     return a.join(" · ");
   }
   function topicWords(t) {
-    return t.state === "none" ? "This region is dark because you have not started it. Dark means no data, not weak." :
+    return t.state === "none" ? "This region is quiet because you have not started it. Quiet means no results yet, not weak." :
       t.state === "early" ? "A few results so far (about " + t.mastery + "%). Do a little more and this region gets its real colour." :
       t.state === "red" ? "Mastery " + t.mastery + "%. This region is glowing red: it is the place where practice will help you most." :
       t.state === "amber" ? "Mastery " + t.mastery + "%. Life is spreading here. Keep going and it will light up fully." :
@@ -666,7 +666,7 @@
         h += '<div class="uvActs">' + (nw ? '<button type="button" class="btn gold" data-fix>🔥 Fix my weak topics (' + nw + ')</button>' :
             (p.soft.length ? '<button type="button" class="btn gold" data-fix>✨ Strengthen my shaky topics (' + p.soft.length + ')</button>' :
               (dark ? '<button type="button" class="btn gold" data-light="' + esc(dark.id) + '">🌱 Light up a new region</button>' : '<button type="button" class="btn gold" data-fix>✨ Keep this world bright</button>'))) + '</div>' +
-          '<p class="small muted" style="margin:-4px 0 0">' + (nw ? "Starts with the weakest: " + esc(p.weak[0].name) + "." : p.soft.length ? "No red regions here. Starts with " + esc(p.soft[0].name) + "." : dark ? "No weak topics here. Next dark region: " + esc(dark.name) + "." : "Every region is strong. Revise the oldest one.") + ' Last studied: ' + (p.last ? ago(p.last) : "not yet") + '.</p>' +
+          '<p class="small muted" style="margin:-4px 0 0">' + (nw ? "Starts with the weakest: " + esc(p.weak[0].name) + "." : p.soft.length ? "No red regions here. Starts with " + esc(p.soft[0].name) + "." : dark ? "No weak topics here. Next quiet region: " + esc(dark.name) + "." : "Every region is strong. Revise the oldest one.") + ' Last studied: ' + (p.last ? ago(p.last) : "not yet") + '.</p>' +
           '<div class="uvMini">' + probeBtn() + '<button type="button" class="btn sm" data-photo>📷 Save a picture</button></div>' +
           '<p class="small muted" style="margin:-6px 0 0">A probe checks your weakest region with 3 quick cards. ' + (m.is2d ? '' : (coarse() ? 'Drag the planet to spin it.' : 'Drag the planet to spin it, or point at a region to see its topic.')) + '</p>';
         if (p.moonN) ex.push("🌙 " + plural(p.moonN, "moon") + ": one for each strong topic" + (c.green > 8 ? " (the sky holds 8)" : ""));
@@ -683,7 +683,7 @@
     askMeasure(m);
   }
   function paintBelow(m) {
-    var b = q(m, "#uvBelow"), keys = [["none", "Dark, bare rock", "You have not started this topic."], ["early", "A few dim lights", "A few results so far. Not judged yet."], ["amber", "Patches of life", "Getting there. Keep going."], ["green", "Alive and bright", "Strong. City lights shine on the night side."], ["red", "A red, restless glow", "Needs work. Start your revision here."]];
+    var b = q(m, "#uvBelow"), keys = [["none", "Quiet colours, no lights", "You have not started this topic."], ["early", "A few dim lights", "A few results so far. Not judged yet."], ["amber", "Patches of life", "Getting there. Keep going."], ["green", "Alive and bright", "Strong. City lights shine on the night side."], ["red", "A red, restless glow", "Needs work. Start your revision here."]];
     var h = '<section><span class="eyebrow">How to read it</span><h2>What the lights mean</h2><ul class="uvKey">' + keys.map(function (k) {
       return '<li class="k-' + k[0] + '"><i aria-hidden="true"></i><b>' + ICON[k[0]] + STATE[k[0]] + '</b><span>' + k[1] + '. ' + k[2] + '</span></li>';
     }).join("") + '</ul><p class="small muted" style="margin-top:14px;max-width:80ch">The map uses the same scores as the <a href="#insights">Weak topics</a> page: your flashcards, answers, ticked notes and open mistakes, where recent work counts most. How lit a planet is, is the average of its topics: a topic you have not started counts as zero, and one with only a few results counts a little. It all stays on your device and costs no Knovo credits.</p></section>';
@@ -717,7 +717,7 @@
       ord.push({ e: e, a: a, i: i, pr: (m.hover === i ? 1e4 : 0) + a.r });
     }
     ord.sort(function (x, y) { return y.pr - x.pr; });
-    function free(x0, y0, w) { for (var j = 0; j < used.length; j++) { var u = used[j]; if (x0 < u[0] + u[2] && x0 + w > u[0] && y0 < u[1] + LH && y0 + LH > u[1]) return false; } return !hitsSun(x0, y0, w, LH, sun); }
+    function free(x0, y0, w) { for (var j = 0; j < used.length; j++) { var u = used[j]; if (x0 < u[0] + u[2] + 10 && x0 + w + 10 > u[0] && y0 < u[1] + LH + 6 && y0 + LH + 6 > u[1]) return false; } return !hitsSun(x0, y0, w, LH, sun); }
     ord.forEach(function (o1) {
       /* under the planet; when that would sit on the star or on another label, above it; when that fails too, not at all */
       var e1 = o1.e, a1 = o1.a, x0 = a1.x - e1._w / 2, y0 = a1.y + a1.r + 2;
