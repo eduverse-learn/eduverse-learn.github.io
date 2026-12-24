@@ -276,7 +276,7 @@
     ".hlForm{display:grid;gap:14px;width:100%;max-width:440px;text-align:left}" +
     ".hlSeg{border:0;padding:0;margin:0;min-width:0;display:grid;gap:7px}.hlSeg legend{padding:0;font-size:.74rem;color:#a9b0b8}.hlSeg>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}" +
     ".hlSeg label{position:relative;display:block;cursor:pointer}.hlSeg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}" +
-    ".hlSeg span{display:grid;place-items:center;min-height:46px;padding:4px 8px;border-radius:12px;border:1px solid var(--rim2);background:var(--deck2);font-weight:700;font-size:.9rem;text-align:center;line-height:1.2}" +
+    ".hlSeg span{display:flex;align-items:center;justify-content:center;gap:4px;min-height:46px;padding:4px 8px;border-radius:12px;border:1px solid var(--rim2);background:var(--deck2);font-weight:700;font-size:.9rem;text-align:center;line-height:1.2}" +
     ".hlSeg input:checked+span{border-color:var(--gold);background:var(--goldsoft);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}.hlSeg input:checked+span::before{content:\"✓ \"}" +
     ".hlSeg input:focus-visible+span{outline:2px solid var(--gold);outline-offset:2px}" +
     ".hlForm .field{color:#a9b0b8}.hlForm .field input,.hlForm .field select{min-height:46px}" +
@@ -367,7 +367,7 @@
     }
     h = '<h2 class="hlH" id="hlTimerH">Focus timer</h2>' + ringHTML('<span class="hlTick" aria-hidden="true">✓</span><span class="sr">Finished</span>', sum.counted ? "Session complete" : "Session ended") +
       '<div class="hlDone"><h3>' + (sum.counted ? mins + " of focus" : "You studied " + mins) + "</h3><p>" +
-      (sum.counted ? (m.streak > 1 ? "🔥 " + m.streak + " days in a row. " : "") + "That is " + dur(m.today) + " today. Rest your eyes for a moment." : "Every minute counts. A session counts for your streak when you finish it, or stop after at least 10 minutes.") + "</p></div>" +
+      (sum.counted ? (m.streak > 1 ? "🔥 " + m.streak + " days in a row. " : "") + (m.today ? "That is " + dur(m.today) + " today. " : "") + "Rest your eyes for a moment." : "Every minute counts. A session counts for your streak when you finish it, or stop after at least 10 minutes.") + "</p></div>" +
       '<div class="hlActs"><button class="btn gold" type="button" id="hlAgain">Start another session</button><a class="btn" href="#squad" id="hlToSquad">Back to my squad</a></div><p class="hlMsg" id="hlMsg" role="status" aria-live="polite"></p>';
     return { cls: "fin", html: h };
   }

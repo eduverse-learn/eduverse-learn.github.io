@@ -30,9 +30,10 @@
 --                The squad's owner chooses, and can change it at any time.
 --   Identity     a name (as before), an emblem and a colour from a fixed list (no pictures can be uploaded), and an
 --                optional motto of at most 60 characters. No chat and no messages between students.
---   The motto    letters, numbers (at most 4 digits) and plain punctuation only (no @ and no /). It goes through the same name check
---                squad names use, through the word check of "My tests" when that step has been run (rude, hateful,
---                violent or sexual words, adverts, contact details), and names of chat apps are refused.
+--   The motto    letters, numbers (at most 4 digits) and plain punctuation only (no @ and no /), nothing that looks
+--                like a web address, and no names of chat apps. It also goes through the same name check squad names
+--                use, and through the word check of "My tests" when that step has been run (rude, hateful, violent
+--                or sexual words, adverts, contact details).
 --                A squad's NAME goes through the same checks before the squad can be public.
 --   The owner    can make the squad public or invite only, change the emblem and the motto, make a new invite code,
 --                remove a member, and pass the squad on to another member.
@@ -170,7 +171,8 @@ begin
   if btrim(v) = '' then return true; end if;
   -- letters (of any language), digits, spaces and plain punctuation only: no @ / \ _ = < > and no pictures
   if v ~ '[^[:alpha:][:digit:] .,!?''’:&()*+%#-]' then return false; end if;
-  if char_length(regexp_replace(v, '[^0-9]', '', 'g')) > 4 then return false; end if;
+  -- at most 4 digits, in any script (a phone number can be written in Urdu or Arabic digits too)
+  if char_length(regexp_replace(v, '[^0-9٠-٩۰-۹०-९০-৯０-９]', '', 'g')) > 4 then return false; end if;
   if v ~ '\mwww\M' or v ~ '[[:alnum:]]\.[[:alpha:]]{2}' then return false; end if;      -- looks like a web address
   if v ~ '\m(whatsapp|whats app|insta|instagram|snapchat|snap|telegram|discord|tiktok|tik tok|facebook|messenger|skype|gmail|hotmail|yahoo|e-?mail|dm me|add me|call me|text me|msg me|message me|follow me|my number|phone number|dot com)\M' then
     return false;
@@ -494,6 +496,7 @@ declare v_me uuid := public.eduverse_squad__gate(); c jsonb := public.eduverse_s
         v_motto text := public.eduverse_squad__line(p_motto, (public.eduverse_squad__cfg() ->> 'motto_max')::integer);
 begin
   s := public.eduverse_squad__mine(v_me);
+  delete from public.squad_log where user_id = v_me and kind in ('edit', 'code') and at < now() - interval '2 days';      -- tidy: only the last day is ever counted
   if (select count(*) from public.squad_log l where l.user_id = v_me and l.kind = 'edit' and l.at > now() - interval '1 hour') >= (c ->> 'edits_hour')::integer then
     raise exception 'You have changed your squad a lot. Please wait a little and try again.'; end if;
   if v_emblem is not null and not ((c -> 'emblems') ? v_emblem) then raise exception 'Choose an emblem from the list.'; end if;
@@ -580,6 +583,7 @@ begin
   if exists (select 1 from public.squad_members m where m.squad_id = p_squad and m.user_id = v_me) then
     raise exception 'You are in this squad. Talk to its owner, or leave the squad.'; end if;
   if exists (select 1 from public.squad_reports r where r.squad_id = p_squad and r.user_id = v_me) then return jsonb_build_object('ok', true); end if;
+  delete from public.squad_log where user_id = v_me and kind = 'report' and at < now() - interval '2 days';
   if (select count(*) from public.squad_log l where l.user_id = v_me and l.kind = 'report' and l.at > now() - interval '24 hours') >= (c ->> 'reports_day')::integer then
     raise exception 'You have sent a lot of reports today. Thank you. Please try again tomorrow.'; end if;
   perform pg_advisory_xact_lock(hashtext(p_squad::text));

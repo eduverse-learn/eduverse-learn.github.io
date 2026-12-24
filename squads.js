@@ -101,7 +101,8 @@ function mottoBad(s) {
   if (s.length > MOTTO_MAX) return "A motto can have " + MOTTO_MAX + " characters at most.";
   var odd = false; try { odd = new RegExp("[^\\p{L}\\p{N} .,!?'\u2019:&()*+%#-]", "u").test(s); } catch (e) { odd = /[@\/\\_=<>\[\]{}|~^`$;"]/.test(s); }
   if (odd) return "Use letters, numbers and simple punctuation only in a motto (no @ and no links).";
-  if (s.replace(/[^0-9]/g, "").length > 4) return "A motto can have 4 digits at most.";
+  var digits = s.replace(/[^0-9]/g, "").length; try { digits = (s.match(new RegExp("\\p{Nd}", "gu")) || []).length; } catch (e) { }
+  if (digits > 4) return "A motto can have 4 digits at most.";
   var w = textBad(s); if (w) return "That motto is not allowed on EduVerse (" + w + "). Please change it.";
   return "";
 }
@@ -143,7 +144,7 @@ var CSS =
   ".sqPick label{position:relative;display:block;cursor:pointer}.sqPick input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}" +
   ".sqPick label>span{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;border:1px solid var(--rim2);background:var(--deck2);color:#c9cfd6}" +
   ".sqPick input:checked+span{border-color:var(--gold);background:var(--goldsoft);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}.sqPick input:focus-visible+span{outline:2px solid var(--gold);outline-offset:2px}" +
-  ".sqDot{display:block;width:22px;height:22px;border-radius:50%}" +
+  ".sqDot{display:block;width:22px;height:22px;border-radius:50%}@media(max-width:480px){.sqPickG{gap:6px}.sqPick label>span{width:44px;height:44px}}" +
   ".sqSeg{border:0;padding:0;margin:0;min-width:0;display:grid;gap:7px}.sqSeg legend{padding:0;font-size:.74rem;color:#a9b0b8}.sqSeg>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}" +
   ".sqSeg label{position:relative;display:block;cursor:pointer}.sqSeg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}" +
   ".sqSeg label>span{display:flex;align-items:center;justify-content:center;gap:4px;min-height:46px;padding:4px 8px;border-radius:12px;border:1px solid var(--rim2);background:var(--deck2);font-weight:700;font-size:.88rem;text-align:center;line-height:1.2}" +
@@ -351,13 +352,14 @@ function findHTML() {
   else if (P.q) status = P.total ? plural(P.total, "public squad") + " with “" + esc(P.q) + "” in the name." : "";
   else status = P.total ? plural(P.total, "public squad") + (P.total === 1 ? " has" : " have") + " room right now. The most active this week come first." : "";
   h += '<p class="sqFindS" id="sqFindS" role="status" aria-live="polite"><span>' + status + "</span>" + (P.st === "ok" && P.rows.length ? '<span class="sqCount">Showing ' + P.rows.length + " of " + P.total + "</span>" : "") + "</p>";
-  if (P.st === "ok" && P.left === 0) h += '<div class="sqSoft" id="sqFindLimit" style="margin-bottom:10px"><b>You have joined a lot of squads today</b><span>To keep squads steady, a student can join 3 squads in a day. You can join another one ' + (P.nextAt && P.nextAt > Date.now() ? "after " + esc(clockText(P.nextAt)) : "soon") + ".</span></div>";
+  if (P.st === "ok" && P.left === 0) h += '<div class="sqSoft" id="sqFindLimit" style="margin-bottom:10px"><b>You have joined a lot of squads today</b><span>To keep squads steady, a student can only join a few squads in a day. You can join another one ' + (P.nextAt && P.nextAt > Date.now() ? "after " + esc(clockText(P.nextAt)) : "soon") + ".</span></div>";
   if (P.st === "err") h += '<div class="sqSoft" id="sqFindErr"><b>Could not load the public squads</b><span>' + esc(P.msg || "") + '</span><button class="btn sm" type="button" id="sqFindRetry">Try again</button></div>';
   else if (P.st === "ok" && !P.rows.length) h += P.q
     ? '<div class="sqSoft" id="sqFindNone"><b>No public squad has “' + esc(P.q) + '” in its name</b><span>Check the spelling, or look at all public squads. If your friend\'s squad is invite only, ask them for its code.</span><button class="btn sm" type="button" id="sqFindClear2">Show all public squads</button></div>'
     : '<div class="sqSoft" id="sqFindNone"><b>No public squad has room right now</b><span>Be the first: create a public squad below and other students can join it with one tap.</span><button class="btn gold sm" type="button" data-sqjump="sqSecNew">Create a squad</button></div>';
   else if (P.rows.length) h += '<ul class="sqPubL" id="sqPubL" aria-label="Public squads">' + P.rows.map(pubCard).join("") + "</ul>";
   if (P.st === "ok" && P.more) h += '<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" type="button" id="sqFindMore"' + (P.busyMore ? " disabled" : "") + ">" + (P.busyMore ? "Loading…" : "Show more squads") + "</button></div>";
+  if (P.st === "ok" && P.rows.length) h += '<p class="sqNote" id="sqFindNote" style="margin-top:12px">In a squad, the members see each other\'s first name, XP and whether they are studying. There is no chat and there are no messages. You can leave a squad at any time.</p>';
   return h;
 }
 function findPaint(el) {
