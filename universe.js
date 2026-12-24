@@ -541,7 +541,7 @@
   function askAll(m) { if (!forge() || !m.ready) return; m.planets.forEach(function (p) { askRegion(p); if (m.is2d) askFlat(p); }); }
   /* the planets' numbers are ready: ask for what is missing and show them */
   function modelToScene(m) {
-    if (m.gone || !m.ready) return; askAll(m);
+    if (m.gone || !m.ready) return; var F = forge(); if (F) F.resume(); askAll(m);
     if (m.want2d !== null && !m.scene) to2D(m, m.want2d); else if (m.scene && m.scene.setModel) m.scene.setModel(m.planets, m.extent, m.comet);
   }
   function sysName() { var n = state().name; return n ? String(n).slice(0, 24) : "Your star system"; }
@@ -1030,7 +1030,9 @@
   function mount(m) {
     var u = state(), force2d = !!(window.EV_UNIVERSE_2D || /[?&]uv2d=1/.test(location.search)), can3d = !force2d && !!window.WebGLRenderingContext;
     loadScene().then(function () {
-      if (m.gone) return; var F = forge(); if (F) F.resume(); askAll(m);
+      /* the forge starts when the planets' numbers are in: reading a new subject's topics (insights.js) is the one heavy
+         step left on the page, and it is quicker when nothing else is busy. Surfaces already in the store still arrive at once. */
+      if (m.gone) return; var F = forge(); if (F) { if (m.ready) F.resume(); else F.pause(); } askAll(m);
       if (!can3d) { to2D(m, force2d ? "" : "This device cannot draw 3D, so here is the 2D map. Everything else works the same."); return; }
       var sc = null, three = function () { var had = typeof window.THREE !== "undefined"; return EV.loadThree ? EV.loadThree().then(function () { if (!had) LOADS.three++; }) : Promise.reject(new Error("three")); };
       try { sc = window.EVUniverse3D.attach({ stage: m.stage, host: m.host, planets: m.ready ? m.planets : (m.early || []), extent: m.extent, comet: m.comet, hooks: hooks(m), quality: u.q || "auto", reduced: reduced(), coarse: coarse(), loadThree: three }); } catch (e) { if (window.console) console.error(e); sc = null; }
@@ -1183,16 +1185,20 @@
     later(function () {
       if (!box.isConnected) return; var all = allSubjects();
       (EV.LEVELS || []).forEach(function (L) { var subs = L.subjects.filter(function (o) { return all.indexOf(o) >= 0; }); if (subs.length) groups.push({ name: (L.meta && L.meta.short) || L.title, subs: subs }); });
-      var gi = 0;
-      (function fill() {
+      var gi = 0, si = 0, opts = null;
+      (function fill() {                                        /* a dozen subjects in each spare moment */
         if (!box.isConnected) return;
         if (gi >= groups.length) { loaded = true; count(); filter(); return; }
-        var g = groups[gi++], fs = document.createElement("fieldset"); fs.className = "uvGrp";
-        fs.innerHTML = '<legend>' + esc(g.name) + '</legend><div class="uvOpts">' + g.subs.map(function (o) {
+        var g = groups[gi];
+        if (!opts) { var fs = document.createElement("fieldset"); fs.className = "uvGrp"; fs.innerHTML = '<legend>' + esc(g.name) + '</legend><div class="uvOpts"></div>'; body.insertBefore(fs, none); opts = fs.lastChild; si = 0; }
+        var part = g.subs.slice(si, si + 12); si += part.length;
+        opts.insertAdjacentHTML("beforeend", part.map(function (o) {
           var k = kindFor(o, hash32("universe:" + o.ref));
           return '<label class="uvOpt" data-n="' + esc((o.s.name + " " + (o.s.code || "") + " " + g.name).toLowerCase()) + '"><input type="checkbox" value="' + esc(o.ref) + '"' + (cur.indexOf(o.ref) >= 0 ? " checked" : "") + '><span><span aria-hidden="true">' + esc(o.s.icon || "") + '</span> ' + esc(o.s.name) + '<small>' + esc(o.s.code || "") + ' · ' + KIND[k.kind].name + '</small></span></label>';
-        }).join("") + '</div>';
-        body.insertBefore(fs, none); Array.prototype.push.apply(boxes, fs.querySelectorAll("input[type=checkbox]")); count(); filter(); later(fill);
+        }).join(""));
+        boxes = Array.prototype.slice.call(body.querySelectorAll("input[type=checkbox]"));
+        if (si >= g.subs.length) { gi++; opts = null; }
+        if (srch.value) filter(); perFrame(fill);
       })();
     });
     box.addEventListener("change", count);

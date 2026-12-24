@@ -1356,7 +1356,7 @@
       if ("ResizeObserver" in window) { ro = new ResizeObserver(size); ro.observe(stage); } else { window.addEventListener("resize", size); offs.push(function () { window.removeEventListener("resize", size); }); }
       document.addEventListener("visibilitychange", onVis); offs.push(function () { document.removeEventListener("visibilitychange", onVis); });
       window.addEventListener("wheel", wheelWatch, { passive: true, capture: true }); offs.push(function () { window.removeEventListener("wheel", wheelWatch, { passive: true, capture: true }); });
-      FORGE.resume(); if (booted || mode === "worker") bindNow();
+      if (booted || mode === "worker") bindNow();
     }
     /* leaving the page: everything is kept, nothing runs */
     function unbind() {
