@@ -1153,16 +1153,14 @@ body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only sit
     <a class="brand" href="#home" aria-label="EduVerse home"><img src="assets/eduverse-logo.png" alt=""><span>EduVerse</span></a>
     <select class="subjPick" id="subjPick" aria-label="Choose subject"><option value="">Choose subject…</option></select>
     <nav class="nav" id="nav" aria-label="Main">
-      <a href="#dashboard" data-n="dashboard">Dashboard</a>
-      <a href="#plan" data-n="plan">Plan</a>
-      <a href="#technique" data-n="technique">Technique</a>
-      <a href="#mistakes" data-n="mistakes">Mistakes</a>
-      <a href="#study" data-n="study">Study area</a>
-      <a href="#knovo" data-n="knovo" class="k">Knovo</a>
-      <a href="#mock" data-n="mock">Mock</a>
-      <a href="#lab" data-n="lab">Labs</a>
-      <a href="#store" data-n="store">Store<span class="cartN" id="cartN" hidden></span></a>
-      <a href="#ranks" data-n="ranks">Ranks</a>
+      <a href="#dashboard" data-n="dashboard" data-cat="dashboard">Dashboard</a>
+      <a href="#study" data-n="study" data-cat="study">Study</a>
+      <a href="#knovo" data-n="knovo" data-cat="knovo" class="k">Knovo</a>
+      <a href="#universe" data-n="universe" data-cat="universe" hidden>Universe</a>
+      <a href="#arena" data-n="arena" data-cat="arena" hidden>Arena</a>
+      <a href="#squad" data-n="squad" data-cat="squads">Squads</a>
+      <a href="#ranks" data-n="ranks" data-cat="ranks">Ranks</a>
+      <a href="#store" data-n="store" data-cat="store">Store<span class="cartN" id="cartN" hidden></span></a>
     </nav>
     <div class="tbR">
       <button class="bellBtn" id="bellBtn" type="button" aria-label="Notifications" aria-controls="bellDrop" aria-expanded="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="bellBadge" id="bellBadge" hidden>0</span></button>
@@ -1192,13 +1190,13 @@ body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only sit
 </footer>
 
 <nav class="tabbar" id="tabbar" aria-label="Main (phone)">
-  <a href="#home" data-n="home"><span class="i" aria-hidden="true">🏠</span>Home</a>
-  <a href="#dashboard" data-n="dashboard"><span class="i" aria-hidden="true">📊</span>Progress</a>
-  <a href="#study" data-n="study"><span class="i" aria-hidden="true">📒</span>Study</a>
-  <a href="#knovo" data-n="knovo" class="k"><span class="i" aria-hidden="true">✦</span>Knovo</a>
-  <a href="#mock" data-n="mock"><span class="i" aria-hidden="true">⏱</span>Mock</a>
-  <a href="#lab" data-n="lab"><span class="i" aria-hidden="true">🧪</span>Labs</a>
-  <a href="#ranks" data-n="ranks"><span class="i" aria-hidden="true">🏆</span>Ranks</a>
+  <a href="#dashboard" data-n="dashboard" data-cat="dashboard"><span class="i" aria-hidden="true">📊</span>Dashboard</a>
+  <a href="#study" data-n="study" data-cat="study"><span class="i" aria-hidden="true">📒</span>Study</a>
+  <a href="#knovo" data-n="knovo" data-cat="knovo" class="k"><span class="i" aria-hidden="true">✦</span>Knovo</a>
+  <a href="#universe" data-n="universe" data-cat="universe"><span class="i" aria-hidden="true">🪐</span>Universe</a>
+  <a href="#arena" data-n="arena" data-cat="arena"><span class="i" aria-hidden="true">🏟️</span>Arena</a>
+  <a href="#squad" data-n="squad" data-cat="squads"><span class="i" aria-hidden="true">👥</span>Squads</a>
+  <button type="button" id="tabMore" aria-controls="drawer" aria-expanded="false"><span class="i" aria-hidden="true">☰</span>More</button>
 </nav>
 <button class="dock" id="dock" type="button" aria-controls="sheet" aria-expanded="false"><img src="assets/knovo-logo-sm.png" alt="">Ask Knovo</button>
 <div class="scrim" id="scrim"></div>
@@ -1289,12 +1287,18 @@ body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only sit
 <script src="invite.js"></script>
 <script src="tour.js"></script>
 <script src="navfit.js"></script>
+<script src="arena.js"></script>
+<script src="examiner.js"></script>
+<script src="hall.js"></script>
+<script src="boss.js"></script>
+<script src="universe.js"></script>
 <script src="fresh.js"></script>
 <script src="friends.js"></script>
 <script src="duelranks.js"></script>
 <script src="pairview.js"></script>
 <script src="labs-kit.js"></script>
 <script src="labs.js"></script>
+<script src="navmenu.js"></script>
 <script>
 /* If the visitor arrived from an EduVerse email (confirm email / reset password), sign them in first. */
 EVLive.adoptLink().catch(function(){return null;}).then(function(r){

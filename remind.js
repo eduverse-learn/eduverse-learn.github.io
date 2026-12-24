@@ -317,7 +317,7 @@
     else if (r.cards < 10) add("Review 10 flashcards on each study day. Little and often makes facts stick.");
     if (!r.tq) add("Try one Talk quiz. Answering out loud shows what is really remembered.");
     if (r.pct !== null && r.pct >= 75 && r.best) add("Keep " + r.best.name + " strong with the harder flashcards, then move your attention to the weaker subjects.");
-    var fill = ["Open the Today's plan card each day; it takes about 20 minutes.", "Ask Knovo to explain one topic that felt hard this week."];
+    var fill = ["Open your Plan each day; today's list takes about 20 minutes.", "Ask Knovo to explain one topic that felt hard this week."];
     fill.forEach(add);
     return out;
   }

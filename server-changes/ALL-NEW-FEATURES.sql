@@ -1,6 +1,6 @@
--- EduVerse: ALL new server features in ONE file (squads, squad challenges, My tests & community library, teacher classes, 1v1 duels, ranked duels with friends and ratings).
+-- EduVerse: ALL new server features in ONE file (squads of up to 10, squad challenges, My tests & community library, teacher classes, 1v1 duels, ranked duels with friends and ratings, the Arena weekly tournament, the Monthly Boss, the Study hall).
 -- Paste ALL of this into the Supabase SQL Editor and press Run once. Safe to run again.
--- Order inside this file: squads, squad challenges, tests and sheets, teacher classes.
+-- Order inside this file: squads, squad challenges, tests and sheets, teacher classes, 1v1 duels, ranked duels, squads of 10, Arena, Monthly Boss, Study hall.
 
 -- EduVerse squads + squad challenges: ONE file. Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
 
@@ -2787,3 +2787,1355 @@ grant execute on function public.eduverse_duel_state(text), public.eduverse_duel
   public.eduverse_duel_queue_leave(), public.eduverse_duel_top(text, integer), public.eduverse_profile_card(text), public.eduverse_friends(),
   public.eduverse_friend_request(text), public.eduverse_friend_respond(text, boolean), public.eduverse_friend_remove(text),
   public.eduverse_friend_challenge(text, text), public.eduverse_friend_inbox(), public.eduverse_presence_set(boolean) to authenticated;
+
+-- =================================================================================================================
+-- PART: squads of up to 10 members (squads-10.sql)
+-- This part comes after the squads part above, so running this whole file always ends with squads of up to 10.
+-- =================================================================================================================
+-- EduVerse: squads of up to 10 members (they were 5).
+-- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
+-- Run it AFTER squads.sql (that step is also inside squads-and-challenges.sql and ALL-NEW-FEATURES.sql).
+--
+-- What it changes
+--   It replaces ONE function of squads.sql: public.eduverse_squad_join(text). The new one is the same function, line for
+--   line, except that the size of a squad is no longer the number 5 written inside it: it reads the number from
+--   public.eduverse_squad__cfg() below (10), and the message says that number.
+--   Nothing else of squads.sql is touched: creating, leaving, the weekly goal, "my squad" and "top squads" are as before.
+--   No table changes and no data changes: squads that exist keep their members, their code and their goal.
+--
+-- IMPORTANT: squads.sql, squads-and-challenges.sql and ALL-NEW-FEATURES.sql still contain the old 5-member version of
+--            this function. If you ever run one of them again, run THIS file again straight afterwards.
+--
+-- The weekly goal: it is a number of XP the squad owner chooses (300 to 20,000; a new squad starts at 1,500). It does not
+-- depend on how many members a squad has, so it is not changed here. The site now offers two larger goals for big squads.
+
+do $$ begin
+  if to_regclass('public.squads') is null or to_regclass('public.squad_members') is null or to_regclass('public.squad_join_fails') is null then
+    raise exception 'Run squads.sql first (the study squads step), then run this file again.';
+  end if;
+end $$;
+
+-- =================================================================================================================
+-- THE NUMBER. Change it here, then run the whole file again. (The site shows "up to 10": change squads.js too.)
+-- =================================================================================================================
+create or replace function public.eduverse_squad__cfg()
+returns jsonb language sql immutable set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'members_max', 10    -- most members one squad can have
+  )
+$$;
+
+-- Join a squad with its code. Returns the squad's name, or '' when no squad has that code.
+create or replace function public.eduverse_squad_join(p_code text)
+returns text language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_id uuid; v_n integer; v_name text;
+        v_max integer := (public.eduverse_squad__cfg() ->> 'members_max')::integer;
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
+  if exists (select 1 from public.squad_members where user_id = auth.uid()) then raise exception 'Leave your current squad first.'; end if;
+  if (select count(*) from public.squad_join_fails where user_id = auth.uid() and at > now() - interval '1 hour') >= 15 then
+    raise exception 'Too many wrong codes. Try again in an hour.'; end if;
+  select s.id, s.name into v_id, v_name from public.squads s where s.code = upper(btrim(coalesce(p_code,'')));
+  if v_id is null then
+    insert into public.squad_join_fails (user_id) values (auth.uid());
+    return '';
+  end if;
+  perform pg_advisory_xact_lock(hashtext(v_id::text));
+  select count(*) into v_n from public.squad_members where squad_id = v_id;
+  if v_n >= v_max then raise exception 'This squad is full (% members).', v_max; end if;
+  insert into public.squad_members (squad_id, user_id) values (v_id, auth.uid());
+  return v_name;
+end $$;
+
+-- Who may call what: the site may join a squad as before; nobody may call the number function directly.
+revoke execute on function public.eduverse_squad__cfg() from public, anon, authenticated;
+revoke execute on function public.eduverse_squad_join(text) from public, anon;
+grant execute on function public.eduverse_squad_join(text) to authenticated;
+
+-- =================================================================================================================
+-- PART: Arena, the weekly tournament (arena.sql)
+-- =================================================================================================================
+-- EduVerse Arena: the weekly tournament.
+-- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
+-- Run it AFTER duels-ranked.sql (the ranked duel step). It changes no table and no function of that file.
+--
+-- What it adds
+--   * A weekly tournament made from the RANKED duels against a random opponent that students already play.
+--     Nothing new is written while a duel runs: the table is worked out from public.duel_matches (one row for each
+--     random-opponent duel; settled_at and result are written once, by eduverse_ranked__settle, when the duel ends).
+--   * A week runs from Monday 00:00 to Sunday 23:59 in ONE time zone (Asia/Karachi, set below). A duel belongs to the
+--     week in which it ENDED.
+--   * Points: a win 3, a draw 1, a loss 0. Equal points: more wins first, then fewer games, then the higher duel rating
+--     (the general rating straight after the player's last ranked duel of that week), then whoever won first.
+--   * Only ranked duels count. Not-ranked duels and duels with a friend never count (they are not rated).
+--   * The top three of a finished week are written down once (public.arena_week_winners), by the first student who
+--     opens the Arena after the week has ended, so past champions never change afterwards.
+--   * eduverse_arena_week()    the table of this week, my own row, and last week's three winners
+--   * eduverse_arena_titles()  how many times a player finished first, second and third
+--
+-- Fair play: the marks of a duel are worked out in each student's browser (see "FAIR PLAY" at the top of
+-- duels-ranked.sql), so a determined cheat can win duels they did not earn. The tournament adds no new way to do that
+-- and it is held back by the limits ranked duels already have on the server: the same two students can play at most
+-- 3 ranked duels a day, one account at most 40 a day, the server chooses the questions, and leaving is a loss.
+-- The tournament gives no XP and no credits, so a forged week wins nothing but a line on one table.
+--
+-- Privacy: other students only ever see a first name (letters only) and a player code, exactly as on the duel
+-- leaderboard. Never an email, a surname or an account id. Only students who agreed to ranked play can have ranked
+-- duels, so only they can appear. Suspended accounts are left out everywhere.
+--
+-- One small addition to an existing table: an INDEX on duel_matches (settled_at), so reading one week does not read
+-- every duel ever played. It changes no column and no rule of that table.
+
+do $$ begin
+  if to_regclass('public.duel_matches') is null or to_regclass('public.duel_accounts') is null
+     or to_regprocedure('public.eduverse_ranked__gate()') is null or to_regprocedure('public.eduverse_ranked__cfg()') is null
+     or to_regprocedure('public.eduverse_ranked__name(uuid)') is null or to_regprocedure('public.eduverse_ranked__who(text)') is null
+     or to_regprocedure('public.eduverse_ranked__touch(uuid)') is null
+     or to_regprocedure('public.eduverse_ranked__limit(uuid, text, integer, interval, text)') is null then
+    raise exception 'Run duels-ranked.sql first (the ranked duel step), then run this file again.';
+  end if;
+end $$;
+
+-- =================================================================================================================
+-- THE NUMBERS. Change a number here, then run the whole file again.
+-- =================================================================================================================
+create or replace function public.eduverse_arena__cfg()
+returns jsonb language sql immutable set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'tz',           'Asia/Karachi',  -- the ONE time zone of the tournament week (Monday 00:00 to Sunday 23:59 there)
+    'win',          3,               -- points for a win
+    'draw',         1,               -- points for a draw
+    'loss',         0,               -- points for a loss
+    'min_games',    1,               -- ranked duels a student needs in the week to be on the table
+    'top',          50,              -- most rows the table gives
+    'calls_10min',  60               -- times one student can ask for the table in 10 minutes
+  )
+$$;
+
+-- The time "now". It is its own function so that the tests can set the clock; the site cannot call it.
+create or replace function public.eduverse_arena__now()
+returns timestamptz language sql stable set search_path = public, pg_temp as $$
+  select clock_timestamp()
+$$;
+
+-- The Monday (a calendar date in the tournament's time zone) of the week that holds the moment p_at.
+create or replace function public.eduverse_arena__monday(p_at timestamptz)
+returns date language sql stable set search_path = public, pg_temp as $$
+  select date_trunc('week', p_at at time zone (public.eduverse_arena__cfg() ->> 'tz'))::date
+$$;
+
+-- The moment a calendar day starts (00:00) in the tournament's time zone.
+create or replace function public.eduverse_arena__at(p_day date)
+returns timestamptz language sql stable set search_path = public, pg_temp as $$
+  select p_day::timestamp at time zone (public.eduverse_arena__cfg() ->> 'tz')
+$$;
+
+-- =================================================================================================================
+-- Tables. Both closed: the site can only use the functions below.
+-- =================================================================================================================
+
+-- One row for each week that has been closed (also a week in which nobody played).
+create table if not exists public.arena_weeks (
+  week_start date primary key,                      -- the Monday of the week, in the tournament's time zone
+  players integer not null default 0 check (players >= 0),
+  closed_at timestamptz not null default now()
+);
+
+-- The top three of a closed week. Written once, never changed afterwards.
+create table if not exists public.arena_week_winners (
+  week_start date not null references public.arena_weeks(week_start) on delete cascade,
+  pos smallint not null check (pos between 1 and 3),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  points integer not null check (points >= 0),
+  wins integer not null check (wins >= 0),
+  draws integer not null check (draws >= 0),
+  losses integer not null check (losses >= 0),
+  games integer not null check (games >= 1),
+  elo integer not null,
+  primary key (week_start, pos),
+  unique (week_start, user_id)
+);
+create index if not exists arena_week_winners_user_idx on public.arena_week_winners (user_id);
+
+-- Reading one week of ranked duels must not read every duel ever played.
+create index if not exists duel_matches_arena_idx on public.duel_matches (settled_at) where rated and settled_at is not null;
+
+alter table public.arena_weeks enable row level security;
+alter table public.arena_week_winners enable row level security;
+revoke all on public.arena_weeks, public.arena_week_winners from anon, authenticated;
+
+-- =================================================================================================================
+-- Helpers. These are NOT callable by the site (execute is taken away at the bottom).
+-- =================================================================================================================
+
+-- The table of the ranked duels that ENDED from p_from up to (not including) p_to, best first.
+-- Left out: suspended accounts, accounts that never agreed to ranked play, and students with too few games.
+-- elo is the student's general rating straight after their last ranked duel in that time, so the order of a
+-- finished week can always be worked out again in exactly the same way.
+create or replace function public.eduverse_arena__board(p_from timestamptz, p_to timestamptz)
+returns table (pos integer, user_id uuid, points integer, wins integer, draws integer, losses integer, games integer, elo integer, first_win timestamptz)
+language sql stable security definer set search_path = public, pg_temp as $$
+  with c as (select public.eduverse_arena__cfg() as cfg, (public.eduverse_ranked__cfg() ->> 'start')::integer as start_elo),
+  g as (       -- one row for each player of each ranked duel: 1 = won, 0 = drew, -1 = lost
+    select m.a as uid, case m.result when 'a' then 1 when 'draw' then 0 else -1 end as r, m.settled_at, m.id, m.a_after as after
+      from public.duel_matches m
+     where m.rated and m.result is not null and m.settled_at is not null and m.settled_at >= p_from and m.settled_at < p_to
+    union all
+    select m.b, case m.result when 'b' then 1 when 'draw' then 0 else -1 end, m.settled_at, m.id, m.b_after
+      from public.duel_matches m
+     where m.rated and m.result is not null and m.settled_at is not null and m.settled_at >= p_from and m.settled_at < p_to
+  ),
+  s as (
+    select g.uid,
+           (count(*) filter (where g.r = 1))::integer as wins,
+           (count(*) filter (where g.r = 0))::integer as draws,
+           (count(*) filter (where g.r = -1))::integer as losses,
+           count(*)::integer as games,
+           min(g.settled_at) filter (where g.r = 1) as first_win,
+           (array_agg(g.after order by g.settled_at desc, g.id desc))[1] as after
+      from g group by g.uid
+  ),
+  t as (
+    select s.uid, s.wins, s.draws, s.losses, s.games, s.first_win, coalesce(s.after, c.start_elo) as elo,
+           s.wins * (c.cfg ->> 'win')::integer + s.draws * (c.cfg ->> 'draw')::integer + s.losses * (c.cfg ->> 'loss')::integer as points
+      from s cross join c
+      join public.duel_accounts a on a.user_id = s.uid and a.ranked_ok_at is not null
+     where s.games >= (c.cfg ->> 'min_games')::integer
+       and not exists (select 1 from public.account_bans b where b.user_id = s.uid)
+  )
+  select (row_number() over (order by t.points desc, t.wins desc, t.games asc, t.elo desc, t.first_win asc nulls last, t.uid))::integer,
+         t.uid, t.points, t.wins, t.draws, t.losses, t.games, t.elo, t.first_win
+    from t
+$$;
+
+-- Writes down the top three of every week that has ended and has not been closed yet. Called by the two site
+-- functions, so the first student who opens the Arena after Sunday midnight closes the week. Safe when many students
+-- do that at the same moment: one of them does the work under a lock, the others wait and find it done.
+create or replace function public.eduverse_arena__close()
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_this date := public.eduverse_arena__monday(public.eduverse_arena__now());
+        v_prev date; v_last date; v_w date; v_first timestamptz; v_new integer; v_players integer;
+begin
+  v_prev := v_this - 7;
+  select max(w.week_start) into v_last from public.arena_weeks w;
+  if v_last is not null and v_last >= v_prev then return; end if;                 -- nearly always: nothing to do
+  perform pg_advisory_xact_lock(hashtext('eduverse-arena-close'));
+  select max(w.week_start) into v_last from public.arena_weeks w;                -- someone else may have done it while we waited
+  if v_last is not null and v_last >= v_prev then return; end if;
+  if v_last is not null then
+    v_w := v_last + 7;
+  else                                                                            -- the very first time: start at the first ranked duel
+    select min(m.settled_at) into v_first from public.duel_matches m where m.rated and m.result is not null and m.settled_at is not null;
+    v_w := least(coalesce(public.eduverse_arena__monday(v_first), v_prev), v_prev);
+  end if;
+  v_w := greatest(v_w, v_prev - 7 * 156);                                         -- never more than three years in one go
+  while v_w <= v_prev loop
+    select count(*) into v_players from public.eduverse_arena__board(public.eduverse_arena__at(v_w), public.eduverse_arena__at(v_w + 7));
+    insert into public.arena_weeks (week_start, players) values (v_w, v_players) on conflict do nothing;
+    get diagnostics v_new = row_count;
+    if v_new = 1 then
+      insert into public.arena_week_winners (week_start, pos, user_id, points, wins, draws, losses, games, elo)
+      select v_w, b.pos, b.user_id, b.points, b.wins, b.draws, b.losses, b.games, b.elo
+        from public.eduverse_arena__board(public.eduverse_arena__at(v_w), public.eduverse_arena__at(v_w + 7)) b
+       where b.pos <= 3
+      on conflict do nothing;
+    end if;
+    v_w := v_w + 7;
+  end loop;
+end $$;
+
+-- =================================================================================================================
+-- Functions the site calls.
+-- =================================================================================================================
+
+-- This week's tournament.
+--   week_start, week_end   the moment the week starts and the moment it ends (the next Monday 00:00)
+--   starts_on, ends_on     the same as calendar dates in the tournament's time zone (Monday and Sunday), tz = that zone
+--   ends_in_secs           seconds until the table starts again from zero
+--   total                  how many students are on this week's table
+--   top                    the best p_limit (at most 50): pos, handle, name (first name), points, wins, draws, losses,
+--                          games, elo, is_me
+--   me                     my own row (pos, points, wins, draws, losses, games), or null when I have no ranked duel this week
+--   last                   last week's top three (week_start, starts_on, winners: pos, handle, name, points, is_me),
+--                          or null when nobody was on last week's table
+--   rules                  the points for a win, a draw and a loss
+create or replace function public.eduverse_arena_week(p_limit integer default 50)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate(); cfg jsonb := public.eduverse_arena__cfg();
+        v_lim integer; v_now timestamptz; v_this date; v_from timestamptz; v_to timestamptz;
+        v_total integer; v_top jsonb; v_mine jsonb; v_last jsonb;
+begin
+  perform public.eduverse_ranked__limit(v_me, 'arena', (cfg ->> 'calls_10min')::integer, interval '10 minutes',
+    'You are refreshing the tournament very often. Please wait a few minutes.');
+  perform public.eduverse_ranked__touch(v_me);
+  perform public.eduverse_arena__close();
+  v_lim := least(greatest(coalesce(p_limit, (cfg ->> 'top')::integer), 1), (cfg ->> 'top')::integer);
+  v_now := public.eduverse_arena__now();
+  v_this := public.eduverse_arena__monday(v_now);
+  v_from := public.eduverse_arena__at(v_this); v_to := public.eduverse_arena__at(v_this + 7);
+
+  select count(*), coalesce(jsonb_agg(jsonb_build_object('pos', b.pos, 'handle', a.handle, 'name', public.eduverse_ranked__name(b.user_id),
+           'points', b.points, 'wins', b.wins, 'draws', b.draws, 'losses', b.losses, 'games', b.games, 'elo', b.elo,
+           'is_me', b.user_id = v_me) order by b.pos) filter (where b.pos <= v_lim), '[]'::jsonb),
+         (jsonb_agg(jsonb_build_object('pos', b.pos, 'points', b.points, 'wins', b.wins, 'draws', b.draws, 'losses', b.losses, 'games', b.games))
+            filter (where b.user_id = v_me)) -> 0
+    into v_total, v_top, v_mine
+    from public.eduverse_arena__board(v_from, v_to) b
+    join public.duel_accounts a on a.user_id = b.user_id;
+
+  select jsonb_build_object('week_start', public.eduverse_arena__at(v_this - 7), 'starts_on', to_char(v_this - 7, 'YYYY-MM-DD'),
+           'winners', jsonb_agg(jsonb_build_object('pos', w.pos, 'handle', a.handle, 'name', public.eduverse_ranked__name(w.user_id),
+                        'points', w.points, 'is_me', w.user_id = v_me) order by w.pos))
+    into v_last
+    from public.arena_week_winners w
+    join public.duel_accounts a on a.user_id = w.user_id
+   where w.week_start = v_this - 7
+     and not exists (select 1 from public.account_bans x where x.user_id = w.user_id);
+  if v_last is null or v_last -> 'winners' is null or jsonb_typeof(v_last -> 'winners') <> 'array' then v_last := null; end if;
+
+  return jsonb_build_object(
+    'week_start', v_from, 'week_end', v_to,
+    'starts_on', to_char(v_this, 'YYYY-MM-DD'), 'ends_on', to_char(v_this + 6, 'YYYY-MM-DD'), 'tz', cfg ->> 'tz',
+    'ends_in_secs', greatest(0, ceil(extract(epoch from (v_to - v_now))))::integer,
+    'total', coalesce(v_total, 0), 'top', coalesce(v_top, '[]'::jsonb), 'me', v_mine, 'last', v_last,
+    'rules', jsonb_build_object('win', (cfg ->> 'win')::integer, 'draw', (cfg ->> 'draw')::integer, 'loss', (cfg ->> 'loss')::integer,
+                                'min_games', (cfg ->> 'min_games')::integer));
+end $$;
+
+-- How often a player finished a week in the top three. With no code: the caller's own.
+--   golds, silvers, bronzes   weeks finished first, second and third
+--   last_week_pos             1, 2 or 3 when they were in the top three of the week that has just ended, else null
+-- Unknown code or a suspended account: "That player was not found."
+create or replace function public.eduverse_arena_titles(p_handle text default null)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate(); cfg jsonb := public.eduverse_arena__cfg(); v_who uuid; v_this date;
+begin
+  perform public.eduverse_ranked__limit(v_me, 'arena-titles', (cfg ->> 'calls_10min')::integer, interval '10 minutes',
+    'You are asking very often. Please wait a few minutes.');
+  if p_handle is null or btrim(p_handle) = '' then v_who := v_me; else v_who := public.eduverse_ranked__who(p_handle); end if;
+  perform public.eduverse_arena__close();
+  v_this := public.eduverse_arena__monday(public.eduverse_arena__now());
+  return (
+    select jsonb_build_object(
+             'golds',   (count(*) filter (where w.pos = 1))::integer,
+             'silvers', (count(*) filter (where w.pos = 2))::integer,
+             'bronzes', (count(*) filter (where w.pos = 3))::integer,
+             'last_week_pos', (max(w.pos) filter (where w.week_start = v_this - 7))::integer)
+      from public.arena_week_winners w where w.user_id = v_who);
+end $$;
+
+-- =================================================================================================================
+-- Who may call what. Only signed-in students may call the two site functions; nobody may call the helpers or read the tables.
+-- =================================================================================================================
+revoke execute on function public.eduverse_arena__cfg(), public.eduverse_arena__now(), public.eduverse_arena__monday(timestamptz),
+  public.eduverse_arena__at(date), public.eduverse_arena__board(timestamptz, timestamptz), public.eduverse_arena__close()
+  from public, anon, authenticated;
+revoke execute on function public.eduverse_arena_week(integer), public.eduverse_arena_titles(text) from public, anon;
+grant execute on function public.eduverse_arena_week(integer), public.eduverse_arena_titles(text) to authenticated;
+
+-- =================================================================================================================
+-- PART: the Monthly Boss (boss.sql)
+-- =================================================================================================================
+-- EduVerse Monthly Boss (a co-op raid for the whole site, with squads and badges).
+-- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
+-- Run it AFTER these two files (both are also inside ALL-NEW-FEATURES.sql + duels-ranked.sql):
+--   1. squads.sql          (the squads: this file reads public.squads and public.squad_members)
+--   2. duels-ranked.sql    (player codes, first names, the ban check and the rate-limit helper: this file CALLS them)
+-- It does not change or replace anything of those files. If you run them again, you do NOT need to run this one again.
+--
+-- What it adds
+--   * One boss for each calendar month (the month in Pakistan time, Asia/Karachi). Twelve bosses in a fixed yearly
+--     cycle: January is always the first one in the list below, December the last.
+--   * The whole of EduVerse fights the same boss. A student attacks with one "run" of 8 flashcard questions,
+--     at most 3 runs a day. Every run does damage. The damage a student does while they are in a squad also counts
+--     for that squad.
+--   * The boss's health grows with the number of students who have joined the fight (the formula is explained at
+--     the numbers below). It never goes down when students join.
+--   * Tables: the top players and the top squads of the month.
+--   * Four badges: Boss Slayer, Raid Hero, Squad of the Month, Final Blow (the rules are at eduverse_boss__settle).
+--
+-- =================================================================================================================
+-- FAIR PLAY: WHAT THIS CAN AND CANNOT STOP. Please read.
+-- =================================================================================================================
+--   The marks (1, 0.5 or 0 for each question) are worked out in the student's browser, exactly as in duels, because
+--   the answers a student types never leave their device. A determined cheat who edits the page can therefore send
+--   marks they did not earn. This file cannot make that impossible. It limits what a cheat can gain:
+--     1. The SERVER works out the damage from the marks and the times. The browser never sends a damage number.
+--     2. A run is exactly 8 marks, each one 0, 0.5 or 1. Anything else is refused.
+--     3. An answer that arrives faster than 1.2 seconds after its question is counted as missed.
+--     4. One run can never do more than 1,500 damage (the best possible honest run).
+--     5. At most 3 runs a day for each account, and at least 20 seconds between two runs.
+--     6. The boss cannot fall faster than 7% of its health for each day of the month, however much damage arrives,
+--        so one account (or a few) cannot end the month's fight for everyone in the first days.
+--   So the most a forged account can do is 4,500 damage a day. The boss gives NO XP and no Knovo credits: a forged
+--   run wins a place on one monthly table and a badge picture, nothing else. To look at one month's runs:
+--     select * from public.boss_runs order by at desc limit 200;
+--   One more thing to know: every account that does damage makes the boss a little bigger (see the numbers below).
+--   Somebody who made many accounts only to do one weak run each could make a month harder to win. Each such
+--   account needs its own confirmed email, and suspending an account takes it off the tables, but the health it
+--   added stays. If that ever happens, lower hp_player below and run this file again: it is used for the students
+--   who join after that.
+--
+-- Privacy
+--   Other students only ever see a first name (letters only), a player code and a damage number. Never an email,
+--   a surname or an account id. Suspended accounts are left out of every table and get no badge.
+--   What a student types as an answer is never sent to the server.
+--
+-- It needs these, which the site already has: auth.users, public.profiles, public.account_bans, public.squads,
+-- public.squad_members (squads.sql) and the helpers of duels-ranked.sql.
+
+do $$ begin
+  if to_regclass('public.squads') is null or to_regclass('public.squad_members') is null then
+    raise exception 'Run squads.sql first (the study squads step), then run this file again.';
+  end if;
+  if to_regclass('public.duel_accounts') is null or to_regprocedure('public.eduverse_ranked__gate()') is null
+     or to_regprocedure('public.eduverse_ranked__name(uuid)') is null or to_regprocedure('public.eduverse_ranked__ensure(uuid)') is null
+     or to_regprocedure('public.eduverse_ranked__limit(uuid,text,integer,interval,text)') is null then
+    raise exception 'Run duels-ranked.sql first (ranked duels and friends), then run this file again.';
+  end if;
+end $$;
+
+-- =================================================================================================================
+-- THE NUMBERS. Change a number here, then run the whole file again. The site reads them from the server, so the
+-- page and the server always use the same ones.
+-- =================================================================================================================
+--
+-- HOW MUCH HEALTH THE BOSS HAS
+--   Every student who joins the fight (their first run that does any damage) adds health to the boss:
+--       a student who joins on day 1 of the month adds          hp_player            (3,000)
+--       a student who joins later adds less, in step with the days that are left:
+--                                                               hp_player x (days left, counting today) / (days in the month)
+--       but never less than                                     hp_player x late_min_pct / 100   (750)
+--   The boss's full health is the sum of all those shares, and never less than hp_min (9,000 = three full shares),
+--   so a tiny community of three students can still win: about six ordinary runs each.
+--   An ordinary run does about 500 to 700 damage (the best possible run does 1,500), so one full share is about
+--   five or six ordinary runs spread over the month.
+--   Health only ever goes UP when a student joins. After the boss is beaten its health is frozen.
+--
+-- HOW FAST IT CAN FALL
+--   The boss can lose at most pace_pct (7%) of its full health for each day of the month so far: 7% by the end of
+--   day 1, 14% by the end of day 2, ... and all of it from day 15. So it can never be beaten in the first two weeks,
+--   and the students who join in the second week still have a boss to fight. Damage that arrives while that limit
+--   is reached is NOT lost: it still counts for the student, their squad, the tables and the badges. Only the
+--   boss's health bar waits for the next day. (A lively community beats it around day 15 to 18, a quieter one
+--   around day 20 to 28. These days come from a simple model, not from real students: change hp_player if the
+--   boss turns out too easy or too hard.)
+--
+-- THE DAMAGE OF ONE RUN (8 questions, in order)
+--   right answer (mark 1):        base (100) x the combo multiplier, plus a speed bonus
+--   half-right answer (mark 0.5): half of base (50) x the combo multiplier, no speed bonus
+--   missed (mark 0):              nothing, and the combo goes back to 0 ("the boss strikes back")
+--   The combo is the number of RIGHT answers in a row. A half-right answer keeps the combo where it is.
+--   Combo multiplier: 1.0 with a combo of 0 or 1, then +0.2 for each step (1.2, 1.4, 1.6, 1.8), and 2.0 from a combo of 6.
+--   Speed bonus for a right answer: +25 if it took 8 seconds or less, +10 if it took 14 seconds or less.
+--   An answer faster than q_floor_ms (1.2 seconds) is counted as missed.
+--   Best possible run: 100 x (1 + 1.2 + 1.4 + 1.6 + 1.8 + 2 + 2 + 2) + 8 x 25 = 1,500.
+create or replace function public.eduverse_boss__cfg()
+returns jsonb language sql immutable set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'tz',            'Asia/Karachi',  -- the month and the day change at midnight in this time zone
+    -- the twelve bosses, January first. The site has the picture and the story of each one under the same word.
+    'bosses',        jsonb_build_array('glacius', 'mole', 'entropy', 'hydra', 'chronos', 'kraken',
+                                       'ghost', 'dragon', 'quadratica', 'spider', 'magmar', 'examiner'),
+    'q_n',           8,      -- questions in one run
+    'q_secs',        25,     -- seconds for each question
+    'q_floor_ms',    1200,   -- an answer faster than this (milliseconds) is counted as missed
+    'runs_day',      3,      -- runs one student can make in a day
+    'gap_secs',      20,     -- seconds that must pass between two runs of the same student
+    'base',          100,    -- damage of a right answer before the combo
+    'combo_step',    20,     -- each right answer in a row adds this many percent
+    'combo_cap',     200,    -- the combo multiplier never goes above this many percent
+    'fast_ms',       8000,   -- a right answer this fast gets fast_bonus
+    'fast_bonus',    25,
+    'quick_ms',      14000,  -- a right answer this fast gets quick_bonus
+    'quick_bonus',   10,
+    'run_max',       1500,   -- one run never does more than this, whatever the numbers above are
+    'hp_player',     3000,   -- health added by a student who joins on day 1
+    'hp_min',        9000,   -- the boss never has less health than this
+    'late_min_pct',  25,     -- a student who joins on the last days still adds this share of hp_player
+    'pace_pct',      7,      -- the boss can lose at most this share of its health for each day of the month so far
+    'slayer_min',    1500,   -- "Boss Slayer": damage a student needs in a month in which the boss was beaten
+    'hero_top',      10,     -- "Raid Hero": the top this-many players of the month ...
+    'hero_min',      1500,   --   ... who each did at least this much damage
+    'squad_members', 2,      -- "Squad of the Month": the top squad with at least this many members who each did ...
+    'squad_min',     300,    --   ... at least this much damage for it
+    'state_min',     60      -- times one student can ask for the boss page in a minute
+  )
+$$;
+
+-- =================================================================================================================
+-- Tables. All closed: the site can only use the functions below.
+-- =================================================================================================================
+-- One row for each month that has been opened. month is the first day of that month (Pakistan time).
+create table if not exists public.boss_months (
+  month date primary key,
+  boss_key text not null,
+  boss_n integer not null check (boss_n between 1 and 12),
+  hp_sum bigint not null default 0 check (hp_sum >= 0),     -- the sum of the shares of every student who joined
+  hp_max bigint not null check (hp_max > 0),                -- greatest(hp_min, hp_sum); frozen once the boss is beaten
+  dealt bigint not null default 0 check (dealt >= 0),       -- the damage that has reached the boss's health
+  players integer not null default 0 check (players >= 0),  -- students who have done damage this month
+  phase integer not null default 1 check (phase between 1 and 3),   -- 2 from 66% health left, 3 from 33%; never goes back
+  defeated_at timestamptz,
+  final_by uuid references auth.users(id) on delete set null,       -- who struck the final blow
+  settled_at timestamptz,                                           -- when the month's badges were given (once)
+  top_squad_name text,                                              -- the Squad of the Month, kept as a name
+  created_at timestamptz not null default now(),
+  check (dealt <= hp_max)
+);
+
+-- One row for each (month, student). damage counts every run of the month, also after the boss is beaten.
+create table if not exists public.boss_players (
+  month date not null references public.boss_months(month) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  damage bigint not null default 0 check (damage >= 0),
+  runs integer not null default 0 check (runs >= 0),
+  best_run integer not null default 0 check (best_run >= 0),
+  best_combo integer not null default 0 check (best_combo >= 0),
+  hp_share integer not null default 0 check (hp_share >= 0),        -- the health this student added when they joined
+  first_at timestamptz not null default now(),
+  last_at timestamptz not null default now(),
+  primary key (month, user_id)
+);
+create index if not exists boss_players_top_idx on public.boss_players (month, damage desc, last_at, user_id);
+
+-- Every finished run: what was sent (marks and times, never a typed answer) and what the server made of it.
+create table if not exists public.boss_runs (
+  id bigint generated always as identity primary key,
+  month date not null references public.boss_months(month) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,                                                -- the day in Pakistan time (for "3 runs a day")
+  ref text not null,                                                -- the subject the questions came from
+  marks jsonb not null,
+  ms jsonb not null,
+  damage integer not null check (damage >= 0),
+  combo integer not null check (combo >= 0),
+  applied integer not null check (applied >= 0),                    -- how much of it reached the boss's health
+  killing boolean not null default false,
+  squad_id uuid,                                                    -- the squad it counted for (null = none)
+  at timestamptz not null default now()
+);
+create index if not exists boss_runs_user_idx on public.boss_runs (user_id, day);
+create index if not exists boss_runs_month_idx on public.boss_runs (month, at);
+
+-- The damage each student did FOR a squad in a month. A run counts for the squad the student is in at that moment:
+-- leaving a squad does not take the damage away from it, and joining one does not bring old damage along.
+create table if not exists public.boss_squad_damage (
+  month date not null references public.boss_months(month) on delete cascade,
+  squad_id uuid not null references public.squads(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  damage bigint not null default 0 check (damage >= 0),
+  last_at timestamptz not null default now(),
+  primary key (month, squad_id, user_id)
+);
+create index if not exists boss_squad_damage_user_idx on public.boss_squad_damage (user_id, month);
+
+-- The badges. badge: slayer = Boss Slayer, hero = Raid Hero, squad = Squad of the Month, final = Final Blow.
+create table if not exists public.boss_badges (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  month date not null references public.boss_months(month) on delete cascade,
+  badge text not null check (badge in ('slayer', 'hero', 'squad', 'final')),
+  at timestamptz not null default now(),
+  primary key (user_id, month, badge)
+);
+create index if not exists boss_badges_month_idx on public.boss_badges (month, badge);
+
+alter table public.boss_months enable row level security;
+alter table public.boss_players enable row level security;
+alter table public.boss_runs enable row level security;
+alter table public.boss_squad_damage enable row level security;
+alter table public.boss_badges enable row level security;
+revoke all on public.boss_months, public.boss_players, public.boss_runs, public.boss_squad_damage, public.boss_badges from anon, authenticated;
+
+-- =================================================================================================================
+-- Helpers. These are NOT callable by the site (execute is taken away at the bottom); only the functions below use them.
+-- =================================================================================================================
+
+-- The time the boss functions use. It is the real time; it is a function of its own only so that the tests can
+-- put a pretend clock in its place.
+create or replace function public.eduverse_boss__now()
+returns timestamptz language sql volatile set search_path = public, pg_temp as $$
+  select clock_timestamp()
+$$;
+
+-- The month a moment belongs to (its first day), in the boss's time zone.
+create or replace function public.eduverse_boss__month(p_at timestamptz)
+returns date language sql stable set search_path = public, pg_temp as $$
+  select date_trunc('month', p_at at time zone (public.eduverse_boss__cfg() ->> 'tz'))::date
+$$;
+
+-- The boss of a month: January the first of the list, December the last, every year the same.
+create or replace function public.eduverse_boss__key(p_month date)
+returns text language sql immutable set search_path = public, pg_temp as $$
+  select public.eduverse_boss__cfg() -> 'bosses' ->> (extract(month from p_month)::integer - 1)
+$$;
+
+-- The health a student adds when they join on p_day (see "HOW MUCH HEALTH THE BOSS HAS").
+create or replace function public.eduverse_boss__share(p_day date)
+returns integer language sql immutable set search_path = public, pg_temp as $$
+  select greatest(
+           floor((c.cfg ->> 'hp_player')::numeric * (c.cfg ->> 'late_min_pct')::numeric / 100),
+           floor((c.cfg ->> 'hp_player')::numeric * (d.n - extract(day from p_day)::integer + 1) / d.n))::integer
+    from (select public.eduverse_boss__cfg() as cfg) c,
+         (select extract(day from (date_trunc('month', p_day) + interval '1 month - 1 day'))::integer as n) d
+$$;
+
+-- The most health the boss may have lost by the end of p_day (see "HOW FAST IT CAN FALL").
+create or replace function public.eduverse_boss__cap(p_hp_max bigint, p_day date)
+returns bigint language sql immutable set search_path = public, pg_temp as $$
+  select floor(p_hp_max::numeric * least(100, (public.eduverse_boss__cfg() ->> 'pace_pct')::numeric * extract(day from p_day)::integer) / 100)::bigint
+$$;
+
+-- The damage of one run (see "THE DAMAGE OF ONE RUN"). p_marks and p_ms must already be checked.
+-- Returns { damage, combo (the best combo), per: [damage of each question], marks: [the marks as counted] }.
+create or replace function public.eduverse_boss__damage(p_marks jsonb, p_ms jsonb)
+returns jsonb language plpgsql immutable set search_path = public, pg_temp as $$
+declare c jsonb := public.eduverse_boss__cfg();
+        v_base numeric := (c ->> 'base')::numeric; v_step numeric := (c ->> 'combo_step')::numeric; v_capm numeric := (c ->> 'combo_cap')::numeric;
+        v_floor numeric := (c ->> 'q_floor_ms')::numeric;
+        i integer; m numeric; t numeric; k integer := 0; v_best integer := 0; v_mult numeric; v_pts integer; v_total integer := 0;
+        v_per jsonb := '[]'::jsonb; v_marks jsonb := '[]'::jsonb;
+begin
+  for i in 0 .. jsonb_array_length(p_marks) - 1 loop
+    m := (p_marks ->> i)::numeric; t := (p_ms ->> i)::numeric;
+    if t < v_floor then m := 0; end if;                    -- too fast to be a real answer: counted as missed
+    if m >= 1 then k := k + 1; elsif m <= 0 then k := 0; end if;   -- a half-right answer keeps the combo
+    v_pts := 0;
+    if m > 0 then
+      v_mult := least(v_capm, 100 + v_step * greatest(k - 1, 0));
+      v_pts := round(v_base * m * v_mult / 100)::integer;
+      if m >= 1 and t <= (c ->> 'fast_ms')::numeric then v_pts := v_pts + (c ->> 'fast_bonus')::integer;
+      elsif m >= 1 and t <= (c ->> 'quick_ms')::numeric then v_pts := v_pts + (c ->> 'quick_bonus')::integer;
+      end if;
+    end if;
+    v_best := greatest(v_best, k); v_total := v_total + v_pts;
+    v_per := v_per || to_jsonb(v_pts); v_marks := v_marks || to_jsonb(m);
+  end loop;
+  return jsonb_build_object('damage', least(v_total, (c ->> 'run_max')::integer), 'combo', v_best, 'per', v_per, 'marks', v_marks);
+end $$;
+
+-- Makes the row of a month the first time it is needed.
+create or replace function public.eduverse_boss__open(p_month date)
+returns void language sql security definer set search_path = public, pg_temp as $$
+  insert into public.boss_months (month, boss_key, boss_n, hp_max)
+  values (p_month, public.eduverse_boss__key(p_month), extract(month from p_month)::integer, (public.eduverse_boss__cfg() ->> 'hp_min')::bigint)
+  on conflict (month) do nothing
+$$;
+
+-- Gives the badges of every month that has ended and has not been settled yet. Each month is settled exactly once,
+-- under a lock on its row, and what was given is never changed afterwards.
+--   Boss Slayer         the boss was beaten that month and the student did at least slayer_min damage in it.
+--                       (Given at once when the boss falls, and to anyone who reaches the damage later in that month;
+--                        this is the last check.)
+--   Final Blow          the student whose run beat the boss. (Given in eduverse_boss_hit at that moment.)
+--   Raid Hero           the top hero_top players of the month who each did at least hero_min damage.
+--   Squad of the Month  the squad with the most damage among the squads in which at least squad_members students each
+--                       did squad_min damage for it. Every one of those students gets the badge.
+-- Raid Hero and Squad of the Month are given when the month ends, because the tables keep moving until then.
+create or replace function public.eduverse_boss__settle(p_before date)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare r record; c jsonb := public.eduverse_boss__cfg(); v_def timestamptz; v_now timestamptz := public.eduverse_boss__now();
+        v_sq uuid; v_name text;
+begin
+  for r in select month from public.boss_months where month < p_before and settled_at is null order by month loop
+    select defeated_at into v_def from public.boss_months where month = r.month and settled_at is null for update;
+    if not found then continue; end if;                     -- another student's visit settled it while this one waited
+    if v_def is not null then
+      insert into public.boss_badges (user_id, month, badge, at)
+      select p.user_id, r.month, 'slayer', v_now from public.boss_players p
+       where p.month = r.month and p.damage >= (c ->> 'slayer_min')::bigint
+         and not exists (select 1 from public.account_bans b where b.user_id = p.user_id)
+      on conflict do nothing;
+    end if;
+    insert into public.boss_badges (user_id, month, badge, at)
+    select t.user_id, r.month, 'hero', v_now
+      from (select p.user_id from public.boss_players p
+             where p.month = r.month and p.damage >= greatest((c ->> 'hero_min')::bigint, 1)
+               and not exists (select 1 from public.account_bans b where b.user_id = p.user_id)
+             order by p.damage desc, p.last_at, p.user_id limit (c ->> 'hero_top')::integer) t
+    on conflict do nothing;
+    v_sq := null; v_name := null;
+    select t.squad_id, s.name into v_sq, v_name
+      from (select d.squad_id, sum(d.damage) as damage, max(d.last_at) as last_at,
+                   count(*) filter (where d.damage >= (c ->> 'squad_min')::bigint) as strong
+              from public.boss_squad_damage d
+             where d.month = r.month and not exists (select 1 from public.account_bans b where b.user_id = d.user_id)
+             group by d.squad_id) t
+      join public.squads s on s.id = t.squad_id
+     where t.strong >= (c ->> 'squad_members')::integer and t.damage > 0
+     order by t.damage desc, t.last_at, t.squad_id limit 1;
+    if v_sq is not null then
+      insert into public.boss_badges (user_id, month, badge, at)
+      select d.user_id, r.month, 'squad', v_now from public.boss_squad_damage d
+       where d.month = r.month and d.squad_id = v_sq and d.damage >= (c ->> 'squad_min')::bigint
+         and not exists (select 1 from public.account_bans b where b.user_id = d.user_id)
+      on conflict do nothing;
+    end if;
+    update public.boss_months set settled_at = v_now, top_squad_name = v_name where month = r.month;
+  end loop;
+end $$;
+
+-- A student's badges, newest first: [{ badge, month 'YYYY-MM', key (that month's boss) }].
+create or replace function public.eduverse_boss__badges(p_user uuid)
+returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('badge', t.badge, 'month', to_char(t.month, 'YYYY-MM'), 'key', t.boss_key)
+                            order by t.month desc, t.badge), '[]'::jsonb)
+    from (select g.badge, g.month, m.boss_key from public.boss_badges g join public.boss_months m on m.month = g.month
+           where g.user_id = p_user order by g.month desc, g.badge limit 120) t
+$$;
+
+-- The top players of a month: [{ pos, handle, name, damage, is_me }]. First names and player codes only.
+create or replace function public.eduverse_boss__top_players(p_month date, p_me uuid, p_limit integer)
+returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('pos', t.pos, 'handle', a.handle, 'name', public.eduverse_ranked__name(t.user_id),
+                                               'damage', t.damage, 'is_me', t.user_id = p_me) order by t.pos), '[]'::jsonb)
+    from (select p.user_id, p.damage, row_number() over (order by p.damage desc, p.last_at, p.user_id) as pos
+            from public.boss_players p
+           where p.month = p_month and p.damage > 0
+             and not exists (select 1 from public.account_bans b where b.user_id = p.user_id)
+           order by p.damage desc, p.last_at, p.user_id limit p_limit) t
+    left join public.duel_accounts a on a.user_id = t.user_id
+$$;
+
+-- Every squad's damage in a month, in order (suspended accounts are not counted).
+create or replace function public.eduverse_boss__squads(p_month date)
+returns table (pos bigint, squad_id uuid, name text, damage bigint)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select row_number() over (order by t.damage desc, t.last_at, t.squad_id), t.squad_id, s.name, t.damage::bigint
+    from (select d.squad_id, sum(d.damage) as damage, max(d.last_at) as last_at
+            from public.boss_squad_damage d
+           where d.month = p_month and not exists (select 1 from public.account_bans b where b.user_id = d.user_id)
+           group by d.squad_id having sum(d.damage) > 0) t
+    join public.squads s on s.id = t.squad_id
+$$;
+
+-- A student's place among the players of a month (null until they have done damage).
+create or replace function public.eduverse_boss__pos(p_month date, p_user uuid)
+returns integer language sql stable security definer set search_path = public, pg_temp as $$
+  select case when me.damage > 0 then 1 + (select count(*)::integer from public.boss_players p
+           where p.month = p_month and p.user_id <> p_user and p.damage > 0
+             and not exists (select 1 from public.account_bans b where b.user_id = p.user_id)
+             and (p.damage > me.damage or (p.damage = me.damage and (p.last_at < me.last_at or (p.last_at = me.last_at and p.user_id < me.user_id))))) end
+    from public.boss_players me where me.month = p_month and me.user_id = p_user
+$$;
+
+-- Everything the boss page shows, for one student at one moment.
+create or replace function public.eduverse_boss__view(p_me uuid, p_now timestamptz)
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare c jsonb := public.eduverse_boss__cfg(); v_tz text := c ->> 'tz';
+        v_month date := public.eduverse_boss__month(p_now); v_day date := (p_now at time zone v_tz)::date;
+        v_next timestamptz := ((v_month + interval '1 month')::timestamp at time zone v_tz);
+        m public.boss_months%rowtype; my public.boss_players%rowtype; lm public.boss_months%rowtype;
+        v_runs integer; v_cap bigint; v_me jsonb; v_sid uuid; v_squad jsonb; v_last jsonb; v_sq record; v_mine bigint; v_tot bigint;
+begin
+  select * into m from public.boss_months where month = v_month;
+  if not found then return null; end if;
+  select * into my from public.boss_players where month = v_month and user_id = p_me;
+  select count(*) into v_runs from public.boss_runs where user_id = p_me and day = v_day;
+  v_cap := public.eduverse_boss__cap(m.hp_max, v_day);
+  v_me := jsonb_build_object(
+    'handle', (select a.handle from public.duel_accounts a where a.user_id = p_me),
+    'name', public.eduverse_ranked__name(p_me),
+    'damage', coalesce(my.damage, 0), 'runs', coalesce(my.runs, 0), 'best_run', coalesce(my.best_run, 0), 'best_combo', coalesce(my.best_combo, 0),
+    'runs_today', v_runs, 'runs_left', greatest(0, (c ->> 'runs_day')::integer - v_runs),
+    'rank', public.eduverse_boss__pos(v_month, p_me));
+  -- my squad: its damage this month, its place, and its members with the damage each did FOR this squad
+  select squad_id into v_sid from public.squad_members where user_id = p_me;
+  if v_sid is not null then
+    select q.pos, q.damage into v_sq from public.eduverse_boss__squads(v_month) q where q.squad_id = v_sid;
+    select coalesce(sum(d.damage), 0) into v_mine from public.boss_squad_damage d join public.squad_members sm on sm.squad_id = d.squad_id and sm.user_id = d.user_id
+     where d.month = v_month and d.squad_id = v_sid and not exists (select 1 from public.account_bans b where b.user_id = d.user_id);
+    v_tot := coalesce(v_sq.damage, 0);
+    select jsonb_build_object('name', s.name, 'damage', v_tot, 'rank', v_sq.pos, 'former', greatest(0, v_tot - v_mine),
+             'members', coalesce((select jsonb_agg(jsonb_build_object('handle', x.handle, 'name', x.nm, 'damage', x.damage, 'is_me', x.is_me) order by x.damage desc, x.nm, x.handle)
+               from (select a.handle, public.eduverse_ranked__name(sm.user_id) as nm, (sm.user_id = p_me) as is_me,
+                            coalesce((select d.damage from public.boss_squad_damage d where d.month = v_month and d.squad_id = v_sid and d.user_id = sm.user_id), 0) as damage
+                       from public.squad_members sm left join public.duel_accounts a on a.user_id = sm.user_id
+                      where sm.squad_id = v_sid and not exists (select 1 from public.account_bans b where b.user_id = sm.user_id)) x), '[]'::jsonb))
+      into v_squad from public.squads s where s.id = v_sid;
+  end if;
+  -- the boss before this one
+  select * into lm from public.boss_months where month < v_month order by month desc limit 1;
+  if found then
+    v_last := jsonb_build_object('month', to_char(lm.month, 'YYYY-MM'), 'key', lm.boss_key, 'n', lm.boss_n,
+      'defeated', lm.defeated_at is not null, 'players', lm.players, 'squad_of_month', lm.top_squad_name,
+      'final_by', case when lm.final_by is not null and not exists (select 1 from public.account_bans b where b.user_id = lm.final_by)
+                       then public.eduverse_ranked__name(lm.final_by) end,
+      'my_damage', coalesce((select p.damage from public.boss_players p where p.month = lm.month and p.user_id = p_me), 0),
+      'my_badges', coalesce((select jsonb_agg(g.badge order by g.badge) from public.boss_badges g where g.month = lm.month and g.user_id = p_me), '[]'::jsonb));
+  end if;
+  return jsonb_build_object(
+    'month', to_char(v_month, 'YYYY-MM'),
+    'boss', jsonb_build_object('key', m.boss_key, 'n', m.boss_n, 'hp_max', m.hp_max, 'hp_left', m.hp_max - m.dealt, 'phase', m.phase,
+                               'defeated_at', m.defeated_at,
+                               'shield', (m.defeated_at is null and v_cap < m.hp_max and m.dealt >= v_cap),
+                               'floor_left', m.hp_max - v_cap),
+    'ends_in_secs', greatest(0, floor(extract(epoch from (v_next - p_now)))::bigint),
+    'day', extract(day from v_day)::integer,
+    'players', m.players,
+    'me', v_me,
+    'squad', v_squad,
+    'top_players', public.eduverse_boss__top_players(v_month, p_me, 10),
+    'top_squads', coalesce((select jsonb_agg(jsonb_build_object('pos', q.pos, 'name', q.name, 'damage', q.damage, 'is_mine', q.squad_id = v_sid) order by q.pos)
+                              from (select * from public.eduverse_boss__squads(v_month) order by pos limit 10) q), '[]'::jsonb),
+    'last', v_last,
+    'badges', public.eduverse_boss__badges(p_me),
+    'rules', c - 'bosses' - 'tz' - 'hp_player' - 'hp_min' - 'late_min_pct' - 'state_min');
+end $$;
+
+-- =================================================================================================================
+-- Functions the site calls.
+-- =================================================================================================================
+
+-- The boss page: this month's boss, its health, my numbers, my squad, the two top-10 tables, the boss before this
+-- one and my badges. It also opens a new month the first time anyone looks, and gives last month's badges once.
+--   { month, boss: { key, n, hp_max, hp_left, phase, defeated_at, shield, floor_left }, ends_in_secs, day, players,
+--     me: { handle, name, damage, runs, best_run, best_combo, runs_today, runs_left, rank },
+--     squad: { name, damage, rank, former, members: [{ handle, name, damage, is_me }] } | null,
+--     top_players: [{ pos, handle, name, damage, is_me }], top_squads: [{ pos, name, damage, is_mine }],
+--     last: { month, key, n, defeated, players, squad_of_month, final_by, my_damage, my_badges: [...] } | null,
+--     badges: [{ badge, month, key }], rules: { the numbers of eduverse_boss__cfg the page needs } }
+create or replace function public.eduverse_boss_state()
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate(); v_now timestamptz := public.eduverse_boss__now(); v_month date := public.eduverse_boss__month(v_now);
+begin
+  perform public.eduverse_ranked__limit(v_me, 'boss_state', (public.eduverse_boss__cfg() ->> 'state_min')::integer, interval '1 minute',
+    'Too many requests. Please wait a moment and try again.');
+  perform public.eduverse_ranked__ensure(v_me);
+  perform public.eduverse_boss__open(v_month);
+  perform public.eduverse_boss__settle(v_month);
+  return public.eduverse_boss__view(v_me, v_now);
+end $$;
+
+-- One finished run. p_ref: the subject. p_marks: 8 marks (0, 0.5 or 1). p_ms: how long each answer took (milliseconds).
+-- The SERVER works out the damage. Returns { damage, combo, per: [...], marks: [...], applied (how much reached the
+-- boss's health), killing (this run beat the boss), shield (the daily limit held some of it back), state: {...} }.
+create or replace function public.eduverse_boss_hit(p_ref text, p_marks jsonb, p_ms jsonb)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate(); c jsonb := public.eduverse_boss__cfg();
+        v_now timestamptz := public.eduverse_boss__now(); v_tz text := c ->> 'tz';
+        v_month date := public.eduverse_boss__month(v_now); v_day date := (v_now at time zone v_tz)::date;
+        v_ref text := lower(btrim(coalesce(p_ref, ''))); v_n integer := (c ->> 'q_n')::integer;
+        m public.boss_months%rowtype; my public.boss_players%rowtype;
+        v_calc jsonb; v_dmg integer; v_runs integer; v_last timestamptz; v_share integer := 0; v_new boolean := false;
+        v_cap bigint; v_room bigint; v_applied bigint := 0; v_kill boolean := false; v_phase integer; v_left bigint; v_sid uuid; v_shield boolean := false;
+        h_sum bigint; h_max bigint; h_dealt bigint; h_players integer; h_phase integer; h_def timestamptz; h_final uuid;
+begin
+  if v_ref !~ '^[a-z0-9][a-z0-9/_-]{0,59}$' then raise exception 'Choose a subject first.'; end if;
+  if p_marks is null or p_ms is null or jsonb_typeof(p_marks) <> 'array' or jsonb_typeof(p_ms) <> 'array'
+     or jsonb_array_length(p_marks) <> v_n or jsonb_array_length(p_ms) <> v_n then
+    raise exception 'An attack has exactly % questions.', v_n;
+  end if;
+  -- (case ... end keeps the order of the two checks: a value that is not a number is never read as one)
+  if exists (select 1 from jsonb_array_elements(p_marks) e
+              where case when jsonb_typeof(e.value) <> 'number' or char_length(e.value::text) > 12 then true
+                         else (e.value::text)::numeric not in (0, 0.5, 1) end) then
+    raise exception 'The answers were not valid.';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p_ms) e
+              where case when jsonb_typeof(e.value) <> 'number' or char_length(e.value::text) > 12 then true
+                         else (e.value::text)::numeric < 0 or (e.value::text)::numeric > 600000
+                              or (e.value::text)::numeric <> floor((e.value::text)::numeric) end) then
+    raise exception 'The answer times were not valid.';
+  end if;
+  perform public.eduverse_ranked__ensure(v_me);
+  perform public.eduverse_boss__open(v_month);
+  perform public.eduverse_boss__settle(v_month);
+  -- one run at a time for the whole month: the health, the final blow and the limits are all decided under this lock
+  select * into m from public.boss_months where month = v_month for update;
+  if m.settled_at is not null then      -- midnight passed while this run waited: that month's badges are already given
+    raise exception 'This month''s boss has just left. Open the page again to meet the new one.';
+  end if;
+  select count(*), max(at) into v_runs, v_last from public.boss_runs where user_id = v_me and day = v_day;
+  if v_runs >= (c ->> 'runs_day')::integer then
+    raise exception 'You have used your % attacks for today. Come back tomorrow.', (c ->> 'runs_day')::integer;
+  end if;
+  if v_last is not null and v_last > v_now - make_interval(secs => (c ->> 'gap_secs')::integer) then
+    raise exception 'Catch your breath: wait a few seconds before your next attack.';
+  end if;
+
+  v_calc := public.eduverse_boss__damage(p_marks, p_ms);
+  v_dmg := (v_calc ->> 'damage')::integer;
+
+  insert into public.boss_players (month, user_id, first_at, last_at) values (v_month, v_me, v_now, v_now) on conflict do nothing;
+  select * into my from public.boss_players where month = v_month and user_id = v_me for update;
+  h_sum := m.hp_sum; h_max := m.hp_max; h_dealt := m.dealt; h_players := m.players; h_phase := m.phase; h_def := m.defeated_at; h_final := m.final_by;
+  -- the first run that does damage: the student joins the fight, and (while the boss stands) adds their share of health
+  if my.damage = 0 and v_dmg > 0 then
+    v_new := true;
+    if h_def is null then
+      v_share := public.eduverse_boss__share(v_day);
+      h_sum := h_sum + v_share; h_max := greatest(h_max, (c ->> 'hp_min')::bigint, h_sum);
+    end if;
+    h_players := h_players + 1;
+  end if;
+  if h_def is null then
+    v_cap := public.eduverse_boss__cap(h_max, v_day);
+    v_room := greatest(0, least(v_cap, h_max) - h_dealt);
+    v_applied := least(v_dmg, v_room);
+    v_shield := v_applied < v_dmg and v_cap < h_max;
+    h_dealt := h_dealt + v_applied;
+    if h_dealt >= h_max then v_kill := true; h_def := v_now; h_final := v_me; end if;
+    v_left := h_max - h_dealt;
+    v_phase := case when v_left * 100 <= h_max * 33 then 3 when v_left * 100 <= h_max * 66 then 2 else 1 end;
+    h_phase := greatest(h_phase, v_phase);
+  end if;
+  update public.boss_months set hp_sum = h_sum, hp_max = h_max, dealt = h_dealt, players = h_players, phase = h_phase,
+         defeated_at = h_def, final_by = h_final where month = v_month;
+  update public.boss_players set damage = damage + v_dmg, runs = runs + 1, best_run = greatest(best_run, v_dmg),
+         best_combo = greatest(best_combo, (v_calc ->> 'combo')::integer), hp_share = hp_share + v_share, last_at = v_now
+   where month = v_month and user_id = v_me;
+  select squad_id into v_sid from public.squad_members where user_id = v_me;
+  if v_sid is not null and v_dmg > 0 then
+    insert into public.boss_squad_damage (month, squad_id, user_id, damage, last_at) values (v_month, v_sid, v_me, v_dmg, v_now)
+    on conflict (month, squad_id, user_id) do update set damage = public.boss_squad_damage.damage + excluded.damage, last_at = excluded.last_at;
+  end if;
+  insert into public.boss_runs (month, user_id, day, ref, marks, ms, damage, combo, applied, killing, squad_id, at)
+  values (v_month, v_me, v_day, v_ref, p_marks, p_ms, v_dmg, (v_calc ->> 'combo')::integer, v_applied, v_kill, v_sid, v_now);
+
+  -- badges that can be given at once
+  if v_kill then
+    insert into public.boss_badges (user_id, month, badge, at) values (v_me, v_month, 'final', v_now) on conflict do nothing;
+    insert into public.boss_badges (user_id, month, badge, at)
+    select p.user_id, v_month, 'slayer', v_now from public.boss_players p
+     where p.month = v_month and p.damage >= (c ->> 'slayer_min')::bigint
+       and not exists (select 1 from public.account_bans b where b.user_id = p.user_id)
+    on conflict do nothing;
+  elsif h_def is not null and my.damage + v_dmg >= (c ->> 'slayer_min')::bigint then
+    insert into public.boss_badges (user_id, month, badge, at) values (v_me, v_month, 'slayer', v_now) on conflict do nothing;
+  end if;
+  delete from public.duel_ranked_log where at < now() - interval '2 days';
+  return v_calc || jsonb_build_object('applied', v_applied, 'killing', v_kill, 'shield', v_shield, 'joined', v_new,
+                                      'state', public.eduverse_boss__view(v_me, v_now));
+end $$;
+
+-- My boss badges, newest first: [{ badge: 'slayer' | 'hero' | 'squad' | 'final', month: 'YYYY-MM', key }].
+create or replace function public.eduverse_boss_badges()
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate(); v_month date := public.eduverse_boss__month(public.eduverse_boss__now());
+begin
+  perform public.eduverse_ranked__limit(v_me, 'boss_state', (public.eduverse_boss__cfg() ->> 'state_min')::integer, interval '1 minute',
+    'Too many requests. Please wait a moment and try again.');
+  perform public.eduverse_boss__settle(v_month);
+  return public.eduverse_boss__badges(v_me);
+end $$;
+
+-- The longer tables for the Ranks page (at most 50 rows each), with my own place and my squad's place.
+--   { month, key, players, total_squads, top_players: [...], top_squads: [...],
+--     me: { pos, damage } | null, my_squad: { pos, name, damage } | null }
+create or replace function public.eduverse_boss_top(p_limit integer default 50)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate(); v_now timestamptz := public.eduverse_boss__now(); v_month date := public.eduverse_boss__month(v_now);
+        v_lim integer := least(greatest(coalesce(p_limit, 50), 1), 50); m public.boss_months%rowtype; v_sid uuid; v_pos integer;
+begin
+  perform public.eduverse_ranked__limit(v_me, 'boss_state', (public.eduverse_boss__cfg() ->> 'state_min')::integer, interval '1 minute',
+    'Too many requests. Please wait a moment and try again.');
+  perform public.eduverse_boss__open(v_month);
+  perform public.eduverse_boss__settle(v_month);
+  select * into m from public.boss_months where month = v_month;
+  select squad_id into v_sid from public.squad_members where user_id = v_me;
+  v_pos := public.eduverse_boss__pos(v_month, v_me);
+  return jsonb_build_object('month', to_char(v_month, 'YYYY-MM'), 'key', m.boss_key, 'players', m.players,
+    'total_squads', (select count(*) from public.eduverse_boss__squads(v_month)),
+    'top_players', public.eduverse_boss__top_players(v_month, v_me, v_lim),
+    'top_squads', coalesce((select jsonb_agg(jsonb_build_object('pos', q.pos, 'name', q.name, 'damage', q.damage, 'is_mine', q.squad_id = v_sid) order by q.pos)
+                              from (select * from public.eduverse_boss__squads(v_month) order by pos limit v_lim) q), '[]'::jsonb),
+    'me', case when v_pos is not null then jsonb_build_object('pos', v_pos,
+            'damage', (select p.damage from public.boss_players p where p.month = v_month and p.user_id = v_me)) end,
+    'my_squad', (select jsonb_build_object('pos', q.pos, 'name', q.name, 'damage', q.damage) from public.eduverse_boss__squads(v_month) q where q.squad_id = v_sid));
+end $$;
+
+-- =================================================================================================================
+-- Who may call what. Only signed-in students may call the four site functions; nobody may call the helpers or read the tables.
+-- =================================================================================================================
+revoke execute on function public.eduverse_boss__cfg(), public.eduverse_boss__now(), public.eduverse_boss__month(timestamptz),
+  public.eduverse_boss__key(date), public.eduverse_boss__share(date), public.eduverse_boss__cap(bigint, date),
+  public.eduverse_boss__damage(jsonb, jsonb), public.eduverse_boss__open(date), public.eduverse_boss__settle(date),
+  public.eduverse_boss__badges(uuid), public.eduverse_boss__top_players(date, uuid, integer), public.eduverse_boss__squads(date),
+  public.eduverse_boss__pos(date, uuid), public.eduverse_boss__view(uuid, timestamptz) from public, anon, authenticated;
+revoke execute on function public.eduverse_boss_state(), public.eduverse_boss_hit(text, jsonb, jsonb), public.eduverse_boss_badges(),
+  public.eduverse_boss_top(integer) from public, anon;
+grant execute on function public.eduverse_boss_state(), public.eduverse_boss_hit(text, jsonb, jsonb), public.eduverse_boss_badges(),
+  public.eduverse_boss_top(integer) to authenticated;
+
+-- =================================================================================================================
+-- PART: the Study hall (hall.sql)
+-- =================================================================================================================
+-- EduVerse Study hall: a live, silent study room with a focus timer.
+-- Paste ALL of this into the Supabase SQL Editor and press Run. Safe to run again.
+-- Run it AFTER duels-ranked.sql (friends, player codes, online status) and squads.sql (study squads).
+-- Run squads-10.sql too (before or after this file): the Squads page then knows the squad size from the server.
+-- It does not replace or change any function or table of another file. It only CALLS the helpers of duels-ranked.sql
+-- (sign-in and suspension check, first names, player codes, friendships, online status, the limit counter).
+--
+-- What it adds
+--   * A student starts a focus session (10 to 120 minutes, with an optional subject) and is "in the hall".
+--   * While the session runs the site checks in about once a minute (a "beat"). The SERVER counts the focus time from
+--     its own clock between two beats. The browser never sends a number of minutes or seconds.
+--   * A gap of more than about 3 minutes between beats ends the session (the tab was closed or the phone slept).
+--   * Squad-mates and accepted friends who are in a session right now are listed with their first name, their subject
+--     (only if they chose to show it) and their minutes so far. Everyone else is only a number ("27 students").
+--   * Focus minutes for each day, a streak of days with a finished session, and each squad's focus minutes this week.
+--
+-- =================================================================================================================
+-- FAIR PLAY: WHAT THIS CAN AND CANNOT STOP. Please read.
+-- =================================================================================================================
+--   The server cannot see whether a student is really studying. It can only see that the site is open and checking in.
+--   So the minutes are "time with a focus session running", counted by the server's clock. What limits abuse:
+--     1. A beat carries no number. A forged call cannot add minutes; it can only be one more beat, and beats that
+--        arrive early add nothing extra (the time between two beats is counted once, under a lock).
+--     2. One session at a time for an account, and a session never counts more than its planned length.
+--     3. At most 6 hours a day are counted for one account.
+--     4. Starting sessions is limited (20 in 10 minutes).
+--   Focus minutes give NO XP and no credits. A student who leaves a tab open all day gains at most 6 hours on a
+--   friendly squad table. If one account looks impossible, look here (SQL Editor):
+--     select * from public.hall_days order by day desc, secs desc limit 200;
+--
+-- Privacy
+--   Other students only ever see a first name (letters only), a player code, a subject (if shown) and minutes.
+--   Never an email, a surname or an account id. Only squad-mates and accepted friends see a name at all.
+--   A student who switched their online status off ("Show when I am online", duel_accounts.show_status = false) is
+--   never listed in the hall. They are counted in the plain number, and their minutes of a running session are added
+--   to their squad's numbers only when that session has ended, so nobody can watch them study minute by minute.
+--   No chat, no messages, no free text of any kind: the subject is one of the site's own subject codes.
+--
+-- A day and a week are those of Pakistan (Asia/Karachi). A week starts on Monday.
+
+do $$ begin
+  if to_regclass('public.duel_accounts') is null or to_regprocedure('public.eduverse_ranked__gate()') is null
+     or to_regprocedure('public.eduverse_ranked__limit(uuid, text, integer, interval, text)') is null then
+    raise exception 'Run duels-ranked.sql first (ranked duels and friends), then run this file again.';
+  end if;
+  if to_regclass('public.squads') is null or to_regclass('public.squad_members') is null then
+    raise exception 'Run squads.sql first (the study squads step), then run this file again.';
+  end if;
+end $$;
+
+-- =================================================================================================================
+-- THE NUMBERS. Change a number here, then run the whole file again.
+-- =================================================================================================================
+create or replace function public.eduverse_hall__cfg()
+returns jsonb language sql immutable set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'tz',             'Asia/Karachi',  -- the time zone of "today" and "this week"
+    'min_minutes',    10,     -- shortest session a student can plan
+    'max_minutes',    120,    -- longest session a student can plan
+    'gap_secs',       190,    -- no beat for longer than this (about 3 minutes) ends the session; that gap is not counted
+    'beat_min_secs',  10,     -- a beat that comes sooner than this after the last one changes nothing
+    'pause_max_secs', 1800,   -- a pause longer than 30 minutes ends the session
+    'day_cap_secs',   21600,  -- most focus time counted for one account in one day (6 hours)
+    'finish_secs',    600,    -- a session that is ended early counts as "finished" once it has 10 minutes of focus
+    'finish_grace',   30,     -- a session counts as finished this many seconds before its planned end (beats are a minute apart)
+    'enters_10min',   20,     -- sessions one student can start in 10 minutes
+    'top',            20      -- squads on the "Squad focus" table
+  )
+$$;
+
+-- =================================================================================================================
+-- Tables. Both closed: the site can only use the functions below.
+-- =================================================================================================================
+-- The session a student is in right now (at most one row for each student).
+create table if not exists public.hall_sessions (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  started_at timestamptz not null default now(),
+  last_beat timestamptz not null default now(),      -- the last moment up to which focus time has been counted
+  planned_min integer not null check (planned_min between 1 and 600),
+  ref text check (ref is null or ref ~ '^[a-z0-9][a-z0-9/_-]{0,59}$'),   -- a subject code of the site, never free text
+  show_subject boolean not null default true,
+  secs integer not null default 0 check (secs >= 0), -- focus seconds counted in this session
+  paused boolean not null default false,
+  paused_at timestamptz,
+  done boolean not null default false                -- true once this session has been counted as a finished session
+);
+create index if not exists hall_sessions_beat_idx on public.hall_sessions (last_beat);
+
+-- One row for each (student, day): the focus seconds counted that day and how many sessions were finished.
+create table if not exists public.hall_days (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  secs integer not null default 0 check (secs >= 0),
+  sessions integer not null default 0 check (sessions >= 0),
+  primary key (user_id, day)
+);
+create index if not exists hall_days_day_idx on public.hall_days (day, user_id);
+
+alter table public.hall_sessions enable row level security;
+alter table public.hall_days enable row level security;
+revoke all on public.hall_sessions, public.hall_days from anon, authenticated;
+
+-- =================================================================================================================
+-- Helpers. These are NOT callable by the site (execute is taken away at the bottom); only the functions below use them.
+-- =================================================================================================================
+
+-- The one place this file reads the clock. (Kept apart so that the tests can move time forward.)
+create or replace function public.eduverse_hall__now()
+returns timestamptz language sql stable set search_path = public, pg_temp as $$
+  select clock_timestamp()
+$$;
+
+-- The calendar day of a moment, in the zone of the numbers above.
+create or replace function public.eduverse_hall__day(p_at timestamptz)
+returns date language sql stable set search_path = public, pg_temp as $$
+  select (p_at at time zone (public.eduverse_hall__cfg() ->> 'tz'))::date
+$$;
+
+-- The focus seconds of one student from p_from (a day) onwards, as OTHER students may see them.
+-- For a student who switched their online status off, the seconds of a session that is still running are held back
+-- until that session has ended (see "Privacy" at the top).
+create or replace function public.eduverse_hall__shown_secs(p_user uuid, p_from date)
+returns integer language sql stable security definer set search_path = public, pg_temp as $$
+  select greatest(0,
+           coalesce((select sum(d.secs) from public.hall_days d where d.user_id = p_user and d.day >= p_from), 0)
+           - coalesce((select h.secs from public.hall_sessions h
+                        where h.user_id = p_user
+                          and h.last_beat > public.eduverse_hall__now() - make_interval(secs => (public.eduverse_hall__cfg() ->> 'gap_secs')::integer)
+                          and exists (select 1 from public.duel_accounts a where a.user_id = p_user and not a.show_status)), 0))::integer
+$$;
+
+-- Ends a student's session: counts it as a finished session if it earned that, then removes it.
+-- The focus seconds themselves were already counted, beat by beat.
+create or replace function public.eduverse_hall__close(p_user uuid)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare s public.hall_sessions%rowtype; cfg jsonb := public.eduverse_hall__cfg();
+begin
+  select * into s from public.hall_sessions where user_id = p_user for update;
+  if not found then return; end if;
+  if not s.done and s.secs >= (cfg ->> 'finish_secs')::integer then
+    insert into public.hall_days (user_id, day, secs, sessions) values (p_user, public.eduverse_hall__day(s.last_beat), 0, 1)
+    on conflict (user_id, day) do update set sessions = public.hall_days.sessions + 1;
+  end if;
+  delete from public.hall_sessions where user_id = p_user;
+end $$;
+
+-- One beat. Counts the time since the last beat (by the server's clock) and notes whether the student is on a pause.
+-- p_paused null = keep the pause as it is. Does nothing when the student has no session.
+--   * a gap longer than gap_secs, or a pause longer than pause_max_secs: the session ends and the gap is not counted
+--   * a beat sooner than beat_min_secs after the last one (with the same pause setting): nothing changes
+--   * while paused nothing is counted
+--   * never more than the planned length of the session, never more than day_cap_secs in one day
+create or replace function public.eduverse_hall__beat(p_user uuid, p_paused boolean)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare s public.hall_sessions%rowtype; cfg jsonb := public.eduverse_hall__cfg(); v_now timestamptz := public.eduverse_hall__now();
+        v_gap numeric; v_whole integer; v_add integer := 0; v_day date := public.eduverse_hall__day(public.eduverse_hall__now());
+        v_have integer; v_pause boolean; v_done boolean; v_plan integer;
+begin
+  select * into s from public.hall_sessions where user_id = p_user for update;
+  if not found then return; end if;
+  v_pause := coalesce(p_paused, s.paused);
+  v_gap := extract(epoch from (v_now - s.last_beat));
+  if v_gap > (cfg ->> 'gap_secs')::integer
+     or (s.paused and s.paused_at is not null and s.paused_at < v_now - make_interval(secs => (cfg ->> 'pause_max_secs')::integer)) then
+    perform public.eduverse_hall__close(p_user);
+    return;
+  end if;
+  if v_gap < (cfg ->> 'beat_min_secs')::integer and v_pause = s.paused then return; end if;
+  v_whole := greatest(0, floor(v_gap)::integer);
+  v_plan := s.planned_min * 60;
+  if not s.paused and v_whole > 0 then
+    v_add := least(v_whole, greatest(0, v_plan - s.secs));
+    insert into public.hall_days (user_id, day) values (p_user, v_day) on conflict (user_id, day) do nothing;
+    select d.secs into v_have from public.hall_days d where d.user_id = p_user and d.day = v_day for update;
+    v_add := least(v_add, greatest(0, (cfg ->> 'day_cap_secs')::integer - v_have));
+    if v_add > 0 then update public.hall_days set secs = secs + v_add where user_id = p_user and day = v_day; end if;
+  end if;
+  v_done := s.done;
+  if not s.done and s.secs + v_add >= v_plan - (cfg ->> 'finish_grace')::integer then
+    insert into public.hall_days (user_id, day, secs, sessions) values (p_user, v_day, 0, 1)
+    on conflict (user_id, day) do update set sessions = public.hall_days.sessions + 1;
+    v_done := true;
+  end if;
+  update public.hall_sessions
+     set secs = s.secs + v_add, done = v_done, paused = v_pause,
+         paused_at = case when not v_pause then null when s.paused then coalesce(s.paused_at, v_now) else v_now end,
+         -- running on: keep the part of a second that was not counted; a pause starts or ends: start counting afresh
+         last_beat = case when s.paused or v_pause then v_now else s.last_beat + make_interval(secs => v_whole) end
+   where user_id = p_user;
+end $$;
+
+-- Everything the Study hall page shows to one student. See eduverse_hall_state() for the shape.
+create or replace function public.eduverse_hall__state(p_me uuid)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare cfg jsonb := public.eduverse_hall__cfg(); v_now timestamptz := public.eduverse_hall__now();
+        v_today date := public.eduverse_hall__day(public.eduverse_hall__now()); v_week date; v_live timestamptz;
+        s public.hall_sessions%rowtype; v_in boolean; v_days jsonb; v_today_secs integer; v_week_secs integer;
+        v_best integer; v_streak integer; v_sid uuid; v_room jsonb; v_all integer; v_squad jsonb; v_members jsonb; v_max integer; v_squad_secs integer;
+begin
+  v_week := date_trunc('week', v_today::timestamp)::date;
+  v_live := v_now - make_interval(secs => (cfg ->> 'gap_secs')::integer);
+  select * into s from public.hall_sessions where user_id = p_me and last_beat > v_live;
+  v_in := found;
+
+  -- my own numbers
+  select coalesce(jsonb_agg(coalesce(d.secs, 0) / 60 order by g.i), '[]'::jsonb) into v_days
+    from generate_series(0, 6) g(i) left join public.hall_days d on d.user_id = p_me and d.day = v_today - 6 + g.i;
+  select coalesce(sum(d.secs) filter (where d.day = v_today), 0)::integer, coalesce(sum(d.secs), 0)::integer
+    into v_today_secs, v_week_secs from public.hall_days d where d.user_id = p_me and d.day >= v_week and d.day <= v_today;
+  with d as (select day from public.hall_days where user_id = p_me and sessions >= 1 and day <= v_today),
+       g as (select day, day - (row_number() over (order by day))::integer as grp from d),
+       r as (select count(*)::integer as n, max(day) as last from g group by grp)
+  select coalesce(max(n), 0), coalesce(max(n) filter (where last >= v_today - 1), 0) into v_best, v_streak from r;
+
+  select squad_id into v_sid from public.squad_members where user_id = p_me;
+
+  -- squad-mates and friends who are in a session right now (never one who switched their status off)
+  select coalesce(jsonb_agg(jsonb_build_object('handle', t.handle, 'name', t.name, 'rel', t.rel,
+           'subject', case when t.show_subject then t.ref end, 'mins', t.secs / 60, 'paused', t.paused)
+           order by (t.rel = 'squad') desc, t.name, t.handle), '[]'::jsonb) into v_room
+    from (select a.handle, public.eduverse_ranked__name(h.user_id) as name, h.show_subject, h.ref, h.secs, h.paused,
+                 case when sm.user_id is not null then 'squad' else 'friend' end as rel
+            from public.hall_sessions h
+            join public.duel_accounts a on a.user_id = h.user_id and a.show_status
+            left join public.squad_members sm on sm.user_id = h.user_id and sm.squad_id = v_sid
+           where h.user_id <> p_me and h.last_beat > v_live
+             and (sm.user_id is not null or public.eduverse_ranked__rel(p_me, h.user_id) = 'friend')
+             and not exists (select 1 from public.account_bans b where b.user_id = h.user_id)) t;
+  select count(*)::integer into v_all from public.hall_sessions h
+   where h.user_id <> p_me and h.last_beat > v_live
+     and not exists (select 1 from public.account_bans b where b.user_id = h.user_id);
+
+  -- my squad: its focus minutes this week, member by member
+  if v_sid is not null then
+    if to_regprocedure('public.eduverse_squad__cfg()') is not null then
+      execute 'select (public.eduverse_squad__cfg() ->> ''members_max'')::integer' into v_max;
+    end if;
+    select coalesce(jsonb_agg(jsonb_build_object('handle', m.handle, 'name', m.name, 'week_min', m.secs / 60, 'is_me', m.is_me,
+             'xp', m.xp, 'status', m.status, 'studying', m.studying) order by m.secs desc, m.name, m.handle), '[]'::jsonb),
+           coalesce(sum(m.secs), 0)::integer
+      into v_members, v_squad_secs
+      from (select a.handle, public.eduverse_ranked__name(sm.user_id) as name, sm.user_id = p_me as is_me,
+                   public.eduverse_hall__shown_secs(sm.user_id, v_week) as secs,
+                   coalesce((select sum(x.xp) from public.xp_entries x where x.user_id = sm.user_id and x.awarded_at >= date_trunc('week', now())), 0)::integer as xp,
+                   public.eduverse_ranked__status(sm.user_id) as status,
+                   exists (select 1 from public.hall_sessions h where h.user_id = sm.user_id and h.last_beat > v_live
+                             and (sm.user_id = p_me or coalesce(a.show_status, false))) as studying
+              from public.squad_members sm left join public.duel_accounts a on a.user_id = sm.user_id
+             where sm.squad_id = v_sid
+               and not exists (select 1 from public.account_bans b where b.user_id = sm.user_id)) m;
+    select jsonb_build_object('name', q.name, 'week_min', v_squad_secs / 60, 'max', v_max, 'members', v_members) into v_squad
+      from public.squads q where q.id = v_sid;
+  end if;
+
+  return jsonb_build_object(
+    'me', jsonb_build_object('in', v_in,
+            'since', case when v_in then s.started_at end, 'minutes_planned', case when v_in then s.planned_min end,
+            'ref', case when v_in then s.ref end, 'show_subject', case when v_in then s.show_subject end,
+            'paused', case when v_in then s.paused else false end, 'mins', case when v_in then s.secs / 60 else 0 end,
+            'day', to_char(v_today, 'YYYY-MM-DD'), 'today_min', v_today_secs / 60, 'week_min', v_week_secs / 60,
+            'streak', v_streak, 'best_streak', v_best, 'days', v_days,
+            'capped', v_today_secs >= (cfg ->> 'day_cap_secs')::integer, 'cap_min', (cfg ->> 'day_cap_secs')::integer / 60),
+    'room', v_room, 'others', greatest(0, v_all - jsonb_array_length(v_room)), 'squad', v_squad);
+end $$;
+
+-- =================================================================================================================
+-- Functions the site calls.
+-- =================================================================================================================
+
+-- Everything the page shows:
+--   me     {in, since, minutes_planned, ref, show_subject, paused, mins, day, today_min, week_min, streak, best_streak,
+--           days: [7 numbers, the oldest first, the last is today], capped, cap_min}
+--   room   [{handle, name, rel: 'squad' | 'friend', subject | null, mins, paused}]   squad-mates and friends in a session now
+--   others how many other students are in a session now (a number, no names)
+--   squad  {name, week_min, max, members: [{handle, name, week_min, is_me, xp, status, studying}]} or null (no squad)
+create or replace function public.eduverse_hall_state()
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate();
+begin
+  perform public.eduverse_ranked__ensure(v_me);
+  perform public.eduverse_ranked__touch(v_me);
+  -- a session whose beats stopped is closed here, so its finished session is counted on the right day
+  if exists (select 1 from public.hall_sessions h where h.user_id = v_me
+              and h.last_beat <= public.eduverse_hall__now() - make_interval(secs => (public.eduverse_hall__cfg() ->> 'gap_secs')::integer)) then
+    perform public.eduverse_hall__close(v_me);
+  end if;
+  return public.eduverse_hall__state(v_me);
+end $$;
+
+-- Start a focus session. p_minutes: the planned length (10 to 120). p_ref: a subject code of the site, or null.
+-- p_show_subject: whether squad-mates and friends may see that subject. A session that was still running ends first.
+create or replace function public.eduverse_hall_enter(p_minutes integer, p_ref text default null, p_show_subject boolean default true)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate(); cfg jsonb := public.eduverse_hall__cfg();
+        v_ref text := nullif(lower(btrim(coalesce(p_ref, ''))), ''); v_now timestamptz;
+begin
+  if p_minutes is null or p_minutes < (cfg ->> 'min_minutes')::integer or p_minutes > (cfg ->> 'max_minutes')::integer then
+    raise exception 'Choose a session between % and % minutes.', cfg ->> 'min_minutes', cfg ->> 'max_minutes';
+  end if;
+  if v_ref is not null and v_ref !~ '^[a-z0-9][a-z0-9/_-]{0,59}$' then raise exception 'Choose a subject from the list.'; end if;
+  perform public.eduverse_ranked__ensure(v_me);
+  perform pg_advisory_xact_lock(hashtext('hall:' || v_me::text));     -- two tabs starting together: one at a time, one session
+  delete from public.duel_ranked_log where user_id = v_me and kind = 'hall_enter' and at < now() - interval '1 day';
+  perform public.eduverse_ranked__limit(v_me, 'hall_enter', (cfg ->> 'enters_10min')::integer, interval '10 minutes',
+    'You have started a lot of sessions. Please wait a few minutes and try again.');
+  perform public.eduverse_ranked__touch(v_me);
+  perform public.eduverse_hall__beat(v_me, null);                      -- the time of a session that is still running is counted up to now
+  perform public.eduverse_hall__close(v_me);
+  v_now := public.eduverse_hall__now();
+  insert into public.hall_sessions (user_id, started_at, last_beat, planned_min, ref, show_subject)
+  values (v_me, v_now, v_now, p_minutes, v_ref, coalesce(p_show_subject, true));
+  return public.eduverse_hall__state(v_me);
+end $$;
+
+-- The beat, about once a minute while a session runs. It takes NO number: the server counts the time itself.
+-- p_paused true = the student is on a pause (nothing is counted until a beat says false again).
+-- Returns the same answer as eduverse_hall_state(). me.in is false when the session has ended (a long gap).
+-- It is also what keeps the student "Online" for friends while they study.
+create or replace function public.eduverse_hall_beat(p_paused boolean default false)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate();
+begin
+  perform public.eduverse_ranked__ensure(v_me);
+  perform public.eduverse_ranked__touch(v_me);
+  perform public.eduverse_hall__beat(v_me, coalesce(p_paused, false));
+  return public.eduverse_hall__state(v_me);
+end $$;
+
+-- Leave the hall: the time up to now is counted and the session ends. Safe to call with no session.
+create or replace function public.eduverse_hall_leave()
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate();
+begin
+  perform public.eduverse_ranked__ensure(v_me);
+  perform public.eduverse_ranked__touch(v_me);
+  perform public.eduverse_hall__beat(v_me, null);
+  perform public.eduverse_hall__close(v_me);
+  return public.eduverse_hall__state(v_me);
+end $$;
+
+-- "Squad focus": the squads with the most focus minutes this week (at most 20, only squads with at least one minute).
+--   {week_starts, top: [{pos, name, members, week_min, mine}], mine: {pos, name, week_min} | null}
+-- Only squad names and numbers: never a student.
+create or replace function public.eduverse_hall_top()
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_ranked__gate(); cfg jsonb := public.eduverse_hall__cfg(); v_week date; v_sid uuid; v_top jsonb; v_mine jsonb;
+begin
+  perform public.eduverse_ranked__ensure(v_me);
+  perform public.eduverse_ranked__touch(v_me);
+  v_week := date_trunc('week', public.eduverse_hall__day(public.eduverse_hall__now())::timestamp)::date;
+  select squad_id into v_sid from public.squad_members where user_id = v_me;
+  with t as (
+    select q.id, q.name,
+           (select count(*)::integer from public.squad_members m where m.squad_id = q.id) as members,
+           coalesce((select sum(public.eduverse_hall__shown_secs(m.user_id, v_week)) from public.squad_members m
+                      where m.squad_id = q.id
+                        and not exists (select 1 from public.account_bans b where b.user_id = m.user_id)), 0)::integer as secs
+      from public.squads q
+     where exists (select 1 from public.squad_members m join public.hall_days d on d.user_id = m.user_id and d.day >= v_week where m.squad_id = q.id)),
+  r as (select t.*, row_number() over (order by t.secs desc, t.name, t.id) as pos from t where t.secs >= 60)
+  select coalesce((select jsonb_agg(jsonb_build_object('pos', r.pos, 'name', r.name, 'members', r.members, 'week_min', r.secs / 60,
+                     'mine', r.id = v_sid) order by r.pos) from r where r.pos <= (cfg ->> 'top')::integer), '[]'::jsonb),
+         (select jsonb_build_object('pos', r.pos, 'name', r.name, 'week_min', r.secs / 60) from r where r.id = v_sid)
+    into v_top, v_mine;
+  return jsonb_build_object('week_starts', to_char(v_week, 'YYYY-MM-DD'), 'top', v_top, 'mine', v_mine);
+end $$;
+
+-- =================================================================================================================
+-- Who may call what. Only signed-in students may call the site functions; nobody may call the helpers or read the tables.
+-- =================================================================================================================
+revoke execute on function public.eduverse_hall__cfg(), public.eduverse_hall__now(), public.eduverse_hall__day(timestamptz),
+  public.eduverse_hall__shown_secs(uuid, date), public.eduverse_hall__close(uuid), public.eduverse_hall__beat(uuid, boolean),
+  public.eduverse_hall__state(uuid) from public, anon, authenticated;
+revoke execute on function public.eduverse_hall_state(), public.eduverse_hall_enter(integer, text, boolean),
+  public.eduverse_hall_beat(boolean), public.eduverse_hall_leave(), public.eduverse_hall_top() from public, anon;
+grant execute on function public.eduverse_hall_state(), public.eduverse_hall_enter(integer, text, boolean),
+  public.eduverse_hall_beat(boolean), public.eduverse_hall_leave(), public.eduverse_hall_top() to authenticated;
