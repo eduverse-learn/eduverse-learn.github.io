@@ -4,6 +4,15 @@
 
    The idea
      One boss for each calendar month, twelve in a fixed yearly cycle. Everyone on EduVerse fights the same boss.
+     Each boss is a STUDY ENEMY (blanking out, running out of time, distraction ...): an original creature built from
+     the things students use (flashcards, past papers, pens, a mock timer, the mistakes notebook, textbooks ...).
+     Every right answer sends flashcards at it. Each one says what it does to you and one honest way to beat it, with
+     a link to the page of the site that helps.
+     CUTSCENES. Each creature arrives in its own way when an attack or a practice run starts, and there is a short
+     scene at the end of every attack (it staggers or strikes back, by how the run went). When the boss is beaten
+     every student sees it fall apart once on their next visit, then the squad's victory screen. All can be skipped
+     (button, Escape, a tap), are shorter after the first view that day, never touch the clock of a question, the
+     damage or the number of attacks, and are still pictures with reduced motion or without 3D.
      An attack is one run of 8 timed GENERAL questions: a mix from the student's own subjects (liked subjects, the
      subjects of their general duels and their universe, recent subjects; with none of those, the core subjects of
      their qualification, and the page says so). There is no subject chooser. Never SAT, ACT or IELTS. The cards are
@@ -30,8 +39,14 @@
        the student did not reach, and only those are saved on the device.
 
    Pages and parts
-     #boss                       the page: the boss (drawn by boss-art.js, loaded only when needed), its health with the
-                                 two phase marks, my numbers, my squad, the two top-10 tables, the badges, last month
+     #boss                       the page: the boss, its health with the two phase marks, what it does and how to beat it,
+                                 my numbers, my squad, the two top-10 tables, the badges, last month, the twelve
+     the victory screen          #bsShow on <body>: the big finisher, then the squad's part in the win
+     the pictures                boss-art.js draws a 2D picture (loaded only when needed) which is always there first.
+                                 boss-3d.js then draws the 3D one on top, in a worker of its own (three.js runs there,
+                                 never on the page). No 3D (old browser, no WebGL, a lost context, a failed load): the
+                                 2D picture stays, with no error. One 3D engine is kept and moved between the page and
+                                 the fight; it is paused when off screen and let go after 10 minutes without use.
      a full-screen fight         #bsRoot on <body>, body.bsOpen (a real run, or a practice run that records nothing)
      the result                  on the page after the fight: damage, best combo, each question the student reached with
                                  the model answer and their own answer, "Add my misses to Mistakes", "Ask Knovo"
@@ -41,11 +56,11 @@
                                  redraw it on the "ev-boss" event
      EV.boss.state()             the last answer of eduverse_boss_state (or null)
      EV.boss.refresh(force)      ask the server again -> Promise(state or null). Fires "ev-boss" when something changed.
-     EV.boss.busy()              true while a fight is on screen
+     EV.boss.busy()              true while a fight (or the victory screen) is on screen
      EV.ranksExtra               gets two entries: "Boss: players" and "Boss: squads"
      EV.badges()                 is wrapped: the four boss badges are appended (group 2, so the achievement wheel's set is unchanged)
    Saved on the device (EV.ST.boss): my badges as last told by the server, my last run (the questions I reached and my
-   own typed answers), and which month's defeat scene and month-over scene I have already seen. */
+   own typed answers), which month's victory and month-over scenes I have seen, and which cutscenes I watched today. */
 (function () {
   "use strict";
   var EV = window.EV, LV = window.EVLive; if (!EV || !LV || !LV.rpc || !EV.views || EV.boss) return;
@@ -60,19 +75,33 @@
   /* The words on the left are what the server stores (boss.sql). Two of them are older than the names students see:
      "entropy" is now The Scatterstorm and "chronos" is Ticktock. The stored words stay so that nothing on the server changes. */
   var KEYS = ["glacius", "mole", "entropy", "hydra", "chronos", "kraken", "ghost", "dragon", "quadratica", "spider", "magmar", "examiner"];
+  /* name, short · theme: the study problem · story: one line · does: what it does to you · tip: one practical way to
+     beat it · go: the page of the site that helps ("cards" = the flashcards of one of the student's subjects) */
   var BOSS = {
-    glacius:    { name: "Glacius, the Blank Page", short: "Glacius", theme: "Getting started", story: "It freezes every pen before the first word is written. Answer anything at all and the ice begins to crack.", c: "#8fd0ff" },
-    mole:       { name: "The Mole Monster", short: "The Mole Monster", theme: "Careful working", story: "It digs through your working and swaps the numbers while you are not looking. Check each step and it has nowhere to hide.", c: "#ffc15a" },
-    entropy:    { name: "The Scatterstorm", short: "The Scatterstorm", theme: "Tidy notes", story: "A whirlwind that lifts your tidy notes off the desk and spins them out of order. Every clear answer catches a page and puts it back where it belongs.", c: "#7fd8ff" },
-    hydra:      { name: "The Paper Hydra", short: "The Paper Hydra", theme: "Past papers", story: "Finish one past paper and two more appear. Keep answering: even a hydra runs out of heads.", c: "#f3e7b5" },
-    chronos:    { name: "Ticktock, the Clock Eater", short: "Ticktock", theme: "Exam timing", story: "It eats every minute you waste. Answer quickly and calmly, and it goes hungry.", c: "#ffc766" },
-    kraken:     { name: "The Careless Kraken", short: "The Careless Kraken", theme: "Careless mistakes", story: "Its ink hides minus signs, units and the word \u201cnot\u201d. Read each question twice and the ink clears.", c: "#8fb0ff" },
-    ghost:      { name: "Sir Forget-a-Lot", short: "Sir Forget-a-Lot", theme: "Memory", story: "This ghost knight makes facts fade the day after you learn them. Recall them again, and he is the one who fades.", c: "#8ff0d8" },
-    dragon:     { name: "The Distraction Dragon", short: "The Distraction Dragon", theme: "Focus", story: "Every scale is a notification, and it grows each time you look away. Stay with the question and it shrinks.", c: "#7fe3a8" },
-    quadratica: { name: "Queen Quadratica", short: "Queen Quadratica", theme: "Showing your method", story: "She rules by formula and forgives no missing step. Show your method and her crown begins to slip.", c: "#ff9cc8" },
-    spider:     { name: "The Syntax Spider", short: "The Syntax Spider", theme: "Exact answers", story: "One missing bracket and you are caught in its web. Careful, exact answers cut every thread.", c: "#7dffad" },
-    magmar:     { name: "Magmar, the Mock Volcano", short: "Magmar", theme: "Mock exam pressure", story: "The pressure of mock exams has built a volcano. Steady practice lets the heat out, a little every day.", c: "#ffa45c" },
-    examiner:   { name: "The Final Examiner", short: "The Final Examiner", theme: "The whole year", story: "The last test of the year. This examiner has heard every excuse and marks every line. Show what you have learned.", c: "#b3a6ff" }
+    glacius: { name: "The Blank-Out", short: "The Blank-Out", theme: "Exam blank-outs", c: "#8fd0ff", story: "A golem of frozen blank flashcards with an empty exam page for a face. When it looks at you, what you knew turns white.",
+      does: "It wipes your mind the moment the paper opens, so you cannot get started.", tip: "Write first. Jot down one formula, key word or step that you do know. One line helps to bring back the next.", go: ["#technique", "Exam technique"] },
+    mole: { name: "The Mole Monster", short: "The Mole Monster", theme: "Units and working", c: "#ffc15a", story: "It tunnels through your formula sheets and swaps your units with its pencil claws.",
+      does: "It muddles your moles, grams and centimetres, so a good method ends in a wrong number.", tip: "Write the unit on every line, and check that they cancel to the unit the question asks for.", go: ["#formulas", "Formula sheets"] },
+    entropy: { name: "The Scatterstorm", short: "The Scatterstorm", theme: "Scattered notes", c: "#7fd8ff", story: "A storm bird of loose notes and highlighters. One beat of its wings and your revision flies everywhere.",
+      does: "It spreads one topic over ten places, so you cannot find it when you revise.", tip: "Put each topic on one page with clear headings. Close it, write what you remember, then check.", go: ["#study", "Study area"] },
+    hydra: { name: "The Paper Hydra", short: "The Paper Hydra", theme: "Past papers piling up", c: "#f3e7b5", story: "A serpent of past papers. Put one off and two more are waiting behind it.",
+      does: "It makes the pile of papers look so big that you never start the first one.", tip: "Do just one paper this week, against the clock. Mark it, then fix only what you lost.", go: ["#mock", "Mock papers"] },
+    chronos: { name: "Ticktock, the Clock Eater", short: "Ticktock", theme: "Running out of time", c: "#ffc766", story: "A clockwork beast built from a mock timer. It eats every minute you spend stuck on one question.",
+      does: "It leaves you with five questions still to answer and two minutes to do them.", tip: "Share your time by the marks. Stuck? Leave a gap, move on, and come back at the end.", go: ["#mock", "Sit a timed mock"] },
+    kraken: { name: "The Careless Kraken", short: "The Careless Kraken", theme: "Careless mistakes", c: "#8fb0ff", story: "It lives in your mistakes notebook, and its ink hides minus signs, units and the little word \u201cnot\u201d.",
+      does: "It takes marks from questions you could do, through slips you did not see.", tip: "Underline the command word and the units first. Save your slips and retry them until they stop.", go: ["#mistakes", "My Mistakes notebook"] },
+    ghost: { name: "Sir Forget-a-Lot", short: "Sir Forget-a-Lot", theme: "Forgetting", c: "#8ff0d8", story: "A ghost knight in armour of old flashcards. Where he passes, what you learned yesterday fades.",
+      does: "He makes a topic feel clear today and empty next week.", tip: "Test yourself from memory today, again in a few days, then again next week.", go: ["cards", "Flashcards"] },
+    dragon: { name: "The Distraction Dragon", short: "The Distraction Dragon", theme: "Distraction", c: "#7fe3a8", story: "It has stolen your focus timer, and it grows a little every time your phone buzzes.",
+      does: "It cuts your study into tiny pieces, so nothing has time to sink in.", tip: "Put your phone in another room, study for 25 minutes, then take a real break.", go: ["#hall", "Study hall timer"] },
+    quadratica: { name: "Queen Quadratica", short: "Queen Quadratica", theme: "Missing working", c: "#ff9cc8", story: "Her gown is sewn from formula sheets, her crown is pencils, and she forgives no missing step.",
+      does: "She takes your method marks when you jump straight to the answer.", tip: "Write every step, even the easy ones. Clear working can earn marks when the answer is wrong.", go: ["#examiner", "Mark like an examiner"] },
+    spider: { name: "The Syntax Spider", short: "The Syntax Spider", theme: "Loose wording", c: "#7dffad", story: "Its web is hung with key words. Use a loose one, and you are caught.",
+      does: "It loses you marks when your idea is right but your words are not exact.", tip: "Learn the key words in each definition, then check your answer against them word by word.", go: ["cards", "Flashcards"] },
+    magmar: { name: "The Cramosaurus", short: "The Cramosaurus", theme: "Cramming", c: "#ffa45c", story: "A beast of stacked textbooks. It swallowed every chapter you left for later, and mock week set it on fire.",
+      does: "It piles weeks of work into one tired night.", tip: "Cut the work into small daily pieces and put them on your plan. A little every day beats one long night.", go: ["#plan", "Make my plan"] },
+    examiner: { name: "The Final Examiner", short: "The Final Examiner", theme: "The whole year", c: "#b3a6ff", story: "The last test of the year. It has heard every excuse and marks every line.",
+      does: "It asks about the whole course, and rewards only what is written on the page.", tip: "Mark sample answers yourself to see what earns a mark, then write your own the same way.", go: ["#examiner", "You are the examiner"] }
   };
   var PHASE = { 1: "Awake", 2: "Angry", 3: "Furious" };
   var BADGE = {
@@ -100,6 +129,16 @@
   function bossOf(key) { return BOSS[key] || BOSS.examiner; }
   function plural(n, one, many) { return num(n) + " " + (Number(n) === 1 ? one : many); }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  /* a cutscene watched earlier today is played short. "Today" is the date on the student's own device. */
+  function watched(tag) {
+    var b = store(), now = new Date(), day = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
+    if (!b.cine || b.cine.d !== day || !b.cine.k) b.cine = { d: day, k: {} };
+    var seen = !!b.cine.k[tag]; if (!seen) { b.cine.k[tag] = 1; save(); }
+    return seen;
+  }
+  /* how long each takes, in milliseconds: the full one, and the one after the first view that day (boss-3d.js plays these) */
+  var CINE = { intro: [6200, 2000], fall: [9600, 2800], stagger: [3400, 1700], strike: [3200, 1600], clash: [3200, 1600] };
 
   /* ------------------------------------------------------------------ general time ------------------------------------------------------------------ */
   /* the month on the world's standard clock (UTC), worked out on the device: used before the server answers, and when
@@ -254,13 +293,138 @@
     artP = new Promise(function (res, rej) { var sc = document.createElement("script"); sc.src = "boss-art.js"; sc.onload = function () { if (window.EVBossArt) res(window.EVBossArt); else { artP = null; rej(new Error("art")); } }; sc.onerror = function () { artP = null; rej(new Error("art")); }; document.head.appendChild(sc); });
     return artP;
   }
-  /* draws a boss into a canvas. Returns a small handle at once; the picture appears when the art file has arrived. */
+  /* ---- the 3D picture (boss-3d.js, in a worker of its own). G = the one engine of this visit. */
+  var G = null, G_BAD = 0, G_AWAY = 600000;
+  function can3d() {
+    if (G_BAD >= 2 || window.EV_BOSS_NO3D || location.protocol === "file:") return false;
+    if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || !window.HTMLCanvasElement || !HTMLCanvasElement.prototype.transferControlToOffscreen) return false;
+    var n = navigator.connection; return !(n && n.saveData);
+  }
+  function g3Send(m) { if (G && G.booted) { try { G.worker.postMessage(m); } catch (e) { g3Drop(1); } } }
+  /* let the engine go. bad = it failed: two failures (or one that means "this browser cannot") and the visit stays 2D */
+  function g3Drop(bad) {
+    var g = G; if (!g) return; var h = g.owner; if (h) g3Detach(h);
+    clearTimeout(g.away); G = null; G_BAD += bad || 0;
+    try { g.worker.terminate(); } catch (e) { }
+    Object.keys(g.waits).forEach(function (k) { g.waits[k](null); }); cineFlush(g);
+    if (bad && h) h.back2d();
+  }
+  /* a cutscene that can no longer end by itself (the picture moved or failed) is over */
+  function cineFlush(g) { var c = g.cines; g.cines = {}; Object.keys(c).forEach(function (k) { setTimeout(c[k], 0); }); }
+  function g3Start() {
+    if (G) return G;
+    var c = document.createElement("canvas"); c.className = "bsGL"; c.setAttribute("aria-hidden", "true");
+    var g = { canvas: c, worker: null, booted: false, owner: null, seq: 0, shown: "", bound: false, away: 0, offs: [], waits: {}, tok: 0, cines: {}, cid: 0 };
+    try {
+      var off = c.transferControlToOffscreen();
+      g.worker = new Worker("boss-3d.js");
+      g.worker.onerror = function (e) { try { e.preventDefault(); } catch (x) { } if (G === g) g3Drop(g.booted ? 1 : 2); };
+      g.worker.onmessage = function (e) {
+        if (G !== g) return; var m = e.data || {};
+        if (m.t === "boot") { if (!m.ok) { g3Drop(2); return; } g.booted = true; if (g.owner) g3Bind(g.owner); }
+        else if (m.t === "ready") { if (m.seq === g.seq && g.owner) { g.shown = g.owner.key; g.owner.shown3d(false); } }
+        else if (m.t === "fail") g3Drop(1);
+        else if (m.t === "cineEnd") { var d = g.cines[m.id]; if (d) { delete g.cines[m.id]; d(); } }
+        else if (m.t === "info") { var f = g.waits[m.token]; if (f) { delete g.waits[m.token]; f(m.info); } }
+      };
+      g.worker.postMessage({ t: "init", canvas: off, three: new URL("vendor/three-r128.min.js", document.baseURI).href, flags: { notSoft: !!window.EV_BOSS_NOTSOFT } }, [off]);
+    } catch (e) { G_BAD = 2; return null; }
+    G = g; return g;
+  }
+  function g3Bind(h) {
+    var g = G; if (!g || !g.booted || g.owner !== h || !h.stage) return;
+    var w = h.stage.clientWidth, ht = h.stage.clientHeight; if (!w || !ht) return;          /* not laid out yet: the size watcher calls again */
+    g.bound = true;
+    g3Send({ t: "bind", seq: ++g.seq, key: h.key, phase: h.st.phase, dead: h.st.dead, hp: h.st.hp, look: h.opts.look || "trophy", reduced: h.still, inset: h.opts.inset, w: w, h: ht, dpr: window.devicePixelRatio || 1, hidden: document.hidden });
+    if (h.partying) g3Send({ t: "party", on: true });
+  }
+  function g3Attach(h) {
+    var g = g3Start(); if (!g || !h.canvas.isConnected) return;
+    if (g.owner && g.owner !== h) { var old = g.owner; g3Detach(old); old.back2d(); }
+    clearTimeout(g.away);
+    var warm = g.shown === h.key, stage = h.canvas.parentNode, seen = true;
+    g.owner = h; g.bound = false; h.g3 = true; h.stage = stage; stage.insertBefore(g.canvas, h.canvas.nextSibling);
+    g.canvas.classList.toggle("bsGLon", warm); if (warm) h.shown3d(true);
+    function vis() { g3Send({ t: "vis", visible: seen && stage.isConnected, hidden: document.hidden }); }
+    function size() { if (G !== g || g.owner !== h) return; if (!g.bound) { g3Bind(h); return; } var w = stage.clientWidth, ht = stage.clientHeight; if (w && ht) g3Send({ t: "size", w: w, h: ht, dpr: window.devicePixelRatio || 1 }); }
+    if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; vis(); }); io.observe(stage); g.offs.push(function () { io.disconnect(); }); }
+    if (window.ResizeObserver) { var ro = new ResizeObserver(size); ro.observe(stage); g.offs.push(function () { ro.disconnect(); }); }
+    else { window.addEventListener("resize", size); g.offs.push(function () { window.removeEventListener("resize", size); }); }
+    document.addEventListener("visibilitychange", vis); g.offs.push(function () { document.removeEventListener("visibilitychange", vis); });
+    g3Bind(h);
+  }
+  /* the picture leaves this place: the engine keeps everything and draws nothing */
+  function g3Detach(h) {
+    var g = G; if (!g || g.owner !== h) return;
+    g3Send({ t: "unbind" }); g.seq++; g.bound = false; g.owner = null; h.g3 = false; cineFlush(g);
+    g.offs.forEach(function (f) { try { f(); } catch (e) { } }); g.offs = [];
+    if (g.canvas.parentNode) g.canvas.parentNode.removeChild(g.canvas);
+    clearTimeout(g.away); g.away = setTimeout(function () { if (G === g && !g.owner) g3Drop(0); }, G_AWAY);
+  }
+  /* draws a boss into a canvas. Returns a small handle at once; the 2D picture appears when the art file has arrived,
+     and with opts.three the 3D picture fades in over it when it is ready. Every call goes to whichever is showing. */
   function art(canvas, key, opts) {
-    var h = { api: null, gone: false, q: [], key: key };
-    ["set", "hit", "attack", "defeat", "surge", "party"].forEach(function (fn) { h[fn] = function () { var a = arguments; if (h.api) { if (typeof h.api[fn] === "function") h.api[fn].apply(h.api, a); } else h.q.push([fn, a]); }; });
-    h.stop = function () { h.gone = true; if (h.api) h.api.stop(); var i = ARTS.indexOf(h); if (i >= 0) ARTS.splice(i, 1); };
+    opts = opts || {};
+    var h = { api: null, gone: false, q: [], key: key, canvas: canvas, opts: opts, stage: null, g3: false, on3: false, still: !!opts.still, partying: false, later: 0, swap: 0, loading: false, mounted: false, waiting: null,
+      st: { phase: opts.phase || 1, dead: !!opts.dead, hp: opts.hp == null ? 1 : opts.hp } };
+    function two(fn, a) { if (h.api) { if (typeof h.api[fn] === "function") h.api[fn].apply(h.api, a); } else if (!h.on3) h.q.push([fn, a]); }
+    function start2d() {
+      if (h.api || h.loading || h.gone) return; h.loading = true;
+      loadArt().then(function (A) {
+        h.loading = false;
+        if (h.gone || !canvas.isConnected) { h.stop(); return; }
+        if (h.on3) return;
+        var o = {}, k; for (k in opts) o[k] = opts[k]; o.phase = h.st.phase; o.dead = h.st.dead; if (h.mounted) o.intro = false;
+        /* while the 3D picture is on its way the 2D one holds still: moving both is what made slow laptops stutter */
+        if (h.hold) o.still = true;
+        h.api = A.mount(canvas, key, o); h.mounted = true;
+        h.q.forEach(function (c) { if (typeof h.api[c[0]] === "function") h.api[c[0]].apply(h.api, c[1]); }); h.q = [];
+      }, function () { h.loading = false; canvas.classList.add("bsNoArt"); });
+    }
+    h.set = function (o) { if (o.phase) h.st.phase = o.phase; if (o.dead != null) h.st.dead = !!o.dead; if (o.hp != null) h.st.hp = o.hp; two("set", [o]); if (h.g3) g3Send({ t: "set", phase: o.phase, dead: o.dead, hp: o.hp }); };
+    h.hit = function (k, x, y, combo) { two("hit", [k, x, y, combo]); if (h.g3) g3Send({ t: "hit", k: k, combo: combo }); };
+    h.attack = function () { two("attack", []); if (h.g3) g3Send({ t: "attack" }); };
+    h.surge = function () { two("surge", []); if (h.g3) g3Send({ t: "surge" }); };
+    h.defeat = function () { h.st.dead = true; two("defeat", []); if (h.g3) g3Send({ t: "defeat" }); };
+    /* call yes() as soon as the 3D picture is showing, or no() if it is not there within ms (or never will be) */
+    h.when3d = function (ms, yes, no) {
+      if (h.gone) return; if (h.on3) { yes(); return; }
+      if (!opts.three || h.still || !can3d()) { no(); return; }
+      var done = false, t = setTimeout(function () { if (!done) { done = true; h.waiting = null; no(); } }, ms);
+      h.waiting = function () { if (!done) { done = true; clearTimeout(t); h.waiting = null; yes(); } };
+    };
+    /* play a cutscene in the 3D picture. false = there is no 3D picture to play it in */
+    h.cine = function (kind, short, done) {
+      if (h.gone || h.still || !h.on3 || !G || G.owner !== h) return false;
+      var id = ++G.cid; G.cines[id] = done; if (kind === "fall") h.st.dead = true;
+      var ht = h.stage ? h.stage.clientHeight : 0;          /* the words of the scene sit at the bottom: the creature stays above them */
+      g3Send({ t: "cine", kind: kind, short: !!short, id: id, inset: { top: 0, bottom: Math.round(ht * (kind === "intro" ? .3 : .17)) } }); return true;
+    };
+    h.skip = function () { if (h.g3) g3Send({ t: "skip" }); };
+    h.party = function (on) { h.partying = on !== false; two("party", [on]); if (h.g3) g3Send({ t: "party", on: h.partying }); };
+    /* the 3D picture has been drawn: fade it in, then let the 2D one rest */
+    h.shown3d = function (now) {
+      if (h.gone || !G || G.owner !== h) return; h.on3 = true; h.q = []; G.canvas.classList.add("bsGLon");
+      clearTimeout(h.holdT); clearTimeout(h.swap); var rest = function () { if (h.gone || !h.on3) return; canvas.style.visibility = "hidden"; if (h.api) { h.api.stop(); h.api = null; } };
+      if (now) rest(); else h.swap = setTimeout(rest, 750);
+      if (h.waiting) h.waiting();
+    };
+    /* the 3D is not coming (or not soon): let the 2D picture move */
+    function wake2d() { if (!h.hold) return; h.hold = false; if (h.api) { h.api.stop(); h.api = null; h.mounted = true; } start2d(); }
+    h.back2d = function () { clearTimeout(h.swap); h.g3 = false; h.on3 = false; if (h.gone) return; canvas.style.visibility = ""; h.hold = false; if (h.api) { h.api.stop(); h.api = null; } start2d(); };
+    h.stop = function () { h.gone = true; clearTimeout(h.later); clearTimeout(h.swap); clearTimeout(h.holdT); if (h.api) { h.api.stop(); h.api = null; } g3Detach(h); var i = ARTS.indexOf(h); if (i >= 0) ARTS.splice(i, 1); };
     ARTS.push(h);
-    loadArt().then(function (A) { if (h.gone || !canvas.isConnected) { h.stop(); return; } h.api = A.mount(canvas, key, opts || {}); h.q.forEach(function (c) { if (typeof h.api[c[0]] === "function") h.api[c[0]].apply(h.api, c[1]); }); h.q = []; }, function () { canvas.classList.add("bsNoArt"); });
+    if (opts.three && can3d()) {
+      if (G && G.booted && G.shown === key && canvas.isConnected) g3Attach(h);        /* the engine has this boss already: at once */
+      else {
+        h.hold = !h.still; if (h.hold) h.holdT = setTimeout(function () { if (!h.gone && !h.on3) wake2d(); }, 3500);
+        start2d();
+        h.later = setTimeout(function () {                                              /* the page first; the 3D in a spare moment */
+          var go = function () { if (!h.gone && canvas.isConnected) g3Attach(h); };
+          if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 700 }); else go();
+        }, G ? 20 : 260);
+      }
+    } else start2d();
     return h;
   }
   /* the small still pictures (the Arena card, the row of twelve): any <canvas data-bs-art="key"> that is not painted yet */
@@ -268,8 +432,14 @@
     var list = [].slice.call(document.querySelectorAll("canvas[data-bs-art]:not([data-bs-on])")); if (!list.length) return;
     list.forEach(function (c) { c.setAttribute("data-bs-on", "1"); });
     loadArt().then(function (A) {
-      list.forEach(function (c) { if (!c.isConnected || !BOSS[c.getAttribute("data-bs-art")]) return; try { A.mount(c, c.getAttribute("data-bs-art"), { still: true, small: true, phase: +c.getAttribute("data-bs-phase") || 1, dead: c.getAttribute("data-bs-dead") === "1" }); } catch (e) { if (window.console) console.error(e); } });
+      var i = 0;
+      (function next() {
+        var t0 = performance.now();
+        while (i < list.length && performance.now() - t0 < 8) paint(A, list[i++]);
+        if (i < list.length) setTimeout(next, 0);
+      })();
     }, function () { list.forEach(function (c) { c.removeAttribute("data-bs-on"); }); });
+    function paint(A, c) { if (!c.isConnected || !BOSS[c.getAttribute("data-bs-art")]) return; try { A.mount(c, c.getAttribute("data-bs-art"), { still: true, small: true, phase: +c.getAttribute("data-bs-phase") || 1, dead: c.getAttribute("data-bs-dead") === "1" }); } catch (e) { if (window.console) console.error(e); } }
   }
   function minisSoon() { setTimeout(paintMinis, 0); setTimeout(paintMinis, 200); }
 
@@ -281,8 +451,11 @@
     ".bsHero{--bsC:#f0b429;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);padding:0;overflow:hidden;border-color:var(--rim2);background:linear-gradient(180deg,#0d1118,#080a0e);box-shadow:0 18px 60px -30px var(--bsC)}",
     ".bsStage{position:relative;min-height:460px;background:#05070a;overflow:hidden}",
     ".bsStage::after{content:\"\";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 95% at 50% 42%,rgba(0,0,0,0) 52%,rgba(0,0,0,.62) 100%)}",
-    ".bsStage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}.bsNoArt{opacity:0}",
-    ".bsIn0 canvas{animation:bsIn0 .7s cubic-bezier(.2,.8,.2,1) both}@keyframes bsIn0{0%{opacity:0;transform:scale(1.08)}100%{opacity:1;transform:none}}",
+    ".bsStage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}.bsNoArt{opacity:0}.bsStage canvas.bsGL,.bsArena canvas.bsGL{opacity:0;transition:opacity .7s ease}.bsStage canvas.bsGL.bsGLon,.bsArena canvas.bsGL.bsGLon{opacity:1}",
+    /* what the enemy does, and how to beat it */
+    ".bsKnow{--bsC:#f0b429;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 24px;border-left:3px solid var(--bsC)}.bsKnow p{margin:0;line-height:1.55;overflow-wrap:anywhere}.bsKnow h3{margin:0 0 4px;font-size:.7rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--bsC)}.bsKnow .btn{margin-top:10px}.bsKnow .bsThreat{grid-column:1/-1;border-top:1px solid var(--rim);padding-top:10px;color:#b9c0c8;font-size:.86rem}@media(max-width:620px){.bsKnow{grid-template-columns:minmax(0,1fr)}}",
+    "button.bsMon{font:inherit;color:inherit;cursor:pointer;min-height:40px;align-content:start}button.bsMon:hover{border-color:var(--rim2);background:var(--deck3)}button.bsMon:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button.bsMon[aria-pressed=true]{border-color:var(--ivory)}.bsInfo{--bsC:#f0b429;display:grid;gap:6px;justify-items:start;padding:14px 16px;border-radius:12px;border:1px solid var(--rim2);border-left:3px solid var(--bsC);font-size:.9rem;line-height:1.55}.bsInfo p{margin:0;overflow-wrap:anywhere}.bsInfo h4{margin:0;font-size:1.1rem}.bsTipLine{margin:0;font-size:.9rem;line-height:1.55}.bsTipLine a{color:var(--gold);font-weight:700;text-underline-offset:3px}.bsCount .bsCountTip{font-size:.86rem;color:#d6dbe0;border-top:1px solid var(--rim);padding-top:8px}.bsCount .bsCountTip b{color:var(--bsC)}#bsRoot.bsTight .bsCountTip{display:none}",
+    ".bsIn0 canvas:not(.bsGL){animation:bsIn0 .7s cubic-bezier(.2,.8,.2,1) both}@keyframes bsIn0{0%{opacity:0;transform:scale(1.08)}100%{opacity:1;transform:none}}",
     ".bsTags{position:absolute;left:14px;right:14px;top:14px;z-index:2;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;pointer-events:none}.bsTags .pill{background:rgba(3,4,5,.78);color:var(--ivory);border-color:var(--rim2);font-size:.72rem;padding:5px 11px;font-weight:700}",
     ".bsTags .pill.bsP2{border-color:#f0b429;color:#ffd98a}.bsTags .pill.bsP3{position:relative;border-color:#ff6b6b;color:#ffb3b3}.bsTags .pill.bsP3::after,#bsAttack:not([disabled])::after{content:\"\";position:absolute;inset:-2px;border-radius:inherit;border:2px solid #ff6b6b;opacity:0;pointer-events:none;animation:bsRing 1.6s ease-out infinite;will-change:transform,opacity}@keyframes bsRing{0%{opacity:.7;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.14,1.5)}}",
     ".bsPlate{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:44px 18px 14px;text-align:center;pointer-events:none;background:linear-gradient(180deg,rgba(3,4,5,0),rgba(3,4,5,.9) 62%)}.bsPlate span{display:block;font-size:.66rem;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--bsC)}.bsPlate b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.25rem,3.6vw,1.9rem);line-height:1.12;color:#fff;text-shadow:0 2px 14px #000}",
@@ -358,6 +531,19 @@
     ".bsCount .bsNumBig{font-family:var(--display);font-weight:800;font-size:clamp(3.6rem,20vw,6.4rem);line-height:1;color:var(--gold);text-shadow:0 0 34px rgba(240,180,41,.5)}.bsNumBig.bsTick{animation:bsTick .5s cubic-bezier(.2,.9,.3,1.3)}@keyframes bsTick{0%{transform:scale(1.7);opacity:.2}100%{transform:scale(1);opacity:1}}",
     ".bsEnd{display:grid;gap:12px;justify-items:center;text-align:center;align-content:center;min-height:30vh}.bsEnd p{margin:0;color:#c9cfd6;max-width:46ch}.bsEnd .bsRow2{justify-content:center}.bsEnd .bsIc{font-size:2.2rem;line-height:1}.bsEnd .bsBig{animation:bsTick .5s cubic-bezier(.2,.9,.3,1.3)}.bsEnd.bsWin h2{color:var(--gold);font-size:clamp(1.7rem,7vw,2.6rem);text-shadow:0 0 26px rgba(240,180,41,.5)}.bsEnd .btn{min-width:160px;min-height:48px}",
     ".bsStats{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.bsStats .pill{font-size:.78rem;padding:6px 12px}",
+    /* cutscenes: the arena takes the screen; the words stay, the rest steps back */
+    ".bsSkip{position:absolute;right:12px;z-index:30;min-height:44px;min-width:84px;padding:0 20px;border-radius:999px;border:1px solid var(--rim2);background:rgba(3,4,5,.72);color:var(--ivory);font:700 .9rem var(--body);cursor:pointer}.bsSkip[hidden]{display:none}.bsSkip:focus-visible{outline:2px solid var(--gold);outline-offset:2px}",
+    "#bsRoot .bsSkip{top:calc(env(safe-area-inset-top,0px) + 108px)}",
+    "#bsRoot.bsCine .bsArena{flex:1;height:auto;min-height:0}#bsRoot.bsCine .bsChip,#bsRoot.bsCine .bsFoot{display:none}#bsRoot.bsCine .bsMain{position:absolute;left:0;right:0;bottom:0;z-index:4;flex:none;overflow:hidden;padding:56px 14px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(3,4,5,0),rgba(3,4,5,.82) 55%);pointer-events:none}",
+    "#bsRoot.bsCine .bsCount{min-height:0;gap:5px}#bsRoot.bsCine .bsCount h2{font-size:clamp(1.7rem,7vw,3rem);text-shadow:0 3px 18px #000}#bsRoot.bsCine .bsSoft{display:none}#bsRoot.bsCine .bsNumBig{font-size:clamp(2.6rem,12vw,4.4rem);min-height:1em}#bsRoot.bsCine .bsCountTip{border:0;padding:0;max-width:56ch;text-shadow:0 1px 8px #000}#bsRoot.bsOutro .bsMain{display:none}",
+    "#bsRoot.bsCine.bsAsking .bsMain{visibility:hidden}#bsRoot.bsAsking .bsSkip{display:none}",
+    ".bsTitle{position:absolute;left:0;right:0;bottom:6%;z-index:3;text-align:center;padding:0 14px;pointer-events:none;animation:bsName .7s cubic-bezier(.2,.8,.2,1) both}.bsTitle span{display:block;font-size:.72rem;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--bsC,#f0b429);text-shadow:0 1px 8px #000}.bsTitle b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.8rem,7vw,3.4rem);line-height:1.08;color:#fff;text-shadow:0 3px 20px #000,0 0 26px rgba(240,180,41,.35)}",
+    /* the victory screen */
+    "#bsShow{--bsC:#f0b429;position:fixed;left:0;top:0;width:100%;height:100vh;height:100dvh;z-index:9990;background:var(--void);color:var(--ivory);display:flex;flex-direction:column;font-family:var(--body)}#bsShow:focus{outline:none}#bsShow .bsSkip{top:calc(env(safe-area-inset-top,0px) + 12px)}",
+    ".bsShowStage{position:relative;flex:1;min-height:0;background:#05070a;overflow:hidden}.bsShowStage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}.bsShowStage canvas.bsGL{opacity:0;transition:opacity .5s ease}.bsShowStage canvas.bsGL.bsGLon{opacity:1}#bsShow.bsDoneCine .bsShowStage{flex:none;height:clamp(180px,38vh,360px);border-bottom:1px solid var(--goldline)}",
+    ".bsWinBody{flex:1;min-height:0;overflow:auto;padding:16px 14px calc(20px + env(safe-area-inset-bottom,0px))}.bsWinBody[hidden]{display:none}.bsWinIn{max-width:620px;margin:0 auto;display:grid;gap:10px;animation:bsQIn .3s ease-out both}.bsWinIn h2{font-size:clamp(1.5rem,6vw,2.2rem);line-height:1.1;color:var(--gold)}.bsWinIn h2:focus{outline:none}.bsWinIn h3{font-size:1.3rem;margin:0}.bsWinIn h4{margin:6px 0 0;font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:#a9b0b8}.bsWinIn p{margin:0;line-height:1.55;overflow-wrap:anywhere}.bsWinIn a{color:var(--gold);font-weight:700}.bsWinSq{display:flex;gap:14px;align-items:center;padding:14px;border-radius:16px;border:1px solid var(--goldline);background:var(--goldsoft)}.bsWinSq>div{min-width:0}.bsCrest{font-size:2.2rem;line-height:1;flex:none;display:block}.bsWinIn .bsRow2 .btn{min-height:48px;flex:1 1 180px}",
+    "@media(max-height:560px){#bsRoot.bsCine .bsCountTip{display:none}}",
+    "@media(prefers-reduced-motion:reduce){.bsTitle,.bsWinIn{animation:none}}",
     /* "Leave the fight?" */
     "#bsRoot.bsAsking .bsMain,#bsRoot.bsAsking .bsFoot{visibility:hidden}#bsAsk{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,4,5,.82);overflow:auto}",
     ".bsAskIn{width:100%;max-width:460px;display:grid;gap:12px;padding:22px;border-radius:18px;border:1px solid var(--goldline);background:var(--deck);box-shadow:0 30px 80px -20px #000;animation:bsQIn .22s ease-out both}.bsAskIn h2{font-size:1.5rem;line-height:1.15}.bsAskIn p{margin:0;color:#d6dbe0;font-size:.95rem;line-height:1.55}",
@@ -366,7 +552,7 @@
     /* a phone with its keyboard up: the boss gets small so that the question and the answer box both stay on screen */
     "#bsRoot.bsTight .bsArena{height:88px}#bsRoot.bsTight .bsTop{padding:6px 14px}#bsRoot.bsTight .bsMain{padding:8px 14px}#bsRoot.bsTight .bsIn{gap:6px}#bsRoot.bsTight .bsChip{bottom:6px;padding:4px 10px;font-size:.74rem}#bsRoot.bsTight .bsFloat{top:8%;font-size:1.5rem}#bsRoot.bsTight .bsFloat small,#bsRoot.bsTight .bsCry span{display:none}#bsRoot.bsTight .bsCry{padding:4px 0}#bsRoot.bsTight .bsCry b{font-size:1.3rem}",
     "#bsRoot.bsTight .bsLast{font-size:.8rem;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bsRoot.bsTight .bsQCard{padding:10px 12px}#bsRoot.bsTight .bsQ{font-size:1.05rem}#bsRoot.bsTight .bsFoot{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}#bsRoot.bsTight .bsCount{min-height:0}#bsRoot.bsTight .bsCount .bsNumBig{font-size:3rem}",
-    "@media(prefers-reduced-motion:reduce){.bsFloat{animation:none;opacity:1;top:22%}.bsVig.on{animation:none;opacity:.6}.bsGlow.on{animation:none;opacity:0}#bsRoot.bsShake .bsMain{animation:none}.bsHp i,.bsHp s{transition:none}.bsHp i::before{animation:none;display:none}.bsHit .bsHp{animation:none}.bsCry{animation:none;opacity:1}.bsChip.bsPop,.bsNumBig.bsTick,.bsEnd .bsBig,.bsQCard,.bsCount h2,.bsCount .bsK,.bsAskIn,.bsIn0 canvas{animation:none}.bsTags .pill.bsP3::after,#bsAttack:not([disabled])::after{animation:none;display:none}}"
+    "@media(prefers-reduced-motion:reduce){.bsFloat{animation:none;opacity:1;top:22%}.bsVig.on{animation:none;opacity:.6}.bsGlow.on{animation:none;opacity:0}#bsRoot.bsShake .bsMain{animation:none}.bsHp i,.bsHp s{transition:none}.bsHp i::before{animation:none;display:none}.bsHit .bsHp{animation:none}.bsCry{animation:none;opacity:1}.bsChip.bsPop,.bsNumBig.bsTick,.bsEnd .bsBig,.bsQCard,.bsCount h2,.bsCount .bsK,.bsAskIn,.bsIn0 canvas{animation:none}.bsGL{transition:none!important}.bsTags .pill.bsP3::after,#bsAttack:not([disabled])::after{animation:none;display:none}}"
   ].join("");
   function css() { if (document.getElementById("bsCss")) return; var s = document.createElement("style"); s.id = "bsCss"; s.textContent = CSS; document.head.appendChild(s); }
 
@@ -400,7 +586,7 @@
   function howHTML() {
     var R = rules();
     return '<details class="card bsOne" id="bsHowBox"><summary>How the fight works</summary><ol class="bsHow">' +
-      "<li><b>One boss a month.</b> Everyone on EduVerse fights the same boss. The countdown at the top shows when it leaves and the next one arrives.</li>" +
+      "<li><b>One boss a month.</b> Everyone on EduVerse fights the same boss: a study enemy, and every right answer pushes it back. A short cutscene plays when an attack starts and ends; Skip, Escape or a tap skips it. The countdown at the top shows when it leaves and the next one arrives.</li>" +
       "<li><b>Only squads can damage the boss.</b> You must be in a squad (up to " + SQUAD_MAX + " members) to attack. A practice run needs no squad and records nothing.</li>" +
       "<li><b>An attack is " + R.q_n + " general questions</b>, " + R.q_secs + " seconds each: a mix from your own subjects. You cannot choose the subject. If you have not chosen any subjects yet, the mix comes from the core subjects of your level. You type the answer; it is checked on your device and what you type is never sent anywhere.</li>" +
       "<li><b>Damage:</b> a right answer does " + R.base + ", a half-right answer " + Math.round(R.base / 2) + ". Right answers in a row build a combo: each one adds " + R.combo_step + "%, up to \u00d7" + (R.combo_cap / 100) + ". A right answer in " + Math.round(R.fast_ms / 1000) + " seconds or less adds " + R.fast_bonus + " more.</li>" +
@@ -412,9 +598,30 @@
       "<li><b>Badges:</b> Boss Slayer (" + num(R.slayer_min) + " damage in a month when the boss is beaten), Raid Hero (top " + R.hero_top + " of the month), Squad of the Month, and Final Blow. They appear in your Achievements.</li>" +
       "<li>The boss is for practice and fun. It gives no XP and no credits.</li></ol></details>";
   }
+  /* where "Beat it" leads. Flashcards open for one of the student's own subjects. */
+  function goOf(B) {
+    if (B.go[0] !== "cards") return { href: B.go[0], label: B.go[1] };
+    var o = ownSubjects()[0] || mixNow().list[0];
+    return o && o.slug ? { href: "#cards-" + o.slug, label: B.go[1] + ": " + o.s.name } : { href: "#study", label: B.go[1] };
+  }
+  function knowHTML(B, down) {
+    var go = goOf(B);
+    return '<section class="card bsOne bsKnow" id="bsKnow" style="--bsC:' + B.c + '" aria-label="Know your enemy"><div><h3>What it does to you</h3><p id="bsDoes">' + esc(B.does) + '</p></div><div><h3>Beat it</h3><p id="bsTip">' + esc(B.tip) + '</p><a class="btn sm ghost" id="bsGoHelp" href="' + esc(go.href) + '">' + esc(go.label) + ' \u2192</a></div>' +
+      '<p class="bsThreat" id="bsThreat">' + (down ? "\uD83C\uDFC6 Beaten together. A new study enemy arrives next month." : "\u26A1 Every right answer sends a flashcard flying at it and pushes it back.") + "</p></section>";
+  }
+  function yearInfoHTML(k) {
+    var B = BOSS[k], i = KEYS.indexOf(k); if (!B) return "";
+    var go = goOf(B);
+    return '<div class="bsInfo" style="--bsC:' + B.c + '"><span class="eyebrow"><b>' + MONTHS[i] + "</b> \u00b7 " + esc(B.theme) + "</span><h4>" + esc(B.name) + "</h4><p>" + esc(B.story) + "</p><p><b>What it does to you:</b> " + esc(B.does) + "</p><p><b>Beat it:</b> " + esc(B.tip) + '</p><a class="btn sm ghost" href="' + esc(go.href) + '">' + esc(go.label) + " \u2192</a></div>";
+  }
   function yearHTML(curKey) {
-    return '<section class="card stack bsOne" aria-label="The twelve bosses of the year"><div class="hd"><h3>The twelve bosses of the year</h3><span class="pill">One each month</span></div><div class="bsYear">' +
-      KEYS.map(function (k, i) { return '<div class="bsMon' + (k === curKey ? " on" : "") + '"><canvas data-bs-art="' + k + '" width="96" height="96" aria-hidden="true"></canvas><b>' + MONTHS[i].slice(0, 3) + (k === curKey ? " \u00b7 now" : "") + "</b><span>" + esc(BOSS[k].short) + "</span></div>"; }).join("") + "</div></section>";
+    return '<section class="card stack bsOne" aria-label="The twelve bosses of the year"><div class="hd"><h3>The twelve bosses of the year</h3><span class="pill">Tap one to see how to beat it</span></div><div class="bsYear">' +
+      KEYS.map(function (k, i) { return '<button type="button" class="bsMon' + (k === curKey ? " on" : "") + '" data-bs-mon="' + k + '" aria-pressed="false" aria-controls="bsYearInfo"><canvas data-bs-art="' + k + '" width="96" height="96" aria-hidden="true"></canvas><b>' + MONTHS[i].slice(0, 3) + (k === curKey ? " \u00b7 now" : "") + "</b><span>" + esc(BOSS[k].short) + "</span></button>"; }).join("") + '</div><div id="bsYearInfo" aria-live="polite"></div></section>';
+  }
+  function yearShow(el) {
+    var box = $("#bsYearInfo", el); if (!box || !PG) return;
+    box.innerHTML = PG.sel ? yearInfoHTML(PG.sel) : "";
+    [].forEach.call(el.querySelectorAll("[data-bs-mon]"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-bs-mon") === PG.sel ? "true" : "false"); });
   }
   /* which subjects the questions come from, in words */
   function mixHTML() {
@@ -437,6 +644,8 @@
     var h = '<section class="card stack bsRes bsOne" id="bsRes" tabindex="-1" aria-label="Your attack"><div class="hd"><h3>' + (r.practice ? "Practice run" : "Your attack") + " on " + esc(B.short) + '</h3><span class="pill' + (r.practice ? " teal" : r.lost ? " bad" : " gold") + '">' + esc(tag) + "</span></div>" +
       '<div><div class="bsBig" id="bsResDmg">' + num(r.damage) + '</div><div class="muted small">damage' + (r.killing ? " \u00b7 and the final blow!" : "") + "</div></div>" +
       '<div class="bsNums"><div class="bsNum"><b>' + rights + " / " + n + '</b><span>right answers</span></div><div class="bsNum"><b>\u00d7' + multOf(r.combo, R) + '</b><span>best combo (' + (r.combo || 0) + ' in a row)</span></div><div class="bsNum"><b>' + misses + '</b><span>missed</span></div><div class="bsNum"><b>' + num(Math.max.apply(null, r.qs.map(function (q) { return q.pts || 0; }).concat([0]))) + "</b><span>best single hit</span></div></div>";
+    var go = goOf(B);
+    h += '<p class="bsTipLine" id="bsResTip"><b>Beat ' + esc(B.short) + ":</b> " + esc(B.tip) + ' <a href="' + esc(go.href) + '">' + esc(go.label) + "</a></p>";
     if (r.lost) h += '<p style="margin:0" id="bsResLost"><b style="color:var(--bad)">This attack could not be sent, so it was not counted.</b> The number of attacks you have left today is shown above.</p>';
     else if (r.wait) h += '<p class="small muted" style="margin:0">Sending your attack\u2026</p>';
     if (r.left && !r.practice && !r.lost) h += '<p class="small muted" style="margin:0" id="bsResLeft">You left this attack, so it ended there. ' + (n < of ? "The " + plural(of - n, "question", "questions") + " you did not reach counted as missed and " + (of - n === 1 ? "is" : "are") + " not shown. " : "") + "It used one of today\u2019s attacks.</p>";
@@ -446,6 +655,7 @@
     else if (!r.practice && r.down) h += '<p class="small muted" style="margin:0">The boss is already beaten this month. Your damage still counts for you, your squad and the tables.</p>';
     if (r.practice) h += '<p class="small muted" style="margin:0">That was a practice shadow of the boss. Real attacks count for you, your squad and the whole of EduVerse.</p>';
     h += '<div class="bsRow2">' + (!n ? "" : misses && !r.added ? '<button class="btn teal sm" type="button" id="bsAdd">Add my ' + (misses === 1 ? "miss" : misses + " misses") + " to Mistakes</button>" : misses ? '<span class="pill ok" id="bsAdded">\u2713 Added to your Mistakes</span>' : '<span class="pill ok">No misses. Well done!</span>') +
+      (r.practice ? '<button class="btn sm ghost" type="button" id="bsPracFin">\u25B6 Watch the practice finisher</button>' : "") +
       '<button class="btn sm ghost" type="button" id="bsResX">Hide this</button></div><p class="bsMsg" id="bsResMsg" role="status" aria-live="polite"></p>';
     if (n) h += '<details' + (misses ? " open" : "") + '><summary>' + (n < of ? "The " + plural(n, "question", "questions") + " you reached" : "The " + n + " questions") + ' and the model answers</summary><div class="bsList">' + r.qs.map(function (q, i) {
       return '<div class="bsRev"><div class="bsPills"><span class="pill ' + (q.un ? "bad" : mPill(q.m)) + '">' + (q.un ? "\u2717 Not answered: you left here" : mIcon(q.m) + " " + mWord(q.m)) + '</span><span class="pill">' + (q.pts ? "+" + num(q.pts) + " damage" : "no damage") + "</span>" + (q.fast ? '<span class="pill">too fast to count</span>' : "") + (q.sub ? '<span class="pill">' + esc(q.sub) + "</span>" : "") + "</div>" +
@@ -495,7 +705,7 @@
     var hp = st ? pct(st.boss.hp_left, st.boss.hp_max) : 100, h = "";
     h += '<section class="card bsHero" style="--bsC:' + B.c + '" aria-label="This month\u2019s boss"><div class="bsStage' + (down ? " bsBeaten" : "") + '" id="bsStage"><canvas id="bsArt" role="img" aria-label="' + esc(B.name + (down ? ", beaten" : ", " + PHASE[phase].toLowerCase())) + '"></canvas>' +
       '<div class="bsTags"><span class="pill' + (down ? "" : phase === 3 ? " bsP3" : phase === 2 ? " bsP2" : "") + '" id="bsPhase">' + (down ? "Beaten" : "Phase " + phase + " of 3 \u00b7 " + PHASE[phase]) + '</span><span class="pill" id="bsEnds">' + MARK.ends + "</span></div>" +
-      (down ? '<div class="bsBanner" id="bsBanner"><i aria-hidden="true">\uD83C\uDFC6</i><b>DEFEATED</b><span>Beaten on ' + esc(dateText(st.boss.defeated_at)) + " by the whole of EduVerse" + (st.boss.final_me ? ". You struck the final blow!" : st.boss.final_by ? ". Final blow: " + esc(st.boss.final_by) : "") + "</span></div>"
+      (down ? '<div class="bsBanner" id="bsBanner"><i aria-hidden="true">\uD83C\uDFC6</i><b>DEFEATED</b><span>Beaten on ' + esc(dateText(st.boss.defeated_at)) + " by the whole of EduVerse" + (st.boss.final_me ? ". You struck the final blow!" : st.boss.final_by ? ". Final blow: " + esc(st.boss.final_by) + "." : ".") + (st.squad && st.squad.rank ? " " + esc(st.squad.name) + " finished #" + num(st.squad.rank) + "." : "") + "</span></div>"
         : '<div class="bsPlate" aria-hidden="true"><span>The boss of ' + esc(monthOnly(month)) + "</span><b>" + esc(B.name) + "</b></div>") + "</div>" +
       '<div class="bsSide">';
     var when = '<p class="small muted" id="bsWhen" style="margin:6px 0 0">' + MARK.when + "</p>", dayLeft = st ? secsNow(st.day_ends_in_secs) : null;
@@ -512,6 +722,7 @@
     }
     h += ctaHTML(st, B) + "</div></section>";
     if (LAST) h += resultHTML(LAST);
+    h += knowHTML(B, down);
     /* the month that has just ended: shown once near the top to a student who fought in it, afterwards lower down */
     var over = st && st.last ? st.last : null, overNew = !!(over && Number(over.my_damage) > 0 && b.seenOver !== over.month);
     if (overNew) h += lastHTML(over, true, B);
@@ -556,6 +767,7 @@
     var hadFocus = document.activeElement && body.contains(document.activeElement) ? document.activeElement.id : "", sy = window.scrollY, howOpen = !!($("#bsHowBox", el) && $("#bsHowBox", el).open);
     if (p.art) { p.art.stop(); p.art = null; }
     p.html = h; body.innerHTML = fillMarks(h, dyn);
+    yearShow(el);
     if (howOpen && $("#bsHowBox", el)) $("#bsHowBox", el).open = true;
     if (hadFocus && document.getElementById(hadFocus)) { try { document.getElementById(hadFocus).focus({ preventScroll: true }); } catch (e) { } }
     if (sy && Math.abs(window.scrollY - sy) > 4) window.scrollTo(0, sy);
@@ -566,10 +778,15 @@
     if (cv) {
       var calm = still();
       if (first && !calm) $("#bsStage", el).classList.add("bsIn0");
-      p.art = art(cv, key, { phase: phase, dead: down && !fresh, still: calm, intro: first && !down });
-      if (fresh) { b.seenDef = month; save(); setTimeout(function () { if (PG === p && p.art) { p.art.defeat(); p.art.party(true); } }, 500); }
+      p.art = art(cv, key, pageArt(phase, down, calm, first && !down, st, down));
+      if (fresh) { b.seenDef = month; save(); }
     }
     minisSoon();
+    winDue(st);
+  }
+  /* how the big picture of the page is drawn. While a fight is on screen the page rests: the fight has the 3D. */
+  function pageArt(phase, dead, calm, intro, st, down) {
+    return { phase: phase, dead: dead, still: calm || !!F, intro: intro, three: !F && !SHOW, look: "trophy", hp: st && Number(st.boss.hp_max) > 0 ? Math.max(0, Math.min(1, Number(st.boss.hp_left) / Number(st.boss.hp_max))) : 1, inset: { top: 34, bottom: down ? 140 : 58 } };
   }
   function ctaHTML(st, B) {
     var R = rules(), h = '<div class="bsCta">';
@@ -577,6 +794,7 @@
     if (!EV.flashReady) return h + '<button class="btn gold" type="button" disabled>Loading the questions\u2026</button><p class="bsMsg" role="status">One moment.</p></div>';
     if (!mixNow().list.length) return h + '<p class="bsMsg">There are no flashcards to fight with yet. Open a subject first.</p></div>';
     var what = R.q_n + " general questions \u00b7 " + R.q_secs + " seconds each";
+    if (st && st.boss.defeated_at) h += '<div class="bsRow2" id="bsWinRow"><button class="btn teal sm" type="button" id="bsAgain">\u25B6 Watch the finisher again</button><button class="btn sm ghost" type="button" id="bsWinOpen">\uD83C\uDFC6 Squad victory screen</button></div>';
     if (st) {
       var left = Number((st.me || {}).runs_left) || 0, down = !!st.boss.defeated_at;
       if (needSquad(st)) {
@@ -606,13 +824,14 @@
       "<p>" + (l.defeated ? "<b style=\"color:var(--ok)\">\u2713 Beaten</b> by " + num(l.players) + " student" + (Number(l.players) === 1 ? "" : "s") + (l.final_by ? ". Final blow: <b>" + esc(l.final_by) + "</b>" : "") + "." : "<b>It got away.</b> " + num(l.players) + " student" + (Number(l.players) === 1 ? "" : "s") + " fought it, but its health did not reach zero.") +
       (l.squad_of_month ? " Squad of the Month: <b>" + esc(l.squad_of_month) + "</b>." : "") + "</p>" +
       '<p class="small muted">You did ' + num(l.my_damage) + " damage." + (mine.length ? " Your badges: " + mine.map(function (k) { return BADGE[k].ic + " " + BADGE[k].t; }).join(", ") + "." : "") + "</p>" +
-      (isNew ? '<div class="bsRow2"><button class="btn gold sm" type="button" id="bsOverOk">Now meet ' + esc(B.short) + "</button></div>" : "") + "</div></section>";
+      (l.defeated ? '<div class="bsRow2"><button class="btn sm ghost" type="button" id="bsOverWatch">\u25B6 Watch the finisher</button></div>' : "") + (isNew ? '<div class="bsRow2"><button class="btn gold sm" type="button" id="bsOverOk">Now meet ' + esc(B.short) + "</button></div>" : "") + "</div></section>";
   }
   function say(t, bad) { var m = document.getElementById("bsMsg"); if (!m) { EV.toast(t); return; } m.textContent = t; m.classList.toggle("bsBad", !!bad); }
   function wire(el) {
     var root = $(".bsPage", el); if (!root || root.__bs) return; root.__bs = 1;
     root.addEventListener("click", function (e) {
       var t = e.target, b;
+      if ((b = t.closest("[data-bs-mon]"))) { if (PG) { var k = b.getAttribute("data-bs-mon"); PG.sel = PG.sel === k ? "" : k; yearShow(el); } return; }
       if ((b = t.closest("[data-bs-prof]"))) { try { EV.profile.open(b.getAttribute("data-bs-prof")); } catch (x) { } return; }
       if (t.closest("#bsRetry")) { S.err = ""; refresh(true); paint(); return; }
       if (t.closest("#bsAttack")) { start(false); return; }
@@ -620,6 +839,10 @@
       if (t.closest("#bsResX")) { LAST = null; delete store().last; save(); if (PG) { PG.html = ""; paint(); } return; }
       if (t.closest("#bsOverOk")) { var st = S.st; if (st && st.last) { store().seenOver = st.last.month; save(); } if (PG) { PG.html = ""; paint(); } try { window.scrollTo(0, 0); } catch (x) { } return; }
       if (t.closest("#bsAdd")) { addMisses(); return; }
+      if (t.closest("#bsAgain")) { showVictory(winNow(), { cine: true, replay: true }); return; }
+      if (t.closest("#bsWinOpen")) { showVictory(winNow(), { cine: false }); return; }
+      if (t.closest("#bsOverWatch")) { showVictory(winLast(), { cine: true, replay: true }); return; }
+      if (t.closest("#bsPracFin")) { if (LAST) showVictory({ key: LAST.key, month: LAST.month, practice: true }, { cine: true }); return; }
       if ((b = t.closest("[data-bs-ask]"))) {
         var q = LAST && LAST.qs[+b.getAttribute("data-bs-ask")], m = document.getElementById("bsResMsg"); if (!q) return;
         if (!EV.askKnovo) { if (m) m.textContent = "Knovo is not ready yet. Please try again in a moment."; return; }
@@ -638,10 +861,98 @@
     if (PG) PG.html = "";
   }
 
+  /* ------------------------------------------------------------------ the victory: the finisher, then the squad's part in it ------------------------------------------------------------------
+     Shown once to each student for each beaten boss, on their next visit to this page (also to squad members who did
+     not land the last hit), and again whenever they ask. */
+  var SHOW = null;
+  function winNow() { var st = S.st; if (!st) return null; return { key: st.boss.key, month: st.month, at: st.boss.defeated_at, by: st.boss.final_me ? "you" : st.boss.final_by, players: st.players, squad: st.squad, mine: (st.me || {}).damage, rank: (st.me || {}).rank }; }
+  function winLast() { var l = S.st && S.st.last; if (!l) return null; return { key: l.key, month: l.month, last: true, by: l.final_by, players: l.players, mine: l.my_damage, sotm: l.squad_of_month }; }
+  function winDue(st) {
+    if (!st || F || SHOW || !signedIn() || !EV.route || EV.route.name !== "boss" || document.hidden) return;
+    var b = store(), due = null;
+    if (st.boss.defeated_at) { if (b.seenWin !== st.month) due = winNow(); }
+    else if (st.last && st.last.defeated && b.seenWin !== st.last.month && (Number(st.last.my_damage) > 0 || st.squad)) due = winLast();
+    if (!due) return;
+    var seenFight = b.seenWinCine === due.month; b.seenWin = due.month; save();
+    setTimeout(function () { if (!F && !SHOW && EV.route && EV.route.name === "boss") showVictory(due, { cine: !seenFight }); }, 0);
+  }
+  function badgeNames(month) { var got = myBadges().filter(function (x) { return x.month === month; }); return got.map(function (x) { return BADGE[x.badge].ic + " " + BADGE[x.badge].t; }); }
+  function winPanel(v) {
+    var B = bossOf(v.key), h = "";
+    if (v.practice) return '<span class="eyebrow"><b>Practice finisher</b> \u00b7 nothing is recorded</span><h2 id="bsWinT" tabindex="-1">This is what beating ' + esc(B.short) + " looks like</h2><p>Everyone on EduVerse brings it down together. Attack with your squad to make it happen for real.</p>";
+    h += '<span class="eyebrow"><b>' + esc(monthName(v.month)) + "</b> \u00b7 victory</span><h2 id=\"bsWinT\" tabindex=\"-1\">" + esc(B.name) + " is beaten!</h2>";
+    h += "<p>" + (v.at ? "Beaten on <b>" + esc(dateText(v.at)) + "</b> by " : "Beaten by ") + plural(v.players, "student", "students") + "." + (v.by ? ' <span id="bsWinBlow">Final blow: <b>' + esc(v.by) + "</b>.</span>" : "") + "</p>";
+    var sq = v.squad;
+    if (sq) {
+      var mem = (sq.members || []).filter(function (m) { return Number(m.damage) > 0; }).slice().sort(function (a, b) { return Number(b.damage) - Number(a.damage); });
+      h += '<div class="bsWinSq" id="bsWinSq"><span class="bsCrest" id="bsCrest" aria-hidden="true">\uD83D\uDC65</span><div><h3>' + esc(sq.name) + '</h3><p><b id="bsWinTotal">' + num(sq.damage) + "</b> squad damage" + (sq.rank ? " \u00b7 squad #" + num(sq.rank) : "") + "</p></div></div>";
+      h += mem.length ? '<h4>Who fought</h4><div class="bsList" id="bsWinMem">' + mem.map(function (m, i) { return '<div class="bsLine' + (m.is_me ? " bsMe" : "") + '"><span class="bsPos">' + (i ? i + 1 : "\u2b50") + '</span><span class="bsNm">' + esc(m.name || "Student") + (m.is_me ? "<small>you</small>" : "") + (i ? "" : "<small>top attacker</small>") + '</span><span class="bsD">' + num(m.damage) + "<small>damage</small></span></div>"; }).join("") + "</div>" : "<p>No damage from the squad this month.</p>";
+      if (Number(sq.former) > 0) h += '<p class="small muted">' + num(sq.former) + " more came from students who have since left the squad.</p>";
+    } else if (!v.last) h += '<p id="bsWinNoSq">You were not in a squad for this one. Join one before the next boss arrives: <a href="#squad">find a squad</a>.</p>';
+    if (v.sotm) h += "<p>Squad of the Month: <b>" + esc(v.sotm) + "</b>.</p>";
+    h += '<p id="bsWinMine">Your own damage: <b>' + num(v.mine) + "</b>" + (v.rank ? " \u00b7 #" + num(v.rank) + " of " + num(v.players) : "") + "</p>";
+    var bd = badgeNames(v.month);
+    h += '<p id="bsWinBadges">' + (bd.length ? "Badges you earned: <b>" + bd.map(esc).join(", ") + "</b>." : "Badges: none yet for this boss.") + (v.last ? "" : " Raid Hero and Squad of the Month are decided when the month ends.") + "</p>";
+    return h;
+  }
+  function showVictory(v, o) {
+    if (!v || SHOW || F) return; css(); o = o || {};
+    var B = bossOf(v.key), calm = still();
+    if (PG && PG.art) { PG.art.stop(); PG.art = null; PG.html = ""; }
+    var root = document.createElement("div"); root.id = "bsShow"; root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", (v.practice ? "Practice finisher: " : "Victory over ") + B.name); root.style.setProperty("--bsC", B.c); root.tabIndex = -1;
+    root.innerHTML = '<div class="bsShowStage" id="bsShowStage"><canvas id="bsWinArt" role="img" aria-label="' + esc(B.name + ", beaten") + '"></canvas><div class="bsTitle" id="bsWinTitle" aria-live="polite"></div></div><button type="button" class="bsSkip" id="bsWinSkip">Skip</button>' +
+      '<div class="bsWinBody" id="bsWin" hidden><div class="bsWinIn">' + winPanel(v) + '<div class="bsRow2"><button class="btn ghost" type="button" id="bsWinAgain">\u25B6 Watch again</button><button class="btn gold" type="button" id="bsWinClose">Back to the boss</button></div></div></div>';
+    var old = document.getElementById("bsShow"); if (old) old.remove();
+    document.body.appendChild(root); document.body.classList.add("bsOpen");
+    var R = SHOW = { v: v, root: root, art: null, playing: false, timer: 0, from: document.activeElement };
+    function title(a, b) { var t = $("#bsWinTitle", root); t.innerHTML = a ? "<span>" + esc(a) + "</span><b>" + esc(b) + "</b>" : ""; }
+    function panel() {
+      if (SHOW !== R) return; R.playing = false; clearTimeout(R.timer); title("", "");
+      root.classList.add("bsDoneCine"); $("#bsWinSkip", root).hidden = true; var w = $("#bsWin", root); if (w.hidden) { w.hidden = false; var t = $("#bsWinT", w); if (t) try { t.focus({ preventScroll: true }); } catch (e) { } }
+      if (v.squad && EV.squads && EV.squads.crest) rpc("eduverse_my_squad").then(function (sq) { var c = document.getElementById("bsCrest"); if (SHOW === R && c && sq) c.innerHTML = EV.squads.crest(sq.emblem, sq.color, 64); }, function () { });
+    }
+    function play(full) {
+      var tag = "win:" + v.key + (v.practice ? ":p" : ""), short = full ? false : watched(tag); if (full) watched(tag);
+      root.classList.remove("bsDoneCine"); $("#bsWin", root).hidden = true; var sk = $("#bsWinSkip", root); sk.hidden = false; try { sk.focus({ preventScroll: true }); } catch (e) { }
+      R.playing = true; title(v.practice ? "Practice finisher" : monthName(v.month) + " \u00b7 beaten", B.name);
+      if (R.art) R.art.stop();
+      var cv = $("#bsWinArt", root); cv.style.visibility = "";
+      R.art = art(cv, v.key, { phase: 3, dead: calm, still: calm, three: true, look: "trophy", inset: { top: 10, bottom: 56 } });
+      var two = function () { if (SHOW !== R || !R.playing) return; if (!calm) { R.art.defeat(); R.art.party(true); } R.timer = setTimeout(panel, calm ? 600 : short ? 1600 : 3200); };
+      if (calm) { two(); return; }
+      R.art.when3d(2500, function () {
+        if (SHOW !== R || !R.playing) return;
+        if (!R.art.cine("fall", short, panel)) { two(); return; }
+        R.timer = setTimeout(panel, CINE.fall[short ? 1 : 0] + 6000);        /* if the answer never comes */
+      }, two);
+    }
+    R.skip = function () { if (SHOW !== R || !R.playing) return; if (R.art) R.art.skip(); panel(); };
+    R.close = function () {
+      if (SHOW !== R) return; SHOW = null; clearTimeout(R.timer); if (R.art) R.art.stop(); document.removeEventListener("keydown", R.onKey, true); root.remove(); document.body.classList.remove("bsOpen");
+      if (PG && EV.route && EV.route.name === "boss") { PG.html = ""; paint(); var f = R.from && R.from.id && document.getElementById(R.from.id); if (f) try { f.focus({ preventScroll: true }); } catch (e) { } }
+    };
+    R.onKey = function (e) {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (R.playing) R.skip(); else R.close(); return; }
+      if (e.key !== "Tab") return;
+      var c = [].slice.call(root.querySelectorAll("button,a[href]")).filter(function (x) { return !x.hidden && x.offsetParent !== null; }); if (!c.length) return;
+      var a = c[0], z = c[c.length - 1];
+      if (e.shiftKey && (document.activeElement === a || c.indexOf(document.activeElement) < 0)) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && (document.activeElement === z || c.indexOf(document.activeElement) < 0)) { e.preventDefault(); a.focus(); }
+    };
+    document.addEventListener("keydown", R.onKey, true);
+    root.addEventListener("click", function (e) {
+      if (e.target.closest("#bsWinClose")) { R.close(); return; }
+      if (e.target.closest("#bsWinAgain")) { play(true); return; }
+      if (e.target.closest("#bsWinNoSq a")) { R.close(); return; }
+      if (R.playing && (e.target.closest("#bsWinSkip") || e.target.closest("#bsShowStage"))) R.skip();
+    });
+    if (o.cine) play(!!o.replay);
+    else { var cv = $("#bsWinArt", root); R.art = art(cv, v.key, { phase: 3, dead: true, still: calm, three: true, look: "trophy", inset: { top: 6, bottom: 6 } }); panel(); }
+  }
+
   /* ------------------------------------------------------------------ the fight (full screen) ------------------------------------------------------------------ */
   var F = null;
   function start(practice) {
-    if (F) return;
+    if (F || SHOW) return;
     if (!LV.hasSession()) { EV.go("signin"); return; }
     if (!EV.flashReady) { say("The questions are still loading. Try again in a moment."); return; }
     var st = S.st, R = rules();
@@ -665,21 +976,23 @@
   function lookNow() { var f = F, p = 100 * hpNow() / f.hpMax; return Math.max(f.look, p <= 33 ? 3 : p <= 66 ? 2 : 1); }
   function openStage() {
     css(); var f = F, B = bossOf(f.key);
+    if (PG && PG.art) { PG.art.stop(); PG.art = null; PG.html = ""; }              /* the page is covered: it rests, and the 3D moves into the fight */
     var root = document.createElement("div"); root.id = "bsRoot"; root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", (f.practice ? "Practice run against " : "Boss fight: ") + B.name); root.tabIndex = -1;
     root.style.setProperty("--bsC", B.c);
     root.innerHTML = '<div class="bsTop" id="bsTop"><div class="bsTopIn"><div class="bsHead"><b>' + esc(B.name) + "</b>" + (f.practice ? '<span class="pill teal">Practice</span>' : '<span class="pill gold" id="bsLook">Phase ' + f.look + "</span>") + '<button type="button" id="bsX">Leave</button></div>' +
       '<div class="bsHpRow"><div id="bsHpBox">' + hpBar(pct(hpNow(), f.hpMax), f.down, f.practice ? "Practice shadow health" : "Boss health") + '</div><span id="bsHpTxt"></span></div></div></div>' +
       '<div class="bsArena" id="bsArena"><canvas id="bsFArt" aria-hidden="true"></canvas><div class="bsVig" id="bsVig"></div><div class="bsGlow" id="bsGlow"></div><span class="bsChip bsL" id="bsCombo">Combo <b>\u00d71</b></span><span class="bsChip bsR" id="bsDmg">Damage <b>0</b></span></div>' +
-      '<div class="bsMain" id="bsMain"></div><div class="bsFoot" id="bsFoot" hidden></div><p class="sr" id="bsLive" role="status" aria-live="polite"></p>';
+      '<div class="bsMain" id="bsMain"></div><div class="bsFoot" id="bsFoot" hidden></div><button type="button" class="bsSkip" id="bsSkip" hidden>Skip</button><p class="sr" id="bsLive" role="status" aria-live="polite"></p>';
     var old = document.getElementById("bsRoot"); if (old) old.remove();
     document.body.appendChild(root); document.body.classList.add("bsOpen"); f.root = root;
     try { root.focus({ preventScroll: true }); } catch (e) { }
-    f.art = art($("#bsFArt", root), f.key, { phase: f.look, dead: f.down, still: f.still, cap: 1.5, intro: !f.down });      /* a little softer than the page picture: the fight has to stay smooth on a phone */
-    f.lookShown = f.look;
+    f.art = art($("#bsFArt", root), f.key, { phase: f.look, dead: f.down, still: f.still, cap: 1.5, intro: !f.down, three: true, look: "husk", hp: hpNow() / f.hpMax, inset: { top: 0, bottom: 8 } });      /* a little softer than the page picture: the fight has to stay smooth on a phone */
+    f.lookShown = f.look; f.hpShown = hpNow() / f.hpMax;
     root.addEventListener("click", function (e) {
       if (e.target.closest("#bsStay")) { askClose(true); return; }
       if (e.target.closest("#bsQuit")) { quit(); return; }
       if (f.ask) return;
+      if (e.target.closest("#bsSkip") || (e.target.closest("#bsArena") && f.cine)) { skipCine(); return; }
       if (e.target.closest("#bsGo")) { submit(false); return; }
       if (e.target.closest("#bsX")) { leave(); return; }
       if (e.target.closest("#bsDone")) { done(); return; }
@@ -694,7 +1007,7 @@
       if (e.shiftKey && (document.activeElement === a || c.indexOf(document.activeElement) < 0)) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && (document.activeElement === z || c.indexOf(document.activeElement) < 0)) { e.preventDefault(); a.focus(); }
     });
     /* Escape asks the same question as the Leave button (and closes that question again: the safe choice) */
-    f.onKey = function (e) { if (e.key !== "Escape" || F !== f) return; e.preventDefault(); e.stopPropagation(); leave(); };
+    f.onKey = function (e) { if (e.key !== "Escape" || F !== f) return; e.preventDefault(); e.stopPropagation(); if (f.cine && !f.ask) skipCine(); else leave(); };
     document.addEventListener("keydown", f.onKey, true);
     /* closing the tab in the middle of a real attack: the browser asks first, in its own words */
     f.onUnload = function (e) { if (F === f && !f.practice && f.seen > 0 && !f.sent && !f.failed) { e.preventDefault(); e.returnValue = ""; return ""; } };
@@ -705,11 +1018,29 @@
     if (vv) { vv.addEventListener("resize", f.fit); vv.addEventListener("scroll", f.fit); } window.addEventListener("resize", f.fit); f.fit();
     hud();
     /* the entrance: the boss arrives, its name, then 3, 2, 1 */
-    f.phase = "count"; f.goAt = Date.now() + 3200;
-    $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2><div class="bsNumBig" id="bsNum" aria-hidden="true">3</div><p>' + f.R.q_n + " general questions \u00b7 " + f.R.q_secs + " seconds each</p><p>" + (f.own ? "A mix from your subjects: " : "A mix of core subjects: ") + esc(f.title) + ".</p><p>" +
-      (f.practice ? "This is a practice shadow. Nothing is recorded." : f.down ? "The boss is beaten. Your damage still counts on the tables." : "Right answers in a row hit harder. A miss lets the boss strike back.") + "</p></div></div>";
+    f.phase = "count";
+    var short = watched("intro:" + f.key), dur = CINE.intro[short ? 1 : 0];
+    $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + " \u00b7 " + esc(B.theme) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2><div class="bsNumBig" id="bsNum" aria-hidden="true"></div><p class="bsSoft">' + f.R.q_n + " general questions \u00b7 " + f.R.q_secs + " seconds each</p><p class=\"bsSoft\">" + (f.own ? "A mix from your subjects: " : "A mix of core subjects: ") + esc(f.title) + ".</p><p class=\"bsSoft\">" +
+      (f.practice ? "This is a practice shadow. Nothing is recorded." : f.down ? "The boss is beaten. Your damage still counts on the tables." : "Right answers in a row hit harder. A miss lets the boss strike back.") + '</p><p class="bsCountTip"><b>Beat it:</b> ' + esc(B.tip) + "</p></div></div>";
     live((f.practice ? "Practice run. " : "Attack. ") + f.R.q_n + " general questions, " + f.R.q_secs + " seconds each. Get ready.");
+    /* the arrival: in 3D when that is ready in time, else the 2D picture with a shorter wait. The question clock starts
+       only when this is over (or skipped): showQ is what starts it. */
+    f.cine = "wait"; f.goAt = f.cineEnd = Date.now() + 30000; cineOn(f);
+    var plain = function () { if (F !== f || f.cine !== "wait") return; f.cine = "still"; f.goAt = f.cineEnd = Date.now() + (short ? 1800 : 3200); };
+    f.art.when3d(1600, function () {
+      if (F !== f || f.cine !== "wait" || f.phase !== "count") return;
+      if (f.down || !f.art.cine("intro", short, function () { if (F === f && f.cine === "intro") { f.goAt = Date.now(); frame(); } })) { plain(); return; }
+      f.cine = "intro"; f.cineEnd = Date.now() + dur; f.goAt = f.cineEnd + 5000;          /* the picture says when it has finished; this is only in case it cannot */
+    }, plain);
     f.loop = setInterval(frame, 100); frame();
+  }
+  /* the arena takes the whole screen for a cutscene, with a Skip button */
+  function cineOn(f) { f.root.classList.remove("bsShake"); f.root.classList.add("bsCine"); var k = $("#bsSkip", f.root); if (k) k.hidden = false; }
+  function cineOff(f) { if (!f || !f.root) return; f.cine = ""; f.root.classList.remove("bsCine", "bsOutro"); var k = $("#bsSkip", f.root); if (k) { if (document.activeElement === k) try { f.root.focus({ preventScroll: true }); } catch (e) { } k.hidden = true; } var t = $("#bsTitle", f.root); if (t) t.remove(); }
+  function skipCine() {
+    var f = F; if (!f || !f.cine) return;
+    if (f.phase === "count") { if (f.art) f.art.skip(); f.goAt = Date.now(); frame(); return; }
+    if (f.phase === "outro" && f.outroDone) { if (f.art) f.art.skip(); f.outroDone(); }
   }
   function hud(hitNow) {
     var f = F; if (!f || !f.root) return; var left = hpNow(), p = pct(left, f.hpMax), look = lookNow();
@@ -722,6 +1053,7 @@
     var cb = $("#bsCombo", f.root), mult = multOf(f.k, f.R);
     if (cb) { var was = cb.getAttribute("data-m"); cb.innerHTML = (f.k >= 2 ? "\uD83D\uDD25 " : "") + "Combo <b>\u00d7" + mult + "</b>"; cb.setAttribute("data-m", mult); cb.classList.toggle("bsHot", f.k >= 2); if (was && was !== String(mult) && mult > 1 && !f.still) { cb.classList.remove("bsPop"); void cb.offsetWidth; cb.classList.add("bsPop"); } }
     var dm = $("#bsDmg", f.root); if (dm) dm.innerHTML = "Damage <b>" + num(f.total) + "</b>";
+    if (f.art && f.hpShown !== left / f.hpMax) { f.hpShown = left / f.hpMax; f.art.set({ hp: f.hpShown }); }          /* pushed back as its health goes */
     /* the boss gets angrier: a new look, a wave of light, and a banner across the arena */
     if (f.art && look !== f.lookShown) {
       var up = look > f.lookShown; f.lookShown = look; f.art.set({ phase: look });
@@ -740,9 +1072,9 @@
     if (!f.root.isConnected) { closeFight(); return; }
     if (f.ask) askTick();
     if (f.phase === "count") {
-      var left = f.goAt - Date.now(), n = document.getElementById("bsNum"), txt = left > 0 ? String(Math.min(3, Math.ceil(left / 1000))) : "";
+      var left = f.goAt - Date.now(), shownLeft = f.cine === "wait" ? 0 : (f.cine === "intro" ? f.cineEnd : f.goAt) - Date.now(), n = document.getElementById("bsNum"), txt = shownLeft > 0 && shownLeft <= 3050 ? String(Math.min(3, Math.ceil(shownLeft / 1000))) : "";
       if (left <= 0) { if (f.ask) { f.pend = showQ; return; } showQ(); return; }          /* the first question waits behind the question about leaving */
-      if (n && n.textContent !== txt) { n.textContent = txt; if (!f.still) { n.classList.remove("bsTick"); void n.offsetWidth; n.classList.add("bsTick"); } }
+      if (n && n.textContent !== txt) { n.textContent = txt; if (!f.still && txt) { n.classList.remove("bsTick"); void n.offsetWidth; n.classList.add("bsTick"); } }
       return;
     }
     if (f.phase !== "q") return;
@@ -757,6 +1089,7 @@
   }
   function showQ() {
     var f = F, q = f.qs[f.i], n = f.qs.length, root = f.root;
+    if (f.cine) { if (f.art) f.art.skip(); cineOff(f); }
     f.phase = "q"; f.shownAt = Date.now(); f.deadline = f.shownAt + f.R.q_secs * 1000; f.seen = f.i + 1; shown(q);
     var last = f.last;
     $("#bsMain", root).innerHTML = '<div class="bsIn"><p class="bsLast ' + (last ? (last.m >= 1 ? "bsG" : last.m > 0 ? "bsP" : "bsM") : "") + '" id="bsLast">' + (last ? esc(last.text) : "") + "</p>" +
@@ -808,7 +1141,7 @@
       if (!f.still) { f.root.classList.remove("bsShake"); void f.root.offsetWidth; f.root.classList.add("bsShake"); }
     }
     var more = hud(pts > 0); live(text + (more ? " " + more : ""));
-    if (!wasDown && hpNow() <= 0 && f.practice && !f.fell) { f.fell = true; f.art.defeat(); f.art.party(true); }
+    if (!wasDown && hpNow() <= 0 && f.practice && !f.fell) { f.fell = true; f.art.surge(); cry("DOWN!", "Finisher at the end"); }
     if (f.ask) askPaint();
     after(f.still ? FB_STILL : FB_MS, step);
   }
@@ -826,6 +1159,7 @@
     if (f.ask) { askClose(true); return; }                              /* pressed again: stay (the safe choice) */
     if (f.phase === "end") { done(); return; }                          /* the run is over and counted: nothing to ask */
     if (f.phase === "send") return;                                     /* being sent: a moment */
+    if (f.phase === "outro") { skipCine(); return; }                    /* the run is over and counted: nothing to ask */
     if (f.phase === "fail") { var b = $("#bsRetrySend", f.root) || $("#bsGiveUp", f.root); if (b) try { b.focus(); } catch (e) { } return; }
     askOpen();
   }
@@ -887,12 +1221,12 @@
     else { ic = "\u2694\uFE0F"; title = "Attack finished"; line = "damage."; }
     return '<div class="bsIn"><div class="bsEnd' + (kind === "kill" ? " bsWin" : "") + '" id="bsEnd"><span class="bsIc" aria-hidden="true">' + ic + "</span><h2>" + title + '</h2><div class="bsBig" id="bsEndDmg">' + num(r.damage) + "</div><p>" + line + "</p>" +
       '<div class="bsStats"><span class="pill">' + rights + " of " + n + ' right</span><span class="pill">Best combo \u00d7' + multOf(r.combo, f.R) + "</span>" + (kind === "practice" ? "" : '<span class="pill">' + plural(Math.max(0, f.runsLeft - 1), "attack", "attacks") + " left today</span>") + "</div>" +
-      '<button class="btn gold" type="button" id="bsDone">' + (kind === "kill" ? "See the boss fall" : "Continue") + "</button></div></div>";
+      '<button class="btn gold" type="button" id="bsDone">' + (kind === "kill" ? "See the victory" : "Continue") + "</button></div></div>";
   }
   function endShow(r, kind) {
     var f = F; f.phase = "end";
     $("#bsMain", f.root).innerHTML = endHTML(r, kind, f);
-    live($("#bsEnd", f.root).textContent.replace(/\s+/g, " ").replace(/Continue$|See the boss fall$/, "").trim());
+    live($("#bsEnd", f.root).textContent.replace(/\s+/g, " ").replace(/Continue$|See the victory$/, "").trim());
     var b = $("#bsDone", f.root); if (b) try { b.focus({ preventScroll: true }); } catch (e) { }
     after(kind === "kill" ? WIN_MS : f.still ? END_STILL : END_MS, done);
   }
@@ -901,8 +1235,27 @@
     f.phase = "send";
     var foot = $("#bsFoot", f.root); if (foot) { foot.hidden = true; foot.innerHTML = ""; }
     f.rec = record(f); pad(f);
-    if (f.practice) { LAST = f.rec; store().last = f.rec; save(); endShow(f.rec, "practice"); return; }
+    if (f.practice) { LAST = f.rec; store().last = f.rec; save(); outro(f.rec, "practice"); return; }
     send();
+  }
+  /* the short scene before the result: it staggers or strikes back by how the run went; a beaten boss comes apart.
+     It never touches what was counted: a real run has already been answered by the server when this starts. */
+  function outro(r, end) {
+    var f = F; if (!f) return;
+    var rights = r.qs.filter(function (q) { return q.m >= 1; }).length, fall = end === "kill" || (f.practice && f.fell), kind = fall ? "fall" : rights >= 6 ? "stagger" : rights <= 3 ? "strike" : "clash";
+    var over = function () { if (F !== f || f.phase !== "outro") return; clearTimeout(f.outroT); f.outroDone = null; cineOff(f); if (fall) f.art.set({ dead: true }); endShow(r, end); };
+    if (end === "kill") { store().seenWinCine = f.month; save(); }
+    if (f.still || f.left || (f.down && !fall) || !f.art.cine) { if (fall) { f.art.defeat(); f.art.party(true); } endShow(r, end); return; }
+    var short = watched((fall ? "fall:" : "outro:") + f.key);
+    f.phase = "outro";
+    var played = f.art.cine(kind, short, over);
+    if (!played) { if (fall) { f.art.defeat(); f.art.party(true); } f.phase = "send"; endShow(r, end); return; }          /* no 3D: the still picture and the result */
+    f.cine = "outro"; f.outroDone = over; cineOn(f); f.root.classList.add("bsOutro");
+    var say = fall ? (f.practice ? ["Practice finisher \u00b7 nothing is recorded", "It comes apart!"] : ["The final blow", bossOf(f.key).short + " is beaten!"]) : kind === "stagger" ? ["Great run", "It staggers!"] : kind === "strike" ? ["Next time", "It strikes back!"] : ["Good fight", "Still standing"];
+    var t = document.createElement("div"); t.id = "bsTitle"; t.className = "bsTitle"; t.innerHTML = "<span>" + esc(say[0]) + "</span><b>" + esc(say[1]) + "</b>"; $("#bsArena", f.root).appendChild(t);
+    $("#bsMain", f.root).innerHTML = "";
+    live(say[0] + ". " + say[1]);
+    f.outroT = after(CINE[kind][short ? 1 : 0] + 5000, over);
   }
   /* sends one run once. It works with or without the fight on screen, so a student who walks away still has the run counted. */
   function post(f) {
@@ -928,8 +1281,8 @@
     live("Counting your damage.");
     post(f).then(function (r) {
       if (F !== f) return;
-      if (r.killing) { f.down = true; hud(); if (f.art) { f.art.defeat(); f.art.party(true); } }
-      endShow(r, r.killing ? "kill" : f.left ? "left" : "hit");
+      if (r.killing) { f.down = true; hud(); }
+      outro(r, r.killing ? "kill" : f.left ? "left" : "hit");
     }, function (e) {
       if (F !== f) return; f.phase = "fail"; f.failed = true;
       var gone = e.setup, msg = gone ? "Attacks are almost ready: the last step of setting up the boss is not finished yet. This run could not be counted." : (e.message || "Could not send your attack.");
@@ -952,10 +1305,12 @@
     var vv = window.visualViewport; if (vv && f.fit) { vv.removeEventListener("resize", f.fit); vv.removeEventListener("scroll", f.fit); } if (f.fit) window.removeEventListener("resize", f.fit);
     if (f.root && f.root.parentNode) f.root.parentNode.removeChild(f.root);
     document.body.classList.remove("bsOpen");
+    if (PG) PG.html = "";                                                          /* the page draws its picture again */
   }
   /* the student went to another page in the middle of a fight. That is leaving too: a real attack whose first question
      had appeared is sent with what was answered (it uses one of the day's attacks); anything else simply closes. */
   function leavePage() {
+    if (SHOW) SHOW.close();
     var f = F; if (!f) return;
     if (f.practice || !f.seen || f.sent || f.failed || f.phase === "end") { closeFight(); return; }
     if (!f.sending) {
@@ -1036,16 +1391,22 @@
     EV.backnav.title("boss", function () { return "Monthly boss"; });
     /* the phone's Back button asks before leaving a running fight (the same screen as the Leave button) */
     EV.backnav.overlay({ id: "boss", isOpen: function () { return !!document.getElementById("bsRoot"); }, close: leave });
+    EV.backnav.overlay({ id: "bossWin", isOpen: function () { return !!SHOW; }, close: function () { if (SHOW) SHOW.close(); } });
   }
-  window.addEventListener("hashchange", function () { if (F && (location.hash || "") !== "#boss") leavePage(); });
+  window.addEventListener("hashchange", function () { if ((F || SHOW) && (location.hash || "") !== "#boss") leavePage(); });
 
   EV.boss = {
-    open: function () { EV.go("boss"); }, cardHTML: cardHTML, state: function () { return S.st; }, refresh: refresh, busy: function () { return !!F; },
+    open: function () { EV.go("boss"); }, cardHTML: cardHTML, state: function () { return S.st; }, refresh: refresh, busy: function () { return !!(F || SHOW); },
     KEYS: KEYS.slice(), info: function (key) { var b = BOSS[key]; return b ? { key: key, name: b.name, short: b.short, theme: b.theme, story: b.story } : null; },
     calc: function (marks, ms) { return calc(marks, ms, rules()); },
     /* which subjects an attack would use now: { own: true|false, refs: [...] } */
     mix: function () { var m = mixNow(); return { own: m.own, refs: m.list.map(function (o) { return o.ref; }) }; },
     /* for the tests: what is still running */
-    _live: function () { return { fight: !!F, page: !!PG, poll: !!(PG && PG.poll), arts: ARTS.length, loops: window.EVBossArt ? window.EVBossArt.live() : 0, look: F ? F.lookShown || F.look : 0, fell: !!(F && F.fell), phase: F ? F.phase : "", i: F ? F.i : -1, seen: F ? F.seen : -1, ask: !!(F && F.ask), wait: !!(F && F.pend) }; }
+    _three: function () { return { can: can3d(), engine: !!G, booted: !!(G && G.booted), owner: G && G.owner ? (G.owner.canvas.id || "") : "", on: !!(G && G.owner && G.owner.on3), bad: G_BAD }; },
+    /* a fresh report from the 3D engine (null when there is none) */
+    _info: function () { var g = G; if (!g || !g.booted) return Promise.resolve(null); return new Promise(function (ok) { var t = ++g.tok; g.waits[t] = ok; g3Send({ t: "info", token: t }); setTimeout(function () { if (g.waits[t]) { delete g.waits[t]; ok(null); } }, 4000); }); },
+    _letGo: function () { if (G && !G.owner) g3Drop(0); },
+    _lose: function () { g3Send({ t: "lose" }); },
+    _live: function () { return { fight: !!F, page: !!PG, poll: !!(PG && PG.poll), arts: ARTS.length, loops: window.EVBossArt ? window.EVBossArt.live() : 0, look: F ? F.lookShown || F.look : 0, fell: !!(F && F.fell), phase: F ? F.phase : "", i: F ? F.i : -1, seen: F ? F.seen : -1, ask: !!(F && F.ask), wait: !!(F && F.pend), cine: F ? F.cine || "" : "", show: !!SHOW, playing: !!(SHOW && SHOW.playing) }; }
   };
 })();
