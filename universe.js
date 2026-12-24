@@ -171,7 +171,7 @@
       seed: seed, kind: k.kind, kindName: K.name, type: K.type, rank: K.rank, R: R,
       pal: vr.pal.map(function (c) { return shift(c, dh, br); }), atmo: shift(vr.atmo, dh, 1), light: vr.light.slice(),
       clouds: K.clouds, spec: K.spec, bump: K.bump, air: K.air, P: K.P.slice(), Q: K.Q.slice(), sv: [5 + r() * 90, 5 + r() * 90, 5 + r() * 90],
-      tilt: (r() - .5) * (K.type === 1 ? .9 : .6), spinS: (K.type === 1 ? .075 : .045) * (.8 + r() * .4), ring: null, T: [], data: null, dataVer: 0,
+      tilt: (r() - .5) * (K.type === 1 ? .9 : .6), spinS: (K.type === 1 ? .075 : .045) * (.8 + r() * .4), ring: null, T: [], dataVer: 0,
       reg: null, regSig: "", regWant: "", regAsk: "", alb: null, albAsk: false, pics: {}, sig: "", sel: -1, warm: 0, moonN: 0, aurora: 0, counts: { none: 0, early: 0, red: 0, amber: 0, green: 0 }, weak: [], soft: [], lit: 0, started: 0, last: 0, full: false, lifeB: new Uint8Array(1), weakB: new Uint8Array(1) };
     if (K.type === 0) { p.P[0] += (r() - .5) * .06; p.Q[0] *= .9 + r() * .2; }
     if (K.type === 1) { p.P[0] = Math.round(p.P[0] + (r() - .5) * 4); p.P[2] = (r() < .5 ? -1 : 1) * (.2 + r() * .25); p.Q[0] = r() * TAU; p.P[3] *= .8 + r() * .5; }
@@ -215,16 +215,9 @@
     if (sig !== p.sig) { p.sig = sig; fillData(p, p.sel == null ? -1 : p.sel); }
     return p;
   }
-  /* the picture the 3D planet reads: red = how alive, green = weak, blue = border, alpha = the chosen region */
-  function fillData(p, sel) {
-    p.sel = sel; if (!p.reg || !p.data) return;
-    var d = p.data, ids = p.reg.ids, ed = p.reg.edge, n = ids.length, L = p.lifeB, Wk = p.weakB, k, o, id;
-    if (LITTLE && d.byteOffset % 4 === 0) {                  /* one write for each point instead of four */
-      var d32 = new Uint32Array(d.buffer, d.byteOffset, n), pk = new Uint32Array(Math.max(1, L.length)); for (k = 0; k < pk.length; k++) pk[k] = (L[k] | (Wk[k] << 8) | (k === sel ? 0xff000000 : 0)) >>> 0;
-      for (k = 0; k < n; k++) d32[k] = pk[ids[k]] | (ed[k] << 16);
-    } else for (k = 0, o = 0; k < n; k++, o += 4) { id = ids[k]; d[o] = L[id]; d[o + 1] = Wk[id]; d[o + 2] = ed[k]; d[o + 3] = id === sel ? 255 : 0; }
-    p.dataVer++;
-  }
+  /* The 3D planet reads a small data picture (red = how alive, green = weak, blue = border, alpha = the chosen region).
+     It is painted by the engine on its own thread from the region map and these few numbers; here only "it changed" is noted. */
+  function fillData(p, sel) { p.sel = sel; p.dataVer++; }
   /* ask the forge for a planet's region map (only when the list of topics is new) */
   function askRegion(p) {
     var F = forge(); if (!F || !p.regWant || p.regSig === p.regWant || p.regAsk === p.regWant) return;
@@ -233,7 +226,6 @@
       if (p.regAsk === want) p.regAsk = ""; if (p.regWant !== want) { askRegion(p); return; }
       var cen = []; for (var i = 0; i < out.n; i++) cen.push([out.cen[i * 3], out.cen[i * 3 + 1], out.cen[i * 3 + 2]]);
       p.reg = { n: out.n, W: out.w, H: out.h, ids: out.ids, edge: out.edge, cen: cen, share: Array.prototype.slice.call(out.share) }; p.regSig = want;
-      if (!p.data || p.data.length !== out.w * out.h * 4) p.data = new Uint8Array(out.w * out.h * 4);
       if (p.sel >= out.n) p.sel = -1; fillData(p, p.sel == null ? -1 : p.sel); lookChanged(p);
     }, function () { if (p.regAsk === want) p.regAsk = ""; });
   }
@@ -245,7 +237,6 @@
   /* a planet's map or surface has arrived: draw its small pictures again, and tell the scene when the map changed */
   function repic(p) { var m = M; if (!m || m.gone) return -1; var i = m.planets.indexOf(p); if (i < 0) return -1; Array.prototype.forEach.call(m.el.querySelectorAll('canvas[data-pl="' + i + '"]'), function (c) { pic(c, p, +c.dataset.rot); }); return i; }
   function lookChanged(p) { var i = repic(p); if (i >= 0 && M.scene) M.scene.refresh(i); }
-  var LITTLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
   function tIndex(p, tid) { for (var i = 0; i < p.T.length; i++) if (p.T[i].id === tid) return i; return -1; }
 
   /* ------------------------------------------------------------ which subjects */
@@ -1267,7 +1258,7 @@
   /* the styles are added when the site starts, not when the page is first opened: adding a style sheet later makes the
      browser work out the whole site's layout again, which was a wait of its own */
   try { css(); } catch (e) { }
-  V.universe = timed("page", V.universe); topicsOf = timed("topics", topicsOf); fillData = timed("data", fillData); disc = timed("picture", disc); paintTop = timed("top", paintTop); paintChips = timed("chips", paintChips);
+  V.universe = timed("page", V.universe); topicsOf = timed("topics", topicsOf); disc = timed("picture", disc); paintTop = timed("top", paintTop); paintChips = timed("chips", paintChips);
   paintLabels = timed("labels", paintLabels); paintPanel = timed("panel", paintPanel); paintBelow = timed("below", paintBelow); place = timed("place", place); measure = timed("measure", measure); refresh = timed("refresh", refresh); modelToScene = timed("toScene", modelToScene); mount = timed("mount", mount);
 
   EV.universe = {

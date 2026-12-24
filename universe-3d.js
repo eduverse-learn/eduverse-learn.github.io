@@ -347,7 +347,7 @@
         return new Promise(function (ok) {
           try {
             var tx = d.transaction(["tex", "seen"], "readwrite"), seen = tx.objectStore("seen"), tex = tx.objectStore("tex");
-            tex.put(val, key); seen.put(Date.now(), key);
+            tex.put(val, key); seen.put(Date.now(), key); ok();             /* put() has taken its copy, so the arrays can be handed on at once */
             var all = []; seen.openCursor().onsuccess = function (e) {
               var c = e.target.result; if (c) { all.push([c.key, c.value]); c.continue(); return; }
               all.sort(function (a, b) { return b[1] - a[1]; });
@@ -360,11 +360,17 @@
     }
 
     /* ---- the queue: always the most urgent job, a little at a time, so "stop" and "wait" are obeyed between bands ---- */
-    var jobs = [], paused = false, armed = false;
+    var jobs = [], paused = false, armed = false, direct = null;       /* direct = a port straight to the engine's worker (big arrays then never pass through the page) */
     function bufs(out) { var t = []; for (var k in out) if (out[k] && out[k].buffer) t.push(out[k].buffer); return t; }
     function finish(j, out, cached) {
       var i = jobs.indexOf(j); if (i >= 0) jobs.splice(i, 1); if (j.dead) return;
-      var send = function () { host.send({ op: "done", id: j.id, kind: j.kind, out: out, cached: !!cached, ms: Math.round(j.ms) }, bufs(out)); };
+      var send = function () {
+        if (j.rid && direct && out.S) {                        /* the surface goes straight to the engine; the page only hears that it is done (and gets the small flat picture) */
+          var big = { S: out.S, M: out.M, C: out.C, w: out.w, h: out.h };
+          try { direct.postMessage({ t: "forged", id: j.rid, ok: true, out: big }, bufs(big)); out = { alb: out.alb, direct: true }; } catch (e) { }
+        }
+        host.send({ op: "done", id: j.id, kind: j.kind, out: out, cached: !!cached, ms: Math.round(j.ms) }, bufs(out));
+      };
       if (j.key && !cached) cachePut(VER + "|" + j.key, out).then(send, send); else send();   /* put() copies the arrays, so they can still be handed over afterwards */
     }
     function next() { var b = null; for (var i = 0; i < jobs.length; i++) { var j = jobs[i]; if (!j.look && (!b || j.pri < b.pri)) b = j; } return b; }
@@ -379,12 +385,13 @@
     function recv(m) {
       var i;
       if (m.op === "job") {
-        var j = { id: m.id, kind: m.kind, pri: m.pri || 0, key: m.key || "", ms: 0, look: false, dead: false, st: m.kind === "surf" ? newSurf(m.spec) : { sp: m.spec, row: 0 } };
+        var j = { id: m.id, kind: m.kind, pri: m.pri || 0, key: m.key || "", rid: m.rid || 0, ms: 0, look: false, dead: false, st: m.kind === "surf" ? newSurf(m.spec) : { sp: m.spec, row: 0 } };
         if (!STEP[j.kind]) { host.send({ op: "fail", id: j.id, err: "kind" }, []); return; }
         jobs.push(j);
         if (j.key) { j.look = true; cacheGet(VER + "|" + j.key).then(function (hit) { j.look = false; if (hit && !j.dead) finish(j, hit, true); else arm(); }, function () { j.look = false; arm(); }); } else arm();
       } else if (m.op === "cancel") { for (i = 0; i < jobs.length; i++) if (jobs[i].id === m.id) { jobs[i].dead = true; if (!jobs[i].look) jobs.splice(i, 1); break; } }
       else if (m.op === "pri") { for (i = 0; i < jobs.length; i++) if (jobs[i].id === m.id) jobs[i].pri = m.pri; }
+      else if (m.op === "port") direct = m.port || null;
       else if (m.op === "pause") paused = true;
       else if (m.op === "resume") { paused = false; arm(); }
       else if (m.op === "forget") { db().then(function (d) { if (!d) return; try { var tx = d.transaction(["tex", "seen"], "readwrite"); tx.objectStore("tex").clear(); tx.objectStore("seen").clear(); } catch (e) { } }); }
@@ -424,7 +431,7 @@
     /* ask for something to be made. kind: surf | sky | reg | grain. Answers with a promise of plain arrays. */
     function request(kind, spec, opt) {
       opt = opt || {}; boot(); var id = ++seq, h = { id: id, done: false };
-      var msg = { op: "job", id: id, kind: kind, spec: spec, pri: opt.pri || 0, key: opt.key || "" };
+      var msg = { op: "job", id: id, kind: kind, spec: spec, pri: opt.pri || 0, key: opt.key || "", rid: mode === "worker" ? (opt.rid || 0) : 0 };
       h.promise = new Promise(function (ok, no) { live[id] = { ok: function (o) { h.done = true; ok(o); }, no: function (e) { h.done = true; no(e); }, msg: msg, detail: !!opt.detail }; });
       h.cancel = function () { if (h.done || !live[id]) return; delete live[id]; h.done = true; post({ op: "cancel", id: id }); };
       h.pri = function (p) { if (!h.done) { msg.pri = p; post({ op: "pri", id: id, pri: p }); } };
@@ -436,6 +443,8 @@
       resume: function () { if (!paused) return; paused = false; if (mode) post({ op: "resume" }); },
       stats: function () { return { mode: mode, paused: paused, pending: Object.keys(live).length, made: st.made, restored: st.restored, detail: st.detail, regions: st.regions, other: st.other, failed: st.failed, ms: st.ms, last: st.last }; },
       forget: function () { boot(); post({ op: "forget" }); },
+      /* a port to the engine's worker: surfaces asked for with a "rid" are sent there directly */
+      link: function (port) { boot(); if (mode === "worker") { try { w.postMessage({ op: "port", port: port }, [port]); } catch (e) { } } },
       stop: function () { Object.keys(live).forEach(function (id) { var j = live[id]; delete live[id]; try { j.no(new Error("stopped")); } catch (e) { } }); if (w) { try { w.terminate(); } catch (e) { } } w = null; local = null; mode = ""; paused = false; },
       _code: forgeCode
     };
@@ -704,7 +713,7 @@
     var skyJob = null, grainJobs = [];
     function askShared() {
       if (!skyOn && !skyJob) {
-        skyJob = forgeAsk("sky", { w: SKYW, sv: [17.3, 4.1, 9.7] }, { pri: 6, key: "sky|" + SKYW });
+        skyJob = forgeAsk("sky", { w: SKYW, sv: [17.3, 4.1, 9.7] }, { pri: 6, key: "sky|" + SKYW, direct: true });
         skyJob.promise.then(function (out) { skyJob = null; if (dead) return; upload(makeTex(out.S, out.w, out.h, THREE.RGBAFormat, { mips: false }), function (tx) { skyMat.map = tx; skyMat.needsUpdate = true; skyOn = true; kick(); }); }, function () { skyJob = null; });
       }
       if (!grainJobs.length && uGrain.value === tHalf) [[128, uGrain, true], [64, uRay, false]].forEach(function (a) {
@@ -728,7 +737,7 @@
     /* ask the forge for a planet's surface and hand it to the graphics card. detail = the sharper copy for a planet in focus */
     function buildSet(P, size, detail, cb) {
       var p = P.p, set = { size: size, S: null, M: null, C: null, ups: [], dead: false, ready: false };
-      set.job = forgeAsk("surf", { type: p.type, w: size, sv: p.sv, pal: p.pal, P: p.P, Q: p.Q, clouds: p.clouds || 0, flat: false }, { pri: detail ? 4 : 2, key: detail ? "" : "b" + size + "|" + p.skey, detail: detail, tag: P.key });
+      set.job = forgeAsk("surf", { type: p.type, w: size, sv: p.sv, pal: p.pal, P: p.P, Q: p.Q, clouds: p.clouds || 0, flat: false }, { pri: detail ? 4 : 2, key: detail ? "" : "b" + size + "|" + p.skey, detail: detail, tag: P.key, direct: true });
       set.job.promise.then(function (out) {
         if (set.dead || dead) return; set.job = null; var left = 0;
         function one(key, data, fmt) { if (!data) return; left++; set.ups.push(upload(makeTex(data, out.w, out.h, fmt, { aniso: maxAniso }), function (tx) { set[key] = tx; if (--left === 0) { set.ready = true; set.ups = []; cb(set); } })); }
@@ -790,11 +799,21 @@
       kick();
     }
     /* one planet's news from the page: how the student is doing, and (when they changed) its region map and data picture */
+    var LITTLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
     function plan(m) {
       var P = recs[m.key]; if (!P) return;
       if (m.state) P.s = m.state;
-      if (m.reg) P.reg = m.reg;
-      if (m.data) { P.data = m.data; P.ver = m.ver; }
+      if (m.reg) { P.reg = m.reg; P.data = null; }
+      if (m.life && P.reg) {
+        /* the data picture: red = how alive the region is, green = weak, blue = border, alpha = the chosen region */
+        var rg = P.reg, n = rg.ids.length, ids = rg.ids, ed = rg.edge, L = m.life, Wk = m.weak, sel = m.sel, k, o, id, d = P.data;
+        if (!d || d.length !== n * 4) d = P.data = new Uint8Array(n * 4);
+        if (LITTLE && d.byteOffset % 4 === 0) {              /* one write for each point instead of four */
+          var d32 = new Uint32Array(d.buffer, d.byteOffset, n), pk = new Uint32Array(Math.max(1, L.length)); for (k = 0; k < pk.length; k++) pk[k] = (L[k] | (Wk[k] << 8) | (k === sel ? 0xff000000 : 0)) >>> 0;
+          for (k = 0; k < n; k++) d32[k] = pk[ids[k]] | (ed[k] << 16);
+        } else for (k = 0, o = 0; k < n; k++, o += 4) { id = ids[k]; d[o] = L[id]; d[o + 1] = Wk[id]; d[o + 2] = ed[k]; d[o + 3] = id === sel ? 255 : 0; }
+        P.ver = m.ver;
+      }
       applyState(P);
     }
     function syncPlanets() {
@@ -1031,7 +1050,7 @@
         u.uDetail.value = (p.type === 1 ? .35 : 1) * q.detail * (uGrain.value === tHalf ? 0 : 1);
         if (P.built && P.born < 1) { P.born = Math.min(1, P.born + (reduced ? 1 : dt * .8)); u.uBorn.value = P.born * P.born * (3 - 2 * P.born); kick(120); }
         if (P.pulse > 0) { P.pulse = Math.max(0, P.pulse - dt * (reduced ? 1.2 : .42)); u.uPulse.value = P.pulse; kick(120); }
-        var a0 = u.uAurora.value, a1 = P.aurTo || 0; if (Math.abs(a1 - a0) > .003) { u.uAurora.value = a0 + (a1 - a0) * (reduced ? 1 : Math.min(1, dt * 1.5)); kick(120); }
+        var a0 = u.uAurora.value, a1 = P.aurTo || 0; if (Math.abs(a1 - a0) > .003) { u.uAurora.value = a0 + (a1 - a0) * (reduced ? 1 : Math.min(1, dt * 2.6)); kick(120); }
         if (P.ring) { var fk = P.ring.material.uniforms.uFillK, ft = P.fillTo == null ? 1 : P.fillTo; if (Math.abs(ft - fk.value) > .002) { fk.value += (ft - fk.value) * (reduced ? 1 : Math.min(1, dt * 1.2)); kick(120); } u.uRing.value.w = fk.value; }
         P.line.material.uniforms.uHead.value = ((P.ang / TAU) % 1 + 1) % 1;
         var hot = (i === hoverI || i === kbHover || i === foc) ? 1 : 0, lb = P.line.material.uniforms.uBase, lbT = foc >= 0 ? (f ? .2 : .05) : hot ? .34 : .13; if (Math.abs(lbT - lb.value) > .004) { lb.value += (lbT - lb.value) * k6; kick(120); }
@@ -1204,7 +1223,7 @@
   function stateOf(p) { return { lit: p.lit, n: p.T.length, started: p.started, green: p.counts.green, weak: p.weak.length, full: !!p.full, moonN: p.moonN, aurora: p.aurora }; }
 
   function makeProxy(o) {
-    var canvas = null, worker = null, eng = null, mode = "", booted = false, dead = false, lostFlag = false;
+    var canvas = null, worker = null, eng = null, mode = "", booted = false, dead = false, lostFlag = false, linked = false;
     var hooks = {}, model = [], extent = 12, comet = null, stage = null, host = null, bound = false, sent = {}, byKey = {}, jobs = {}, cbs = {}, cbN = 0;
     var mirror = { ready: false, level: "low", canIn: true, canOut: true }, snap = null, infoAsk = 0, io = null, ro = null, offs = [], held = 0, lastHover = 0, hoverMsg = null, hoverTimer = 0, wheelAt = 0, wheelPage = false, visible = true, quality = "auto", reduced = false;
     var flags = { coarse: !!o.coarse, lowMem: !!(navigator.deviceMemory && navigator.deviceMemory <= 2), dpr: window.devicePixelRatio || 1, notSoft: !!window.EV_UNIVERSE_NOTSOFT };
@@ -1229,10 +1248,12 @@
       }
       else if (m.t === "forge") {
         /* the engine wants something made: the forge makes it (or finds it), the arrays are handed straight on */
-        var opt = m.opt || {}, id = m.id, h2 = FORGE.request(m.kind, m.spec, { pri: opt.pri, key: opt.key, detail: opt.detail }); jobs[id] = h2;
+        var opt = m.opt || {}, id = m.id, h2 = FORGE.request(m.kind, m.spec, { pri: opt.pri, key: opt.key, detail: opt.detail, rid: linked && opt.direct ? id : 0 }); jobs[id] = h2;
         h2.promise.then(function (out) {
           delete jobs[id]; if (dead) return;
-          if (out.alb) { var p = byKey[opt.tag]; if (p && !opt.detail) { p.alb = out.alb; if (bound && hooks.surface) hooks.surface(model.indexOf(p)); } out = { S: out.S, M: out.M, C: out.C, w: out.w, h: out.h }; }
+          if (out.alb) { var p = byKey[opt.tag]; if (p && !opt.detail) { p.alb = out.alb; if (bound && hooks.surface) hooks.surface(model.indexOf(p)); } }
+          if (out.direct) return;                             /* the forge handed the arrays to the engine's worker itself */
+          if (out.alb) out = { S: out.S, M: out.M, C: out.C, w: out.w, h: out.h };
           var tr = []; if (mode === "worker") for (var k in out) if (out[k] && out[k].buffer) tr.push(out[k].buffer);
           send({ t: "forged", id: id, ok: true, out: out }, tr);
         }, function () { delete jobs[id]; send({ t: "forged", id: id, ok: false }); });
@@ -1278,7 +1299,7 @@
     /* the worker could not draw (an older browser): the same engine on the page, with a fresh canvas */
     function toMain() {
       if (dead || mode === "main") return; COUNT.fallbacks++;
-      if (worker) { try { worker.terminate(); } catch (e) { } worker = null; } mode = "";
+      if (worker) { try { worker.terminate(); } catch (e) { } worker = null; } mode = ""; linked = false;
       var old = canvas; canvas = newCanvas(); if (old && old.parentNode) old.parentNode.replaceChild(canvas, old);
       var go = function () { if (dead) return; if (!window.THREE || !startMain()) { fail(); return; } sent = {}; if (bound) bindNow(); };
       if (window.THREE) go(); else if (o.loadThree) o.loadThree().then(go, fail); else fail();
@@ -1287,12 +1308,15 @@
     function startWorker() {
       try {
         var three = new URL(o.three || "vendor/three-r128.min.js", document.baseURI).href, off = canvas.transferControlToOffscreen();
-        var src = "var E=null,EC=" + engineCode.toString() + ";self.onmessage=function(e){var m=e.data;if(m.t==='init'){try{if(!self.requestAnimationFrame)throw 0;importScripts(m.three);E=EC({THREE:self.THREE,canvas:m.canvas,flags:m.flags,worker:true,post:function(x,t){self.postMessage(x,t||[]);},raf:function(f){return self.requestAnimationFrame(f);},caf:function(i){self.cancelAnimationFrame(i);},probeCanvas:function(){return new OffscreenCanvas(1,1);},canvas2d:function(w,h){return new OffscreenCanvas(w,h);},toBlob:function(c,cb){c.convertToBlob({type:'image/png'}).then(cb,function(){cb(null);});}});}catch(x){E=null;}self.postMessage({t:'boot',ok:!!E});}else if(E)E.recv(m);};";
+        var src = "var E=null,EC=" + engineCode.toString() + ";self.onmessage=function(e){var m=e.data;if(m.t==='init'){if(m.port)m.port.onmessage=function(v){if(E)E.recv(v.data);};try{if(!self.requestAnimationFrame)throw 0;importScripts(m.three);E=EC({THREE:self.THREE,canvas:m.canvas,flags:m.flags,worker:true,post:function(x,t){self.postMessage(x,t||[]);},raf:function(f){return self.requestAnimationFrame(f);},caf:function(i){self.cancelAnimationFrame(i);},probeCanvas:function(){return new OffscreenCanvas(1,1);},canvas2d:function(w,h){return new OffscreenCanvas(w,h);},toBlob:function(c,cb){c.convertToBlob({type:'image/png'}).then(cb,function(){cb(null);});}});}catch(x){E=null;}self.postMessage({t:'boot',ok:!!E});}else if(E)E.recv(m);};";
         var url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
         worker = new Worker(url); mode = "worker";
         worker.onmessage = function (e) { onMsg(e.data); };
         worker.onerror = function (e) { try { e.preventDefault(); } catch (x) { } if (!booted) toMain(); else fail(); };
-        worker.postMessage({ t: "init", canvas: off, flags: flags, three: three }, [off]);
+        /* a line straight from the forge's worker to this one, so a planet's big arrays never pass through the page */
+        var ch = null; try { if (typeof MessageChannel !== "undefined" && FORGE.stats().mode !== "local" && !window.EV_UNIVERSE_NOWORKER) ch = new MessageChannel(); } catch (e) { ch = null; }
+        if (ch) { worker.postMessage({ t: "init", canvas: off, flags: flags, three: three, port: ch.port2 }, [off, ch.port2]); FORGE.link(ch.port1); linked = FORGE.stats().mode === "worker"; }
+        else worker.postMessage({ t: "init", canvas: off, flags: flags, three: three }, [off]);
         setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) { } }, 5000);
         return true;
       } catch (e) { if (worker) { try { worker.terminate(); } catch (x) { } } worker = null; mode = ""; return false; }
@@ -1309,9 +1333,9 @@
     /* ---- one planet's news for the engine: its state always, its map and data picture only when they changed ---- */
     function pushPlan(p) {
       var key = p.ref + "|" + p.seed + "|" + p.kind, s = sent[key] || (sent[key] = { reg: "", ver: -1 }), m = { t: "plan", key: key, state: stateOf(p) };
-      if (p.reg && p.data) {
-        if (s.reg !== p.regSig) { s.reg = p.regSig; m.reg = { W: p.reg.W, H: p.reg.H, ids: p.reg.ids, cen: p.reg.cen }; s.ver = -1; }
-        if (s.ver !== p.dataVer) { s.ver = p.dataVer; m.data = p.data; m.ver = p.dataVer; }
+      if (p.reg) {
+        if (s.reg !== p.regSig) { s.reg = p.regSig; m.reg = { W: p.reg.W, H: p.reg.H, ids: p.reg.ids, edge: p.reg.edge, cen: p.reg.cen }; s.ver = -1; }
+        if (s.ver !== p.dataVer) { s.ver = p.dataVer; m.life = p.lifeB; m.weak = p.weakB; m.sel = p.sel == null ? -1 : p.sel; m.ver = p.dataVer; }
       }
       send(m);
     }
