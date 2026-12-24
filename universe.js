@@ -600,11 +600,12 @@
     var h = "", sm = narrow(); m.planets.forEach(function (p, i) { h += '<div class="uvPl" data-i="' + i + '"><b>' + esc(p.label) + '</b><span>' + p.lit + '%' + (sm ? '' : ' lit') + (p.weak.length ? ' · <span class="wk">⚠ ' + p.weak.length + (sm ? '' : ' weak') + '</span>' : '') + '</span></div>'; });
     var f = m.planets[m.focus]; if (f) f.T.forEach(function (t, i) { h += '<div class="uvMk s-' + t.state + (m.sel === t.id ? " uvSel" : "") + '" data-t="' + esc(t.id) + '"><span class="d"></span><span class="l">' + ICON[t.state] + '<i>' + esc(t.name) + '</i></span></div>'; });
     if (m.comet.n && !f) h += '<div class="uvCm" data-comet><span aria-hidden="true">☄</span> ' + m.comet.n + ' due</div>';
+    if (m.ro) { m.plEls.forEach(function (e) { m.ro.unobserve(e); }); m.mkEls.forEach(function (e) { if (e.lastChild) m.ro.unobserve(e.lastChild); }); }
     m.labels.innerHTML = h;
     m.plEls = Array.prototype.slice.call(m.labels.querySelectorAll(".uvPl")); m.mkEls = Array.prototype.slice.call(m.labels.querySelectorAll(".uvMk")); m.cmEl = m.labels.querySelector(".uvCm"); if (m.cmEl) { m.cmEl._x = m.cmEl._y = -1e4; m.cmEl._o = -1; }
     /* how wide a label is, near enough, from its words: reading it from the page would make the browser lay the page out */
-    m.plEls.forEach(function (e, i) { var p = m.planets[i]; e._w = Math.max(44, Math.max(p.label.length * (sm ? 8.2 : 9.2), ((p.lit + "% lit").length + (p.weak.length ? 9 : 0)) * (sm ? 5.4 : 6.4)) + 20); e._x = e._y = -1e4; });
-    m.mkEls.forEach(function (e, i) { e._w = Math.min(sm ? 170 : 210, f.T[i].name.length * 6.5 + 46); e._x = e._y = -1e4; e._o = -1; });
+    m.plEls.forEach(function (e, i) { var p = m.planets[i]; e._w = Math.max(44, Math.max(p.label.length * (sm ? 9.4 : 10.6), ((p.lit + "% lit").length + (p.weak.length ? 9 : 0)) * (sm ? 6 : 7)) + 22); e._x = e._y = -1e4; if (m.ro) m.ro.observe(e); });
+    m.mkEls.forEach(function (e, i) { e._w = Math.min(sm ? 170 : 210, f.T[i].name.length * 7 + 48); e._x = e._y = -1e4; e._o = -1; var l = e.lastChild; if (m.ro && l) { l._own = e; m.ro.observe(l); } });
   }
   function evidence(t) {
     var a = [];
@@ -745,7 +746,16 @@
      ResizeObserver they are read once a frame at most, after the page was changed. */
   function watchSizes(m) {
     if (!("ResizeObserver" in window)) { m.noRO = true; askMeasure(m); return; }
-    var ro = new ResizeObserver(function () { if (m.gone) return; measure(m); }); ro.observe(m.stage); ro.observe(m.panel); m.off.push(function () { ro.disconnect(); });
+    var ro = new ResizeObserver(function (es) {
+      if (m.gone) return; var box = false;
+      for (var i = 0; i < es.length; i++) {
+        var t = es[i].target; if (t === m.stage || t === m.panel) { box = true; continue; }
+        /* a label: its real width (the first guess came from the number of letters) */
+        var bb = es[i].borderBoxSize, w = bb && bb[0] ? bb[0].inlineSize : (bb && bb.inlineSize) || es[i].contentRect.width; if (w > 0) (t._own || t)._w = w;
+      }
+      if (box) measure(m);
+    });
+    ro.observe(m.stage); ro.observe(m.panel); m.ro = ro; m.off.push(function () { ro.disconnect(); m.ro = null; });
   }
   function askMeasure(m) { if (!m.noRO || m.mq || m.gone) return; m.mq = requestAnimationFrame(function () { m.mq = 0; if (!m.gone) measure(m); }); }
   function measure(m) { var st = m.stage, pn = m.panel; m.box = { W: st.clientWidth, H: st.clientHeight, pw: pn.offsetWidth, ph: pn.offsetHeight }; inset(m); }
