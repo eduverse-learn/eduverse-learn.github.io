@@ -1529,12 +1529,15 @@
       if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){if(window.toast)toast("Microphone access is blocked — allow it in your browser, or type your question.");}
       else if(ev.error!=="aborted"&&ev.error!=="no-speech"){if(window.toast)toast("Couldn't hear that — try again or type your question.");}
     };
+    var free=function(){if(window.EV&&EV.micBusy==="lesson"){EV.micBusy=false;if(EV.voice&&EV.voice.refresh)EV.voice.refresh();}};
     rec.onend=function(){
-      if(!L)return;L.rec=null;if(btn)btn.classList.remove("on");
+      free();if(!L)return;L.rec=null;if(btn)btn.classList.remove("on");
       if(heard&&inp&&inp.value.trim())askQuestion();
       else setStatus(L.state==="paused"?"paused — tap ▶ Play to continue":"ready");
     };
-    try{rec.start();}catch(e){L.rec=null;if(btn)btn.classList.remove("on");}
+    /* "Hey Knovo" lets go of the microphone while the lesson listens (a browser can only listen once at a time) */
+    if(window.EV&&!EV.micBusy){EV.micBusy="lesson";if(EV.voice&&EV.voice.refresh)EV.voice.refresh();}
+    try{rec.start();}catch(e){free();L.rec=null;if(btn)btn.classList.remove("on");}
   }
 
   /* ---------------- voice & speed settings ---------------- */

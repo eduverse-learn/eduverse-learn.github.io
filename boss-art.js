@@ -106,49 +106,53 @@
     return [x, y, life];
   }
 
+  /* a flashcard: a coloured edge and a face */
+  function card2(g, S, x, y, w, h, rot, face, edge) { g.save(); g.translate(x, y); if (rot) g.rotate(rot); rr(g, -w / 2, -h / 2, w, h, 4); g.fillStyle = S.C(edge, 1); g.fill(); rr(g, -w / 2 + 3, -h / 2 + 3, w - 6, h - 6, 2); g.fillStyle = S.C(face, 1); g.fill(); g.restore(); }
+  /* a sharpened pencil from one point to another */
+  function pencil2(g, S, x0, y0, x1, y1, w, body) {
+    var a = Math.atan2(y1 - y0, x1 - x0), l = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)); g.save(); g.translate(x0, y0); g.rotate(a);
+    g.fillStyle = S.C([255, 130, 150], 1); g.fillRect(-4, -w / 2, 5, w); g.fillStyle = S.C(body || [255, 204, 70], 1); g.fillRect(1, -w / 2, l * 0.74, w);
+    poly(g, [l * 0.74, -w / 2, l, 0, l * 0.74, w / 2]); g.fillStyle = S.C([240, 208, 164], 1); g.fill(); poly(g, [l * 0.9, -w * 0.2, l, 0, l * 0.9, w * 0.2]); g.fillStyle = S.C([35, 35, 46], 1); g.fill(); g.restore();
+  }
+
   /* ---------------------------------------------------------------- the twelve bosses ---------------------------------------------------------------- */
   var B = {};
 
-  /* 1 - January - Glacius, the Blank Page: an ice golem */
+  /* 1 - January - The Blank-Out: a golem stacked from blank flashcards, with an empty exam page for a face (the server
+     calls this month "glacius") */
   B.glacius = {
-    aura: [90, 170, 255], head: [0, -98],
+    aura: [90, 170, 255], head: [0, -108],
     back: function (g, t, S, vw, vh) {
       for (var i = 0; i < 34; i++) { var p = drift(i, t, vw, vh, 0.05 + S.rage * 0.06, 1, 3); circ(g, p[0] + S.rage * 30 * sin(t + i), p[1], 1 + rnd(i, 9) * 1.8); g.fillStyle = S.C([220, 240, 255], 0.25 + rnd(i, 4) * 0.45); g.fill(); }
     },
     draw: function (g, t, S) {
-      var ICE = [150, 215, 255], DEEP = [36, 86, 160], LITE = [232, 248, 255], ph = S.ph, gap = ph === 3 ? 7 + sin(t * 3) * 1.5 : 0, i;
-      /* floating fists */
-      for (i = -1; i <= 1; i += 2) {
-        var fx = i * (104 + sin(t * 1.4 + i) * 5), fy = 22 + sin(t * 1.8 + i * 2) * 9, fs = ph >= 2 ? 1.2 : 1;
-        g.save(); g.translate(fx, fy); g.rotate(i * 0.25 + sin(t * 1.2 + i) * 0.12); g.scale(fs, fs);
-        poly(g, [-18, -8, -6, -24, 12, -20, 22, -2, 14, 20, -8, 22, -22, 8]); g.fillStyle = vgrad(g, S, -24, 22, ICE, DEEP, 1); g.fill();
-        poly(g, [-6, -24, 12, -20, 2, -4]); g.fillStyle = S.C(LITE, 0.55); g.fill();
-        poly(g, [-18, -8, 2, -4, -8, 22, -22, 8]); g.fillStyle = S.C(DEEP, 0.35); g.fill(); g.restore();
+      var ICE = [150, 215, 255], EDGE = [46, 116, 188], DEEP = [28, 66, 130], CARD = [200, 226, 250], LITE = [240, 250, 255], ph = S.ph, i, s;
+      for (s = -1; s <= 1; s += 2) {
+        for (i = 0; i < 5; i++) card2(g, S, s * (30 + i), 118 - i * 13, 40, 13, s * (i % 2 ? 0.05 : -0.04), i % 2 ? CARD : ICE, i % 2 ? EDGE : DEEP);
+        for (i = 0; i < 4; i++) { var a = s * (0.2 + i * 0.36); card2(g, S, s * 56 + sin(a) * 30, -28 - cos(a) * 30, 28, 52, a, i % 2 ? CARD : ICE, i % 2 ? EDGE : DEEP); }
       }
-      /* shoulder spikes */
-      for (i = -1; i <= 1; i += 2) { poly(g, [i * 44, -40, i * 92, -78 - ph * 4, i * 70, -22]); g.fillStyle = vgrad(g, S, -80, -20, LITE, ICE, 1); g.fill(); poly(g, [i * 58, -20, i * 108, -34, i * 74, 2]); g.fillStyle = vgrad(g, S, -34, 2, ICE, DEEP, 1); g.fill(); }
-      /* the body: one big crystal, in two halves from phase 3 */
-      for (i = -1; i <= 1; i += 2) {
-        g.save(); g.translate(i * gap, i * gap * 0.3);
-        poly(g, [0, -52, i * 62, -30, i * 76, 34, i * 40, 104, 0, 118]); g.fillStyle = vgrad(g, S, -52, 118, ICE, DEEP, 1); g.fill();
-        poly(g, [0, -52, i * 62, -30, i * 30, 6, 0, 0]); g.fillStyle = S.C(LITE, i < 0 ? 0.5 : 0.22); g.fill();
-        poly(g, [i * 76, 34, i * 40, 104, 0, 118, 0, 60, i * 30, 6]); g.fillStyle = S.C(DEEP, i > 0 ? 0.45 : 0.15); g.fill();
-        g.strokeStyle = S.C(LITE, 0.5); g.lineWidth = 1.2; poly(g, [0, 0, i * 30, 6, i * 76, 34], false); g.stroke(); poly(g, [i * 30, 6, 0, 60], false); g.stroke();
-        g.restore();
+      for (i = 0; i < 3; i++) card2(g, S, 0, 50 - i * 11, 70 - i * 3, 13, (i - 1) * 0.04, CARD, i % 2 ? EDGE : DEEP);
+      card2(g, S, -6, -8, 90, 84, -0.12, ICE, DEEP); card2(g, S, 5, -6, 90, 84, 0.07, ICE, EDGE); card2(g, S, 0, -5, 88, 82, 0, CARD, EDGE);
+      if (S.still || (t * 1.6) % 1 < 0.55) { g.fillStyle = S.C(DEEP, 1); g.fillRect(-20, -28, 3.5, 22); }
+      if (ph >= 2) { crack(g, S, -30, -30, 62, 1.0, 1, LITE, 2); glow(g, S, 0, -5, 52, [150, 220, 255], 0.2); }
+      if (ph >= 3) { crack(g, S, 34, -34, 66, 2.1, 3, [255, 200, 220], 2.2); }
+      for (s = -1; s <= 1; s += 2) {
+        var fy = 30 + sin(t * 1.8 + s) * 6 - S.atk * 24, fx = s * (92 + S.atk * 8);
+        for (i = 0; i < 2; i++) card2(g, S, s * (62 + i * 12), 2 + i * 14, 24, 18, s * 0.5, CARD, EDGE);
+        for (i = 0; i < 4; i++) card2(g, S, fx + s * i * 3 - s * 6, fy + 8 - i * 3, 36, 44, s * (0.1 - i * 0.05), i === 3 ? CARD : ICE, i % 2 ? EDGE : DEEP);
+        poly(g, [fx + s * 18, fy - 6, fx + s * 40, fy - 12, fx + s * 20, fy + 8]); g.fillStyle = S.C(LITE, 0.85); g.fill();
       }
-      if (gap) glow(g, S, 0, 30, 60, [180, 240, 255], 0.5);
-      if (ph >= 2) { crack(g, S, -8, -40, 70, 1.2, 1, LITE, 2.2); crack(g, S, 30, -6, 60, 2.0, 2, LITE, 2); glow(g, S, 0, 10, 50, [150, 220, 255], 0.22); }
-      if (ph >= 3) { crack(g, S, -40, 20, 66, 0.7, 3, [255, 200, 220], 2.2); crack(g, S, 20, 50, 50, 1.9, 4, LITE, 2); }
-      /* the head: a floating diamond with an icicle crown */
-      var hy = -86 + sin(t * 1.5) * 4; g.save(); g.translate(0, hy);
-      for (i = -2; i <= 2; i++) { poly(g, [i * 13 - 6, -20, i * 15, -46 - (2 - abs(i)) * 9 - ph * 3, i * 13 + 6, -20]); g.fillStyle = vgrad(g, S, -56, -20, LITE, ICE, 1); g.fill(); }
-      poly(g, [0, -30, 40, -6, 26, 26, 0, 38, -26, 26, -40, -6]); g.fillStyle = vgrad(g, S, -30, 38, ICE, DEEP, 1); g.fill();
-      poly(g, [0, -30, 40, -6, 0, 2, -40, -6]); g.fillStyle = S.C(LITE, 0.42); g.fill();
-      eye(g, S, -15, 6, 7.5, { c: [120, 230, 255], slant: -1, brow: DEEP }); eye(g, S, 15, 6, 7.5, { c: [120, 230, 255], slant: 1, brow: DEEP });
-      g.strokeStyle = S.C(DEEP, 0.9); g.lineWidth = 2.4; g.lineCap = "round"; g.beginPath(); g.moveTo(-9, 24); g.lineTo(-3, 21 + ph); g.lineTo(3, 24); g.lineTo(9, 21 + ph); g.stroke();
+      g.save(); g.translate(104, 24 + sin(t * 1.8 + 1) * 6 - S.atk * 24); g.rotate(0.28); rr(g, -5, -62, 10, 92, 4); g.fillStyle = S.C([38, 52, 140], 1); g.fill(); rr(g, -6, -74, 12, 22, 3); g.fillStyle = S.C(LITE, 1); g.fill(); poly(g, [-5, 30, 0, 44, 5, 30]); g.fillStyle = S.C(GOLD, 1); g.fill(); g.restore();
+      var hy = -86 + sin(t * 1.5) * 3; g.save(); g.translate(0, hy);
+      for (i = -3; i <= 3; i++) { poly(g, [i * 11 - 6, -24, i * 14, -44 - (3 - abs(i)) * 6 - ph * 3, i * 11 + 6, -24]); g.fillStyle = vgrad(g, S, -60, -24, LITE, ICE, 1); g.fill(); }
+      rr(g, -34, -32, 68, 72, 6); g.fillStyle = S.C(EDGE, 1); g.fill();
+      poly(g, [-28, -26, 16, -26, 28, -14, 28, 34, -28, 34]); g.fillStyle = S.C([246, 250, 255], 1); g.fill();          /* the blank page it has for a face */
+      poly(g, [16, -26, 28, -14, 16, -14]); g.fillStyle = S.C(ICE, 0.8); g.fill();
+      g.fillStyle = S.C(ICE, 0.45); for (i = 0; i < 3; i++) g.fillRect(-21, 19 + i * 5, 42, 1.4);
+      eye(g, S, -13, -2, 7, { c: [120, 230, 255], slant: -1, brow: DEEP }); eye(g, S, 13, -2, 7, { c: [120, 230, 255], slant: 1, brow: DEEP });
+      g.strokeStyle = S.C(DEEP, 0.9); g.lineWidth = 2.6; g.lineCap = "round"; g.beginPath(); g.moveTo(-9, 12); g.lineTo(9, 12 + S.atk * 5); g.stroke();
       g.restore();
-      /* shards that circle it */
-      for (i = 0; i < (ph === 3 ? 7 : 4); i++) { var a = t * (0.5 + ph * 0.25) + i * TAU / (ph === 3 ? 7 : 4), sx = cos(a) * 128, sy = 10 + sin(a) * 34; if (sin(a) > -0.2) { g.save(); g.translate(sx, sy); g.rotate(a * 2); poly(g, [0, -9, 5, 0, 0, 9, -5, 0]); g.fillStyle = S.C(LITE, 0.85); g.fill(); g.restore(); } }
+      for (i = 0; i < (ph === 3 ? 8 : 4); i++) { var an = t * (0.5 + ph * 0.25) + i * TAU / (ph === 3 ? 8 : 4), sx = cos(an) * 130, sy = 6 + sin(an) * 40; if (sin(an) > -0.2) card2(g, S, sx, sy, 13, 18, an * 2, LITE, ICE); }
     }
   };
 
@@ -171,12 +175,15 @@
       g.lineTo(90, 110); g.lineTo(-90, 110); g.closePath(); g.fill();
       g.beginPath(); g.ellipse(0, 30, 90, 118, 0, PI, TAU); g.lineTo(90, 110); g.lineTo(-90, 110); g.closePath(); g.fillStyle = vgrad(g, S, -90, 110, FUR, DARK, 1); g.fill();
       ell(g, 0, 66, 52, 50); g.fillStyle = S.C(BEL, 0.9); g.fill();
+      g.save(); g.translate(0, 82); g.rotate(-0.03); g.fillStyle = S.C([255, 210, 74], 1); g.fillRect(-72, -8, 144, 15); g.fillStyle = S.C([42, 26, 8], 1); for (i = -13; i <= 13; i++) g.fillRect(i * 5.3, -8, 1.2, i % 5 ? 5 : 9); g.restore();          /* a ruler for a belt */
+      /* formula sheets stuck to its back */
+      for (i = -1; i <= 1; i += 2) { [["n=m/M", 92, -34, 0.45], ["F=ma", 96, 62, 0.2]].forEach(function (q) { g.save(); g.translate(i * q[1], q[2]); g.rotate(i * q[3]); g.fillStyle = S.C([251, 246, 230], 1); g.fillRect(-19, -23, 38, 46); g.fillStyle = S.C([184, 212, 234], 0.8); for (var l = -15; l < 20; l += 8) g.fillRect(-19, l, 38, 1); txt(g, S, q[0], 0, 0, 10, [28, 36, 84], 1); g.restore(); }); }
       /* arms with long digging claws */
       for (i = -1; i <= 1; i += 2) {
         var ax = i * 96, ay = 26 + sin(t * 2 + i) * 6, ar = i * (0.5 + sin(t * 2.2 + i * 2) * 0.22) - (S.atk * i * 0.5);
         g.save(); g.translate(ax, ay); g.rotate(ar);
         ell(g, 0, 0, 30, 22); g.fillStyle = S.C(FUR, 1); g.fill(); ell(g, i * 4, 2, 20, 14); g.fillStyle = S.C(NOSE, 0.85); g.fill();
-        for (var c = -1.5; c <= 1.5; c++) { poly(g, [i * 16 + 0, c * 9 - 4, i * (50 + ph * 5), c * 13 - 2, i * 16, c * 9 + 4]); g.fillStyle = S.C([246, 240, 226], 1); g.fill(); }
+        for (var c = -1.5; c <= 1.5; c++) pencil2(g, S, i * 14, c * 9, i * (54 + ph * 5), c * 14 - 2, 7, c < -1 ? [255, 106, 90] : c > 1 ? [74, 176, 255] : null);          /* pencils for claws */
         g.restore();
       }
       /* the flask it carries (left paw): bubbling */
@@ -216,11 +223,11 @@
     }
   };
 
-  /* 3 - March - The Scatterstorm: a whirlwind that lifts tidy notes off the desk (the server still calls this month "entropy") */
+  /* 3 - March - The Scatterstorm: a storm bird of loose notes, with highlighters for flight feathers (the server still
+     calls this month "entropy") */
   B.entropy = {
-    aura: [90, 180, 255], head: [0, -98],
+    aura: [90, 180, 255], head: [0, -96],
     back: function (g, t, S, vw, vh) {
-      /* loose pages tumbling on the wind */
       for (var i = 0; i < 8 + S.ph * 3; i++) {
         var p = drift(i, t, vw + 80, vh, 0.06 + S.rage * 0.05 + rnd(i, 3) * 0.05, 1, 13);
         g.save(); g.translate(p[0] - (p[2] - 0.5) * 150, p[1]); g.rotate(t * (1 + rnd(i, 1) * 1.6) + i);
@@ -228,74 +235,38 @@
       }
     },
     draw: function (g, t, S) {
-      var ph = S.ph, i, k, down = S.dead > 0.45, CL = ph === 3 ? [122, 108, 176] : [104, 124, 168], CD = ph === 3 ? [44, 32, 84] : [38, 50, 92], BL = [150, 196, 240], WH = [238, 246, 255], BOLT = [255, 244, 170], INK = [70, 86, 140];
-      var spin = t * (2.1 + ph * 1.1) * (1 - S.dead * 0.85), sway = (7 + ph * 3) * (1 - S.dead), sq = 1 - S.dead * 0.3, jit = ph === 3 && !S.still && !S.dead ? sin(t * 33) * 1.4 : 0;
-      /* the funnel is widest under the cloud and comes down to a point; its foot wanders more than its top */
-      function cx(y) { return sin(t * 1.5 + y * 0.024) * sway * (0.25 + (y + 62) / 150) + jit; }
-      function rx(y) { var q = clamp((y + 62) / 180, 0, 1); return lerp(90 + ph * 5, 12, Math.pow(q, 0.7)); }
-      /* the things it has picked up: pages, pencils, rulers, paper planes */
-      function thing(kind, a) {
-        if (kind === 0) { g.fillStyle = S.C(WH, a); g.fillRect(-9, -12, 18, 24); g.fillStyle = S.C([230, 70, 80], a * 0.8); g.fillRect(-6, -12, 1.4, 24); g.fillStyle = S.C(INK, a * 0.6); for (var q = 0; q < 4; q++) g.fillRect(-3, -7 + q * 5, 9 - (q === 3 ? 4 : 0), 1.5); }
-        else if (kind === 1) { g.fillStyle = S.C([255, 204, 70], a); g.fillRect(-13, -2.6, 22, 5.2); poly(g, [9, -2.6, 16, 0, 9, 2.6]); g.fillStyle = S.C([236, 208, 170], a); g.fill(); poly(g, [13.4, -1, 16, 0, 13.4, 1]); g.fillStyle = S.C([40, 40, 50], a); g.fill(); g.fillStyle = S.C([255, 130, 150], a); g.fillRect(-16, -2.6, 3.4, 5.2); }
-        else if (kind === 2) { g.fillStyle = S.C([110, 226, 206], a * 0.9); g.fillRect(-16, -3.4, 32, 6.8); g.fillStyle = S.C([20, 60, 70], a); for (var w = 0; w < 7; w++) g.fillRect(-13 + w * 4.4, -3.4, 1, w % 2 ? 2.4 : 4); }
-        else { poly(g, [-14, -6, 16, 0, -14, 6, -8, 0]); g.fillStyle = S.C(WH, a); g.fill(); poly(g, [-8, 0, 16, 0, -14, 6]); g.fillStyle = S.C(BL, a * 0.8); g.fill(); }
+      var ph = S.ph, i, k, s, BL = [74, 88, 160], DB = [28, 34, 80], PAPER = [223, 230, 255], HL = [[255, 240, 74], [255, 92, 168], [92, 255, 138], [74, 216, 255], [255, 164, 58]];
+      var flap = sin(t * (2 + ph * 0.6)) * (0.12 + S.atk * 0.2) * (1 - S.dead);
+      /* the whirlwind under it */
+      for (k = 0; k < 6; k++) { var y = 62 + k * 12, rx = 62 - k * 10 + sin(t * 3 + k) * 3; g.strokeStyle = S.C(k % 2 ? PAPER : [120, 170, 240], 0.5); g.lineWidth = 2.4; g.beginPath(); g.ellipse(sin(t * 1.5 + k) * 6, y, rx, rx * 0.18 + 2, 0, t * 3 + k, t * 3 + k + 4.4); g.stroke(); }
+      for (s = -1; s <= 1; s += 2) {
+        g.save(); g.translate(s * 26, -26); g.scale(s, 1); g.rotate(-flap);
+        for (i = 0; i < 10; i++) { var a = -0.95 + i * 0.23, len = 112 - i * 5; g.save(); g.translate(i < 5 ? 50 - i * 6 : 24 - (i - 5) * 4, -22 + i * 4.6); g.rotate(a); g.fillStyle = S.C(i % 2 ? PAPER : [246, 248, 255], 1); g.fillRect(0, -6.5, len * 0.74, 13); g.fillStyle = S.C([90, 110, 170], 0.7); g.fillRect(8, -2, len * 0.5, 1.3); g.fillRect(8, 2, len * 0.36, 1.3); g.restore(); }
+        for (i = 0; i < 5; i++) { g.save(); g.translate(48 + i * 4, -28 + i * 3); g.rotate(-1.28 + i * 0.27); g.fillStyle = S.C(HL[i], 1); g.fillRect(0, -4.5, 58, 9); g.fillStyle = S.C(DB, 1); g.fillRect(40, -5, 12, 10); poly(g, [58, -3, 68, -1, 68, 1, 58, 3]); g.fillStyle = S.C(HL[i], 1); g.fill(); glow(g, S, 64, 0, 13, HL[i], 0.6); g.restore(); }
+        g.strokeStyle = S.C(BL, 1); g.lineWidth = 13; g.lineCap = "round"; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(24, -28, 58, -30); g.stroke();
+        g.restore();
       }
-      var N = 8 + ph * 2;
-      function junk(front) {
-        for (i = 0; i < N; i++) {
-          var yy = -36 + rnd(i, 41) * 140, a = spin * (0.45 + rnd(i, 42) * 0.5) + i * 2.4, s = sin(a); if (!down && (s > 0) !== front) continue; if (down && !front) continue;
-          var R = rx(yy) + 14 + rnd(i, 43) * 26, x = cx(yy) + cos(a) * R, y = yy + s * R * 0.2, sc = 0.82 + s * 0.2, rot = a * 1.7 + i;
-          if (down) { x = -104 + i * (208 / (N - 1)); y = 124 - (i % 3) * 2; sc = 0.9; rot = (rnd(i, 44) - 0.5) * 0.5; }          /* the wind has dropped: everything lies on the ground */
-          g.save(); g.translate(x, y); g.rotate(rot); g.scale(sc, sc); thing(i % 4, front ? 1 : 0.62); g.restore();
-        }
-      }
-      junk(false);
-      /* the funnel */
-      g.save(); g.translate(0, 118); g.scale(1, sq); g.translate(0, -118);
-      var ys = [], y; for (y = -62; y <= 118; y += 15) ys.push(y);
-      g.beginPath(); for (k = 0; k < ys.length; k++) { y = ys[k]; if (k) g.lineTo(cx(y) - rx(y), y); else g.moveTo(cx(y) - rx(y), y); } for (k = ys.length - 1; k >= 0; k--) { y = ys[k]; g.lineTo(cx(y) + rx(y), y); } g.closePath();
-      g.fillStyle = vgrad(g, S, -62, 118, CL, CD, 0.96); g.fill();
-      g.beginPath(); for (k = 0; k < ys.length; k++) { y = ys[k]; if (k) g.lineTo(cx(y) + rx(y) * 0.18, y); else g.moveTo(cx(y) + rx(y) * 0.18, y); } for (k = ys.length - 1; k >= 0; k--) { y = ys[k]; g.lineTo(cx(y) + rx(y), y); } g.closePath(); g.fillStyle = S.C(BLACK, 0.2); g.fill();
-      if (ph === 3 && !S.dead) glow(g, S, cx(20), 20, 74, [200, 120, 255], 0.3 + 0.1 * sin(t * 7));
-      g.lineCap = "round";
-      for (k = 0; k < ys.length; k++) {                                   /* the rings of the wind, and bright streaks racing round them */
-        y = ys[k]; var ry = rx(y) * 0.2 + 2.5;
-        g.strokeStyle = S.C(WH, 0.15); g.lineWidth = 1.4; g.beginPath(); g.ellipse(cx(y), y, rx(y), ry, 0, 0.06, PI - 0.06); g.stroke();
-        var a0 = ((spin * (1 + k * 0.04) + k * 1.37) % PI + PI) % PI, len = 0.5 + rnd(k, 7) * 0.5;
-        g.strokeStyle = S.C(k % 3 ? WH : BL, 0.62); g.lineWidth = 2.4; g.beginPath(); g.ellipse(cx(y), y, rx(y), ry, 0, a0, min(PI, a0 + len)); g.stroke();
-      }
-      g.restore();
-      /* dust kicked up where it touches the ground */
-      for (i = 0; i < 6; i++) { var da = spin * 0.8 + i * TAU / 6, dr = 26 + ph * 6; circ(g, cx(118) + cos(da) * dr, 122 + sin(da) * 5, 7 + rnd(i, 9) * 7 + (sin(da) > 0 ? 2 : 0)); g.fillStyle = S.C([176, 186, 208], S.dead ? 0.12 : 0.3); g.fill(); }
-      /* two arms of wind that curl in, one holding a page and one a pencil */
-      function gust(side) {
-        var n = 17, px = side * 56 + cx(-30), py = -32, a = side > 0 ? -0.6 : PI + 0.6, pts = [px, py], w;
-        for (k = 0; k < n; k++) { var q = k / (n - 1); a += side * (0.032 + q * 0.28) * (1 + 0.22 * sin(t * 2.3 + side + k * 0.2)) - side * S.atk * 0.044; px += cos(a) * 8.6; py += sin(a) * 8.6; pts.push(px, py); }
-        g.lineCap = "round"; g.lineJoin = "round";
-        for (w = 0; w < 4; w++) { var m = [n + 1, 14, 10, 6][w]; g.strokeStyle = S.C([WH, [206, 230, 250], [176, 214, 246], BL][w], 1); g.lineWidth = [5, 10, 16, 22][w]; g.beginPath(); g.moveTo(pts[0], pts[1]); for (k = 1; k < m; k++) g.lineTo(pts[2 * k], pts[2 * k + 1]); g.stroke(); }
-        return [px, py, a];
-      }
-      if (!down) for (i = -1; i <= 1; i += 2) { var e = gust(i); g.save(); g.translate(e[0], e[1]); g.rotate(sin(t * 2.6 + i) * 0.3 + i * 0.3); g.scale(1.15, 1.15); thing(i > 0 ? 0 : 1, 1); g.restore(); }
-      /* the storm cloud it hangs from: this is its head */
-      var hy = -80 + sin(t * 1.3) * 3, PUFF = [[-88, 8, 28], [-58, -10, 36], [-16, -24, 44], [30, -20, 40], [70, -6, 34], [94, 10, 22], [-34, 12, 34], [16, 14, 36], [56, 16, 28]];
-      g.save(); g.translate(jit, hy);
-      if (ph >= 2 && !S.dead) { var fk = S.still ? 0.5 : max(0, sin(t * 9) * sin(t * 2.3)); glow(g, S, sin(t * 3) * 40, 0, 70, BOLT, 0.25 * fk + 0.08); }
-      for (i = 0; i < PUFF.length; i++) { circ(g, PUFF[i][0], PUFF[i][1], PUFF[i][2] + sin(t * 1.7 + i) * 1.2); g.fillStyle = S.C(i < 6 ? mixc(CD, CL, 0.25 + i * 0.05) : mixc(CD, CL, 0.72), 1); g.fill(); }
-      ell(g, 0, 26, 100, 16); g.fillStyle = S.C(CD, 1); g.fill();
-      g.strokeStyle = S.C(WH, 0.3); g.lineWidth = 3; g.lineCap = "round"; g.beginPath(); g.arc(-16, -24, 36, -2.5, -1.4); g.stroke(); g.beginPath(); g.arc(30, -20, 32, -2.2, -1.3); g.stroke(); g.beginPath(); g.arc(-58, -10, 28, -2.7, -1.9); g.stroke();
-      /* its face */
+      /* a tail of highlighters, the body, the notebook it grips */
+      for (i = -2; i <= 2; i++) { g.save(); g.translate(0, 34); g.rotate(PI / 2 + i * 0.32); g.fillStyle = S.C(HL[i + 2], 1); g.fillRect(12, -4.5, 46, 9); g.fillStyle = S.C(DB, 1); g.fillRect(12, -5, 14, 10); g.restore(); }
+      ell(g, 0, -2, 40, 56); g.fillStyle = vgrad(g, S, -58, 54, BL, DB, 1); g.fill(); ell(g, 0, 10, 25, 38); g.fillStyle = S.C(PAPER, 0.92); g.fill();
+      for (i = 0; i < 4; i++) { g.strokeStyle = S.C(BL, 0.6); g.lineWidth = 1.6; g.beginPath(); g.arc(0, -16 + i * 14, 20, 0.5, PI - 0.5); g.stroke(); }
+      rr(g, -38, 66, 76, 24, 4); g.fillStyle = S.C([216, 58, 90], 1); g.fill(); g.fillStyle = S.C([255, 244, 220], 1); g.fillRect(-34, 66, 68, 5);
+      for (i = -5; i <= 5; i++) { g.strokeStyle = S.C([216, 220, 232], 1); g.lineWidth = 1.6; g.beginPath(); g.arc(i * 6, 66, 2.6, PI, TAU); g.stroke(); }
+      for (s = -1; s <= 1; s += 2) { g.strokeStyle = S.C(GOLD, 1); g.lineWidth = 5; g.lineCap = "round"; g.beginPath(); g.moveTo(s * 16, 50); g.lineTo(s * 22, 68); g.moveTo(s * 22, 68); g.lineTo(s * 14, 80); g.moveTo(s * 22, 68); g.lineTo(s * 23, 82); g.moveTo(s * 22, 68); g.lineTo(s * 32, 79); g.stroke(); }
+      /* the head: sticky notes for a crest, the nib of a pen for a beak */
+      var hy = -72 + sin(t * 1.6) * 3 + S.atk * 8; g.save(); g.translate(0, hy);
+      for (i = -3; i <= 3; i++) { g.save(); g.rotate(i * 0.3); g.fillStyle = S.C(HL[(i + 3) % 5], 1); g.fillRect(-7, -50 + abs(i) * 2 - ph * 2, 14, 24); g.restore(); }
+      circ(g, 0, 0, 34); g.fillStyle = vgrad(g, S, -34, 34, [96, 110, 184], [42, 50, 114], 1); g.fill();
       var EC = ph === 3 ? [255, 96, 72] : ph === 2 ? [255, 200, 90] : [255, 240, 150];
-      eye(g, S, -27, 2, 13.5, { c: EC, slant: -1, brow: [22, 26, 54], dark: [14, 16, 36] }); eye(g, S, 27, 2, 13.5, { c: EC, slant: 1, brow: [22, 26, 54], dark: [14, 16, 36] });
-      var mo = 6 + ph * 2 + S.atk * 12 + (S.dead ? 0 : abs(sin(t * 2.1)) * 2.5);
-      ell(g, 0, 27, 10 + S.atk * 9, mo); g.fillStyle = S.C([12, 14, 32], 1); g.fill();
-      if (!S.dead) { g.lineWidth = 2; for (i = -1; i <= 1; i++) { var bl = (t * (1.4 + S.atk * 2) + (i + 1) * 0.33) % 1; g.strokeStyle = S.C(WH, (0.5 + S.atk * 0.4) * (1 - bl)); g.beginPath(); g.moveTo(i * 6, 30 + bl * 10); g.quadraticCurveTo(i * 16, 38 + bl * 22, i * (10 + bl * 22), 44 + bl * (34 + S.atk * 30)); g.stroke(); } }
+      eye(g, S, -15, -5, 10, { c: EC, slant: -1, brow: DB, dark: [14, 16, 36] }); eye(g, S, 15, -5, 10, { c: EC, slant: 1, brow: DB, dark: [14, 16, 36] });
+      poly(g, [-13, 6, 13, 6, 0, 36 + S.atk * 4]); g.fillStyle = vgrad(g, S, 6, 36, [255, 220, 110], [200, 140, 30], 1); g.fill();
+      g.strokeStyle = S.C([90, 60, 10], 1); g.lineWidth = 1.4; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, 34); g.stroke(); circ(g, 0, 13, 2.4); g.fillStyle = S.C([60, 40, 6], 1); g.fill();
       g.restore();
-      junk(true);
       /* lightning from phase 2 */
       if (ph >= 2 && !S.dead) for (i = 0; i < (ph === 3 ? 3 : 2); i++) {
         var seed = Math.floor(t * 6) + i * 17; if (!(rnd(seed, 1) < 0.42 || (S.still && i === 0))) continue;
-        var bx = (rnd(seed, 2) - 0.5) * 170, by = hy + 26, tx = bx + (rnd(seed, 3) - 0.5) * 70; g.strokeStyle = S.C(i % 2 ? [190, 230, 255] : BOLT, 0.95); g.lineWidth = 2.6; g.lineJoin = "miter"; g.beginPath(); g.moveTo(bx, by);
-        for (k = 1; k <= 5; k++) g.lineTo(lerp(bx, tx, k / 5) + (k < 5 ? (rnd(seed, k + 4) - 0.5) * 30 : 0), lerp(by, 122, k / 5)); g.stroke(); glow(g, S, tx, 122, 26, BOLT, 0.6);
+        var bx = (rnd(seed, 2) - 0.5) * 220, tx = bx + (rnd(seed, 3) - 0.5) * 60; g.strokeStyle = S.C(i % 2 ? [190, 230, 255] : [255, 244, 170], 0.95); g.lineWidth = 2.4; g.beginPath(); g.moveTo(bx, -10);
+        for (k = 1; k <= 5; k++) g.lineTo(lerp(bx, tx, k / 5) + (k < 5 ? (rnd(seed, k + 4) - 0.5) * 30 : 0), lerp(-10, 124, k / 5)); g.stroke(); glow(g, S, tx, 124, 24, [255, 244, 170], 0.6);
       }
     }
   };
@@ -346,41 +317,44 @@
     }
   };
 
-  /* 5 - May - Ticktock, the Clock Eater: an alarm clock that eats time (the server still calls this month "chronos") */
+  /* 5 - May - Ticktock, the Clock Eater: a clockwork beast built out of a mock timer (the server still calls this month
+     "chronos") */
   B.chronos = {
     aura: [255, 190, 80], head: [0, -100],
     back: function (g, t, S, vw, vh) {
       for (var i = 0; i < 12; i++) { var p = drift(i, t, vw, vh, 0.03, -1, 2); txt(g, S, String((i % 12) + 1), p[0], p[1], 12 + rnd(i, 3) * 10, [255, 210, 130], 0.12 + 0.2 * sin(p[2] * PI), sin(t + i) * 0.4); }
     },
     draw: function (g, t, S) {
-      var BR = [214, 164, 72], DB = [112, 76, 30], FACE = [246, 236, 206], INK = [52, 36, 20], ph = S.ph, i, a, sp = 1 + (ph - 1) * 1.6;
-      function gear(x, y, r, n, rot, c) { g.save(); g.translate(x, y); g.rotate(rot); g.beginPath(); for (var q = 0; q < n * 2; q++) { var aa = q / (n * 2) * TAU, rr2 = q % 2 ? r : r * 0.78; g.lineTo(cos(aa - 0.06) * rr2, sin(aa - 0.06) * rr2); g.lineTo(cos(aa + 0.06 + PI / n * 0.6) * rr2, sin(aa + 0.06 + PI / n * 0.6) * rr2); } g.closePath(); g.fillStyle = S.C(c, 1); g.fill(); circ(g, 0, 0, r * 0.3); g.fillStyle = S.C(INK, 0.8); g.fill(); g.restore(); }
-      /* gears behind, legs, pendulum */
-      gear(-92, 20 + (ph === 3 ? 12 : 0), 32, 9, t * 0.9 * sp, DB); gear(96, 0, 26, 8, -t * 1.2 * sp, DB); gear(-112, -30, 16, 7, -t * 1.6 * sp, BR);
-      for (i = -1; i <= 1; i += 2) { g.strokeStyle = S.C(DB, 1); g.lineWidth = 12; g.lineCap = "round"; g.beginPath(); g.moveTo(i * 42, 80); g.lineTo(i * 62, 116); g.stroke(); ell(g, i * 66, 118, 16, 7); g.fillStyle = S.C(BR, 1); g.fill(); }
-      var pa = sin(t * 2.2 * sp) * 0.5; g.save(); g.translate(0, 86); g.rotate(pa); g.strokeStyle = S.C(BR, 1); g.lineWidth = 4; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 30); g.stroke(); circ(g, 0, 36, 10); g.fillStyle = S.C(BR, 1); g.fill(); circ(g, -3, 33, 3); g.fillStyle = "rgba(255,255,255,.5)"; g.fill(); g.restore();
-      /* bells and hammer */
-      var shake = (ph >= 2 && !S.still ? sin(t * 40) * (ph - 1) * 2.2 : 0);
-      for (i = -1; i <= 1; i += 2) { g.save(); g.translate(i * 50 + shake, -84); g.rotate(i * 0.5); g.beginPath(); g.ellipse(0, 0, 30, 24, 0, PI, TAU); g.closePath(); g.fillStyle = vgrad(g, S, -24, 0, [255, 224, 130], BR, 1); g.fill(); g.fillStyle = S.C(DB, 1); g.fillRect(-4, 0, 8, 14); g.restore(); }
-      g.save(); g.translate(0, -92); g.rotate(sin(t * (ph >= 2 ? 30 : 3)) * (ph >= 2 ? 0.5 : 0.12)); g.fillStyle = S.C(DB, 1); g.fillRect(-2.5, -6, 5, 24); circ(g, 0, -10, 9); g.fillStyle = S.C(BR, 1); g.fill(); g.restore();
-      if (ph === 3) for (i = -1; i <= 1; i += 2) { g.strokeStyle = S.C([200, 200, 210], 0.95); g.lineWidth = 2.6; g.beginPath(); for (var q = 0; q <= 30; q++) { var sx = i * (70 + q * 1.5) + sin(q * 1.1) * 9, sy = -52 - q * 1.6 + cos(q * 1.1) * 7 + sin(t * 6 + q * 0.3) * 2; if (q) g.lineTo(sx, sy); else g.moveTo(sx, sy); } g.stroke(); }
-      /* the clock */
-      circ(g, 0, 6, 88); g.fillStyle = vgrad(g, S, -82, 94, [250, 206, 110], DB, 1); g.fill();
-      circ(g, 0, 6, 74); g.fillStyle = S.C(FACE, 1); g.fill(); var rg = g.createRadialGradient(0, 6, 30, 0, 6, 74); rg.addColorStop(0, "rgba(0,0,0,0)"); rg.addColorStop(1, S.C(DB, 0.35)); g.fillStyle = rg; g.fill();
-      for (i = 0; i < 12; i++) { a = i / 12 * TAU - PI / 2; var off = ph === 3 && (i === 4 || i === 7 || i === 9) ? 1 : 0; g.save(); g.translate(cos(a) * 64, 6 + sin(a) * 64 + off * (10 + sin(t * 3 + i) * 3)); g.rotate(a + PI / 2 + off * 0.7); g.fillStyle = S.C(INK, 0.85); g.fillRect(-1.6, -5, 3.2, i % 3 ? 7 : 12); g.restore(); }
-      /* hands (they race when it is angry) */
-      var hm = t * 0.9 * sp * sp, hh = hm / 6;
-      g.strokeStyle = S.C(INK, 1); g.lineCap = "round"; g.lineWidth = 5; g.beginPath(); g.moveTo(0, -14); g.lineTo(sin(hh) * 30, -14 - cos(hh) * 30); g.stroke();
-      g.lineWidth = 3.2; g.beginPath(); g.moveTo(0, -14); g.lineTo(sin(hm) * 46, -14 - cos(hm) * 46); g.stroke(); circ(g, 0, -14, 5); g.fillStyle = S.C([200, 60, 50], 1); g.fill();
-      /* eyes at ten and two */
-      eye(g, S, -30, -22, 12, { c: [255, 190, 60], slant: -1, brow: INK }); eye(g, S, 30, -22, 12, { c: [255, 190, 60], slant: 1, brow: INK });
-      /* the mouth that eats the hours */
-      var mo = 10 + 8 * abs(sin(t * 2.2)) + ph * 3 + S.atk * 14;
-      g.beginPath(); g.moveTo(-44, 30); g.quadraticCurveTo(0, 30 - 8, 44, 30); g.quadraticCurveTo(0, 30 + mo * 2.6, -44, 30); g.closePath(); g.fillStyle = S.C([44, 16, 14], 1); g.fill();
-      if (ph === 3) glow(g, S, 0, 40, 40, [255, 90, 50], 0.45);
-      g.fillStyle = "#fffdf2"; for (i = 0; i < 6; i++) { var tx = -34 + i * 13.5; poly(g, [tx - 5, 28 - (1 - abs(i - 2.5) / 3) * 3, tx + 5, 28 - (1 - abs(i - 2.5) / 3) * 3, tx, 40]); g.fill(); }
-      if (ph >= 2) { crack(g, S, 20, -50, 60, 1.9, 4, [255, 255, 255], 1.6); crack(g, S, -50, 0, 40, 0.3, 5, [255, 255, 255], 1.4); }
-      g.strokeStyle = "rgba(255,255,255,.28)"; g.lineWidth = 6; g.beginPath(); g.arc(0, 6, 62, -2.6, -1.9); g.stroke();
+      var BR = [214, 164, 72], DB = [112, 76, 30], FACE = [246, 236, 206], INK = [52, 36, 20], STEEL = [226, 232, 244], ph = S.ph, i, a, s, sp = 1 + (ph - 1) * 1.6;
+      function gear(x, y, r, n, rot, c) { g.save(); g.translate(x, y); g.rotate(rot); g.beginPath(); for (var q = 0; q < n * 2; q++) { var aa = q / (n * 2) * TAU, r2 = q % 2 ? r : r * 0.78; g.lineTo(cos(aa - 0.06) * r2, sin(aa - 0.06) * r2); g.lineTo(cos(aa + 0.06 + PI / n * 0.6) * r2, sin(aa + 0.06 + PI / n * 0.6) * r2); } g.closePath(); g.fillStyle = S.C(c, 1); g.fill(); circ(g, 0, 0, r * 0.3); g.fillStyle = S.C(INK, 0.8); g.fill(); g.restore(); }
+      var pa = sin(t * 2.2 * sp) * 0.7 * (1 - S.dead); g.save(); g.translate(0, 56); g.rotate(pa); g.strokeStyle = S.C(BR, 1); g.lineWidth = 5; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 52); g.stroke(); circ(g, 0, 58, 14); g.fillStyle = S.C(BR, 1); g.fill(); g.restore();
+      for (s = -1; s <= 1; s += 2) {
+        g.strokeStyle = S.C(DB, 1); g.lineWidth = 17; g.lineCap = "round"; g.beginPath(); g.moveTo(s * 26, 60); g.lineTo(s * 46, 88); g.lineTo(s * 40, 114); g.stroke(); rr(g, s * 44 - 22, 110, 44, 20, 8); g.fillStyle = S.C(BR, 1); g.fill();
+        gear(s * 68, -4, 30, 10, -s * t * 0.8 * sp, BR);
+        var sw = sin(t * 1.3 + s) * 0.06 + S.atk * 0.55; g.save(); g.translate(s * 72, 0); g.rotate(-s * sw);
+        g.strokeStyle = S.C(BR, 1); g.lineWidth = 13; g.beginPath(); g.moveTo(0, 0); g.lineTo(s * 28, 34); g.lineTo(s * 30, 68); g.stroke(); circ(g, s * 28, 34, 10); g.fillStyle = S.C([250, 206, 110], 1); g.fill();
+        for (i = -1; i <= 1; i++) { g.save(); g.translate(s * 30 + i * 11, 74); g.rotate(i * 0.35); poly(g, [-3, -4, 3, -4, 2, 16, 8, 18, 0, 34, -8, 18, -2, 16]); g.fillStyle = S.C(STEEL, 1); g.fill(); g.restore(); }
+        g.restore();
+      }
+      /* the body is the timer */
+      rr(g, -62, -18, 124, 82, 18); g.fillStyle = vgrad(g, S, -18, 64, [250, 206, 110], DB, 1); g.fill();
+      rr(g, -50, -3, 100, 52, 8); g.fillStyle = S.C([24, 6, 4], 1); g.fill();
+      var left = S.dead > 0.45 ? 0 : S.still ? 47 : Math.max(0, 59 - Math.floor(t * sp) % 60);
+      txt(g, S, "MOCK \u00b7 TIME LEFT", 0, 7, 8.5, [255, 176, 96], 1); glow(g, S, 0, 28, 46, [255, 60, 30], 0.3); txt(g, S, "00:" + (left < 10 ? "0" : "") + left, 0, 30, 30, [255, 82, 56], 1, 0, "900");
+      /* the head: a clock face with teeth and bells for ears */
+      var hy = -68 + sin(t * 1.6) * 3 + S.atk * 8, shake = ph >= 2 && !S.still ? sin(t * 40) * (ph - 1) * 1.4 : 0;
+      g.save(); g.translate(0, hy);
+      for (s = -1; s <= 1; s += 2) { g.save(); g.translate(s * 38 + shake, -36); g.rotate(s * 0.62); g.beginPath(); g.ellipse(0, 0, 20, 17, 0, PI, TAU); g.closePath(); g.fillStyle = S.C([255, 224, 130], 1); g.fill(); g.restore(); }
+      g.save(); g.translate(0, -44); g.rotate(sin(t * (ph >= 2 ? 30 : 3)) * (ph >= 2 ? 0.6 : 0.12)); g.fillStyle = S.C(DB, 1); g.fillRect(-2, -8, 4, 14); circ(g, 0, -11, 6); g.fillStyle = S.C(BR, 1); g.fill(); g.restore();
+      circ(g, 0, 0, 46); g.fillStyle = vgrad(g, S, -46, 46, [250, 206, 110], DB, 1); g.fill(); circ(g, 0, 0, 39); g.fillStyle = S.C(FACE, 1); g.fill();
+      for (i = 0; i < 12; i++) { a = i / 12 * TAU; g.save(); g.translate(sin(a) * 34, -cos(a) * 34); g.rotate(a); g.fillStyle = S.C(INK, 0.85); g.fillRect(-1.2, -3, 2.4, i % 3 ? 5 : 8); g.restore(); }
+      var hm = t * 0.9 * sp * sp; g.strokeStyle = S.C([138, 16, 16], 1); g.lineCap = "round"; g.lineWidth = 2.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(sin(hm) * 26, -cos(hm) * 26); g.stroke(); g.strokeStyle = S.C(INK, 1); g.lineWidth = 3.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(sin(hm / 6) * 17, -cos(hm / 6) * 17); g.stroke();
+      eye(g, S, -15, -9, 8, { c: [255, 190, 60], slant: -1, brow: INK }); eye(g, S, 15, -9, 8, { c: [255, 190, 60], slant: 1, brow: INK });
+      var mo = 5 + 4 * abs(sin(t * 2.2)) + ph * 2 + S.atk * 9;
+      g.beginPath(); g.moveTo(-28, 11); g.quadraticCurveTo(0, 7, 28, 11); g.quadraticCurveTo(0, 11 + mo * 2.6, -28, 11); g.closePath(); g.fillStyle = S.C([44, 16, 14], 1); g.fill();
+      g.fillStyle = "#fffdf2"; for (i = 0; i < 6; i++) { var tx = -22 + i * 8.8; poly(g, [tx - 3.4, 10, tx + 3.4, 10, tx, 18]); g.fill(); }
+      if (ph >= 2) crack(g, S, 12, -34, 36, 1.9, 4, [255, 255, 255], 1.4);
+      g.restore();
     }
   };
 
@@ -404,21 +378,26 @@
         txt(g, S, SUMS[i < 0 ? 0 : 1][0], 0, -5, 9.5, [40, 50, 90], 1); txt(g, S, SUMS[i < 0 ? 0 : 1][1], 0, 6, 9.5, [40, 50, 90], 1);
         g.strokeStyle = S.C([226, 50, 50], 0.95); g.lineWidth = 2.2; g.lineCap = "round"; g.beginPath(); g.moveTo(-15, -11); g.lineTo(15, 11); g.moveTo(15, -11); g.lineTo(-15, 11); g.stroke(); g.restore();
       }
-      /* the head */
-      var by = -34 + sin(t * 1.5) * 4;
-      g.beginPath(); g.moveTo(-58, by + 52); g.bezierCurveTo(-84, by - 10, -56, by - 96, 0, by - 100); g.bezierCurveTo(56, by - 96, 84, by - 10, 58, by + 52); g.quadraticCurveTo(0, by + 76, -58, by + 52); g.closePath();
-      var gr = g.createRadialGradient(-20, by - 50, 8, 0, by - 20, 100); gr.addColorStop(0, S.C(LT, 1)); gr.addColorStop(0.6, S.C(INK, 1)); gr.addColorStop(1, S.C(DK, 1)); g.fillStyle = gr; g.fill();
-      for (i = 0; i < 9; i++) { circ(g, (rnd(i, 1) - 0.5) * 80, by - 88 + rnd(i, 2) * 50, 3 + rnd(i, 3) * 6); g.fillStyle = S.C(BEL, 0.22); g.fill(); }
-      for (i = -1; i <= 1; i += 2) { poly(g, [i * 52, by - 54, i * 92, by - 76 + sin(t * 2 + i) * 5, i * 62, by - 18]); g.fillStyle = S.C(INK, 1); g.fill(); }   /* fins */
+      /* the head is the mistakes notebook */
+      var by = -52 + sin(t * 1.5) * 4 + S.atk * 6;
+      g.save(); g.translate(0, by); g.rotate(sin(t * 0.7) * 0.04);
+      rr(g, -52, -58, 108, 116, 8); g.fillStyle = S.C([138, 20, 48], 1); g.fill();
+      g.fillStyle = S.C([244, 232, 204], 1); g.fillRect(48, -52, 12, 104);
+      rr(g, -58, -62, 108, 116, 8); g.fillStyle = vgrad(g, S, -62, 54, [208, 48, 78], [112, 14, 42], 1); g.fill();
+      for (i = 0; i < 8; i++) { g.strokeStyle = S.C([216, 220, 236], 1); g.lineWidth = 3.4; g.beginPath(); g.ellipse(-58, -46 + i * 13, 8, 4, 0, 0, TAU); g.stroke(); }
+      [[255, 210, 60], [64, 216, 160], [74, 168, 255], [255, 122, 192]].forEach(function (c, k) { g.fillStyle = S.C(c, 1); g.fillRect(50, -46 + k * 20, 16, 12); });
+      rr(g, -38, -50, 72, 34, 3); g.fillStyle = S.C([253, 247, 228], 1); g.fill(); txt(g, S, "MY MISTAKES", -2, -40, 9.5, [122, 16, 40], 1, 0, "900"); txt(g, S, "\u2717 \u2717 \u2717", -2, -25, 11, [227, 36, 60], 1, 0, "900");
       for (i = -1; i <= 1; i += 2) {
-        ell(g, i * 28, by + 14, 20, 22); g.fillStyle = S.C([246, 226, 120], 1); g.fill();
-        if (S.dead > 0.45) eye(g, S, i * 28, by + 14, 14, { c: [40, 30, 60] });
-        else { var op = 1 - S.blink * 0.9; g.save(); g.translate(i * 28, by + 14); g.scale(1, max(0.1, op)); circ(g, sin(t * 0.6) * 4, 0, 15); g.fillStyle = S.C(ph === 3 ? [255, 90, 70] : [255, 170, 60], 1); g.fill(); rr(g, -11 + sin(t * 0.6) * 4, -4.5 - ph * 0.5, 22, 9 + ph, 4); g.fillStyle = S.C(BLACK, 1); g.fill(); circ(g, -6, -8, 3.5); g.fillStyle = "rgba(255,255,255,.8)"; g.fill(); g.restore();
-          g.strokeStyle = S.C(DK, 1); g.lineWidth = 6; g.lineCap = "round"; g.beginPath(); g.moveTo(i * 50, by - 14 - S.rage * 2); g.lineTo(i * 8, by - 6 + S.rage * 12); g.stroke(); }
-        if (ph === 3) glow(g, S, i * 28, by + 14, 44, [255, 80, 60], 0.35);
+        var ex = -4 + i * 24;
+        ell(g, ex, 16, 17, 18); g.fillStyle = S.C([10, 12, 36], 1); g.fill();
+        if (S.dead > 0.45) eye(g, S, ex, 16, 12, { c: [246, 226, 120] });
+        else { var op = 1 - S.blink * 0.9; g.save(); g.translate(ex, 16); g.scale(1, max(0.1, op)); circ(g, sin(t * 0.6) * 3, 0, 13); g.fillStyle = S.C(ph === 3 ? [255, 90, 70] : [255, 208, 74], 1); g.fill(); rr(g, -9 + sin(t * 0.6) * 3, -3.5, 18, 7 + ph, 3); g.fillStyle = S.C(BLACK, 1); g.fill(); g.restore();
+          g.strokeStyle = S.C(DK, 1); g.lineWidth = 6; g.lineCap = "round"; g.beginPath(); g.moveTo(ex + i * 20, -8 - S.rage * 2); g.lineTo(ex - i * 14, 0 + S.rage * 9); g.stroke(); }
+        if (ph === 3) glow(g, S, ex, 16, 36, [255, 80, 60], 0.35);
       }
-      ell(g, 0, by + 48, 9 + S.atk * 6, 5 + ph * 2 + S.atk * 8); g.fillStyle = S.C(DK, 1); g.fill();
-      if (ph === 3) for (i = 0; i < 6; i++) { var sl = (t * 0.7 + i * 0.17) % 1, sa = rnd(i, 4) * TAU; circ(g, cos(sa) * sl * 120, by + 40 + sin(sa) * sl * 70, 8 * (1 - sl) + 2); g.fillStyle = S.C([6, 8, 30], 0.7 * (1 - sl)); g.fill(); }
+      poly(g, [-14, 40, 6, 40, -4, 54 + S.atk * 8]); g.fillStyle = S.C(DK, 1); g.fill();
+      g.restore();
+      if (ph === 3) for (i = 0; i < 6; i++) { var sl = (t * 0.7 + i * 0.17) % 1, sa = rnd(i, 4) * TAU; circ(g, cos(sa) * sl * 120, by + 50 + sin(sa) * sl * 70, 8 * (1 - sl) + 2); g.fillStyle = S.C([6, 8, 30], 0.7 * (1 - sl)); g.fill(); }
     }
   };
 
@@ -441,15 +420,16 @@
       if (ph === 3) for (i = 0; i < 4; i++) { ell(g, [-34, 30, -12, 40][i], [30, 48, 70, 4][i], 9 + i * 2, 13 + i, 0.4); g.fillStyle = "rgba(3,4,5,.55)"; g.fill(); }   /* fading away */
       /* shoulder plates and a chest plate */
       for (i = -1; i <= 1; i += 2) { g.beginPath(); g.ellipse(i * 60, -34, 30, 22, i * 0.3, PI, TAU); g.closePath(); g.fillStyle = vgrad(g, S, -56, -34, ST, DS, 1); g.fill(); }
-      poly(g, [-34, -22, 34, -22, 26, 30, 0, 44, -26, 30]); g.fillStyle = vgrad(g, S, -22, 44, ST, DS, 0.92); g.fill();
-      txt(g, S, "?", 0, 8, 34, DS, 0.9);
+      card2(g, S, 0, 6, 74, 54, -0.03, [232, 244, 244], DS); txt(g, S, "Q: _ _ _ ?", 0, -9, 8, [30, 70, 80], 0.8); txt(g, S, "?", 0, 10, 27, [18, 122, 112], 1); txt(g, S, "A: _ _ _", 0, 26, 8, [30, 70, 80], 0.45);
+      for (i = -2; i <= 2; i++) card2(g, S, i * 15, 48 + abs(i) * 2, 15, 24, i * 0.14, i % 2 ? [212, 226, 238] : ST, DS);
+      for (i = -1; i <= 1; i += 2) for (x = 0; x < 3; x++) card2(g, S, i * (52 + x * 9), -34 + x * 11, 34, 22, i * (0.15 + x * 0.3), x % 2 ? [212, 226, 238] : ST, DS);
       /* gauntlets: a shield on one side, a broken sword on the other */
       var lx = -108 + sin(t * 1.5) * 6, ly = 16 + cos(t * 1.9) * 9;
       poly(g, [lx - 24, ly - 30, lx + 24, ly - 30, lx + 24, ly + 6, lx, ly + 34, lx - 24, ly + 6]); g.fillStyle = vgrad(g, S, ly - 30, ly + 34, ST, DS, 1); g.fill();
       poly(g, [lx - 16, ly - 22, lx + 16, ly - 22, lx + 16, ly + 3, lx, ly + 23, lx - 16, ly + 3]); g.fillStyle = S.C(DP, 0.8); g.fill(); txt(g, S, "?", lx, ly - 3, 22, GH, 0.95);
       var rx = 106 + sin(t * 1.5 + 2) * 6, ry = 18 + cos(t * 1.9 + 1) * 9, sw = -0.5 + sin(t * 1.3) * 0.25 - S.atk * 1.0;
       g.save(); g.translate(rx, ry); g.rotate(sw);
-      poly(g, [-5, -8, -5, -70, 2, -58, 5, -76, 5, -8]); g.fillStyle = vgrad(g, S, -76, -8, [236, 244, 250], ST, 1); g.fill(); if (ph === 3) glow(g, S, 0, -44, 38, [120, 250, 230], 0.5);
+      g.fillStyle = S.C([58, 114, 216], 1); g.fillRect(-13, -46, 26, 38); poly(g, [-13, -48, 13, -48, 13, -74, 6, -86, -13, -72]); g.fillStyle = S.C([255, 138, 164], 1); g.fill(); g.fillStyle = S.C([255, 244, 220], 1); g.fillRect(-15, -49, 30, 4); txt(g, S, "ERASE", 0, -28, 7.5, WHITE, 1); if (ph === 3) glow(g, S, 0, -60, 38, [255, 150, 180], 0.5);          /* a great eraser for a sword */
       g.fillStyle = S.C(DS, 1); g.fillRect(-16, -10, 32, 6); g.fillRect(-4, -4, 8, 18); circ(g, 0, 4, 13); g.fillStyle = S.C(ST, 1); g.fill(); g.restore();
       /* the helmet */
       var hy = -70 + sin(t * 1.6) * 3; g.save(); g.translate(0, hy); g.rotate(ph === 3 ? 0.08 : 0);
@@ -486,16 +466,20 @@
         g.strokeStyle = S.C(DK, 1); g.lineWidth = 5; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); g.moveTo(0, 0); g.lineTo(60, -76); g.lineTo(128, -84); g.moveTo(60, -76); g.lineTo(122, -20); g.moveTo(60, -76); g.lineTo(92, 6); g.moveTo(60, -76); g.lineTo(54, 26); g.stroke();
         poly(g, [60, -76, 56, -96, 68, -80]); g.fillStyle = S.C(HORN, 1); g.fill();
         if (ph >= 2) { g.globalCompositeOperation = "destination-out"; ell(g, 92, -44, 9, 13, 0.4); g.fill(); ell(g, 70, -8, 7, 10, -0.3); g.fill(); if (ph === 3) { poly(g, [108, -60, 128, -84, 122, -20, 110, -30]); g.fill(); ell(g, 40, 6, 8, 8); g.fill(); } g.globalCompositeOperation = "source-over"; }
+        for (k = 0; k < 4; k++) { g.save(); g.translate([48, 76, 100, 70][k], [-48, -62, -66, -22][k]); g.rotate(0.2 + k * 0.2); rr(g, -7, -11, 14, 22, 3); g.fillStyle = S.C([12, 14, 30], 1); g.fill(); g.fillStyle = S.C([[255, 90, 120], [74, 168, 255], [98, 232, 140], [255, 196, 58]][k], 1); g.fillRect(-4.5, -7.5, 9, 15); g.restore(); }          /* phone screens in its wings */
         g.restore();
       }
       /* tail */
       g.strokeStyle = S.C(DK, 1); g.lineWidth = 16; g.lineCap = "round"; g.beginPath(); g.moveTo(-40, 90); g.bezierCurveTo(-110, 110, -130, 60, -112, 30 + sin(t * 2) * 8); g.stroke();
-      g.save(); g.translate(-112, 30 + sin(t * 2) * 8); g.rotate(-0.6 + sin(t * 2) * 0.2); poly(g, [0, -22, 14, 0, 0, 10, -14, 0]); g.fillStyle = S.C(SC, 1); g.fill(); g.restore();
+      g.save(); g.translate(-112, 30 + sin(t * 2) * 8); g.rotate(-0.6 + sin(t * 2) * 0.2); rr(g, -10, -16, 20, 20, 5); g.fillStyle = S.C([232, 236, 248], 1); g.fill(); g.fillStyle = S.C(GOLD, 1); g.fillRect(-7, -26, 4, 11); g.fillRect(3, -26, 4, 11); g.restore();          /* its tail ends in a charger plug */
       /* the body and its belly plates */
       g.beginPath(); g.moveTo(-58, 114); g.bezierCurveTo(-76, 40, -52, -20, -6, -26); g.bezierCurveTo(46, -22, 74, 40, 58, 114); g.closePath(); g.fillStyle = vgrad(g, S, -26, 114, SC, DK, 1); g.fill();
       for (k = 0; k < 6; k++) { rr(g, -30 + k * 1.5, 8 + k * 17, 60 - k * 3, 14, 7); g.fillStyle = S.C(ph === 3 ? mixc(BEL, FIRE, 0.5 + 0.3 * sin(t * 5 + k)) : BEL, 0.95); g.fill(); }
       if (ph === 3) glow(g, S, 0, 50, 70, FIRE, 0.45);
       for (i = -1; i <= 1; i += 2) { ell(g, i * 52, 110, 22, 10); g.fillStyle = S.C(SC, 1); g.fill(); for (k = -1; k <= 1; k++) { poly(g, [i * 52 + k * 11 - 4, 112, i * 52 + k * 11, 124, i * 52 + k * 11 + 4, 112]); g.fillStyle = S.C(HORN, 1); g.fill(); } }
+      /* the focus timer it has stolen */
+      rr(g, -34, 46, 68, 36, 6); g.fillStyle = S.C([20, 26, 48], 1); g.fill(); rr(g, -30, 50, 60, 28, 3); g.fillStyle = S.C([6, 35, 28], 1); g.fill(); txt(g, S, "FOCUS", 0, 56, 7, [122, 255, 200], 1); txt(g, S, "25:00", 0, 69, 15, [200, 255, 232], 1, 0, "900");
+      for (i = -1; i <= 1; i += 2) { ell(g, i * 36, 66, 10, 13); g.fillStyle = S.C(SC, 1); g.fill(); }
       /* the neck and head */
       var hx = 12 + sin(t * 1.2) * 7, hy = -86 + cos(t * 1.5) * 4 + S.atk * 22;
       g.strokeStyle = S.C(SC, 1); g.lineWidth = 34; g.beginPath(); g.moveTo(-2, -10); g.bezierCurveTo(-26, -46, 0, -70, hx, hy + 6); g.stroke();
@@ -538,6 +522,7 @@
       g.strokeStyle = S.C([200, 170, 255], 0.28); g.lineWidth = 1; for (i = -6; i <= 6; i++) { g.beginPath(); g.moveTo(i * 16, -40); g.lineTo(i * 22, 130); g.stroke(); } for (i = 0; i < 9; i++) { g.beginPath(); g.moveTo(-110, -20 + i * 18); g.quadraticCurveTo(0, -30 + i * 20, 110, -20 + i * 18); g.stroke(); }
       if (ph === 3) { g.lineJoin = "round"; for (i = 0; i < 7; i++) { var x0 = -78 + i * 26, x1 = x0 + (rnd(i, 3) - 0.5) * 30, y1 = 20 + rnd(i, 2) * 50; g.beginPath(); g.moveTo(x0, 130); g.lineTo(x0 + (x1 - x0) * 0.5 + 8, (130 + y1) / 2); g.lineTo(x1, y1); g.strokeStyle = "rgba(3,4,5,.95)"; g.lineWidth = 5; g.stroke(); g.strokeStyle = S.C([255, 120, 150], 0.8); g.lineWidth = 1.2; g.stroke(); } }
       g.restore();
+      [["(a+b)\u00b2", -34, 58, -0.08], ["x\u00b2=4", 30, 62, 0.07], ["y=mx+c", -56, 96, -0.06], ["\u03c0r\u00b2", 2, 100, 0.04], ["sin\u00b2\u03b8", 58, 94, 0.08]].forEach(function (q) { g.save(); g.translate(q[1], q[2]); g.rotate(q[3]); g.fillStyle = S.C([251, 246, 230], 1); g.fillRect(-20, -13, 40, 26); g.fillStyle = S.C([184, 212, 234], 0.9); g.fillRect(-20, -4, 40, 1); g.fillRect(-20, 5, 40, 1); txt(g, S, q[0], 0, 0, 9, [28, 36, 84], 1); g.restore(); });          /* formula sheets sewn to the gown */
       g.strokeStyle = S.C(GD, 1); g.lineWidth = 3.5; g.lineJoin = "round"; g.beginPath(); for (i = -20; i <= 20; i++) { var xx = i / 20 * 96, yy = -34 + xx * xx / 62; if (i === -20) g.moveTo(xx, yy); else g.lineTo(xx, yy); } g.stroke();
       if (ph >= 2) for (i = -1; i <= 1; i += 2) { glow(g, S, i * 96, 114, 26, RED, 0.7); circ(g, i * 96, 114, 5); g.fillStyle = S.C([255, 90, 80], 1); g.fill(); txt(g, S, i < 0 ? "\u03b1" : "\u03b2", i * 96, 132, 12, [255, 170, 160], 0.95, 0, "700 italic"); }
       /* arms: a pair of compasses in one hand, a set square in the other */
@@ -556,7 +541,7 @@
         else { var op = 1 - S.blink * 0.9; g.save(); g.translate(i * 11, -3); g.scale(1, max(0.1, op)); poly(g, [-i * 8, -1, i * 9, -6 - ph, i * 7, 4]); g.fillStyle = S.C(ph === 3 ? [255, 60, 60] : DK, 1); g.fill(); g.restore(); if (ph === 3) glow(g, S, i * 11, -3, 16, RED, 0.6); }
       }
       g.strokeStyle = S.C([200, 60, 110], 1); g.lineWidth = 2.4; g.lineCap = "round"; g.beginPath(); g.moveTo(-6, 16); g.quadraticCurveTo(0, 16 - ph * 1.6 + 3, 6, 16); g.stroke();
-      var ch = 22 + ph * 9; for (i = -2; i <= 2; i++) { poly(g, [i * 11 - 7, -26 + abs(i) * 4, i * 13, -26 - ch + abs(i) * 9, i * 11 + 7, -26 + abs(i) * 4]); g.fillStyle = vgrad(g, S, -26 - ch, -22, [255, 240, 170], GD, 1); g.fill(); }
+      var ch = 22 + ph * 9; for (i = -2; i <= 2; i++) pencil2(g, S, i * 10, -22 + abs(i) * 3, i * 15, -24 - ch + abs(i) * 9, 7, i % 2 ? ROSE : GD);          /* a crown of pencils */
       rr(g, -30, -30 + 2, 60, 9, 4); g.fillStyle = S.C(GD, 1); g.fill(); for (i = -1; i <= 1; i++) { circ(g, i * 18, -23.5, 3.4); g.fillStyle = S.C(i ? [130, 230, 255] : ROSE, 1); g.fill(); }
       glow(g, S, 0, -26 - ch + 6, 22, GD, 0.5);
       g.restore();
@@ -581,12 +566,12 @@
         var kx = (hx + fx) / 2 + side * 14, ky = min(hy2, fy) - 44 + j * 6 - lift * 0.5 + (S.dead ? 40 : 0);
         g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = S.C(SH, 1); g.lineWidth = 9; g.beginPath(); g.moveTo(hx, hy2); g.lineTo(kx, ky); g.stroke(); g.strokeStyle = S.C(ST, 1); g.lineWidth = 6; g.beginPath(); g.moveTo(kx, ky); g.lineTo(fx, fy); g.stroke();
         circ(g, kx, ky, 6.5); g.fillStyle = S.C(ST, 1); g.fill(); circ(g, kx, ky, 2.6); g.fillStyle = S.C(SCR, 1); g.fill();
-        poly(g, [fx - 4, fy - 4, fx + 4, fy - 4, fx + side * 2, fy + 12]); g.fillStyle = S.C(SCR, 1); g.fill(); glow(g, S, fx, fy + 4, 10, SCR, 0.5);
+        g.fillStyle = S.C(SCR, 1); g.fillRect(fx - 5, fy - 6, 10, 7); poly(g, [fx - 6, fy + 1, fx + 6, fy + 1, fx + 4, fy + 9, fx + side * 2, fy + 19, fx - 4, fy + 9]); g.fillStyle = S.C(GOLD, 1); g.fill(); g.strokeStyle = S.C([58, 38, 0], 1); g.lineWidth = 1; g.beginPath(); g.moveTo(fx + side, fy + 8); g.lineTo(fx + side * 2, fy + 18); g.stroke(); glow(g, S, fx, fy + 4, 10, SCR, 0.4);          /* the nib of a pen for a foot */
       }
       /* abdomen with a { } mark */
       var by = -40 + sin(t * 1.8) * 3;
       poly(g, [-40, by - 50, 40, by - 50, 66, by - 14, 50, by + 34, -50, by + 34, -66, by - 14]); g.fillStyle = vgrad(g, S, by - 50, by + 34, ST, SH, 1); g.fill();
-      poly(g, [-40, by - 50, 40, by - 50, 30, by - 30, -30, by - 30]); g.fillStyle = S.C(WHITE, 0.12); g.fill();
+      for (k = 0; k < 2; k++) for (i = -3; i <= 3; i++) { var kx = i * 12 + k * 4, ky = by - 48 + k * 12; rr(g, kx - 5, ky - 5, 10, 10, 2); g.fillStyle = S.C((i + k * 3) % 4 === 0 ? SCR : [28, 36, 54], 1); g.fill(); g.fillStyle = S.C([216, 240, 228], 0.8); g.fillRect(kx - 2.5, ky - 3, 5, 3); }          /* a keyboard on its back */
       txt(g, S, "{ }", 0, by - 8, 34, SCR, 0.95, 0, "800"); glow(g, S, 0, by - 8, 44, SCR, 0.3);
       for (i = -1; i <= 1; i += 2) for (k = 0; k < 3; k++) { circ(g, i * 52, by - 14 + k * 12, 2.4); g.fillStyle = S.C(SCR, 0.4 + 0.6 * (sin(t * 6 + k + i) > 0 ? 1 : 0)); g.fill(); }
       /* the head: a screen */
@@ -606,47 +591,37 @@
     }
   };
 
-  /* 11 - November - Magmar, the Mock Volcano: the pressure builds */
+  /* 11 - November - The Cramosaurus: a beast of stacked textbooks, on fire with everything left for later (the server
+     calls this month "magmar") */
   B.magmar = {
-    aura: [255, 120, 40], head: [0, -78],
+    aura: [255, 120, 40], head: [16, -100],
     back: function (g, t, S, vw, vh) {
       var i; for (i = 0; i < 7; i++) { var sl = (t * 0.12 + i / 7) % 1; circ(g, sin(i * 2.3 + t * 0.4) * (20 + sl * 60), -70 - sl * (vh * 0.42), 16 + sl * 34); g.fillStyle = S.C([120, 104, 100], 0.2 * (1 - sl)); g.fill(); }
       for (i = 0; i < 22; i++) { var p = drift(i, t, vw, vh, 0.07 + S.rage * 0.08, -1, 5); circ(g, p[0], p[1], 1.2 + rnd(i, 2) * 2.2); g.fillStyle = S.C(i % 3 ? [255, 150, 50] : [255, 226, 110], 0.7 * sin(p[2] * PI)); g.fill(); }
     },
     draw: function (g, t, S) {
-      var RK = [124, 96, 84], DR = [52, 38, 40], LV = [255, 120, 30], HOT = [255, 226, 100], ph = S.ph, i, k, pulse = 0.6 + 0.4 * sin(t * (2 + ph));
-      /* phase 3: it erupts */
-      if (ph === 3 && !S.dead) for (i = 0; i < 16; i++) { var fl = (t * 0.8 + i / 16) % 1, vx = (rnd(i, 1) - 0.5) * 220, x = vx * fl, y = -70 - 170 * fl + 190 * fl * fl; circ(g, x, y, 6 * (1 - fl) + 2); g.fillStyle = S.C(i % 2 ? LV : HOT, 0.95 * (1 - fl * 0.6)); g.fill(); glow(g, S, x, y, 14, LV, 0.4 * (1 - fl)); }
-      /* arms: chains of boulders with fists */
-      for (i = -1; i <= 1; i += 2) {
-        var sw = sin(t * 1.5 + i) * 8, px = i * 62, py = -18;
-        for (k = 0; k < 3; k++) { px += i * (15 - k * 2); py += 15 + sw * 0.4 - (k === 2 ? 22 + S.atk * 30 : 0); blob(g, px, py + sin(t * 2 + k + i) * 3, 17 - k * 1.5, 15 - k, 7, 0.08, 0, k + i * 3); g.fillStyle = vgrad(g, S, py - 16, py + 16, RK, DR, 1); g.fill(); }
-        blob(g, px + i * 12, py - 6 + sin(t * 2 + i) * 4, 25, 23, 8, 0.07, 0, i * 5 + 2); g.fillStyle = vgrad(g, S, py - 20, py + 30, RK, DR, 1); g.fill();
-        g.strokeStyle = S.C(LV, 0.5 + 0.4 * pulse); g.lineWidth = 2.4; g.lineCap = "round"; g.beginPath(); g.moveTo(px + i * 4, py - 16); g.lineTo(px + i * 16, py - 4); g.lineTo(px + i * 10, py + 8); g.stroke(); glow(g, S, px + i * 12, py - 4, 22, LV, 0.3 * pulse);
-      }
-      /* the cone */
-      var P = [-112, 118, -92, 70, -78, 44, -62, 2, -46, -44, -30, -66, -14, -58, 0, -64, 16, -56, 32, -66, 48, -42, 60, 0, 80, 46, 94, 74, 112, 118];
-      poly(g, P); g.fillStyle = vgrad(g, S, -66, 118, RK, DR, 1); g.fill(); g.strokeStyle = S.C([170, 130, 110], 0.55); g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
-      poly(g, [-46, -44, -30, -66, -14, -58, -24, 20, -62, 2]); g.fillStyle = S.C(WHITE, 0.07); g.fill(); poly(g, [48, -42, 60, 0, 80, 46, 94, 74, 112, 118, 40, 118, 30, 20]); g.fillStyle = S.C(BLACK, 0.25); g.fill();
-      /* the crater and the lava that runs down */
-      ell(g, 1, -60, 34, 9); g.fillStyle = S.C(HOT, 1); g.fill(); glow(g, S, 0, -62, 60 + ph * 12, LV, 0.5 + 0.2 * pulse);
-      var D = [[-22, -56, -40, 30, 6], [10, -56, 22, 54, 7], [26, -58, 60, 16, 4], [-8, -56, -10, -8, 5]];
-      for (i = 0; i < (ph >= 2 ? 4 : 2); i++) { var d = D[i], len = 0.55 + 0.45 * (ph >= 2 ? 1 : 0.6) + 0.06 * sin(t * 1.3 + i); g.strokeStyle = S.C(LV, 1); g.lineWidth = d[4]; g.lineCap = "round"; g.beginPath(); g.moveTo(d[0], d[1]); g.quadraticCurveTo(d[0] + (d[2] - d[0]) * 0.2, d[1] + (d[3] - d[1]) * 0.5, lerp(d[0], d[2], len), lerp(d[1], d[3], len)); g.stroke(); g.strokeStyle = S.C(HOT, 0.9); g.lineWidth = d[4] * 0.4; g.stroke(); var dp = (t * 0.5 + i * 0.3) % 1; circ(g, lerp(d[0], d[2], len * dp), lerp(d[1], d[3], len * dp) + 2, d[4] * 0.7); g.fillStyle = S.C(HOT, 1); g.fill(); }
-      /* glowing cracks */
-      if (ph >= 2) { crack(g, S, -70, 60, 54, -0.6, 2, LV, 2.6); crack(g, S, 60, 80, 46, -2.2, 3, LV, 2.4); }
-      if (ph >= 3) { crack(g, S, -30, 96, 50, -1.2, 4, HOT, 2.6); crack(g, S, 30, 40, 40, 0.9, 5, LV, 2.2); crack(g, S, -84, 100, 40, -0.2, 6, LV, 2); }
-      /* the face */
-      for (i = -1; i <= 1; i += 2) {
-        if (S.dead > 0.45) { eye(g, S, i * 26, 6, 11, { c: [180, 170, 160] }); continue; }
-        glow(g, S, i * 26, 6, 34, LV, 0.5 + 0.2 * pulse);
-        poly(g, [i * 10, 14 - ph * 2, i * 44, -8 - ph * 3, i * 42, 12, i * 22, 20]); g.fillStyle = S.C(DR, 1); g.fill();
-        poly(g, [i * 14, 13 - ph * 2, i * 40, -3 - ph * 3, i * 39, 10, i * 23, 16]); g.fillStyle = S.C(mixc(LV, HOT, pulse), 1); g.fill();
-        if (S.blink > 0.5) { poly(g, [i * 10, 14 - ph * 2, i * 44, -8 - ph * 3, i * 42, 12, i * 22, 20]); g.fillStyle = S.C(DR, 1); g.fill(); }
-      }
-      var mw = 34 + ph * 5, mo = 8 + ph * 5 + S.atk * 14; g.beginPath(); g.moveTo(-mw, 48); for (i = 0; i <= 8; i++) g.lineTo(-mw + i * mw / 4, 48 + (i % 2 ? -6 : 0)); for (i = 8; i >= 0; i--) g.lineTo(-mw + i * mw / 4, 48 + mo + (i % 2 ? 6 : 12)); g.closePath();
-      g.fillStyle = S.C(mixc(LV, HOT, pulse * 0.7), S.dead ? 0.3 : 1); g.fill(); if (!S.dead) glow(g, S, 0, 56, 50, LV, 0.4 + 0.2 * pulse);
-      /* rocks at its feet */
-      for (i = 0; i < 6; i++) { blob(g, -100 + i * 40, 118 + rnd(i, 3) * 6, 16 + rnd(i, 1) * 8, 10 + rnd(i, 2) * 5, 7, 0.08, 0, i); g.fillStyle = S.C(i % 2 ? DR : [56, 44, 42], 1); g.fill(); }
+      var COL = [[200, 52, 78], [42, 106, 200], [31, 154, 106], [138, 58, 192], [216, 134, 42]], LV = [255, 120, 30], HOT = [255, 226, 100], ph = S.ph, i, k, s, pulse = 0.6 + 0.4 * sin(t * (2 + ph));
+      function book(x, y, w, h, rot, c) { g.save(); g.translate(x, y); if (rot) g.rotate(rot); rr(g, -w / 2, -h / 2, w, h, 3); g.fillStyle = S.C(c, 1); g.fill(); g.fillStyle = S.C([244, 230, 196], 1); g.fillRect(-w / 2 + 9, -h / 2 + 3.5, w - 11, h - 7); g.fillStyle = S.C(GOLD, 1); g.fillRect(-w / 2 + 4, -h / 2, 3, h); g.restore(); }
+      for (i = 0; i < 8; i++) { var u = i / 7; book(-52 - u * 86, 100 - sin(u * PI) * 6 - u * u * 56 + sin(t * 1.6 + u * 3) * 4 * u, 46 - u * 30, 17 - u * 9, -u * 0.7, COL[i % 5]); }
+      for (s = -1; s <= 1; s += 2) { for (i = 0; i < 3; i++) book(s * (34 + i), 96 + i * 11, 40, 12, s * 0.05, COL[(i + (s > 0 ? 3 : 1)) % 5]); book(s * 40, 126, 52, 12, 0, COL[s > 0 ? 0 : 3]); for (k = -1; k <= 1; k++) { poly(g, [s * 40 + k * 13 - 5, 130, s * 40 + k * 13, 142, s * 40 + k * 13 + 5, 130]); g.fillStyle = S.C([255, 240, 208], 1); g.fill(); } }
+      /* open books standing along its back */
+      for (i = 0; i < 4; i++) { g.save(); g.translate(-46 - i * 5, -18 + i * 27); g.rotate(-0.55 - i * 0.12); g.fillStyle = S.C([255, 240, 204], 1); poly(g, [0, 0, -30 - ph * 3, -15, -26, 11]); g.fill(); poly(g, [0, 0, -12, -32 - ph * 3, 11, -22]); g.fill(); g.restore(); }
+      for (i = 0; i < 5; i++) { var w = [70, 94, 104, 92, 78][i]; g.fillStyle = S.C(mixc(LV, HOT, pulse), 1); g.fillRect(-w * 0.34, 78 - i * 19 - 12, w * 0.68, 6); book((i % 2 ? 5 : -5), 78 - i * 19, w, 17, (i % 2 ? 0.035 : -0.03), COL[i]); }
+      glow(g, S, 0, 40, 80, LV, 0.25 * pulse + (ph - 1) * 0.1);
+      for (i = 0; i < 2; i++) book(4 + i * 7, -20 - i * 16, 56 - i * 4, 14, -0.3, COL[i + 1]);
+      for (s = -1; s <= 1; s += 2) { book(s * 58, 8 - S.atk * 16, 36, 11, s * 0.7, COL[s > 0 ? 4 : 2]); for (k = -1; k <= 1; k++) { poly(g, [s * 72 + k * 6 - 3, 18 - S.atk * 16, s * 72 + k * 6, 28 - S.atk * 16, s * 72 + k * 6 + 3, 18 - S.atk * 16]); g.fillStyle = S.C([255, 240, 208], 1); g.fill(); } }
+      rr(g, 76, 0 - S.atk * 16, 20, 24, 3); g.fillStyle = S.C([242, 242, 248], 1); g.fill(); g.strokeStyle = S.C([242, 242, 248], 1); g.lineWidth = 3; g.beginPath(); g.arc(98, 12 - S.atk * 16, 7, -1.4, 1.4); g.stroke();
+      /* the head opens and snaps like a book */
+      var open = 6 + abs(sin(t * (1.4 + ph * 0.5))) * 8 + ph * 3 + S.atk * 18, hy = -74 + sin(t * 1.5) * 4;
+      g.save(); g.translate(10, hy);
+      rr(g, -30, 2, 96, open + 6, 4); g.fillStyle = S.C(mixc(LV, HOT, pulse), 1); g.fill(); glow(g, S, 26, 10, 46, LV, 0.5);
+      book(20, open + 14, 100, 17, 0.06, COL[0]); book(16, -12, 106, 30, -0.03, COL[0]); book(0, -36, 70, 18, -0.07, COL[1]);
+      g.fillStyle = "#fffbe8"; for (i = 0; i < 8; i++) { var x = -22 + i * 12; poly(g, [x - 4, 2, x + 4, 2, x, 13]); g.fill(); poly(g, [x - 4, open + 6, x + 4, open + 6, x, open - 4]); g.fill(); }
+      for (s = 0; s < 2; s++) { poly(g, [-18 + s * 40, -42, -30 + s * 66, -68 - ph * 3, -4 + s * 40, -44]); g.fillStyle = S.C(HOT, 1); g.fill(); }
+      eye(g, S, -6, -15, 9, { c: [255, 220, 90], slit: true, slant: -1, brow: [40, 10, 14] }); eye(g, S, 30, -15, 9, { c: [255, 220, 90], slit: true, slant: 1, brow: [40, 10, 14] });
+      circ(g, 60, -14, 2.6); g.fillStyle = S.C(BLACK, 1); g.fill();
+      g.restore();
+      if (ph >= 2) for (i = 0; i < 9; i++) { var fl = (t * 0.8 + i / 9) % 1; circ(g, (rnd(i, 1) - 0.5) * 120 * (0.3 + fl), 40 - 150 * fl, (5 + ph) * (1 - fl) + 1); g.fillStyle = S.C(i % 2 ? LV : HOT, 0.85 * (1 - fl)); g.fill(); }
     }
   };
 
