@@ -125,19 +125,21 @@
   /* what each creature says: when it turns Angry or Furious (ph), and as it comes apart (fall). The words always
      show on screen; the voice is the creature's own synthesized one (boss-audio.js, EVBossAudio.talk). */
   var LINES = {
-    glacius: { ph: "Cold… colder…", fall: "Snow… remembers…", intro: "Your mind will freeze. Only clear thinking saves you." },
-    mole: { ph: "Wha… five more minutes…", fall: "Just… five… more…", intro: "Shhh… five more minutes won't hurt…" },
-    entropy: { ph: "Scatter!", fall: "File… me…", intro: "Your notes fly with ME now!" },
-    hydra: { ph: "Another one!", fall: "One… was… enough…", intro: "More papers… always… more…" },
-    chronos: { ph: "How DARE you start early!", fall: "I'll start… tomorrow…", intro: "Start tomorrow. Start never. Ha!" },
-    kraken: { ph: "Ink everywhere!", fall: "Corrected… at last…", intro: "Every mistake of yours… I keep them ALL." },
-    ghost: { ph: "Forgotten already?", fall: "Remember… me…", intro: "What did you learn yesterday? …Exactly." },
-    dragon: { ph: "Ping! Ping! Ping!", fall: "Silence… at last…", intro: "Your focus belongs to me." },
-    quadratica: { ph: "WHERE is your working?!", fall: "Full… marks…", intro: "Show. Every. Step." },
-    spider: { ph: "Error: learning detected.", fall: "Rebooting… as a student…", intro: "Press my buttons. Thinking not required." },
-    magmar: { ph: "Burn the midnight oil!", fall: "Bed… time…", intro: "Everything… TONIGHT!" },
-    examiner: { ph: "Interesting approach…", fall: "Class… dismissed…", intro: "Begin. Show me what you truly understand." }
+    glacius: { ph: "Cold… colder…", fall: "Snow… remembers…", intro: ["Your mind will freeze. Only clear thinking saves you.", "Welcome, little student. Let us see what melts first.", "Brrr… blank minds are my favourite weather."] },
+    mole: { ph: "Wha… five more minutes…", fall: "Just… five… more…", intro: ["Shhh… five more minutes won't hurt…", "Yaaawn… you woke me for THIS?", "Come back at midnight… like always…"] },
+    entropy: { ph: "Scatter!", fall: "File… me…", intro: ["Your notes fly with ME now!", "One topic? Ten places! Catch them if you can!", "I am every page you never filed."] },
+    hydra: { ph: "Another one!", fall: "One… was… enough…", intro: ["More papers… always… more…", "Every paper you skipped… I kept it warm.", "Behind every paper… two more."] },
+    chronos: { ph: "How DARE you start early!", fall: "I'll start… tomorrow…", intro: ["Start tomorrow. Start never. Ha!", "Kneel before the land of Later.", "Your deadline is my best friend."] },
+    kraken: { ph: "Ink everywhere!", fall: "Corrected… at last…", intro: ["Every mistake of yours… I keep them ALL.", "I underlined your favourite errors.", "Minus signs? I ate them."] },
+    ghost: { ph: "Forgotten already?", fall: "Remember… me…", intro: ["What did you learn yesterday? …Exactly.", "I am the chapter you knew last week.", "Clear today… empty next week."] },
+    dragon: { ph: "Ping! Ping! Ping!", fall: "Silence… at last…", intro: ["Your focus belongs to me.", "One notification… and you're mine.", "Ping! Was that your phone?"] },
+    quadratica: { ph: "WHERE is your working?!", fall: "Full… marks…", intro: ["Show. Every. Step.", "The answer is nothing without the working.", "I forgive no missing step."] },
+    spider: { ph: "Error: learning detected.", fall: "Rebooting… as a student…", intro: ["Press my buttons. Thinking not required.", "Beep. I already did it for you.", "Download complete. Understanding: 0%."] },
+    magmar: { ph: "Burn the midnight oil!", fall: "Bed… time…", intro: ["Everything… TONIGHT!", "I ate the chapters you saved for later.", "One night. One you. All of it."] },
+    examiner: { ph: "Interesting approach…", fall: "Class… dismissed…", intro: ["Begin. Show me what you truly understand.", "I have heard every excuse. Write.", "The whole year… in one seat. Yours."] }
   };
+  /* one of the boss's own lines, at random */
+  function introLine(f) { var L = (LINES[f.key] || {}).intro; return Array.isArray(L) ? L[Math.floor(Math.random() * L.length)] : L; }
   /* the creature talks: the words on screen, its own voice, its mouth moving (when there is a 3D picture) */
   function bossTalk(f, dur) {
     var a = AU(); if (a) a.talk(f.key, dur);
@@ -614,7 +616,7 @@
     ".bsFloat{position:absolute;left:50%;top:30%;z-index:3;transform:translate(-50%,0);font-family:var(--display);font-weight:800;font-size:clamp(1.9rem,8vw,3.1rem);line-height:1;color:var(--gold);text-shadow:0 2px 0 #000,0 0 8px #000,0 0 22px rgba(240,180,41,.7);pointer-events:none;white-space:nowrap;text-align:center;will-change:transform,opacity;animation:bsRise 1.05s cubic-bezier(.2,.8,.2,1) forwards}.bsFloat small{display:block;font-family:var(--body);font-size:.82rem;font-weight:800;color:#fff;text-align:center;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 0 #000,0 0 6px #000,0 0 10px #000;margin-top:4px}",
     ".bsFloat.bsMiss{color:#ff7b7b;text-shadow:0 2px 0 #000,0 0 8px #000,0 0 22px rgba(255,107,107,.7)}.bsFloat.bsHalf{color:#ffd98a}.bsFloat.bsCrit{color:#fff3c4;font-size:clamp(2.2rem,9.5vw,3.7rem);text-shadow:0 2px 0 #000,0 0 10px #000,0 0 30px rgba(255,200,60,.95)}",
     /* the boss talks: a speech bubble over the arena, bottom left */
-    ".bsSpeak{position:absolute;left:12px;bottom:12px;z-index:5;max-width:min(430px,78%);padding:12px 16px;border-radius:16px 16px 16px 4px;border:1px solid var(--rim2);background:rgba(6,8,12,.88);box-shadow:0 14px 40px -12px #000;animation:bsSpeakIn .28s cubic-bezier(.2,.9,.3,1.3) both;pointer-events:none}.bsSpeak b{display:block;font-size:.68rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--bsC,#f0b429);margin-bottom:3px}.bsSpeak span{display:block;font-size:1.02rem;font-weight:600;line-height:1.35;color:var(--ivory)}@keyframes bsSpeakIn{0%{opacity:0;transform:translateY(10px) scale(.9)}100%{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.bsSpeak{animation:none}}",
+    ".bsSpeak{position:absolute;left:12px;bottom:12px;z-index:5;max-width:min(340px,72%);padding:9px 13px;border-radius:14px 14px 14px 4px;border:1px solid var(--rim2);background:rgba(6,8,12,.88);box-shadow:0 14px 40px -12px #000;animation:bsSpeakIn .28s cubic-bezier(.2,.9,.3,1.3) both;pointer-events:none}.bsSpeak b{display:block;font-size:.68rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--bsC,#f0b429);margin-bottom:3px}.bsSpeak span{display:block;font-size:.86rem;font-weight:600;line-height:1.35;color:var(--ivory)}@keyframes bsSpeakIn{0%{opacity:0;transform:translateY(10px) scale(.9)}100%{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.bsSpeak{animation:none}}",
     "@keyframes bsRise{0%{opacity:0;transform:translate(-50%,22px) scale(.5) rotate(var(--bsTilt,0deg))}16%{opacity:1;transform:translate(-50%,0) scale(1.2) rotate(var(--bsTilt,0deg))}30%{transform:translate(-50%,-4px) scale(1) rotate(var(--bsTilt,0deg))}100%{opacity:0;transform:translate(-50%,-60px) scale(1) rotate(var(--bsTilt,0deg))}}",
     ".bsVig{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,rgba(229,72,77,0) 40%,rgba(229,72,77,.78) 100%);opacity:0;will-change:opacity}.bsVig.on{animation:bsVig .75s ease-out}@keyframes bsVig{0%{opacity:1}100%{opacity:0}}",
     ".bsGlow{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,rgba(255,236,170,.5),rgba(255,236,170,0) 62%);opacity:0;will-change:opacity}.bsGlow.on{animation:bsVig .42s ease-out}",
@@ -1146,7 +1148,7 @@
     /* the arrival: in 3D when that is ready in time, else the 2D picture with a shorter wait. The question clock starts
        only when this is over (or skipped): showQ is what starts it. */
     f.cine = "wait"; f.goAt = f.cineEnd = Date.now() + 30000; cineOn(f);
-    var plain = function () { if (F !== f || f.cine !== "wait") return; f.cine = "still"; speakLine(f, (LINES[f.key] || {}).intro, short ? 1500 : 2400); f.goAt = f.cineEnd = Date.now() + (short ? 1800 : 3200); };
+    var plain = function () { if (F !== f || f.cine !== "wait") return; f.cine = "still"; speakLine(f, introLine(f), short ? 1500 : 2400); f.goAt = f.cineEnd = Date.now() + (short ? 1800 : 3200); };
     f.art.when3d(1600, function () {
       if (F !== f || f.cine !== "wait" || f.phase !== "count") return;
       if (f.down || !f.art.cine("intro", short, function () { if (F === f && f.cine === "intro") arrive(f, short); })) { plain(); return; }
@@ -1160,7 +1162,7 @@
   /* the entrance has played: the boss introduces itself in its own voice, then the countdown */
   function arrive(f, short) {
     f.cine = "talk";
-    speakLine(f, (LINES[f.key] || {}).intro, short ? 1900 : 2900);
+    speakLine(f, introLine(f), short ? 1900 : 2900);
     f.goAt = Date.now() + (short ? 1900 : 2900);
     frame();
   }
