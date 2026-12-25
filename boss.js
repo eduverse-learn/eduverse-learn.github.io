@@ -246,6 +246,25 @@
     if (out.length < n) return null;
     return { qs: shuffle(out.slice(0, n)), own: mx.own, subs: list };
   }
+  /* "Show options": the right answer among three others from the same deck (same topic first, about the same length,
+     never one the marker would also accept). A right pick counts as half right: half damage, the combo is kept. */
+  function plain(x) { return String(x || "").toLowerCase().replace(/<[^>]*>/g, " ").replace(/[^a-z0-9]+/g, " ").trim(); }
+  function optionsFor(q, others) {
+    var o = (EV.BYREF || {})[q.ref], cs = o ? EV.cardsFor(o) : [], want = String(q.a), seen = {}, out = [];
+    seen[plain(want) || want] = 1;
+    (others || []).forEach(function (x) { var a = String((x && x.a) || ""); if (a) seen[plain(a) || a] = 1; });
+    function take(list) {
+      list.forEach(function (c) {
+        var a = String((c && c.a) || ""), k = plain(a) || a;
+        if (out.length >= 3 || !a || seen[k]) return;
+        if (EV.judge(a, want).verdict === "good" || EV.judge(want, a).verdict === "good") return;
+        seen[k] = 1; out.push(a);
+      });
+    }
+    take(cs.map(function (c) { return { a: c.a, w: (c.tp && c.tp === q.tp ? 0 : 1000) + Math.abs(String(c.a || "").length - want.length) + Math.random() * 25 }; }).sort(function (x, y) { return x.w - y.w; }));
+    return out.length ? shuffle(out.concat([want])) : null;
+  }
+  function brief(x) { x = String(x || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); return x.length > 170 ? x.slice(0, 167) + "\u2026" : x; }
   function shown(q) { try { if (EV.fresh && typeof EV.fresh.seen === "function" && EV.BYREF[q.ref]) EV.fresh.seen(EV.BYREF[q.ref], q.i); } catch (e) { if (window.console) console.error(e); } }
 
   /* ------------------------------------------------------------------ the server state ------------------------------------------------------------------ */
@@ -493,6 +512,10 @@
     ".bsOver{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;align-items:center}.bsOver.bsOverNew{border-color:var(--goldline);background:radial-gradient(520px 220px at 0% 0%,rgba(240,180,41,.14),transparent 70%),var(--deck)}",
     ".bsOverArt{position:relative;width:150px;height:150px;border-radius:16px;overflow:hidden;background:#05070a}.bsOverArt canvas{width:150px;height:150px;display:block}.bsStamp{position:absolute;left:50%;bottom:10px;transform:translateX(-50%) rotate(-7deg);padding:3px 10px;border-radius:8px;border:2px solid currentColor;font-family:var(--display);font-weight:800;font-size:.8rem;letter-spacing:.12em;white-space:nowrap;background:rgba(3,4,5,.82)}.bsStamp.ok{color:#5ee39a}.bsStamp.no{color:#ffb3b3}",
     ".bsOverT{display:grid;gap:8px;min-width:0}.bsOverT h3{font-size:1.3rem;line-height:1.15}.bsOverT p{margin:0}",
+    ".bsFootIn>div:first-child{grid-row:1/span 2;align-self:stretch;display:flex}.bsFootIn textarea{height:100%;min-height:84px}.bsFootIn>#bsGo{grid-column:2;grid-row:1;justify-content:center;min-height:42px}.bsFootIn>.bsOptBtn{grid-column:2;grid-row:2;min-height:42px;justify-content:center;white-space:nowrap}.bsOpts{display:grid;gap:8px}.bsOpts p{margin:0}" +
+    "#bsRoot.bsChoosing .bsArena{flex:0 0 auto;height:clamp(84px,18vh,170px);min-height:0}#bsRoot.bsChoosing .bsOptA{min-height:44px;padding:8px 10px;font-size:.92rem;line-height:1.4}" +
+    ".bsOptA{display:flex;gap:10px;align-items:flex-start;text-align:left;min-height:48px;padding:10px 12px;border-radius:12px;border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);font:inherit;cursor:pointer}.bsOptA span{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--rim2);font-size:.8rem}.bsOptA b{font-weight:500;overflow-wrap:anywhere}" +
+    ".bsOptA.bsRight{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}.bsOptA.bsWrong{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}" +
     "@media(max-width:860px){.bsHero{grid-template-columns:minmax(0,1fr)}.bsStage{min-height:340px}.bsSide{padding:18px}.bsGrid{grid-template-columns:minmax(0,1fr)}.bsBadges{grid-template-columns:repeat(2,minmax(0,1fr))}.bsYear{grid-template-columns:repeat(4,minmax(0,1fr))}}",
     "@media(max-width:520px){.bsOver{grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:start}.bsOverArt,.bsOverArt canvas{width:96px;height:96px}.bsStamp{font-size:.62rem;bottom:6px;padding:2px 6px}}",
     "@media(max-width:420px){.bsNums{grid-template-columns:repeat(2,minmax(0,1fr))}.bsYear{grid-template-columns:repeat(3,minmax(0,1fr))}}",
@@ -590,7 +613,8 @@
       "<li><b>Only squads can damage the boss.</b> You must be in a squad (up to " + SQUAD_MAX + " members) to attack. A practice run needs no squad and records nothing.</li>" +
       "<li><b>An attack is " + R.q_n + " general questions</b>, " + R.q_secs + " seconds each: a mix from your own subjects. You cannot choose the subject. If you have not chosen any subjects yet, the mix comes from the core subjects of your level. You type the answer; it is checked on your device and what you type is never sent anywhere.</li>" +
       "<li><b>Damage:</b> a right answer does " + R.base + ", a half-right answer " + Math.round(R.base / 2) + ". Right answers in a row build a combo: each one adds " + R.combo_step + "%, up to \u00d7" + (R.combo_cap / 100) + ". A right answer in " + Math.round(R.fast_ms / 1000) + " seconds or less adds " + R.fast_bonus + " more.</li>" +
-      "<li><b>A miss</b> lets the boss strike back: your combo goes back to zero. Nothing else is lost. A half-right answer keeps your combo.</li>" +
+      "<li><b>A miss</b> lets the boss strike back: your combo goes back to zero. Nothing else is lost. A half-right answer keeps your combo. You are then shown the right answer.</li>" +
+      "<li><b>Stuck?</b> Press <b>Show options</b> to pick from four answers (or press 1 to 4 after they appear). A right pick does half damage and keeps your combo.</li>" +
       "<li><b>" + R.runs_day + " attacks a day.</b> New ones arrive once a day, for everyone at the same moment; the page shows how long is left. The best possible attack does " + num(R.run_max) + " damage.</li>" +
       "<li><b>Leaving a fight:</b> you are always asked first, and the question clock does not stop while you decide. Once the first question has appeared, leaving ends the attack: it uses one of today\u2019s attacks, the damage you had done still counts, and the questions you had not answered count as missed. Leaving during the 3, 2, 1 countdown costs nothing. Afterwards you see only the questions you reached.</li>" +
       "<li><b>The boss grows</b> when more students join, and it can lose at most " + R.pace_pct + "% of its health for each day of the month, so nobody misses the fight. Damage above that still counts for you, your squad and the tables.</li>" +
@@ -994,6 +1018,8 @@
       if (f.ask) return;
       if (e.target.closest("#bsSkip") || (e.target.closest("#bsArena") && f.cine)) { skipCine(); return; }
       if (e.target.closest("#bsGo")) { submit(false); return; }
+      if (e.target.closest("#bsOpt")) { showOptions(); return; }
+      var pick = e.target.closest("[data-bs-pick]"); if (pick) { submit(false, +pick.getAttribute("data-bs-pick")); return; }
       if (e.target.closest("#bsX")) { leave(); return; }
       if (e.target.closest("#bsDone")) { done(); return; }
       if (e.target.closest("#bsRetrySend")) { send(); return; }
@@ -1001,10 +1027,11 @@
     });
     root.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && e.target.id === "bsA" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat && !f.ask) submit(false); return; }
+      if (/^[1-4]$/.test(e.key) && e.target.id !== "bsA" && f.opts && f.phase === "q" && !f.ask && !e.repeat && f.opts[+e.key - 1] != null) { e.preventDefault(); submit(false, +e.key - 1); return; }
       if (e.key !== "Tab") return;        /* keep the keyboard inside the fight (inside the question about leaving while it is open) */
       var c = [].slice.call((f.ask ? $("#bsAsk", root) : root).querySelectorAll("button,textarea")).filter(function (x) { return !x.disabled && x.offsetParent !== null; });
       if (!c.length) return; var a = c[0], z = c[c.length - 1];
-      if (e.shiftKey && (document.activeElement === a || c.indexOf(document.activeElement) < 0)) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && (document.activeElement === z || c.indexOf(document.activeElement) < 0)) { e.preventDefault(); a.focus(); }
+      if (e.shiftKey && (document.activeElement === a || c.indexOf(document.activeElement) < 0)) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && (document.activeElement === z || (c.indexOf(document.activeElement) < 0 && document.activeElement.id !== "bsMain"))) { e.preventDefault(); a.focus(); }
     });
     /* Escape asks the same question as the Leave button (and closes that question again: the safe choice) */
     f.onKey = function (e) { if (e.key !== "Escape" || F !== f) return; e.preventDefault(); e.stopPropagation(); if (f.cine && !f.ask) skipCine(); else leave(); };
@@ -1021,7 +1048,7 @@
     f.phase = "count";
     var short = watched("intro:" + f.key), dur = CINE.intro[short ? 1 : 0];
     $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + " \u00b7 " + esc(B.theme) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2><div class="bsNumBig" id="bsNum" aria-hidden="true"></div><p class="bsSoft">' + f.R.q_n + " general questions \u00b7 " + f.R.q_secs + " seconds each</p><p class=\"bsSoft\">" + (f.own ? "A mix from your subjects: " : "A mix of core subjects: ") + esc(f.title) + ".</p><p class=\"bsSoft\">" +
-      (f.practice ? "This is a practice shadow. Nothing is recorded." : f.down ? "The boss is beaten. Your damage still counts on the tables." : "Right answers in a row hit harder. A miss lets the boss strike back.") + '</p><p class="bsCountTip"><b>Beat it:</b> ' + esc(B.tip) + "</p></div></div>";
+      (f.practice ? "This is a practice shadow. Nothing is recorded." : f.down ? "The boss is beaten. Your damage still counts on the tables." : "Right answers in a row hit harder. Stuck? Press Show options.") + '</p><p class="bsCountTip"><b>Beat it:</b> ' + esc(B.tip) + "</p></div></div>";
     live((f.practice ? "Practice run. " : "Attack. ") + f.R.q_n + " general questions, " + f.R.q_secs + " seconds each. Get ready.");
     /* the arrival: in 3D when that is ready in time, else the 2D picture with a shorter wait. The question clock starts
        only when this is over (or skipped): showQ is what starts it. */
@@ -1096,15 +1123,31 @@
       '<div class="bsHud"><span>Question <b>' + (f.i + 1) + "</b> of " + n + '</span><span class="bsPips" id="bsPips" aria-hidden="true">' + pipsHTML() + '</span><span class="bsSecs" id="bsSecs">' + f.R.q_secs + ' s</span></div><div class="bsTime" id="bsTime"><i></i></div>' +
       '<div class="bsQCard"><p class="bsTp">' + esc(q.sub + (q.tp ? " \u00b7 " + q.tp : "")) + '</p><p class="bsQ" id="bsQ">' + esc(q.q) + "</p></div></div>";
     var foot = $("#bsFoot", root);
+    root.classList.remove("bsChoosing");
     if (foot.hidden || !$("#bsA", root)) {
       foot.hidden = false;
-      foot.innerHTML = '<div class="bsFootIn"><div><label class="sr" for="bsA">Your answer</label><textarea id="bsA" rows="2" maxlength="600" placeholder="Type your answer, then press Enter" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" aria-describedby="bsQ"></textarea></div><button class="btn gold" type="button" id="bsGo">Strike</button></div>';
+      foot.innerHTML = '<div class="bsFootIn"><div><label class="sr" for="bsA">Your answer</label><textarea id="bsA" rows="2" maxlength="600" placeholder="Type your answer, then press Enter" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" aria-describedby="bsQ"></textarea></div><button class="btn gold" type="button" id="bsGo">Strike</button><button class="btn ghost sm bsOptBtn" type="button" id="bsOpt">\uD83D\uDCA1 Show options</button></div>';
     }
     var a = $("#bsA", root); a.value = ""; a.readOnly = false; $("#bsGo", root).disabled = false;
+    f.opts = null; var ob = $("#bsOpt", root); if (ob) ob.hidden = false;
     $("#bsMain", root).scrollTop = 0;
     try { a.focus({ preventScroll: true }); } catch (e) { a.focus(); }
     live((last ? last.text + " " : "") + "Question " + (f.i + 1) + " of " + n + ". " + q.sub + ". " + q.q);
     if (f.fit) f.fit(); frame();
+  }
+  function showOptions() {
+    var f = F; if (!f || f.phase !== "q" || f.ask || f.opts) return;
+    var q = f.qs[f.i], list = optionsFor(q, f.qs), box = f.root && $("#bsMain .bsIn", f.root), btn = f.root && $("#bsOpt", f.root);
+    if (!list || !box) { say("There are no options for this one. Type what you remember: half right still counts."); return; }
+    f.opts = list; if (btn) btn.hidden = true;
+    var d = document.createElement("div"); d.className = "bsOpts"; d.setAttribute("role", "group"); d.setAttribute("aria-label", "Answer options");
+    d.innerHTML = '<p class="bsSoft">Pick one. A right pick does half damage and keeps your combo.</p>' + list.map(function (t, i) { return '<button type="button" class="bsOptA" data-bs-pick="' + i + '"><span aria-hidden="true">' + (i + 1) + "</span><b>" + esc(t) + "</b></button>"; }).join("");
+    box.appendChild(d);
+    /* make room: a smaller picture and no typing box, and the question stays at the top, above its four answers */
+    f.root.classList.add("bsChoosing"); var foot = $("#bsFoot", f.root); if (foot) foot.hidden = true;
+    var first = d.querySelector("button"); try { first.focus({ preventScroll: true }); } catch (e) { }          /* this also puts a phone keyboard away */
+    var main = $("#bsMain", f.root), card = main && main.querySelector(".bsQCard"); if (card) main.scrollTop += card.getBoundingClientRect().top - main.getBoundingClientRect().top - 6;
+    live("Four options. " + list.map(function (t, i) { return (i + 1) + ": " + t; }).join(". "));
   }
   function floater(cls, big, small) {
     var f = F, ar = f && f.root && $("#bsArena", f.root); if (!ar) return;
@@ -1115,18 +1158,22 @@
     after(f.still ? FB_STILL : 1100, function () { if (d.parentNode) d.remove(); });
   }
   function pulse(id) { var f = F, e = f && f.root && $(id, f.root); if (e) { e.classList.remove("on"); void e.offsetWidth; e.classList.add("on"); } }
-  function submit(auto) {
+  function submit(auto, picked) {
     var f = F; if (!f || f.phase !== "q" || f.i >= f.qs.length) return;
     var took = Date.now() - f.shownAt;
     if (!auto && took < GUARD) return;                  /* a held key or a double tap must not answer the next question (and the server refuses answers this fast) */
-    var a = document.getElementById("bsA"), v = (a ? a.value : "").trim().slice(0, 600), q = f.qs[f.i];
-    var r = EV.judge(v, q.a), m = r.verdict === "good" ? 1 : r.verdict === "part" ? 0.5 : 0, t = Math.max(0, Math.min(600000, Math.round(took)));
+    var a = document.getElementById("bsA"), q = f.qs[f.i], isPick = picked != null && !!f.opts && f.opts[picked] != null;
+    var v = String(isPick ? f.opts[picked] : a ? a.value : "").trim().slice(0, 600);
+    var r = isPick ? null : EV.judge(v, q.a), m = isPick ? (v === String(q.a).trim().slice(0, 600) ? 0.5 : 0) : r.verdict === "good" ? 1 : r.verdict === "part" ? 0.5 : 0, t = Math.max(0, Math.min(600000, Math.round(took)));
+    if (f.opts) [].forEach.call(f.root.querySelectorAll("[data-bs-pick]"), function (b) { var i = +b.getAttribute("data-bs-pick"); b.disabled = true; if (f.opts[i] === String(q.a)) b.classList.add("bsRight"); else if (i === picked) b.classList.add("bsWrong"); });
     var s = strike(m, t, f.k, f.R), room = Math.max(0, f.R.run_max - f.total), pts = Math.min(s.pts, room), had = f.k, wasDown = hpNow() <= 0;
     f.k = s.k; f.best = Math.max(f.best, f.k); f.total += pts; f.marks.push(m); f.ms.push(t); f.said.push(v); f.per.push(pts); f.i++;
     var text;
     if (m >= 1) text = "Question " + f.i + ": right. " + num(pts) + " damage" + (f.k >= 2 ? ", combo " + f.k + " in a row" : "") + ".";
     else if (m > 0) text = "Question " + f.i + ": half right. " + num(pts) + " damage. Your combo is safe.";
     else text = (auto ? "Time ran out. " : "") + "Question " + f.i + ": missed. The boss strikes back" + (had >= 2 ? " and your combo is lost." : ".");
+    if (isPick && m > 0) text = "Question " + f.i + ": right pick. " + num(pts) + " damage. Your combo is safe.";
+    if (m < (isPick ? 0.5 : 1)) text += " The answer: " + brief(q.a);
     f.last = { m: m, text: text, auto: !!auto };
     f.phase = "fb"; if (a) a.value = "";
     var go = document.getElementById("bsGo"); if (go) go.disabled = true;
@@ -1134,7 +1181,7 @@
     var pp = document.getElementById("bsPips"); if (pp) pp.innerHTML = pipsHTML();
     if (pts > 0) {
       f.art.hit(m >= 1 ? Math.min(1, 0.72 + f.k * 0.07) : 0.5, null, null, f.k);
-      floater(m >= 1 ? (f.k >= 3 ? "bsCrit" : "") : "bsHalf", "\u2212" + num(pts), m >= 1 ? (f.k >= 2 ? "Combo \u00d7" + (s.mult / 100) : "Hit!") : "Half right");
+      floater(m >= 1 ? (f.k >= 3 ? "bsCrit" : "") : "bsHalf", "\u2212" + num(pts), m >= 1 ? (f.k >= 2 ? "Combo \u00d7" + (s.mult / 100) : "Hit!") : isPick ? "Right pick" : "Half right");
       if (!f.still) pulse("#bsGlow");
     } else {
       f.art.attack(); floater("bsMiss", had >= 2 ? "Combo lost" : "Miss", "The boss strikes back"); pulse("#bsVig");
