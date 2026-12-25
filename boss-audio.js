@@ -1,0 +1,252 @@
+/* EduVerse · boss-audio.js: every sound of the Arena, made by code on the student's own device.
+   Nothing is downloaded and nothing is copied: the music motifs and the effects are synthesized with
+   WebAudio the moment they are played, so every boss has its own original sound identity and there are
+   no audio files and no licensing worries.
+
+   What each boss gets
+     a battle music loop (its own scale, tempo and instruments), an entrance sting, signature effects
+     (its hits, its strike back, its phase surge), a defeat sound and a victory fanfare.
+   The clock-themed boss (chronos / Ticktock) is deliberately left out: no sound is made for him.
+   Shared sounds: buttons, the 3-2-1 ticks, BEGIN, right / half-right / missed answers, combos,
+   leaving, rewards, and the Arena opening cinematic's score (key "arena").
+
+   Controls (saved on the device in ST.boss.snd): master, music and effects volumes, and a mute.
+   For other code
+     EV.bossAudio.unlock()          resume audio after a user gesture (also automatic on tap/key)
+     EV.bossAudio.sfx(name)         a shared sound: click, tick, go, hit, half, miss, combo, surge, leave, reward
+     EV.bossAudio.enter(key)        a boss's entrance sting
+     EV.bossAudio.cue(key, name)    a moment inside a cutscene (called from boss.js when the 3D says so)
+     EV.bossAudio.loop(key)         start a boss's battle music (key "arena" = the opening cinematic pad)
+     EV.bossAudio.stopLoop()        fade the music out
+     EV.bossAudio.defeat(key)       a boss's defeat sound
+     EV.bossAudio.victory(key)      a boss's victory fanfare
+     EV.bossAudio.vol(kind) / .setVol(kind, v)   kind: "master" | "music" | "sfx" (0..1)
+     EV.bossAudio.muted() / .setMute(on)
+     EV.bossAudio.settings()        { master, music, sfx, mute } */
+(function () {
+  "use strict";
+  if (window.EVBossAudio) return;
+  var EV = window.EV || {};
+
+  /* ------------------------------------------------------------ the settings ------------------------------------------------------------ */
+  var DEF = { master: 0.8, music: 0.55, sfx: 0.9, mute: false };
+  function store() { try { var ST = EV.ST; if (ST) { if (!ST.boss || typeof ST.boss !== "object") ST.boss = {}; if (!ST.boss.snd || typeof ST.boss.snd !== "object") ST.boss.snd = {}; return ST.boss.snd; } } catch (e) { } return MEM; }
+  var MEM = {};
+  function settings() { var s = store(), o = {}, k; for (k in DEF) o[k] = s[k] == null ? DEF[k] : (k === "mute" ? !!s[k] : Math.max(0, Math.min(1, Number(s[k])))); return o; }
+  function persist() { var s = store(); if (s !== MEM) { try { if (EV.save) EV.save(); } catch (e) { } } }
+
+  /* ------------------------------------------------------------ the engine ------------------------------------------------------------ */
+  var AC = null, master = null, musicG = null, sfxG = null, NOISE = null;
+  function ctx() {
+    if (AC) return AC;
+    var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    try {
+      AC = new C();
+      master = AC.createGain(); master.connect(AC.destination);
+      musicG = AC.createGain(); musicG.connect(master);
+      sfxG = AC.createGain(); sfxG.connect(master);
+      applyVol();
+      var b = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = b.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      NOISE = b;
+    } catch (e) { AC = null; }
+    return AC;
+  }
+  function unlock() { var c = ctx(); if (c && c.state === "suspended") { try { c.resume(); } catch (e) { } } return !!c; }
+  function applyVol() { var s = settings(); if (!AC) return; master.gain.value = s.mute ? 0 : s.master * s.master; musicG.gain.value = s.music * s.music; sfxG.gain.value = s.sfx * s.sfx; }
+  ["pointerdown", "keydown", "touchstart"].forEach(function (ev) { window.addEventListener(ev, function h() { unlock(); }, { passive: true }); });
+
+  /* midi note number -> frequency */
+  function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  /* one soft oscillator note with an envelope. o: { f, f1, t, dur, type, vol, dest, slideT } */
+  function tone(o) {
+    if (!AC) return;
+    var t0 = o.t != null ? o.t : AC.currentTime, dur = o.dur || .3;
+    var os = AC.createOscillator(), g = AC.createGain();
+    os.type = o.type || "sine";
+    os.frequency.setValueAtTime(Math.max(20, o.f), t0);
+    if (o.f1) os.frequency.exponentialRampToValueAtTime(Math.max(20, o.f1), t0 + (o.slideT || dur));
+    g.gain.setValueAtTime(.0001, t0);
+    g.gain.linearRampToValueAtTime(o.vol || .2, t0 + (o.a || .012));
+    g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+    os.connect(g); g.connect(o.dest || sfxG);
+    os.start(t0); os.stop(t0 + dur + .05);
+  }
+  /* filtered noise: wind, whooshes, flutters, footsteps. o: { t, dur, vol, f0, f1, q, type, dest, a } */
+  function noise(o) {
+    if (!AC || !NOISE) return;
+    var t0 = o.t != null ? o.t : AC.currentTime, dur = o.dur || .4;
+    var src = AC.createBufferSource(); src.buffer = NOISE; src.loop = true;
+    var fl = AC.createBiquadFilter(); fl.type = o.type || "bandpass"; fl.Q.value = o.q || 1;
+    fl.frequency.setValueAtTime(o.f0 || 800, t0);
+    if (o.f1) fl.frequency.exponentialRampToValueAtTime(Math.max(40, o.f1), t0 + dur);
+    var g = AC.createGain();
+    g.gain.setValueAtTime(.0001, t0);
+    g.gain.linearRampToValueAtTime(o.vol || .2, t0 + (o.a || dur * .3));
+    g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+    src.connect(fl); fl.connect(g); g.connect(o.dest || sfxG);
+    src.start(t0, Math.random()); src.stop(t0 + dur + .05);
+  }
+  /* a row of bell-like notes. midis = midi numbers, gap seconds apart */
+  function chimes(midis, o) {
+    o = o || {}; var t0 = o.t != null ? o.t : (AC ? AC.currentTime : 0), gap = o.gap == null ? .12 : o.gap;
+    midis.forEach(function (m, i) {
+      tone({ f: hz(m), t: t0 + i * gap, dur: o.dur || .9, type: o.type || "sine", vol: o.vol || .16, dest: o.dest });
+      tone({ f: hz(m) * 2.01, t: t0 + i * gap, dur: (o.dur || .9) * .6, type: "sine", vol: (o.vol || .16) * .35, dest: o.dest });
+    });
+  }
+  function thud(f0, vol, dur, t) { tone({ f: f0 || 90, f1: 38, t: t, dur: dur || .28, type: "sine", vol: vol || .5 }); noise({ t: t, dur: .12, vol: (vol || .5) * .5, f0: 900, f1: 200, q: .8 }); }
+
+  /* ------------------------------------------------------------ who sounds like what ------------------------------------------------------------
+     root: the lowest note (midi) · scale: the notes it may sing · bpm: the speed of its battle music
+     bass / lead / pad: the instruments (oscillator shapes) · arp: the little melody pattern it loops
+     sting: the chord of its entrance and fanfares */
+  var CAST = {
+    arena:      { root: 45, scale: [0, 2, 4, 7, 9], bpm: 76, bass: "sine", lead: "triangle", pad: "sawtooth", arp: [0, 2, 4, 7, 4, 2], bright: 3200 },
+    glacius:    { root: 50, scale: [0, 3, 5, 7, 10], bpm: 72, bass: "triangle", lead: "sine", pad: "sine", arp: [0, 4, 7, 10, 7, 4], bright: 4200 },
+    mole:       { root: 41, scale: [0, 2, 3, 7, 8], bpm: 96, bass: "square", lead: "triangle", pad: "triangle", arp: [0, 3, 2, 7, 3, 0], bright: 2000 },
+    entropy:    { root: 57, scale: [0, 2, 4, 6, 7, 9, 11], bpm: 112, bass: "triangle", lead: "sine", pad: "triangle", arp: [0, 4, 7, 11, 9, 7, 4, 2], bright: 5200 },
+    hydra:      { root: 48, scale: [0, 2, 3, 5, 7, 8, 10], bpm: 90, bass: "sawtooth", lead: "triangle", pad: "sine", arp: [0, 3, 7, 10, 7, 3], bright: 2600 },
+    kraken:     { root: 43, scale: [0, 3, 5, 6, 10], bpm: 84, bass: "sine", lead: "sine", pad: "sine", arp: [10, 6, 5, 3, 0, 3, 5, 6], bright: 3000 },
+    ghost:      { root: 55, scale: [0, 2, 3, 7, 8], bpm: 66, bass: "sine", lead: "sine", pad: "sine", arp: [8, 7, 3, 2, 0, 2, 3, 7], bright: 3800 },
+    dragon:     { root: 52, scale: [0, 2, 4, 7, 9], bpm: 100, bass: "sawtooth", lead: "square", pad: "triangle", arp: [0, 4, 7, 9, 7, 4], bright: 3400 },
+    quadratica: { root: 55, scale: [0, 2, 4, 5, 7, 9, 11], bpm: 92, bass: "triangle", lead: "triangle", pad: "sine", arp: [0, 2, 4, 5, 7, 9, 11, 9, 7, 4], bright: 4600 },
+    spider:     { root: 47, scale: [0, 1, 5, 6, 10], bpm: 108, bass: "square", lead: "sine", pad: "triangle", arp: [0, 1, 5, 6, 10, 6, 5, 1], bright: 2800 },
+    magmar:     { root: 45, scale: [0, 2, 3, 5, 7, 8, 11], bpm: 118, bass: "sawtooth", lead: "sawtooth", pad: "triangle", arp: [0, 5, 7, 11, 8, 7, 5, 3], bright: 2200 },
+    examiner:   { root: 50, scale: [0, 2, 4, 6, 7, 9, 11], bpm: 68, bass: "sine", lead: "triangle", pad: "sawtooth", arp: [0, 7, 11, 9, 7, 4], bright: 3600 }
+  };
+  /* Ticktock (chronos) is left as he is: no sound is made for him. */
+  function cast(key) { return key === "chronos" ? null : (CAST[key] || CAST.examiner); }
+
+  /* ------------------------------------------------------------ the battle music ------------------------------------------------------------
+     A small loop made on the fly: a bass note each bar, the boss's little melody above it, a soft pad. */
+  var LP = null;      /* { key, step, next, timer } */
+  function stopLoop(fade) {
+    if (!LP) return; var old = LP; LP = null;
+    clearInterval(old.timer);
+    if (AC && old.g) { var t = AC.currentTime; old.g.gain.cancelScheduledValues(t); old.g.gain.setValueAtTime(old.g.gain.value, t); old.g.gain.linearRampToValueAtTime(.0001, t + (fade || .8)); }
+  }
+  function loop(key) {
+    var c = cast(key); if (!c || !unlock()) return;
+    if (LP && LP.key === key) return;
+    stopLoop(.5);
+    var g = AC.createGain(); g.gain.value = .0001; g.connect(musicG);
+    g.gain.linearRampToValueAtTime(.9, AC.currentTime + 1.2);
+    var st = { key: key, c: c, g: g, step: 0, next: AC.currentTime + .1, timer: 0 };
+    var stepDur = 60 / c.bpm / 2;          /* eighth notes */
+    function schedule() {
+      if (LP !== st) return;
+      while (st.next < AC.currentTime + .6) {
+        var t = st.next, s16 = st.step % 16, bar = Math.floor(st.step / 8) % 2, ai = st.step % c.arp.length;
+        if (s16 === 0) tone({ f: hz(c.root + (bar ? c.scale[c.scale.length - 1] - 12 : 0)), t: t, dur: stepDur * 7, type: c.bass, vol: .34, dest: g, a: .03 });
+        if (s16 === 0) { [0, 2, 4].forEach(function (ix) { var n = c.scale[ix % c.scale.length]; tone({ f: hz(c.root + 12 + n), t: t, dur: stepDur * 14, type: c.pad, vol: .05, dest: g, a: .6 }); }); }
+        if (st.step % 2 === 0) {
+          var n = c.arp[ai % c.arp.length];
+          tone({ f: hz(c.root + 24 + n), t: t, dur: stepDur * 1.8, type: c.lead, vol: .12, dest: g });
+        }
+        if (s16 === 12) noise({ t: t, dur: .18, vol: .05, f0: c.bright, q: 2, dest: g });
+        st.step++; st.next += stepDur;
+      }
+    }
+    st.timer = setInterval(schedule, 180); schedule();
+    LP = st;
+  }
+
+  /* ------------------------------------------------------------ shared sounds ------------------------------------------------------------ */
+  var SHARED = {
+    click: function (t) { tone({ f: 660, f1: 520, t: t, dur: .07, type: "triangle", vol: .14 }); },
+    confirm: function (t) { chimes([76, 81], { t: t, gap: .07, dur: .3, vol: .12 }); },
+    tick: function (t) { tone({ f: 880, t: t, dur: .09, type: "square", vol: .1 }); tone({ f: 1760, t: t, dur: .05, type: "sine", vol: .05 }); },
+    go: function (t) { thud(120, .4, .3, t); chimes([69, 76, 81], { t: t, gap: .05, dur: .7, vol: .16 }); noise({ t: t, dur: .3, vol: .1, f0: 2000, f1: 6000, q: 1 }); },
+    hit: function (t) { thud(150, .42, .22, t); noise({ t: t, dur: .2, vol: .16, f0: 3000, f1: 900, q: 1.4 }); chimes([88], { t: t, dur: .4, vol: .1 }); },
+    half: function (t) { tone({ f: 520, t: t, dur: .14, type: "triangle", vol: .14 }); tone({ f: 660, t: t + .08, dur: .2, type: "triangle", vol: .12 }); },
+    miss: function (t) { tone({ f: 160, f1: 70, t: t, dur: .5, type: "sawtooth", vol: .2 }); noise({ t: t, dur: .3, vol: .14, f0: 500, f1: 120, q: 1 }); },
+    combo: function (t) { chimes([81, 85, 88], { t: t, gap: .05, dur: .35, vol: .1 }); },
+    surge: function (t) { tone({ f: 80, f1: 220, t: t, dur: .6, type: "sawtooth", vol: .22 }); noise({ t: t, dur: .6, vol: .12, f0: 300, f1: 2400, q: 1.2 }); },
+    leave: function (t) { tone({ f: 440, f1: 330, t: t, dur: .18, type: "triangle", vol: .12 }); },
+    reward: function (t) { chimes([76, 80, 83, 88], { t: t, gap: .08, dur: .8, vol: .14 }); }
+  };
+  function sfx(name) { if (!unlock()) return; var f = SHARED[name]; if (f) f(AC.currentTime + .01); }
+
+  /* ------------------------------------------------------------ per-boss signatures ------------------------------------------------------------ */
+  /* the entrance sting: one recognisable gesture per creature */
+  var ENTER = {
+    glacius: function (t) { noise({ t: t, dur: 2.6, vol: .3, f0: 300, f1: 1400, q: .6, a: .9 }); thud(70, .5, .5, t + .2); chimes([86, 91, 98], { t: t + .6, gap: .22, dur: 1.6, vol: .14 }); },
+    mole: function (t) { noise({ t: t, dur: 1.4, vol: .3, f0: 200, f1: 900, q: 1, a: .2 }); for (var i = 0; i < 5; i++) thud(80 + i * 8, .3, .2, t + .3 + i * .18); chimes([65, 72], { t: t + 1.3, gap: .12, dur: .7, vol: .12 }); },
+    entropy: function (t) { noise({ t: t, dur: 2.2, vol: .22, f0: 1200, f1: 5000, q: .8, a: .5 }); for (var i = 0; i < 6; i++) noise({ t: t + .2 + i * .22, dur: .16, vol: .12, f0: 2400, q: 3 }); chimes([81, 85, 88, 93], { t: t + .9, gap: .14, dur: 1, vol: .12 }); },
+    hydra: function (t) { for (var i = 0; i < 3; i++) { noise({ t: t + i * .5, dur: .5, vol: .2, f0: 700 + i * 300, f1: 300, q: 1.4 }); thud(90, .3, .3, t + i * .5); } chimes([72, 75, 79], { t: t + 1.5, gap: .16, dur: .9, vol: .12 }); },
+    kraken: function (t) { noise({ t: t, dur: 2.4, vol: .2, f0: 250, f1: 700, q: 1, a: .8 }); for (var i = 0; i < 9; i++) tone({ f: 300 + Math.random() * 500, f1: 700 + Math.random() * 500, t: t + .3 + i * .18, dur: .22, type: "sine", vol: .08 }); chimes([67, 70, 77], { t: t + 1.6, gap: .18, dur: 1.1, vol: .12 }); },
+    ghost: function (t) { chimes([79, 74, 67], { t: t, gap: .3, dur: 2.2, vol: .12 }); tone({ f: 220, f1: 180, t: t + .4, dur: 2.4, type: "sine", vol: .1, slideT: 2 }); noise({ t: t, dur: 2.6, vol: .1, f0: 900, f1: 400, q: .7, a: 1 }); },
+    dragon: function (t) { noise({ t: t, dur: 1.8, vol: .28, f0: 400, f1: 2600, q: .8, a: .3 }); tone({ f: 98, f1: 65, t: t + .5, dur: 1.4, type: "sawtooth", vol: .26, slideT: 1.2 }); chimes([76, 83], { t: t + 1.4, gap: .1, dur: .8, vol: .12 }); },
+    quadratica: function (t) { chimes([79, 83, 86, 91], { t: t, gap: .13, dur: .9, vol: .12 }); tone({ f: 392, t: t + .7, dur: 1.2, type: "triangle", vol: .1 }); noise({ t: t, dur: 1, vol: .1, f0: 3000, f1: 6000, q: 2 }); },
+    spider: function (t) { for (var i = 0; i < 7; i++) tone({ f: 1200 + (i % 3) * 500, t: t + i * .11, dur: .08, type: "sine", vol: .07 }); tone({ f: 70, f1: 50, t: t + .8, dur: 1, type: "square", vol: .18 }); noise({ t: t + .8, dur: .8, vol: .12, f0: 4000, f1: 900, q: 2 }); },
+    magmar: function (t) { for (var i = 0; i < 4; i++) thud(70 + i * 10, .42, .35, t + i * .3); noise({ t: t, dur: 2.2, vol: .2, f0: 150, f1: 800, q: .8, a: .4 }); tone({ f: 110, f1: 82, t: t + 1.2, dur: 1.4, type: "sawtooth", vol: .22 }); },
+    examiner: function (t) { [50, 57, 62, 66].forEach(function (m) { tone({ f: hz(m), t: t, dur: 3, type: "sawtooth", vol: .05, a: 1.2 }); tone({ f: hz(m) * 1.003, t: t, dur: 3, type: "sawtooth", vol: .05, a: 1.2 }); }); chimes([78, 81, 86], { t: t + 1.2, gap: .24, dur: 1.8, vol: .12 }); },
+    arena: function (t) { tone({ f: hz(45), t: t, dur: 4, type: "sine", vol: .16, a: 1.4 }); tone({ f: hz(52), t: t, dur: 4, type: "sine", vol: .1, a: 1.6 }); chimes([69, 76, 81], { t: t + 1.2, gap: .3, dur: 2, vol: .1 }); }
+  };
+  function enter(key) { if (!unlock()) return; var f = ENTER[key]; if (f) f(AC.currentTime + .02); }
+
+  /* moments inside a cutscene, called when the 3D picture reaches them */
+  function cue(key, name) {
+    if (key === "chronos" || !unlock()) return; var t = AC.currentTime + .01;
+    switch (name) {
+      case "wind": noise({ t: t, dur: 2.8, vol: .26, f0: 250, f1: 1600, q: .6, a: 1 }); break;
+      case "chime": chimes([91, 95, 98], { t: t, gap: .09, dur: 1.2, vol: .1 }); break;
+      case "step": thud(55, .6, .5, t); noise({ t: t, dur: .4, vol: .18, f0: 400, f1: 120, q: 1 }); chimes([98], { t: t + .05, dur: .9, vol: .07 }); break;
+      case "eyes": chimes([98, 105], { t: t, gap: .08, dur: 1.4, vol: .12 }); break;
+      case "roar": SHARED.surge(t); break;
+      case "flash": chimes([88], { t: t, dur: .5, vol: .08 }); noise({ t: t, dur: .25, vol: .08, f0: 4000, q: 1 }); break;
+      case "hit1": SHARED.hit(t); break;
+      case "hit2": SHARED.hit(t); chimes([84], { t: t + .03, dur: .3, vol: .07 }); break;
+      case "hit3": SHARED.hit(t); chimes([84, 88], { t: t + .03, gap: .05, dur: .35, vol: .08 }); break;
+      case "break": thud(60, .6, .6, t); noise({ t: t, dur: 1.2, vol: .24, f0: 2600, f1: 500, q: .8 }); chimes([98, 93, 86], { t: t + .1, gap: .12, dur: 1.4, vol: .12 }); break;
+      case "shimmer": chimes([91, 95, 98, 103], { t: t, gap: .16, dur: 1.8, vol: .1 }); noise({ t: t, dur: 2, vol: .08, f0: 5000, f1: 8000, q: 2 }); break;
+      case "cup": SHARED.reward(t); break;
+      case "strike": SHARED.miss(t); break;
+      case "stagger": SHARED.hit(t); SHARED.combo(t + .1); break;
+      case "clash": SHARED.hit(t); break;
+      case "land": thud(75, .5, .4, t); break;
+    }
+  }
+
+  /* the defeat: the creature comes apart, each in its own way */
+  var DEFEAT = {
+    glacius: function (t) { chimes([98, 91, 86, 79], { t: t, gap: .3, dur: 2.2, vol: .12 }); noise({ t: t + .4, dur: 3, vol: .14, f0: 6000, f1: 2000, q: 1.4, a: .8 }); },
+    mole: function (t) { for (var i = 0; i < 6; i++) thud(90 - i * 6, .24, .25, t + i * .16); chimes([72, 65, 60], { t: t + 1, gap: .25, dur: 1.4, vol: .1 }); },
+    entropy: function (t) { for (var i = 0; i < 10; i++) noise({ t: t + i * .16, dur: .2, vol: .1, f0: 2000 + (i % 4) * 800, q: 3 }); chimes([93, 88, 85, 81], { t: t + .8, gap: .2, dur: 1.6, vol: .1 }); },
+    hydra: function (t) { for (var i = 0; i < 4; i++) noise({ t: t + i * .35, dur: .45, vol: .16, f0: 900 - i * 150, f1: 250, q: 1.2 }); chimes([79, 75, 72], { t: t + 1.2, gap: .2, dur: 1.3, vol: .1 }); },
+    kraken: function (t) { for (var i = 0; i < 12; i++) tone({ f: 500 - i * 25, f1: 200, t: t + i * .13, dur: .25, type: "sine", vol: .07 }); chimes([77, 70, 67], { t: t + 1.4, gap: .22, dur: 1.6, vol: .1 }); },
+    ghost: function (t) { chimes([67, 62, 55], { t: t, gap: .45, dur: 3, vol: .1 }); tone({ f: 180, f1: 90, t: t + .6, dur: 2.6, type: "sine", vol: .08, slideT: 2.2 }); },
+    dragon: function (t) { tone({ f: 130, f1: 55, t: t, dur: 1.6, type: "sawtooth", vol: .2, slideT: 1.4 }); for (var i = 0; i < 5; i++) noise({ t: t + .3 + i * .2, dur: .3, vol: .1, f0: 1500, f1: 500, q: 1 }); chimes([83, 76, 71], { t: t + 1.2, gap: .2, dur: 1.4, vol: .1 }); },
+    quadratica: function (t) { chimes([91, 86, 83, 79, 74], { t: t, gap: .18, dur: 1.5, vol: .1 }); tone({ f: 392, f1: 196, t: t + .8, dur: 1.8, type: "triangle", vol: .1 }); },
+    spider: function (t) { for (var i = 0; i < 9; i++) tone({ f: 1400 - i * 130, t: t + i * .1, dur: .1, type: "sine", vol: .06 }); tone({ f: 60, f1: 40, t: t + .9, dur: 1.4, type: "square", vol: .14 }); },
+    magmar: function (t) { for (var i = 0; i < 5; i++) thud(75 - i * 7, .3, .4, t + i * .25); noise({ t: t + .5, dur: 2, vol: .14, f0: 600, f1: 120, q: 1 }); chimes([63, 58, 51], { t: t + 1.2, gap: .25, dur: 1.5, vol: .1 }); },
+    examiner: function (t) { chimes([86, 81, 78, 74, 69], { t: t, gap: .28, dur: 2.4, vol: .11 }); tone({ f: hz(50), f1: hz(38), t: t + .8, dur: 3, type: "sawtooth", vol: .06, slideT: 2.6 }); },
+    arena: function (t) { chimes([81, 76, 69], { t: t, gap: .3, dur: 2, vol: .1 }); }
+  };
+  function defeat(key) { if (!unlock()) return; var f = DEFEAT[key]; if (f) f(AC.currentTime + .02); }
+
+  /* the victory fanfare: bright, short, and in the boss's own scale */
+  function victory(key) {
+    if (!unlock()) return; var c = cast(key); if (!c) return; var t = AC.currentTime + .02;
+    var seq = [0, 4, 7, 12].map(function (n) { return c.root + 24 + (c.scale[n % c.scale.length] + 12 * Math.floor(n / c.scale.length)); });
+    chimes(seq, { t: t, gap: .13, dur: 1, vol: .16 });
+    chimes([c.root + 36, c.root + 43], { t: t + .62, gap: .16, dur: 1.8, vol: .14 });
+    [0, 2, 4].forEach(function (ix) { tone({ f: hz(c.root + 12 + c.scale[ix % c.scale.length]), t: t + .62, dur: 2.6, type: c.pad, vol: .06, a: .25 }); });
+    noise({ t: t + .55, dur: .9, vol: .06, f0: 6000, q: 1.4 });
+    thud(100, .3, .4, t + .62);
+  }
+
+  /* ------------------------------------------------------------ the controls ------------------------------------------------------------ */
+  function vol(kind) { return settings()[kind]; }
+  function setVol(kind, v) { var s = store(); s[kind] = Math.max(0, Math.min(1, Number(v))); applyVol(); persist(); }
+  function muted() { return settings().mute; }
+  function setMute(on) { var s = store(); s.mute = !!on; applyVol(); persist(); }
+
+  window.EVBossAudio = {
+    unlock: unlock, ready: function () { return !!AC; },
+    sfx: sfx, enter: enter, cue: cue, loop: loop, stopLoop: stopLoop, defeat: defeat, victory: victory,
+    vol: vol, setVol: setVol, muted: muted, setMute: setMute, settings: settings
+  };
+})();
