@@ -438,7 +438,9 @@
       /* legs tucked up, pencil claws */
       [-1, 1].forEach(function (s) {
         solid(body, [{ g: blob(.85, .05, 2.2, 4 + s), c: DARK, p: [s * 1.6, -3.9, .9], s: [1.1, .65, 1.2] }]);
-        for (i = -1; i <= 1; i++) pencil(body, [s * 1.6 + i * .38, -4.15, 1.4], [s * 1.6 + i * .42, -4.85, 1.9], .09);
+        var claws = [];
+        for (i = -1; i <= 1; i++) pencil(claws, [s * 1.6 + i * .38, -4.15, 1.4], [s * 1.6 + i * .42, -4.85, 1.9], .09);
+        solid(body, claws);
       });
       /* the pillow of flashcards it never studies */
       var pil = group(body, 0, -4.55, .3), pp = [{ g: blob(1.9, .04, 1.6, 6), c: PIL, c2: 0xd0bce8, y0: -1, y1: 1, s: [1.25, .5, .85], m: "satin" }];
