@@ -8,7 +8,7 @@
      (its hits, its strike back, its phase surge), a defeat sound and a victory fanfare.
    The clock-themed boss (chronos / Ticktock) is deliberately left out: no sound is made for him.
    Shared sounds: buttons, the 3-2-1 ticks, BEGIN, right / half-right / missed answers, combos,
-   leaving, rewards, and the Arena opening cinematic's score (key "arena").
+   leaving and rewards.
 
    Controls (saved on the device in ST.boss.snd): master, music and effects volumes, and a mute.
    For other code
@@ -16,7 +16,7 @@
      EV.bossAudio.sfx(name)         a shared sound: click, tick, go, hit, half, miss, combo, surge, leave, reward
      EV.bossAudio.enter(key)        a boss's entrance sting
      EV.bossAudio.cue(key, name)    a moment inside a cutscene (called from boss.js when the 3D says so)
-     EV.bossAudio.loop(key)         start a boss's battle music (key "arena" = the opening cinematic pad)
+     EV.bossAudio.loop(key)         start a boss's battle music
      EV.bossAudio.stopLoop()        fade the music out
      EV.bossAudio.defeat(key)       a boss's defeat sound
      EV.bossAudio.victory(key)      a boss's victory fanfare
@@ -103,7 +103,6 @@
      bass / lead / pad: the instruments (oscillator shapes) · arp: the little melody pattern it loops
      sting: the chord of its entrance and fanfares */
   var CAST = {
-    arena:      { root: 45, scale: [0, 2, 4, 7, 9], bpm: 76, bass: "sine", lead: "triangle", pad: "sawtooth", arp: [0, 2, 4, 7, 4, 2], bright: 3200 },
     glacius:    { root: 50, scale: [0, 3, 5, 7, 10], bpm: 72, bass: "triangle", lead: "sine", pad: "sine", arp: [0, 4, 7, 10, 7, 4], bright: 4200 },
     mole:       { root: 41, scale: [0, 2, 3, 7, 8], bpm: 96, bass: "square", lead: "triangle", pad: "triangle", arp: [0, 3, 2, 7, 3, 0], bright: 2000 },
     entropy:    { root: 57, scale: [0, 2, 4, 6, 7, 9, 11], bpm: 112, bass: "triangle", lead: "sine", pad: "triangle", arp: [0, 4, 7, 11, 9, 7, 4, 2], bright: 5200 },
@@ -182,8 +181,7 @@
     quadratica: function (t) { chimes([79, 83, 86, 91], { t: t, gap: .13, dur: .9, vol: .12 }); tone({ f: 392, t: t + .7, dur: 1.2, type: "triangle", vol: .1 }); noise({ t: t, dur: 1, vol: .1, f0: 3000, f1: 6000, q: 2 }); },
     spider: function (t) { for (var i = 0; i < 7; i++) tone({ f: 1200 + (i % 3) * 500, t: t + i * .11, dur: .08, type: "sine", vol: .07 }); tone({ f: 70, f1: 50, t: t + .8, dur: 1, type: "square", vol: .18 }); noise({ t: t + .8, dur: .8, vol: .12, f0: 4000, f1: 900, q: 2 }); },
     magmar: function (t) { for (var i = 0; i < 4; i++) thud(70 + i * 10, .42, .35, t + i * .3); noise({ t: t, dur: 2.2, vol: .2, f0: 150, f1: 800, q: .8, a: .4 }); tone({ f: 110, f1: 82, t: t + 1.2, dur: 1.4, type: "sawtooth", vol: .22 }); },
-    examiner: function (t) { [50, 57, 62, 66].forEach(function (m) { tone({ f: hz(m), t: t, dur: 3, type: "sawtooth", vol: .05, a: 1.2 }); tone({ f: hz(m) * 1.003, t: t, dur: 3, type: "sawtooth", vol: .05, a: 1.2 }); }); chimes([78, 81, 86], { t: t + 1.2, gap: .24, dur: 1.8, vol: .12 }); },
-    arena: function (t) { tone({ f: hz(45), t: t, dur: 4, type: "sine", vol: .16, a: 1.4 }); tone({ f: hz(52), t: t, dur: 4, type: "sine", vol: .1, a: 1.6 }); chimes([69, 76, 81], { t: t + 1.2, gap: .3, dur: 2, vol: .1 }); }
+    examiner: function (t) { [50, 57, 62, 66].forEach(function (m) { tone({ f: hz(m), t: t, dur: 3, type: "sawtooth", vol: .05, a: 1.2 }); tone({ f: hz(m) * 1.003, t: t, dur: 3, type: "sawtooth", vol: .05, a: 1.2 }); }); chimes([78, 81, 86], { t: t + 1.2, gap: .24, dur: 1.8, vol: .12 }); }
   };
   function enter(key) { if (!unlock()) return; var f = ENTER[key]; if (f) f(AC.currentTime + .02); }
 
@@ -222,8 +220,7 @@
     quadratica: function (t) { chimes([91, 86, 83, 79, 74], { t: t, gap: .18, dur: 1.5, vol: .1 }); tone({ f: 392, f1: 196, t: t + .8, dur: 1.8, type: "triangle", vol: .1 }); },
     spider: function (t) { for (var i = 0; i < 9; i++) tone({ f: 1400 - i * 130, t: t + i * .1, dur: .1, type: "sine", vol: .06 }); tone({ f: 60, f1: 40, t: t + .9, dur: 1.4, type: "square", vol: .14 }); },
     magmar: function (t) { for (var i = 0; i < 5; i++) thud(75 - i * 7, .3, .4, t + i * .25); noise({ t: t + .5, dur: 2, vol: .14, f0: 600, f1: 120, q: 1 }); chimes([63, 58, 51], { t: t + 1.2, gap: .25, dur: 1.5, vol: .1 }); },
-    examiner: function (t) { chimes([86, 81, 78, 74, 69], { t: t, gap: .28, dur: 2.4, vol: .11 }); tone({ f: hz(50), f1: hz(38), t: t + .8, dur: 3, type: "sawtooth", vol: .06, slideT: 2.6 }); },
-    arena: function (t) { chimes([81, 76, 69], { t: t, gap: .3, dur: 2, vol: .1 }); }
+    examiner: function (t) { chimes([86, 81, 78, 74, 69], { t: t, gap: .28, dur: 2.4, vol: .11 }); tone({ f: hz(50), f1: hz(38), t: t + .8, dur: 3, type: "sawtooth", vol: .06, slideT: 2.6 }); }
   };
   function defeat(key) { if (!unlock()) return; var f = DEFEAT[key]; if (f) f(AC.currentTime + .02); }
 
