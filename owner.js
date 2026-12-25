@@ -1,13 +1,13 @@
-/* EduVerse · owner.js: the owner's command area (#owner): bosses, students, teachers, plans and gifts, streaks,
-   bans and the team. It opens as a small floating panel on any page (button bottom-left) and as a full page.
+/* EduVerse · owner.js: the owner's command area (#owner): bosses, gifts, streaks and the panel's settings. It opens
+   as a small floating panel on any page (button bottom-left) and as a full page.
+   It shows NO personal details and no lists of people: students, teachers, purchases, bans and the team live in the
+   private owner site only. The only account detail here is an email the owner types to send a gift or a streak.
    An optional PIN locks both on this device. The PIN only keeps out someone using the owner's signed-in device; the
-   server checks above are the real lock. PIN and the link to the older private owner site are kept on the device only.
+   server checks are the real lock. PIN and the link to the private owner site are kept on the device only.
    Who sees it: only the one account whose email matches OWNER below (stored as a SHA-256 fingerprint, not as the
    address). Seeing the page gives no power by itself. Every action is a server function that checks the account
    again, and the older owner functions also ask for the owner password (or authenticator code), typed here and sent
-   straight to the server, never saved. No action deletes an account. Changes that take something away ask first.
-   The older owner functions are not in this repository: their argument names are read from the server's own list
-   when it gives one, and a server error is shown as it is. All server text is escaped before it is shown.
+   straight to the server, never saved. All server text is escaped before it is shown.
    Uses EV.boss.test / EV.boss.finisher (boss.js) and EVLive (live.js). */
 (function () {
   "use strict";
@@ -35,9 +35,8 @@
     ".ownB{display:grid;gap:8px;align-content:start;padding:14px;border:1px solid var(--rim);border-radius:14px;background:var(--deck2)}.ownB.now{border-color:var(--gold)}" +
     ".ownB h3{margin:0;font-size:1.05rem;overflow-wrap:anywhere}.ownB .row{gap:8px;flex-wrap:wrap}.ownB .btn,.ownTabs .btn{min-height:40px}.ownMsg{min-height:1.5em;margin:8px 0}" +
     ".ownTabs{display:flex;gap:8px;flex-wrap:wrap}.ownForm{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin:0 0 14px;padding:14px;border:1px solid var(--rim);border-radius:14px}" +
-    ".ownF{display:grid;gap:4px;font-size:.84rem;color:var(--dim);flex:1 1 200px}.ownF input,.ownF select,.ownAsk input{min-height:44px;width:100%;box-sizing:border-box;padding:8px 12px;border-radius:10px;border:1px solid var(--rim2);background:var(--deck);color:var(--ivory);font:500 16px var(--body)}" +
-    ".ownForm .btn,.ownAsk .btn{min-height:44px}.ownChk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:.88rem}.ownH{font-size:1.15rem;margin:18px 0 8px}" +
-    ".ownDl{display:grid;gap:4px;margin:0}.ownDl div{display:flex;gap:8px;justify-content:space-between;font-size:.86rem}.ownDl dt{color:var(--dim);flex:none}.ownDl dd{margin:0;text-align:right;overflow-wrap:anywhere;min-width:0}" +
+    ".ownF{display:grid;gap:4px;font-size:.84rem;color:var(--dim);flex:1 1 200px}.ownF input,.ownF select{min-height:44px;width:100%;box-sizing:border-box;padding:8px 12px;border-radius:10px;border:1px solid var(--rim2);background:var(--deck);color:var(--ivory);font:500 16px var(--body)}" +
+    ".ownForm .btn,.ownAsk .btn{min-height:44px}.ownChk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:.88rem}" +
     ".ownAsk{display:grid;gap:8px;padding:10px;border:1px solid var(--goldline);border-radius:12px}.ownAsk p{margin:0}" +
     "#ownFab{position:fixed;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:69;display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 16px 6px 8px;border-radius:999px;border:1px solid var(--goldline);background:var(--deck);color:var(--ivory);font:700 .86rem var(--body);cursor:pointer;box-shadow:0 18px 40px -12px #000}" +
     "#ownFab[hidden]{display:none}#ownFab span{width:34px;height:34px;border-radius:50%;background:var(--gold);display:grid;place-items:center;font-size:17px}" +
@@ -57,8 +56,8 @@
   EV.render = function () { var out = render0.apply(this, arguments); bar.hidden = true; paintBar(); paintFab(); return out; };
 
   var now = "", msg = "", busy = false, ask = "", root = null, seq = 0;
-  var TABS = [["bosses", "Bosses"], ["students", "Students"], ["teachers", "Teachers"], ["plans", "Plans and gifts"], ["streaks", "Streaks"], ["bans", "Bans"], ["team", "Team"], ["settings", "Settings"]];
-  var S = { tab: "bosses", lock: "", rows: null, extra: null, q: "", shown: 50, confirm: null, err: "" };
+  var TABS = [["bosses", "Bosses"], ["gifts", "Gifts"], ["streaks", "Streaks"], ["settings", "Settings"]];
+  var S = { tab: "bosses", lock: "", confirm: null };
 
   var SPEC = null;
   /* the argument names the server really uses, when it lets us read its list of functions */
@@ -130,43 +129,8 @@
       '<p class="small muted">The link is kept on this device only. It is never published with the website.</p>';
   }
 
-  /* ---- the server's answers, whatever their exact shape ---- */
-  function list(r) {
-    if (typeof r === "string") { try { r = JSON.parse(r); } catch (e) { return r ? [{ answer: r }] : []; } }
-    if (Array.isArray(r)) return r.map(function (x) { return x && typeof x === "object" ? x : { value: x }; });
-    if (r && typeof r === "object") { var ks = Object.keys(r); for (var i = 0; i < ks.length; i++) if (Array.isArray(r[ks[i]])) return list(r[ks[i]]); return ks.length ? [r] : []; }
-    return [];
-  }
-  function first(o, names) { for (var i = 0; i < names.length; i++) if (o[names[i]] != null && o[names[i]] !== "") return o[names[i]]; return ""; }
-  function idOf(o) { return String(first(o, ["user_id", "id", "student_id", "uid"])); }
-  function mailOf(o) { return String(first(o, ["email", "user_email", "student_email", "account_email"])); }
-  function titleOf(o) { return String(first(o, ["full_name", "name", "display_name", "username"]) || mailOf(o) || idOf(o) || "Entry"); }
-  function show(v) {
-    if (v == null || v === "") return "\u2014";
-    if (typeof v === "boolean") return v ? "yes" : "no";
-    if (typeof v === "object") return JSON.stringify(v).slice(0, 200);
-    if (/^\d{4}-\d{2}-\d{2}T/.test(String(v))) { var d = new Date(v); if (!isNaN(d.getTime())) return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
-    return String(v).slice(0, 400);
-  }
-  function person(o, i, actions) {
-    var title = titleOf(o), rows = Object.keys(o).filter(function (k) { return !/^(id|user_id|uid|student_id)$/.test(k) && String(o[k]) !== title; });
-    var c = S.confirm && S.confirm.i === i ? S.confirm : null;
-    return '<article class="ownB"><h3>' + esc(title) + '</h3><dl class="ownDl">' + rows.map(function (k) { return "<div><dt>" + esc(k.replace(/_/g, " ")) + "</dt><dd>" + esc(show(o[k])) + "</dd></div>"; }).join("") + "</dl>" +
-      (c ? '<div class="ownAsk"><p class="small">' + esc(c.text) + "</p>" + (c.note ? '<label class="small" for="ownNote">' + esc(c.note) + '<input id="ownNote" maxlength="200"></label>' : "") + '<div class="row">' + btn("yes", "Yes, do it", "gold") + btn("no", "No", "ghost") + "</div></div>"
-        : actions ? '<div class="row">' + actions + "</div>" : "") + "</article>";
-  }
-  function people(actionsFor, empty) {
-    if (S.rows === null) return '<p class="muted" role="status">Loading\u2026</p>';
-    var q = S.q.trim().toLowerCase(), all = S.rows.map(function (o, i) { return { o: o, i: i }; }).filter(function (x) { return !q || JSON.stringify(x.o).toLowerCase().indexOf(q) >= 0; });
-    var h = '<p class="small muted" role="status">' + all.length + (all.length === 1 ? " entry" : " entries") + "</p>";
-    if (!all.length) return h + '<p class="muted">' + esc(empty) + "</p>";
-    h += '<div class="ownGrid">' + all.slice(0, S.shown).map(function (x) { return person(x.o, x.i, actionsFor ? actionsFor(x.o, x.i) : ""); }).join("") + "</div>";
-    if (all.length > S.shown) h += btn("more", "Show more", "ghost");
-    return h;
-  }
   function field(id, label, extra) { return '<label class="ownF" for="' + id + '">' + label + '<input id="' + id + '" ' + (extra || "") + "></label>"; }
-  function search() { return field("ownQ", "Search", 'type="search" value="' + esc(S.q) + '" autocomplete="off" placeholder="Name or email"'); }
-  function formAsk() { return S.confirm && S.confirm.i === -1 ? '<div class="ownAsk"><p class="small">' + esc(S.confirm.text) + '</p><div class="row">' + btn("yes", "Yes, do it", "gold") + btn("no", "No", "ghost") + "</div></div>" : ""; }
+  function formAsk() { return S.confirm ? '<div class="ownAsk"><p class="small">' + esc(S.confirm.text) + '</p><div class="row">' + btn("yes", "Yes, do it", "gold") + btn("no", "No", "ghost") + "</div></div>" : ""; }
 
   /* ---- one body for each tab ---- */
   function bossCard(key, i) {
@@ -191,19 +155,13 @@
     if (S.tab === "bosses") return '<p class="small muted">Test fights record nothing and use none of your daily attacks. \u201cNearly beaten\u201d starts the boss with a tenth of its health, so one or two right answers show how it falls.</p><div class="ownGrid">' + EV.boss.KEYS.map(bossCard).join("") + "</div>";
     if (S.tab === "settings") return settingsHTML();
     if (S.lock !== "open") return lockHTML();
-    if (S.tab === "students") return search() + people(function (o) { return idOf(o) ? btn("xp", "Reset XP", "ghost") + btn("ban", "Ban", "ghost") : ""; }, "No students found.");
-    if (S.tab === "teachers") return search() + people(function (o) { return idOf(o) ? btn("approve", "Approve", "gold") + btn("reject", "Reject", "ghost") : ""; }, "No teacher requests.");
-    if (S.tab === "bans") return search() + people(function (o) { return idOf(o) ? btn("unban", "Lift the ban", "") : ""; }, "Nobody is banned.");
-    if (S.tab === "plans") return '<form class="ownForm" data-form="gift">' + field("ownMail", "Student\u2019s email", 'type="email" required autocomplete="off"') +
+    if (S.tab === "gifts") return '<form class="ownForm" data-form="gift">' + field("ownMail", "Student\u2019s email", 'type="email" required autocomplete="off"') +
         '<label class="ownF" for="ownPlan">Give<select id="ownPlan"><option value="monthly">Monthly plan</option><option value="season">Exam Season Pass</option><option value="annual">Annual plan</option><option value="pro">Pro (papers)</option><option value="topup">300 top-up credits</option></select></label>' +
         field("ownDays", "Days (0 = usual length)", 'type="number" min="0" max="3650" value="0"') + '<button class="btn gold" type="submit">Give it</button></form>' + formAsk() +
-        '<h2 class="ownH">Who has Pro or a plan</h2>' + search() + people(function (o) { return idOf(o) ? btn("unpro", "Take it away", "ghost") : ""; }, "Nobody yet.");
-    if (S.tab === "streaks") return '<form class="ownForm" data-form="streak">' + field("ownMail", "Student\u2019s email", 'type="email" required autocomplete="off"') + field("ownDays", "Streak days", 'type="number" min="1" max="100000" value="7"') + '<button class="btn gold" type="submit">Give this streak</button></form>' +
+        '<p class="small muted">To see who has what, or to take it away, use your private site.</p>';
+    return '<form class="ownForm" data-form="streak">' + field("ownMail", "Student\u2019s email", 'type="email" required autocomplete="off"') + field("ownDays", "Streak days", 'type="number" min="1" max="100000" value="7"') + '<button class="btn gold" type="submit">Give this streak</button></form>' +
         '<form class="ownForm" data-form="unstreak">' + field("ownMail2", "Student\u2019s email", 'type="email" required autocomplete="off"') + '<label class="ownChk"><input type="checkbox" id="ownBest"> Also reset their best streak</label><button class="btn" type="submit">Remove streak</button></form>' + formAsk() +
         '<p class="small muted">The student\u2019s streak changes the next time they open the site.</p>';
-    return '<form class="ownForm" data-form="dev">' + field("ownMail", "Email of the person", 'type="email" required autocomplete="off"') +
-      '<label class="ownF" for="ownRole">Make them<select id="ownRole"><option value="dev">Developer (limited owner tools)</option><option value="deputy">Co-owner (all owner tools)</option></select></label><button class="btn gold" type="submit">Add to the team</button></form>' + formAsk() +
-      '<h2 class="ownH">The team now</h2>' + people(function (o) { return idOf(o) && mailOf(o).toLowerCase() !== email() ? btn("unteam", "Remove from the team", "ghost") : ""; }, "Only you.");
   }
   function paint() {
     if (!live()) return;
@@ -219,42 +177,28 @@
     if (id) { var f = root.querySelector("#" + id); if (f) { try { f.focus({ preventScroll: true }); if (at != null && f.setSelectionRange) f.setSelectionRange(at, at); } catch (e) { } } }
   }
 
-  /* ---- loading a tab ---- */
-  var LOAD = {
-    students: function () { return LV.adminStudents(); },
-    teachers: function () { return LV.adminTeacherRequests(); },
-    plans: function () { return LV.adminProList(); },
-    bans: function () { return LV.adminBanList(); },
-    team: function () { return rpc("eduverse_admin_team"); }
-  };
-  function load() {
-    var q = ++seq, fn = LOAD[S.tab];
-    S.rows = fn ? null : [];
-    paint();
-    if (!fn) return;
-    fn().then(function (r) { if (q !== seq) return; S.rows = list(r); paint(); }, function (e) { if (q !== seq) return; S.rows = []; msg = why(e); if (/password|code|locked|not allowed|denied/i.test(e.message || "")) return gate(); paint(); });
-  }
+  /* ---- opening a tab: gifts and streaks first pass the server's owner password ---- */
   function gate() {
     var q = ++seq; S.lock = "checking"; paint();
     if (!pinOK()) return;
-    LV.entryState().then(function (st) { if (q !== seq) return; S.lock = st; if (st === "open") load(); else paint(); }, function (e) { if (q !== seq) return; S.lock = ""; msg = why(e); paint(); });
+    LV.entryState().then(function (st) { if (q !== seq) return; S.lock = st; paint(); }, function (e) { if (q !== seq) return; S.lock = ""; msg = why(e); paint(); });
   }
   function openTab(k) {
-    S.tab = k; S.q = ""; S.shown = 50; S.confirm = null; S.rows = null; ask = ""; msg = ""; seq++;
+    S.tab = k; S.confirm = null; ask = ""; msg = ""; seq++;
     if (!pinOK() || k === "bosses" || k === "settings") return paint();
     gate();
   }
 
   /* ---- doing something ---- */
-  function run(promise, done, reload) {
+  function run(promise, done) {
     if (busy) return; busy = true; msg = "Working\u2026"; S.confirm = null; paint();
     promise().then(function (r) {
       busy = false;
-      if (r === false) msg = "The server said no. Check the details and try again."; else msg = done;
-      if (reload && live()) load(); else paint();
-    }, function (e) { busy = false; msg = why(e); paint(); });
+      msg = r === false ? "The server said no. Check the details and try again." : done;
+      paint();
+    }, function (e) { busy = false; msg = why(e); if (/password|code|locked|not allowed|denied/i.test(e.message || "")) { var m = msg; openTab(S.tab); msg = m; } paint(); });
   }
-  function confirm(i, text, go, note) { S.confirm = { i: i, text: text, go: go, note: note || "" }; msg = ""; paint(); var y = root.querySelector('[data-own="yes"]'); if (y) y.focus(); }
+  function confirm(text, go) { S.confirm = { text: text, go: go }; msg = ""; paint(); var y = root.querySelector('[data-own="yes"]'); if (y) y.focus(); }
 
   /* the authenticator step, with Supabase's own two-step sign-in calls */
   function authCall(path, body) {
@@ -300,33 +244,16 @@
     var mail = v(kind === "unstreak" ? "ownMail2" : "ownMail"); if (!mail) return;
     if (kind === "gift") {
       var plan = v("ownPlan"), days = Math.max(0, parseInt(v("ownDays"), 10) || 0), what = root.querySelector("#ownPlan").selectedOptions[0].textContent;
-      return confirm(-1, "Give " + what + " to " + mail + "?", function () { run(function () { return plan === "topup" ? LV.adminGiftTopup(mail) : plan === "pro" ? LV.adminGiftPro(mail, days) : LV.adminGiftPlan(mail, plan, days); }, "Done. " + mail + " has " + what + ".", true); });
+      return confirm("Give " + what + " to " + mail + "?", function () { run(function () { return plan === "topup" ? LV.adminGiftTopup(mail) : plan === "pro" ? LV.adminGiftPro(mail, days) : LV.adminGiftPlan(mail, plan, days); }, "Done. " + mail + " has " + what + "."); });
     }
     if (kind === "streak") {
       var n = Math.min(100000, Math.max(1, parseInt(v("ownDays"), 10) || 1));
-      return confirm(-1, "Give " + mail + " a streak of " + n + " days?", function () { run(function () { return named("eduverse_owner_set_streak", [[mail, /mail/, "p_email"], [n, /day|streak|n$/, "p_days"]]); }, "Done. The streak is set."); });
+      return confirm("Give " + mail + " a streak of " + n + " days?", function () { run(function () { return named("eduverse_owner_set_streak", [[mail, /mail/, "p_email"], [n, /day|streak|n$/, "p_days"]]); }, "Done. The streak is set."); });
     }
     if (kind === "unstreak") {
       var best = !!(root.querySelector("#ownBest") || {}).checked;
-      return confirm(-1, "Remove the streak of " + mail + (best ? ", and their best streak?" : "?"), function () { run(function () { return named("eduverse_owner_reset_streak", [[mail, /mail/, "p_email"], [best, /best/, "p_best"]]); }, "Done. The streak is removed."); });
+      return confirm("Remove the streak of " + mail + (best ? ", and their best streak?" : "?"), function () { run(function () { return named("eduverse_owner_reset_streak", [[mail, /mail/, "p_email"], [best, /best/, "p_best"]]); }, "Done. The streak is removed."); });
     }
-    if (kind === "dev") {
-      var role = v("ownRole");
-      return confirm(-1, "Give " + mail + (role === "deputy" ? " all the owner tools?" : " the developer tools?"), function () {
-        run(function () { return role === "deputy" ? named("eduverse_owner_set_deputy", [[mail, /mail/, "p_email"], [true, /on$|is_|deputy|make|enable|value/, "p_on"]]) : LV.adminMakeCoowner(mail); }, "Done. " + mail + " is on the team.", true);
-      });
-    }
-  }
-  function rowAction(what, i) {
-    var o = S.rows && S.rows[i]; if (!o) return;
-    var id = idOf(o), who = titleOf(o) + (mailOf(o) && mailOf(o) !== titleOf(o) ? " (" + mailOf(o) + ")" : "");
-    if (what === "xp") return confirm(i, "Set the XP of " + who + " back to zero? This cannot be undone.", function () { run(function () { return LV.adminResetXp(id); }, "Done. Their XP is reset.", true); });
-    if (what === "ban") return confirm(i, "Ban " + who + "? They cannot use the site until you lift it.", function (note) { run(function () { return LV.adminBan(id, note); }, "Done. " + who + " is banned.", true); }, "Reason");
-    if (what === "unban") return confirm(i, "Lift the ban on " + who + "?", function () { run(function () { return LV.adminUnban(id); }, "Done. The ban is lifted.", true); });
-    if (what === "approve") return confirm(i, "Approve " + who + " as a verified teacher?", function () { run(function () { return LV.adminTeacherDecide(id, true, "", ""); }, "Done. They are a verified teacher.", true); });
-    if (what === "reject") return confirm(i, "Reject the request of " + who + "?", function (note) { run(function () { return LV.adminTeacherDecide(id, false, note, ""); }, "Done. The request is rejected.", true); }, "Reason they will see");
-    if (what === "unpro") return confirm(i, "Take Pro away from " + who + "?", function () { run(function () { return LV.adminRemovePro(id); }, "Done.", true); });
-    if (what === "unteam") return confirm(i, "Remove " + who + " from the team? Their account stays as a student.", function () { run(function () { return LV.adminSetRole(id, "student"); }, "Done. They are off the team.", true); });
   }
 
   function click(e) {
@@ -336,21 +263,12 @@
     if (!pinOK()) return paint();
     touch();
     if (what === "tab") return openTab(k);
-    if (what === "nopin") return confirm(-1, "Remove the PIN from this device?", function () { localStorage.removeItem(PINKEY); msg = "The PIN is removed."; paint(); });
+    if (what === "nopin") return confirm("Remove the PIN from this device?", function () { localStorage.removeItem(PINKEY); msg = "The PIN is removed."; paint(); });
     if (what === "fight" || what === "last" || what === "fin") { closePanel(); return what === "fin" ? EV.boss.finisher(k) : EV.boss.test(k, what === "last" ? 0.1 : 1); }
     if (what === "ask") { ask = k; msg = ""; paint(); var y = root.querySelector('[data-own="set"]'); if (y) y.focus(); return; }
-    if (what === "more") { S.shown += 50; return paint(); }
     if (what === "no") { ask = ""; S.confirm = null; return paint(); }
     if (what === "set") return run(function () { return rpc("eduverse_console_set_boss", { p_key: k }).then(function () { now = k; ask = ""; if (EV.boss.refresh) EV.boss.refresh(true); }); }, "Done. " + EV.boss.info(k).name + " is now this month\u2019s boss for everyone. Health and damage are unchanged.");
-    if (what === "yes") { var c = S.confirm; if (!c) return; var note = root.querySelector("#ownNote"); return c.go(note ? note.value.trim() : ""); }
-    var card = t.closest("article"), all = root.querySelectorAll("article.ownB");
-    if (card) { var idx = shownIndex([].indexOf.call(all, card)); if (idx >= 0) rowAction(what, idx); }
-  }
-  /* the n-th card on screen is which row of the answer (a search may hide some) */
-  function shownIndex(n) {
-    var q = S.q.trim().toLowerCase(), seen = -1;
-    for (var i = 0; i < (S.rows || []).length; i++) { if (q && JSON.stringify(S.rows[i]).toLowerCase().indexOf(q) < 0) continue; if (++seen === n) return i; }
-    return -1;
+    if (what === "yes" && S.confirm) return S.confirm.go();
   }
 
   EV.views.owner = function (el) {
@@ -369,7 +287,6 @@
     el.setAttribute("data-own-on", "1");
     el.addEventListener("click", click);
     el.addEventListener("submit", function (e) { var f = e.target.closest("[data-form]"); if (!f) return; e.preventDefault(); if (EV.isConsoleOwner() && live()) submit(f.getAttribute("data-form")); });
-    el.addEventListener("input", function (e) { if (e.target.id === "ownQ") { S.q = e.target.value; S.shown = 50; S.confirm = null; paint(); } });
   }
 
   /* ---- the floating button and panel, like the calculator's ---- */
@@ -413,5 +330,5 @@
     });
   }
   /* after 5 quiet minutes the PIN screen comes back */
-  setInterval(function () { if (pinSet() && !pinOK() && root && live() && !root.querySelector("#ownPin")) { seq++; S.rows = null; S.confirm = null; msg = ""; paint(); } }, 15000);
+  setInterval(function () { if (pinSet() && !pinOK() && root && live() && !root.querySelector("#ownPin")) { seq++; S.confirm = null; msg = ""; paint(); } }, 15000);
 })();
