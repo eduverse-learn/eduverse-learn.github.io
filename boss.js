@@ -13,11 +13,10 @@
      every student sees it fall apart once on their next visit, then the squad's victory screen. All can be skipped
      (button, Escape, a tap), are shorter after the first view that day, never touch the clock of a question, the
      damage or the number of attacks, and are still pictures with reduced motion or without 3D.
-     An attack is one run of 8 timed GENERAL questions: a mix from the student's own subjects (liked subjects, the
-     subjects of their general duels and their universe, recent subjects; with none of those, the core subjects of
-     their qualification, and the page says so). There is no subject chooser. Never SAT, ACT or IELTS. The cards are
-     chosen with EV.fresh.pick and a card counts as "shown" only when its question really appears.
-     Answers are typed and marked on the device with EV.judge() exactly like a duel. Right answers in a row build a
+     An attack is one run of 8 timed GENERAL KNOWLEDGE questions (boss-quiz.js: EduVerse's own, easy to medium, from
+     ten groups such as Science, World and History). They are NOT taken from the student's subjects, and there is no
+     chooser. A question counts as "seen" only when it really appears; unseen ones come first.
+     Answers are typed and marked on the device with EVBossQuiz.judge() (strict, for short answers). Right answers in a row build a
      combo (up to x2), fast right answers add a little, a miss lets the boss strike back (the combo is lost, nothing
      else). Up to 3 runs a day. Only the marks (1, 0.5, 0) and the time of each answer go to the server; the SERVER
      works out the damage with the same formula (boss.sql), so what a student types never leaves the device and the
@@ -232,10 +231,10 @@
   }
   function multOf(k, R) { R = R || rules(); return Math.min(R.combo_cap, 100 + R.combo_step * Math.max((k || 0) - 1, 0)) / 100; }
 
-  /* ------------------------------------------------------------------ general questions: which subjects, which cards ------------------------------------------------------------------ */
-  var OFF_LEVEL = { sat: 1, act: 1, ielts: 1 }, MY_LEVEL = { olevel: 1, alevel: 1, alevel_edx: 1 }, CORE = ["Mathematics", "English Language", "Physics", "Chemistry", "Biology"], MIN_DECK = 4, MIX_MAX = 8;
+  /* ------------------------------------------------------------------ the student's subjects (for the "Beat it" link) and the questions ------------------------------------------------------------------ */
+  var OFF_LEVEL = { sat: 1, act: 1, ielts: 1 }, MIN_DECK = 4;
   function fits(o) { return !!(o && o.ref && REF_RE.test(o.ref) && !OFF_LEVEL[o.lk] && !o.soon && EV.cardsFor(o).length >= MIN_DECK); }
-  /* the student's own subjects, the same places a general duel looks: liked subjects, the subjects ticked for general
+  /* the student's own subjects: liked subjects, the subjects ticked for general
      duels, the subjects of their universe, then the ones they opened lately */
   function ownSubjects() {
     var out = [], seen = {};
@@ -245,70 +244,27 @@
     (ST.recent || []).forEach(add);
     return out;
   }
-  function myLevels() {
-    var t = ST.tour && Array.isArray(ST.tour.levels) ? ST.tour.levels.filter(function (k, i, a) { return MY_LEVEL[k] && a.indexOf(k) === i; }) : [];
-    return t.length ? t : ["olevel"];
-  }
-  /* no subject chosen yet: the core subjects of the student's qualification (O Level / IGCSE when that is not known either) */
-  function coreSubjects() {
-    var out = [];
-    myLevels().forEach(function (lk) {
-      var lv = (EV.LEVELS || []).filter(function (l) { return l.lk === lk; })[0], subs = lv ? lv.subjects.filter(fits) : [], got = [];
-      CORE.forEach(function (nm) { var o = subs.filter(function (x) { return x.s.name === nm; })[0]; if (o) got.push(o); });
-      subs.forEach(function (o) { if (got.length < 3 && got.indexOf(o) < 0) got.push(o); });
-      got.forEach(function (o) { if (out.indexOf(o) < 0) out.push(o); });
-    });
-    return out;
-  }
-  function levelWords() { return myLevels().map(function (lk) { var m = (EV.LEVEL_META || {})[lk]; return m && m.short ? String(m.short).replace(/\s*\u00b7.*$/, "") : lk; }).join(" and "); }
-  function mixNow() { var own = ownSubjects(); return own.length ? { own: true, list: own } : { own: false, list: coreSubjects() }; }
-  function namesText(list, max) {
-    var nm = [], seen = {}; list.forEach(function (o) { if (!seen[o.s.name]) { seen[o.s.name] = 1; nm.push(o.s.name); } });
-    max = max || 4; return nm.length <= max ? nm.join(", ") : nm.slice(0, max - 1).join(", ") + " and " + (nm.length - max + 1) + " more";
-  }
-  /* n card numbers of one subject, new ones first. Looking only: a card is remembered as shown when its question appears. */
-  function pickCards(o, n, skip) {
-    var cs = EV.cardsFor(o), p = null, seen = {}, out = [];
-    if (n <= 0) return out;
-    if (EV.fresh && typeof EV.fresh.pick === "function") { try { p = EV.fresh.pick(o, n, { tiers: [1, 2, 3, 4], note: false, avoid: skip || [] }); } catch (e) { p = null; if (window.console) console.error(e); } }
-    (skip || []).forEach(function (i) { seen[i] = 1; });
-    if (Array.isArray(p)) p.forEach(function (i) { if (i === Math.floor(i) && i >= 0 && i < cs.length && !seen[i] && out.length < n) { seen[i] = 1; out.push(i); } });
-    if (out.length < n) shuffle(cs.map(function (c, i) { return i; })).forEach(function (i) { if (!seen[i] && out.length < n) { seen[i] = 1; out.push(i); } });
-    return out;
-  }
-  /* the n questions of one attack: spread as evenly as possible over up to 8 of the subjects, then mixed */
+  /* the n questions of one attack: one from each of n groups (in a random order), unseen ones first */
+  function seenList(name) { var b = store(); b.seen = b.seen || {}; if (!Array.isArray(b.seen[name])) b.seen[name] = []; return b.seen[name]; }
+  function quizGroups() { return window.EVBossQuiz ? window.EVBossQuiz.BANK : []; }
   function pickGeneral(n) {
-    var mx = mixNow(), list = shuffle(mx.list.slice()).slice(0, Math.min(MIX_MAX, n)), k = list.length, out = [], took = {};
-    if (!k) return null;
-    function take(o, cnt) {
-      took[o.ref] = took[o.ref] || [];
-      pickCards(o, cnt, took[o.ref]).forEach(function (i) { var c = EV.cardsFor(o)[i]; took[o.ref].push(i); out.push({ ref: o.ref, i: i, q: c.q, a: c.a, tp: c.tp || "", sub: o.s.name }); });
+    var bank = quizGroups(), order = shuffle(bank.map(function (g, i) { return i; })), out = [], took = {};
+    if (!order.length) return null;
+    for (var j = 0; out.length < n && j < n * 3; j++) {
+      var gi = order[j % order.length], g = bank[gi], all = g.list.map(function (x, i) { return i; }), old = seenList(g.name);
+      var free = all.filter(function (i) { return old.indexOf(i) < 0 && !took[gi + ":" + i]; });
+      if (!free.length) { old.length = 0; free = all.filter(function (i) { return !took[gi + ":" + i]; }); }          /* every question of this group has been seen: start it again */
+      if (!free.length) continue;
+      var i = free[Math.floor(Math.random() * free.length)], c = g.list[i]; took[gi + ":" + i] = 1;
+      out.push({ ref: "gk", i: gi * 1000 + i, g: gi, n: i, q: c.q, a: c.a, alt: c.alt, w: c.w, sub: g.name });
     }
-    list.forEach(function (o, j) { take(o, Math.floor(n / k) + (j < n % k ? 1 : 0)); });          /* the list is in a random order, so the extra questions fall on random subjects */
-    for (var r = 0; out.length < n && r < 3; r++) list.forEach(function (o) { if (out.length < n) take(o, Math.min(n - out.length, 2)); });      /* a very small deck: the others fill in */
-    if (out.length < n) return null;
-    return { qs: shuffle(out.slice(0, n)), own: mx.own, subs: list };
+    return out.length === n ? { qs: shuffle(out) } : null;
   }
-  /* "Show options": the right answer among three others from the same deck (same topic first, about the same length,
-     never one the marker would also accept). A right pick counts as half right: half damage, the combo is kept. */
-  function plain(x) { return String(x || "").toLowerCase().replace(/<[^>]*>/g, " ").replace(/[^a-z0-9]+/g, " ").trim(); }
-  function optionsFor(q, others) {
-    var o = (EV.BYREF || {})[q.ref], cs = o ? EV.cardsFor(o) : [], want = String(q.a), seen = {}, out = [];
-    seen[plain(want) || want] = 1;
-    (others || []).forEach(function (x) { var a = String((x && x.a) || ""); if (a) seen[plain(a) || a] = 1; });
-    function take(list) {
-      list.forEach(function (c) {
-        var a = String((c && c.a) || ""), k = plain(a) || a;
-        if (out.length >= 3 || !a || seen[k]) return;
-        if (EV.judge(a, want).verdict === "good" || EV.judge(want, a).verdict === "good") return;
-        seen[k] = 1; out.push(a);
-      });
-    }
-    take(cs.map(function (c) { return { a: c.a, w: (c.tp && c.tp === q.tp ? 0 : 1000) + Math.abs(String(c.a || "").length - want.length) + Math.random() * 25 }; }).sort(function (x, y) { return x.w - y.w; }));
-    return out.length ? shuffle(out.concat([want])) : null;
-  }
+  /* "Show options": the question's own three wrong answers and the right one. A right pick counts as half right:
+     half damage, the combo is kept. */
+  function optionsFor(q) { return q.w && q.w.length ? shuffle(q.w.concat([q.a])) : null; }
   function brief(x) { x = String(x || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); return x.length > 170 ? x.slice(0, 167) + "\u2026" : x; }
-  function shown(q) { try { if (EV.fresh && typeof EV.fresh.seen === "function" && EV.BYREF[q.ref]) EV.fresh.seen(EV.BYREF[q.ref], q.i); } catch (e) { if (window.console) console.error(e); } }
+  function shown(q) { var g = quizGroups()[q.g]; if (!g) return; var old = seenList(g.name); if (old.indexOf(q.n) < 0) { old.push(q.n); save(); } }
 
   /* ------------------------------------------------------------------ the server state ------------------------------------------------------------------ */
   var S = { st: null, at: 0, err: "", setup: false, setupAt: 0, loading: null, top: null, topAt: 0, topLoading: null, sig: "" };
@@ -696,9 +652,9 @@
     return '<details class="card bsOne" id="bsHowBox"><summary>How the fight works</summary><ol class="bsHow">' +
       "<li><b>One boss a month.</b> Everyone on EduVerse fights the same boss: a study enemy, and every right answer pushes it back. A short cutscene with its own music and sounds plays when an attack starts and ends; Skip, Escape or a tap skips it. The 🔊 button in the fight sets the volumes and a calmer reduced-effects mode. The countdown at the top shows when it leaves and the next one arrives.</li>" +
       "<li><b>Only squads can damage the boss.</b> You must be in a squad (up to " + SQUAD_MAX + " members) to attack. A practice run needs no squad and records nothing.</li>" +
-      "<li><b>An attack is " + R.q_n + " general questions</b>, " + R.q_secs + " seconds each: a mix from your own subjects. You cannot choose the subject. If you have not chosen any subjects yet, the mix comes from the core subjects of your level. You type the answer; it is checked on your device and what you type is never sent anywhere.</li>" +
-      "<li><b>Damage:</b> a right answer does " + R.base + ", a half-right answer " + Math.round(R.base / 2) + ". Right answers in a row build a combo: each one adds " + R.combo_step + "%, up to \u00d7" + (R.combo_cap / 100) + ". A right answer in " + Math.round(R.fast_ms / 1000) + " seconds or less adds " + R.fast_bonus + " more.</li>" +
-      "<li><b>A miss</b> lets the boss strike back: your combo goes back to zero. Nothing else is lost. A half-right answer keeps your combo. You are then shown the right answer.</li>" +
+      "<li><b>An attack is " + R.q_n + " general knowledge questions</b>, " + R.q_secs + " seconds each, from all around: science, nature, space, the world, history, maths, words, technology, health and culture. They are not from your school subjects, and they are not meant to be very hard. You type a short answer; it is checked on your device and what you type is never sent anywhere.</li>" +
+      "<li><b>Damage:</b> a right answer does " + R.base + ", a right pick from the options " + Math.round(R.base / 2) + ". Right answers in a row build a combo: each one adds " + R.combo_step + "%, up to \u00d7" + (R.combo_cap / 100) + ". A right answer in " + Math.round(R.fast_ms / 1000) + " seconds or less adds " + R.fast_bonus + " more.</li>" +
+      "<li><b>A miss</b> lets the boss strike back: your combo goes back to zero. Nothing else is lost. You are then shown the right answer.</li>" +
       "<li><b>Stuck?</b> Press <b>Show options</b> to pick from four answers (or press 1 to 4 after they appear). A right pick does half damage and keeps your combo.</li>" +
       "<li><b>" + R.runs_day + " attacks a day.</b> New ones arrive once a day, for everyone at the same moment; the page shows how long is left. The best possible attack does " + num(R.run_max) + " damage.</li>" +
       "<li><b>Leaving a fight:</b> you are always asked first, and the question clock does not stop while you decide. Once the first question has appeared, leaving ends the attack: it uses one of today\u2019s attacks, the damage you had done still counts, and the questions you had not answered count as missed. Leaving during the 3, 2, 1 countdown costs nothing. Afterwards you see only the questions you reached.</li>" +
@@ -710,7 +666,7 @@
   /* where "Beat it" leads. Flashcards open for one of the student's own subjects. */
   function goOf(B) {
     if (B.go[0] !== "cards") return { href: B.go[0], label: B.go[1] };
-    var o = ownSubjects()[0] || mixNow().list[0];
+    var o = ownSubjects()[0];
     return o && o.slug ? { href: "#cards-" + o.slug, label: B.go[1] + ": " + o.s.name } : { href: "#study", label: B.go[1] };
   }
   function knowHTML(B, down) {
@@ -732,11 +688,9 @@
     box.innerHTML = PG.sel ? yearInfoHTML(PG.sel) : "";
     [].forEach.call(el.querySelectorAll("[data-bs-mon]"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-bs-mon") === PG.sel ? "true" : "false"); });
   }
-  /* which subjects the questions come from, in words */
+  /* what the questions are, in words */
   function mixHTML() {
-    var mx = mixNow(); if (!mx.list.length) return "";
-    if (mx.own) return '<p class="bsMix" id="bsMix"><b>General questions:</b> a mix from your subjects (' + esc(namesText(mx.list)) + ").</p>";
-    return '<p class="bsMix" id="bsMix"><b>General questions:</b> you have not chosen your subjects yet, so the mix comes from the ' + esc(levelWords()) + " core subjects (" + esc(namesText(mx.list, 5)) + '). Like a subject and the boss will ask about it. <a href="#subjects" id="bsMixPick">Choose my subjects</a></p>';
+    return '<p class="bsMix" id="bsMix"><b>General knowledge questions:</b> science, nature, space, the world, history, maths, words, technology, health and culture. Not from your school subjects.</p>';
   }
 
   /* my last run, shown at the top of the page after a fight. Only the questions that appeared on screen are in it. */
@@ -766,9 +720,9 @@
     h += '<div class="bsRow2">' + (!n ? "" : misses && !r.added ? '<button class="btn teal sm" type="button" id="bsAdd">Add my ' + (misses === 1 ? "miss" : misses + " misses") + " to Mistakes</button>" : misses ? '<span class="pill ok" id="bsAdded">\u2713 Added to your Mistakes</span>' : '<span class="pill ok">No misses. Well done!</span>') +
       (r.practice ? '<button class="btn sm ghost" type="button" id="bsPracFin">\u25B6 Watch the practice finisher</button>' : "") +
       '<button class="btn sm ghost" type="button" id="bsResX">Hide this</button></div><p class="bsMsg" id="bsResMsg" role="status" aria-live="polite"></p>';
-    if (n) h += '<details' + (misses ? " open" : "") + '><summary>' + (n < of ? "The " + plural(n, "question", "questions") + " you reached" : "The " + n + " questions") + ' and the model answers</summary><div class="bsList">' + r.qs.map(function (q, i) {
+    if (n) h += '<details' + (misses ? " open" : "") + '><summary>' + (n < of ? "The " + plural(n, "question", "questions") + " you reached" : "The " + n + " questions") + ' and the answers</summary><div class="bsList">' + r.qs.map(function (q, i) {
       return '<div class="bsRev"><div class="bsPills"><span class="pill ' + (q.un ? "bad" : mPill(q.m)) + '">' + (q.un ? "\u2717 Not answered: you left here" : mIcon(q.m) + " " + mWord(q.m)) + '</span><span class="pill">' + (q.pts ? "+" + num(q.pts) + " damage" : "no damage") + "</span>" + (q.fast ? '<span class="pill">too fast to count</span>' : "") + (q.sub ? '<span class="pill">' + esc(q.sub) + "</span>" : "") + "</div>" +
-        "<p><b>" + (i + 1) + ". " + esc(q.q) + "</b></p><p><b>Model answer:</b> " + esc(q.a) + "</p>" + (q.un ? "" : '<p class="bsMine"><b>You wrote:</b> ' + (q.said ? esc(q.said) : "<i>nothing</i>") + "</p>") +
+        "<p><b>" + (i + 1) + ". " + esc(q.q) + "</b></p><p><b>Answer:</b> " + esc(q.a) + "</p>" + (q.un ? "" : '<p class="bsMine"><b>You wrote:</b> ' + (q.said ? esc(q.said) : "<i>nothing</i>") + "</p>") +
         (q.m < 1 ? '<div><button class="btn sm ghost" type="button" data-bs-ask="' + i + '">Ask Knovo to explain</button></div>' : "") + "</div>";
     }).join("") + "</div></details>";
     return h + "</section>";
@@ -901,9 +855,8 @@
   function ctaHTML(st, B) {
     var R = rules(), h = '<div class="bsCta">';
     if (!LV.hasSession()) return h + '<a class="btn gold" href="#signin">Sign in to attack</a><p class="bsMsg">Everyone on EduVerse fights the same boss each month.</p>' + sndPageBtn() + '</div>';
-    if (!EV.flashReady) return h + '<button class="btn gold" type="button" disabled>Loading the questions\u2026</button><p class="bsMsg" role="status">One moment.</p>' + sndPageBtn() + '</div>';
-    if (!mixNow().list.length) return h + '<p class="bsMsg">There are no flashcards to fight with yet. Open a subject first.</p>' + sndPageBtn() + '</div>';
-    var what = R.q_n + " general questions \u00b7 " + R.q_secs + " seconds each";
+    if (!quizGroups().length) return h + '<p class="bsMsg">The questions could not load. Refresh the page.</p>' + sndPageBtn() + '</div>';
+    var what = R.q_n + " general knowledge questions \u00b7 " + R.q_secs + " seconds each";
     if (st && st.boss.defeated_at) h += '<div class="bsRow2" id="bsWinRow"><button class="btn teal sm" type="button" id="bsAgain">\u25B6 Watch the finisher again</button><button class="btn sm ghost" type="button" id="bsWinOpen">\uD83C\uDFC6 Squad victory screen</button></div>';
     if (st) {
       var left = Number((st.me || {}).runs_left) || 0, down = !!st.boss.defeated_at;
@@ -957,7 +910,7 @@
       if ((b = t.closest("[data-bs-ask]"))) {
         var q = LAST && LAST.qs[+b.getAttribute("data-bs-ask")], m = document.getElementById("bsResMsg"); if (!q) return;
         if (!EV.askKnovo) { if (m) m.textContent = "Knovo is not ready yet. Please try again in a moment."; return; }
-        EV.askKnovo("Explain this flashcard question in simple steps, say what a full answer needs, then ask me one quick question to check I understand.\n\nQuestion: " + q.q + "\nModel answer: " + q.a + (q.said ? "\nMy answer: " + q.said : ""));
+        EV.askKnovo("Explain the answer to this general knowledge question in simple words, then ask me one quick question to check I understand.\n\nQuestion: " + q.q + "\nAnswer: " + q.a + (q.said ? "\nMy answer: " + q.said : ""));
       }
     });
   }
@@ -1069,7 +1022,6 @@
   function start(practice, test) {
     if (F || SHOW) return;
     if (!LV.hasSession()) { EV.go("signin"); return; }
-    if (!EV.flashReady) { say("The questions are still loading. Try again in a moment."); return; }
     var st = S.st, R = rules();
     if (!practice) {
       if (!st) { say(S.setup ? "Attacks are almost ready. You can do a practice run for now." : "The boss has not answered yet. Please try again.", true); return; }
@@ -1077,10 +1029,10 @@
       if (!(Number((st.me || {}).runs_left) > 0)) { say("You have used your " + R.runs_day + " attacks for today.", true); return; }
     }
     var g = pickGeneral(R.q_n);
-    if (!g) { say("There are not enough flashcards to fight with yet. Open a subject first.", true); return; }
+    if (!g) { say("The questions could not load. Refresh the page.", true); return; }
     var L = deviceMonth(), key = practice && test && BOSS[test.key] ? test.key : st ? st.boss.key : L.key;
     var hpMax = practice || !st ? PRACTICE_HP : Number(st.boss.hp_max) || 1, hpLeft = practice || !st ? Math.round(PRACTICE_HP * (test && test.hp > 0 && test.hp <= 1 ? test.hp : 1)) : Math.max(0, Number(st.boss.hp_left) || 0);
-    F = { practice: !!practice, ref: "general", key: key, month: st ? st.month : L.month, title: namesText(g.subs), own: g.own, qs: g.qs, R: R, i: 0, k: 0, best: 0, total: 0, marks: [], ms: [], said: [], per: [], seen: 0,
+    F = { practice: !!practice, ref: "general", key: key, month: st ? st.month : L.month, title: "General knowledge", qs: g.qs, R: R, i: 0, k: 0, best: 0, total: 0, marks: [], ms: [], said: [], per: [], seen: 0,
       phase: "", timers: [], hpMax: hpMax, hp0: hpLeft, floor: practice || !st || st.boss.defeated_at ? 0 : Math.min(hpLeft, Math.max(0, Number(st.boss.floor_left) || 0)), down: !practice && !!(st && st.boss.defeated_at),
       look: practice || !st ? 1 : Number(st.boss.phase) || 1, still: still(), sent: false, sending: false, failed: false, left: false, ask: false, pend: null, runsLeft: st ? Number((st.me || {}).runs_left) || 0 : 0, startedAt: Date.now() };
     openStage();
@@ -1139,9 +1091,9 @@
     /* the entrance: the boss arrives, its name, then 3, 2, 1 */
     f.phase = "count";
     var short = watched("intro:" + f.key), dur = CINE.intro[short ? 1 : 0];
-    $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + " \u00b7 " + esc(B.theme) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2>' + (TAG[f.key] ? '<p class="bsTag">' + esc(TAG[f.key]) + "</p>" : "") + '<div class="bsNumBig" id="bsNum" aria-hidden="true"></div><p class="bsSoft">' + f.R.q_n + " general questions \u00b7 " + f.R.q_secs + " seconds each</p><p class=\"bsSoft\">" + (f.own ? "A mix from your subjects: " : "A mix of core subjects: ") + esc(f.title) + ".</p><p class=\"bsSoft\">" +
+    $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + " \u00b7 " + esc(B.theme) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2>' + (TAG[f.key] ? '<p class="bsTag">' + esc(TAG[f.key]) + "</p>" : "") + '<div class="bsNumBig" id="bsNum" aria-hidden="true"></div><p class="bsSoft">' + f.R.q_n + " general knowledge questions \u00b7 " + f.R.q_secs + " seconds each</p><p class=\"bsSoft\">" +
       (f.practice ? "This is a practice shadow. Nothing is recorded." : f.down ? "The boss is beaten. Your damage still counts on the tables." : "Right answers in a row hit harder. Stuck? Press Show options.") + '</p><p class="bsCountTip"><b>Beat it:</b> ' + esc(B.tip) + "</p></div></div>";
-    live((f.practice ? "Practice run. " : "Attack. ") + f.R.q_n + " general questions, " + f.R.q_secs + " seconds each. Get ready.");
+    live((f.practice ? "Practice run. " : "Attack. ") + f.R.q_n + " general knowledge questions, " + f.R.q_secs + " seconds each. Get ready.");
     /* the arrival: in 3D when that is ready in time, else the 2D picture with a shorter wait. The question clock starts
        only when this is over (or skipped): showQ is what starts it. */
     f.cine = "wait"; f.goAt = f.cineEnd = Date.now() + 30000; cineOn(f);
@@ -1232,8 +1184,8 @@
   }
   function showOptions() {
     var f = F; if (!f || f.phase !== "q" || f.ask || f.opts) return;
-    var q = f.qs[f.i], list = optionsFor(q, f.qs), box = f.root && $("#bsMain .bsIn", f.root), btn = f.root && $("#bsOpt", f.root);
-    if (!list || !box) { say("There are no options for this one. Type what you remember: half right still counts."); return; }
+    var q = f.qs[f.i], list = optionsFor(q), box = f.root && $("#bsMain .bsIn", f.root), btn = f.root && $("#bsOpt", f.root);
+    if (!list || !box) { say("There are no options for this one. Type your best guess."); return; }
     f.opts = list; if (btn) btn.hidden = true;
     var d = document.createElement("div"); d.className = "bsOpts"; d.setAttribute("role", "group"); d.setAttribute("aria-label", "Answer options");
     d.innerHTML = '<p class="bsSoft">Pick one. A right pick does half damage and keeps your combo.</p>' + list.map(function (t, i) { return '<button type="button" class="bsOptA" data-bs-pick="' + i + '"><span aria-hidden="true">' + (i + 1) + "</span><b>" + esc(t) + "</b></button>"; }).join("");
@@ -1259,7 +1211,7 @@
     if (!auto && took < GUARD) return;                  /* a held key or a double tap must not answer the next question (and the server refuses answers this fast) */
     var a = document.getElementById("bsA"), q = f.qs[f.i], isPick = picked != null && !!f.opts && f.opts[picked] != null;
     var v = String(isPick ? f.opts[picked] : a ? a.value : "").trim().slice(0, 600);
-    var r = isPick ? null : EV.judge(v, q.a), m = isPick ? (v === String(q.a).trim().slice(0, 600) ? 0.5 : 0) : r.verdict === "good" ? 1 : r.verdict === "part" ? 0.5 : 0, t = Math.max(0, Math.min(600000, Math.round(took)));
+    var m = isPick ? (v === q.a ? 0.5 : 0) : window.EVBossQuiz.judge(v, q) ? 1 : 0, t = Math.max(0, Math.min(600000, Math.round(took)));
     if (f.opts) [].forEach.call(f.root.querySelectorAll("[data-bs-pick]"), function (b) { var i = +b.getAttribute("data-bs-pick"); b.disabled = true; if (f.opts[i] === String(q.a)) b.classList.add("bsRight"); else if (i === picked) b.classList.add("bsWrong"); });
     var s = strike(m, t, f.k, f.R), room = Math.max(0, f.R.run_max - f.total), pts = Math.min(s.pts, room), had = f.k, wasDown = hpNow() <= 0;
     f.k = s.k; f.best = Math.max(f.best, f.k); f.total += pts; f.marks.push(m); f.ms.push(t); f.said.push(v); f.per.push(pts); f.i++;
@@ -1552,7 +1504,7 @@
     KEYS: KEYS.slice(), info: function (key) { var b = BOSS[key]; return b ? { key: key, name: b.name, short: b.short, theme: b.theme, story: b.story } : null; },
     calc: function (marks, ms) { return calc(marks, ms, rules()); },
     /* which subjects an attack would use now: { own: true|false, refs: [...] } */
-    mix: function () { var m = mixNow(); return { own: m.own, refs: m.list.map(function (o) { return o.ref; }) }; },
+    mix: function () { return { general: true, groups: quizGroups().map(function (g) { return g.name; }) }; },
     /* for the tests: what is still running */
     _three: function () { return { can: can3d(), engine: !!G, booted: !!(G && G.booted), owner: G && G.owner ? (G.owner.canvas.id || "") : "", on: !!(G && G.owner && G.owner.on3), bad: G_BAD }; },
     /* a fresh report from the 3D engine (null when there is none) */
