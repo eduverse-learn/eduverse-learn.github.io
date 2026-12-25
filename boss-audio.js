@@ -6,7 +6,6 @@
    What each boss gets
      a battle music loop (its own scale, tempo and instruments), an entrance sting, signature effects
      (its hits, its strike back, its phase surge), a defeat sound and a victory fanfare.
-   The clock-themed boss (chronos / Ticktock) is deliberately left out: no sound is made for him.
    Shared sounds: buttons, the 3-2-1 ticks, BEGIN, right / half-right / missed answers, combos,
    leaving and rewards.
 
@@ -107,6 +106,7 @@
     mole:       { root: 41, scale: [0, 2, 3, 7, 8], bpm: 96, bass: "square", lead: "triangle", pad: "triangle", arp: [0, 3, 2, 7, 3, 0], bright: 2000 },
     entropy:    { root: 57, scale: [0, 2, 4, 6, 7, 9, 11], bpm: 112, bass: "triangle", lead: "sine", pad: "triangle", arp: [0, 4, 7, 11, 9, 7, 4, 2], bright: 5200 },
     hydra:      { root: 48, scale: [0, 2, 3, 5, 7, 8, 10], bpm: 90, bass: "sawtooth", lead: "triangle", pad: "sine", arp: [0, 3, 7, 10, 7, 3], bright: 2600 },
+    chronos:    { root: 48, scale: [0, 4, 7, 9, 12], bpm: 88, bass: "square", lead: "triangle", pad: "sawtooth", arp: [0, 7, 12, 9, 7, 4], bright: 2600 },
     kraken:     { root: 43, scale: [0, 3, 5, 6, 10], bpm: 84, bass: "sine", lead: "sine", pad: "sine", arp: [10, 6, 5, 3, 0, 3, 5, 6], bright: 3000 },
     ghost:      { root: 55, scale: [0, 2, 3, 7, 8], bpm: 66, bass: "sine", lead: "sine", pad: "sine", arp: [8, 7, 3, 2, 0, 2, 3, 7], bright: 3800 },
     dragon:     { root: 52, scale: [0, 2, 4, 7, 9], bpm: 100, bass: "sawtooth", lead: "square", pad: "triangle", arp: [0, 4, 7, 9, 7, 4], bright: 3400 },
@@ -115,8 +115,7 @@
     magmar:     { root: 45, scale: [0, 2, 3, 5, 7, 8, 11], bpm: 118, bass: "sawtooth", lead: "sawtooth", pad: "triangle", arp: [0, 5, 7, 11, 8, 7, 5, 3], bright: 2200 },
     examiner:   { root: 50, scale: [0, 2, 4, 6, 7, 9, 11], bpm: 68, bass: "sine", lead: "triangle", pad: "sawtooth", arp: [0, 7, 11, 9, 7, 4], bright: 3600 }
   };
-  /* Ticktock (chronos) is left as he is: no sound is made for him. */
-  function cast(key) { return key === "chronos" ? null : (CAST[key] || CAST.examiner); }
+  function cast(key) { return CAST[key] || CAST.examiner; }
 
   /* ------------------------------------------------------------ the battle music ------------------------------------------------------------
      A small loop made on the fly: a bass note each bar, the boss's little melody above it, a soft pad. */
@@ -176,6 +175,7 @@
     entropy: function (t) { noise({ t: t, dur: 2.2, vol: .22, f0: 1200, f1: 5000, q: .8, a: .5 }); for (var i = 0; i < 6; i++) noise({ t: t + .2 + i * .22, dur: .16, vol: .12, f0: 2400, q: 3 }); chimes([81, 85, 88, 93], { t: t + .9, gap: .14, dur: 1, vol: .12 }); },
     hydra: function (t) { for (var i = 0; i < 3; i++) { noise({ t: t + i * .5, dur: .5, vol: .2, f0: 700 + i * 300, f1: 300, q: 1.4 }); thud(90, .3, .3, t + i * .5); } chimes([72, 75, 79], { t: t + 1.5, gap: .16, dur: .9, vol: .12 }); },
     kraken: function (t) { noise({ t: t, dur: 2.4, vol: .2, f0: 250, f1: 700, q: 1, a: .8 }); for (var i = 0; i < 9; i++) tone({ f: 300 + Math.random() * 500, f1: 700 + Math.random() * 500, t: t + .3 + i * .18, dur: .22, type: "sine", vol: .08 }); chimes([67, 70, 77], { t: t + 1.6, gap: .18, dur: 1.1, vol: .12 }); },
+    chronos: function (t) { [60, 64, 67, 72].forEach(function (m, i) { tone({ f: hz(m), t: t + i * .22, dur: .8, type: "sawtooth", vol: .1, a: .03 }); tone({ f: hz(m + 12), t: t + i * .22, dur: .7, type: "square", vol: .04 }); }); for (var j = 0; j < 6; j++) noise({ t: t + .9 + j * .15, dur: .14, vol: .08, f0: 2200, q: 2.4 }); chimes([84, 79, 72], { t: t + 1.6, gap: .2, dur: 1.6, vol: .12 }); },
     ghost: function (t) { chimes([79, 74, 67], { t: t, gap: .3, dur: 2.2, vol: .12 }); tone({ f: 220, f1: 180, t: t + .4, dur: 2.4, type: "sine", vol: .1, slideT: 2 }); noise({ t: t, dur: 2.6, vol: .1, f0: 900, f1: 400, q: .7, a: 1 }); },
     dragon: function (t) { noise({ t: t, dur: 1.8, vol: .28, f0: 400, f1: 2600, q: .8, a: .3 }); tone({ f: 98, f1: 65, t: t + .5, dur: 1.4, type: "sawtooth", vol: .26, slideT: 1.2 }); chimes([76, 83], { t: t + 1.4, gap: .1, dur: .8, vol: .12 }); },
     quadratica: function (t) { chimes([79, 83, 86, 91], { t: t, gap: .13, dur: .9, vol: .12 }); tone({ f: 392, t: t + .7, dur: 1.2, type: "triangle", vol: .1 }); noise({ t: t, dur: 1, vol: .1, f0: 3000, f1: 6000, q: 2 }); },
@@ -187,7 +187,7 @@
 
   /* moments inside a cutscene, called when the 3D picture reaches them */
   function cue(key, name) {
-    if (key === "chronos" || !unlock()) return; var t = AC.currentTime + .01;
+    if (!unlock()) return; var t = AC.currentTime + .01;
     switch (name) {
       case "wind": noise({ t: t, dur: 2.8, vol: .26, f0: 250, f1: 1600, q: .6, a: 1 }); break;
       case "chime": chimes([91, 95, 98], { t: t, gap: .09, dur: 1.2, vol: .1 }); break;
@@ -215,6 +215,7 @@
     entropy: function (t) { for (var i = 0; i < 10; i++) noise({ t: t + i * .16, dur: .2, vol: .1, f0: 2000 + (i % 4) * 800, q: 3 }); chimes([93, 88, 85, 81], { t: t + .8, gap: .2, dur: 1.6, vol: .1 }); },
     hydra: function (t) { for (var i = 0; i < 4; i++) noise({ t: t + i * .35, dur: .45, vol: .16, f0: 900 - i * 150, f1: 250, q: 1.2 }); chimes([79, 75, 72], { t: t + 1.2, gap: .2, dur: 1.3, vol: .1 }); },
     kraken: function (t) { for (var i = 0; i < 12; i++) tone({ f: 500 - i * 25, f1: 200, t: t + i * .13, dur: .25, type: "sine", vol: .07 }); chimes([77, 70, 67], { t: t + 1.4, gap: .22, dur: 1.6, vol: .1 }); },
+    chronos: function (t) { chimes([72, 67, 64, 60], { t: t, gap: .26, dur: 2, vol: .12 }); for (var j = 0; j < 8; j++) noise({ t: t + .4 + j * .17, dur: .18, vol: .07, f0: 1800, q: 2 }); tone({ f: hz(48), f1: hz(36), t: t + 1.2, dur: 2.4, type: "square", vol: .08, slideT: 2 }); },
     ghost: function (t) { chimes([67, 62, 55], { t: t, gap: .45, dur: 3, vol: .1 }); tone({ f: 180, f1: 90, t: t + .6, dur: 2.6, type: "sine", vol: .08, slideT: 2.2 }); },
     dragon: function (t) { tone({ f: 130, f1: 55, t: t, dur: 1.6, type: "sawtooth", vol: .2, slideT: 1.4 }); for (var i = 0; i < 5; i++) noise({ t: t + .3 + i * .2, dur: .3, vol: .1, f0: 1500, f1: 500, q: 1 }); chimes([83, 76, 71], { t: t + 1.2, gap: .2, dur: 1.4, vol: .1 }); },
     quadratica: function (t) { chimes([91, 86, 83, 79, 74], { t: t, gap: .18, dur: 1.5, vol: .1 }); tone({ f: 392, f1: 196, t: t + .8, dur: 1.8, type: "triangle", vol: .1 }); },
@@ -241,9 +242,38 @@
   function muted() { return settings().mute; }
   function setMute(on) { var s = store(); s.mute = !!on; applyVol(); persist(); }
 
+  /* ------------------------------------------------------------ creature voices ------------------------------------------------------------
+     Each boss talks in its own synthesized voice: no real words, but full of character. The words it "says"
+     always appear on screen as text at the same moment. */
+  var VOICE = {
+    glacius:    { f: 85,  type: "sawtooth", rate: .19, harm: .5,  drop: .6,  vol: .34 },
+    mole:       { f: 130, type: "sine",     rate: .3,  harm: .4,  drop: .75, vol: .3 },
+    entropy:    { f: 660, type: "sine",     rate: .09, harm: .5,  drop: 1.15, vol: .22 },
+    hydra:      { f: 210, type: "triangle", rate: .14, harm: .45, drop: .85, vol: .3 },
+    chronos:    { f: 150, type: "square",   rate: .17, harm: .35, drop: .8,  vol: .26 },
+    kraken:     { f: 190, type: "sine",     rate: .13, harm: .5,  drop: .9,  vol: .3 },
+    ghost:      { f: 320, type: "sine",     rate: .22, harm: .45, drop: .7,  vol: .24 },
+    dragon:     { f: 240, type: "sawtooth", rate: .12, harm: .5,  drop: .8,  vol: .3 },
+    quadratica: { f: 380, type: "triangle", rate: .13, harm: .5,  drop: 1.0, vol: .26 },
+    spider:     { f: 520, type: "square",   rate: .08, harm: 0,   drop: 1.0, vol: .2 },
+    magmar:     { f: 110, type: "sawtooth", rate: .15, harm: .5,  drop: .7,  vol: .32 },
+    examiner:   { f: 170, type: "triangle", rate: .2,  harm: .45, drop: .85, vol: .28 }
+  };
+  /* a short burst of "speech" in the boss's own voice: little syllables that fall (or rise) like talking */
+  function talk(key, dur) {
+    if (!unlock()) return;
+    var v = VOICE[key] || VOICE.examiner, t = AC.currentTime + .02, end = t + (dur || 1.4), g = .9;
+    while (t < end) {
+      var dt2 = v.rate * (.75 + Math.random() * .5), f = v.f * (.9 + Math.random() * .25);
+      tone({ f: f, f1: f * v.drop, t: t, dur: dt2 * .95, type: v.type, vol: v.vol * g * (.7 + Math.random() * .5), slideT: dt2 * .9 });
+      if (v.harm) tone({ f: f * 2.02, f1: f * 2.02 * v.drop, t: t, dur: dt2 * .9, type: "sine", vol: v.vol * v.harm * .36 * g });
+      t += dt2;
+    }
+  }
+
   window.EVBossAudio = {
     unlock: unlock, ready: function () { return !!AC; },
-    sfx: sfx, enter: enter, cue: cue, loop: loop, stopLoop: stopLoop, defeat: defeat, victory: victory,
+    sfx: sfx, enter: enter, cue: cue, loop: loop, stopLoop: stopLoop, defeat: defeat, victory: victory, talk: talk,
     vol: vol, setVol: setVol, muted: muted, setMute: setMute, settings: settings
   };
 })();

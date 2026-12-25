@@ -76,21 +76,21 @@
 
   /* ------------------------------------------------------------------ the twelve bosses ------------------------------------------------------------------ */
   /* The words on the left are what the server stores (boss.sql). Two of them are older than the names students see:
-     "entropy" is now The Scatterstorm and "chronos" is Ticktock. The stored words stay so that nothing on the server changes. */
+     "entropy" is now The Scatterstorm and "chronos" is The Deadline King. The stored words stay so that nothing on the server changes. */
   var KEYS = ["glacius", "mole", "entropy", "hydra", "chronos", "kraken", "ghost", "dragon", "quadratica", "spider", "magmar", "examiner"];
   /* name, short · theme: the study problem · story: one line · does: what it does to you · tip: one practical way to
      beat it · go: the page of the site that helps ("cards" = the flashcards of one of the student's subjects) */
   var BOSS = {
     glacius: { name: "The Blank-Out", short: "The Blank-Out", theme: "Exam blank-outs", c: "#8fd0ff", story: "A golem of frozen blank flashcards with an empty exam page for a face. When it looks at you, what you knew turns white.",
       does: "It wipes your mind the moment the paper opens, so you cannot get started.", tip: "Write first. Jot down one formula, key word or step that you do know. One line helps to bring back the next.", go: ["#technique", "Exam technique"] },
-    mole: { name: "The Mole Monster", short: "The Mole Monster", theme: "Units and working", c: "#ffc15a", story: "It tunnels through your formula sheets and swaps your units with its pencil claws.",
-      does: "It muddles your moles, grams and centimetres, so a good method ends in a wrong number.", tip: "Write the unit on every line, and check that they cancel to the unit the question asks for.", go: ["#formulas", "Formula sheets"] },
+    mole: { name: "The Snooze Sloth", short: "The Snooze Sloth", theme: "Tired all-nighters", c: "#c9a2ff", story: "It hangs from your timetable and whispers that five more minutes will fix everything.",
+      does: "It trades your fresh morning brain for one more scroll at midnight, so nothing sticks the next day.", tip: "Sleep is part of learning. Study fresh for 25 minutes, then go to bed on time.", go: ["#plan", "Make my plan"] },
     entropy: { name: "The Scatterstorm", short: "The Scatterstorm", theme: "Scattered notes", c: "#7fd8ff", story: "A storm bird of loose notes and highlighters. One beat of its wings and your revision flies everywhere.",
       does: "It spreads one topic over ten places, so you cannot find it when you revise.", tip: "Put each topic on one page with clear headings. Close it, write what you remember, then check.", go: ["#study", "Study area"] },
-    hydra: { name: "The Paper Hydra", short: "The Paper Hydra", theme: "Past papers piling up", c: "#f3e7b5", story: "A serpent of past papers. Put one off and two more are waiting behind it.",
+    hydra: { name: "The Scroll Serpent", short: "The Scroll Serpent", theme: "Past papers piling up", c: "#f3e7b5", story: "A serpent coiled from every past paper you meant to do. It grew a loop for each one you put off.",
       does: "It makes the pile of papers look so big that you never start the first one.", tip: "Do just one paper this week, against the clock. Mark it, then fix only what you lost.", go: ["#mock", "Mock papers"] },
-    chronos: { name: "Ticktock, the Clock Eater", short: "Ticktock", theme: "Running out of time", c: "#ffc766", story: "A clockwork beast built from a mock timer. It eats every minute you spend stuck on one question.",
-      does: "It leaves you with five questions still to answer and two minutes to do them.", tip: "Share your time by the marks. Stuck? Leave a gap, move on, and come back at the end.", go: ["#mock", "Sit a timed mock"] },
+    chronos: { name: "The Deadline King", short: "The Deadline King", theme: "Putting it off", c: "#ffc766", story: "A king crowned with unstarted homework. He rules the land of Later, and his sticky notes never lie.",
+      does: "He tells you there is plenty of time, until there is none.", tip: "Start tiny. Ten minutes today beats five hours the night before it is due.", go: ["#plan", "Make my plan"] },
     kraken: { name: "The Careless Kraken", short: "The Careless Kraken", theme: "Careless mistakes", c: "#8fb0ff", story: "It lives in your mistakes notebook, and its ink hides minus signs, units and the little word \u201cnot\u201d.",
       does: "It takes marks from questions you could do, through slips you did not see.", tip: "Underline the command word and the units first. Save your slips and retry them until they stop.", go: ["#mistakes", "My Mistakes notebook"] },
     ghost: { name: "Sir Forget-a-Lot", short: "Sir Forget-a-Lot", theme: "Forgetting", c: "#8ff0d8", story: "A ghost knight in armour of old flashcards. Where he passes, what you learned yesterday fades.",
@@ -99,28 +99,50 @@
       does: "It cuts your study into tiny pieces, so nothing has time to sink in.", tip: "Put your phone in another room, study for 25 minutes, then take a real break.", go: ["#hall", "Study hall timer"] },
     quadratica: { name: "Queen Quadratica", short: "Queen Quadratica", theme: "Missing working", c: "#ff9cc8", story: "Her gown is sewn from formula sheets, her crown is pencils, and she forgives no missing step.",
       does: "She takes your method marks when you jump straight to the answer.", tip: "Write every step, even the easy ones. Clear working can earn marks when the answer is wrong.", go: ["#examiner", "Mark like an examiner"] },
-    spider: { name: "The Syntax Spider", short: "The Syntax Spider", theme: "Loose wording", c: "#7dffad", story: "Its web is hung with key words. Use a loose one, and you are caught.",
-      does: "It loses you marks when your idea is right but your words are not exact.", tip: "Learn the key words in each definition, then check your answer against them word by word.", go: ["cards", "Flashcards"] },
+    spider: { name: "The Shortcut Bot", short: "The Shortcut Bot", theme: "Copying without understanding", c: "#9fb8ff", story: "It was built to do your homework for you. It offers every answer, and none of the learning.",
+      does: "It hands you finished answers, so the exam finds you empty-handed.", tip: "Try it yourself first, even badly. Check the answer after, not before: your brain is the part that is being trained.", go: ["#examiner", "Mark like an examiner"] },
     magmar: { name: "The Cramosaurus", short: "The Cramosaurus", theme: "Cramming", c: "#ffa45c", story: "A beast of stacked textbooks. It swallowed every chapter you left for later, and mock week set it on fire.",
       does: "It piles weeks of work into one tired night.", tip: "Cut the work into small daily pieces and put them on your plan. A little every day beats one long night.", go: ["#plan", "Make my plan"] },
     examiner: { name: "The Final Examiner", short: "The Final Examiner", theme: "The whole year", c: "#b3a6ff", story: "The last test of the year. It has heard every excuse and marks every line.",
       does: "It asks about the whole course, and rewards only what is written on the page.", tip: "Mark sample answers yourself to see what earns a mark, then write your own the same way.", go: ["#examiner", "You are the examiner"] }
   };
   var PHASE = { 1: "Awake", 2: "Angry", 3: "Furious" };
-  /* the motto shown under a creature's name while it arrives. None for Ticktock: he is left exactly as he is. */
+  /* the motto shown under a creature's name while it arrives */
   var TAG = {
     glacius: "Only clear thinking can break the freeze.",
-    mole: "Every unit tells the truth.",
+    mole: "Five… more… minutes…",
     entropy: "Knowledge takes flight when you understand it.",
-    hydra: "One paper at a time beats the pile.",
+    hydra: "More papers… always more…",
     kraken: "Every mistake leaves a clue.",
     ghost: "What you can recall, you keep.",
     dragon: "Focus on what matters.",
     quadratica: "Every step earns its mark.",
-    spider: "Say exactly what you mean.",
+    spider: "Press my buttons. No thinking needed.",
+    chronos: "Later is his favourite word.",
     magmar: "A little every day beats one long night.",
     examiner: "Show what you truly understand."
   };
+  /* what each creature says: when it turns Angry or Furious (ph), and as it comes apart (fall). The words always
+     show on screen; the voice is the creature's own synthesized one (boss-audio.js, EVBossAudio.talk). */
+  var LINES = {
+    glacius: { ph: "Cold… colder…", fall: "Snow… remembers…" },
+    mole: { ph: "Wha… five more minutes…", fall: "Just… five… more…" },
+    entropy: { ph: "Scatter!", fall: "File… me…" },
+    hydra: { ph: "Another one!", fall: "One… was… enough…" },
+    chronos: { ph: "How DARE you start early!", fall: "I'll start… tomorrow…" },
+    kraken: { ph: "Ink everywhere!", fall: "Corrected… at last…" },
+    ghost: { ph: "Forgotten already?", fall: "Remember… me…" },
+    dragon: { ph: "Ping! Ping! Ping!", fall: "Silence… at last…" },
+    quadratica: { ph: "WHERE is your working?!", fall: "Full… marks…" },
+    spider: { ph: "Error: learning detected.", fall: "Rebooting… as a student…" },
+    magmar: { ph: "Burn the midnight oil!", fall: "Bed… time…" },
+    examiner: { ph: "Interesting approach…", fall: "Class… dismissed…" }
+  };
+  /* the creature talks: the words on screen, its own voice, its mouth moving (when there is a 3D picture) */
+  function bossTalk(f, dur) {
+    var a = AU(); if (a) a.talk(f.key, dur);
+    if (f.art && f.art.talk) f.art.talk(dur);
+  }
   var BADGE = {
     slayer: { ic: "\uD83D\uDC09", t: "Boss Slayer", how: function () { return "Do " + num(rules().slayer_min) + " damage in a month when the boss is beaten"; }, got: "Helped to beat" },
     hero:   { ic: "\u2694\uFE0F", t: "Raid Hero", how: function () { return "Finish a month in the top " + rules().hero_top + " for boss damage"; }, got: "Top " + 10 + " against" },
@@ -134,10 +156,9 @@
   function signedIn() { return !!(ST.profile && LV.hasSession()); }
   /* the calm switch (in the sound panel) does the same as the device's reduced-motion setting */
   function still() { if (store().calm) return true; try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
-  /* every sound of the fight is made by code (boss-audio.js). The clock boss is left exactly as he is: silent. */
+  /* every sound of the fight is made by code (boss-audio.js) */
   function AU() { return window.EVBossAudio || null; }
   function sfx(name) { var a = AU(); if (a) a.sfx(name); }
-  function sndOn(key) { return key !== "chronos"; }
   function rpc(name, body) {
     return LV.rpc(name, body || {}).catch(function (e) {
       var missing = e.status === 404 || e.code === "PGRST202" || /could not find|schema cache/i.test(e.message || "");
@@ -365,7 +386,7 @@
         if (m.t === "boot") { if (!m.ok) { g3Drop(2); return; } g.booted = true; if (g.owner) g3Bind(g.owner); }
         else if (m.t === "ready") { if (m.seq === g.seq && g.owner) { g.shown = g.owner.key; g.owner.shown3d(false); } }
         else if (m.t === "fail") g3Drop(1);
-        else if (m.t === "cue") { var au = AU(); if (au && g.owner && sndOn(g.owner.key)) au.cue(g.owner.key, m.cue); }
+        else if (m.t === "cue") { var au = AU(); if (au && g.owner) au.cue(g.owner.key, m.cue); }
         else if (m.t === "cineEnd") { var d = g.cines[m.id]; if (d) { delete g.cines[m.id]; d(); } }
         else if (m.t === "info") { var f = g.waits[m.token]; if (f) { delete g.waits[m.token]; f(m.info); } }
       };
@@ -443,6 +464,7 @@
       g3Send({ t: "cine", kind: kind, short: !!short, id: id, inset: { top: 0, bottom: Math.round(ht * (kind === "intro" ? .3 : .17)) } }); return true;
     };
     h.skip = function () { if (h.g3) g3Send({ t: "skip" }); };
+    h.talk = function (dur) { if (h.g3) g3Send({ t: "talk", dur: dur }); };
     h.party = function (on) { h.partying = on !== false; two("party", [on]); if (h.g3) g3Send({ t: "party", on: h.partying }); };
     /* the 3D picture has been drawn: fade it in, then let the 2D one rest */
     h.shown3d = function (now) {
@@ -1004,10 +1026,11 @@
       var tag = "win:" + v.key + (v.practice ? ":p" : ""), short = full ? false : watched(tag); if (full) watched(tag);
       root.classList.remove("bsDoneCine"); $("#bsWin", root).hidden = true; var sk = $("#bsWinSkip", root); sk.hidden = false; try { sk.focus({ preventScroll: true }); } catch (e) { }
       R.playing = true; title(v.practice ? "Practice finisher" : monthName(v.month) + " \u00b7 beaten", B.name);
-      var aW = AU(); if (aW) { aW.stopLoop(); if (sndOn(v.key)) aW.victory(v.key); }
+      var aW = AU(); if (aW) { aW.stopLoop(); aW.victory(v.key); aW.talk(v.key, 1.8); }
       if (R.art) R.art.stop();
       var cv = $("#bsWinArt", root); cv.style.visibility = "";
       R.art = art(cv, v.key, { phase: 3, dead: calm, still: calm, three: true, look: "trophy", inset: { top: 10, bottom: 56 } });
+      if (R.art.talk) R.art.talk(1.8);
       var two = function () { if (SHOW !== R || !R.playing) return; if (!calm) { R.art.defeat(); R.art.party(true); } R.timer = setTimeout(panel, calm ? 600 : short ? 1600 : 3200); };
       if (calm) { two(); return; }
       R.art.when3d(2500, function () {
@@ -1126,7 +1149,8 @@
       if (F !== f || f.cine !== "wait" || f.phase !== "count") return;
       if (f.down || !f.art.cine("intro", short, function () { if (F === f && f.cine === "intro") { f.goAt = Date.now(); frame(); } })) { plain(); return; }
       f.cine = "intro"; f.cineEnd = Date.now() + dur; f.goAt = f.cineEnd + 5000;          /* the picture says when it has finished; this is only in case it cannot */
-      var aIn = AU(); if (aIn && sndOn(f.key)) aIn.enter(f.key);
+      var aIn = AU(); if (aIn) aIn.enter(f.key);
+      bossTalk(f, 1.7);                                                            /* it introduces itself, in its own voice */
     }, plain);
     f.loop = setInterval(frame, 100); frame();
   }
@@ -1153,7 +1177,7 @@
     /* the boss gets angrier: a new look, a wave of light, and a banner across the arena */
     if (f.art && look !== f.lookShown) {
       var up = look > f.lookShown; f.lookShown = look; f.art.set({ phase: look });
-      if (up && !f.down) { f.art.surge(); cry(PHASE[look].toUpperCase() + "!", "Phase " + look + " of 3"); if (sndOn(f.key)) sfx("surge"); return "The boss is now " + PHASE[look].toLowerCase() + "."; }
+      if (up && !f.down) { f.art.surge(); cry(PHASE[look].toUpperCase() + "!", (LINES[f.key] || {}).ph || "Phase " + look + " of 3"); bossTalk(f, 1.3); sfx("surge"); return "The boss is now " + PHASE[look].toLowerCase() + "."; }
     }
     return "";
   }
@@ -1170,7 +1194,7 @@
     if (f.phase === "count") {
       var left = f.goAt - Date.now(), shownLeft = f.cine === "wait" ? 0 : (f.cine === "intro" ? f.cineEnd : f.goAt) - Date.now(), n = document.getElementById("bsNum"), txt = shownLeft > 0 && shownLeft <= 3050 ? String(Math.min(3, Math.ceil(shownLeft / 1000))) : "";
       if (left <= 0) { if (f.ask) { f.pend = showQ; return; } showQ(); return; }          /* the first question waits behind the question about leaving */
-      if (n && n.textContent !== txt) { n.textContent = txt; if (txt && sndOn(f.key)) sfx("tick"); if (!f.still && txt) { n.classList.remove("bsTick"); void n.offsetWidth; n.classList.add("bsTick"); } }
+      if (n && n.textContent !== txt) { n.textContent = txt; if (txt) sfx("tick"); if (!f.still && txt) { n.classList.remove("bsTick"); void n.offsetWidth; n.classList.add("bsTick"); } }
       return;
     }
     if (f.phase !== "q") return;
@@ -1187,7 +1211,7 @@
     var f = F, q = f.qs[f.i], n = f.qs.length, root = f.root;
     if (f.cine) { if (f.art) f.art.skip(); cineOff(f); }
     f.phase = "q"; f.shownAt = Date.now(); f.deadline = f.shownAt + f.R.q_secs * 1000; f.seen = f.i + 1; shown(q);
-    if (f.i === 0) { var a0 = AU(); if (a0 && sndOn(f.key)) { a0.sfx("go"); a0.loop(f.key); } if (!f.still) cry("BEGIN!", "Question 1 of " + n); }
+    if (f.i === 0) { var a0 = AU(); if (a0) { a0.sfx("go"); a0.loop(f.key); } if (!f.still) cry("BEGIN!", "Question 1 of " + n); }
     var last = f.last;
     $("#bsMain", root).innerHTML = '<div class="bsIn"><p class="bsLast ' + (last ? (last.m >= 1 ? "bsG" : last.m > 0 ? "bsP" : "bsM") : "") + '" id="bsLast">' + (last ? esc(last.text) : "") + "</p>" +
       '<div class="bsHud"><span>Question <b>' + (f.i + 1) + "</b> of " + n + '</span><span class="bsPips" id="bsPips" aria-hidden="true">' + pipsHTML() + '</span><span class="bsSecs" id="bsSecs">' + f.R.q_secs + ' s</span></div><div class="bsTime" id="bsTime"><i></i></div>' +
@@ -1253,13 +1277,14 @@
       f.art.hit(m >= 1 ? Math.min(1, 0.72 + f.k * 0.07) : 0.5, null, null, f.k);
       floater(m >= 1 ? (f.k >= 3 ? "bsCrit" : "") : "bsHalf", "\u2212" + num(pts), m >= 1 ? (f.k >= 2 ? "Combo \u00d7" + (s.mult / 100) : "Hit!") : isPick ? "Right pick" : "Half right");
       if (!f.still) pulse("#bsGlow");
-      if (sndOn(f.key)) { sfx(m >= 1 ? "hit" : "half"); if (m >= 1 && f.k >= 2 && f.k > had) sfx("combo"); }
+      sfx(m >= 1 ? "hit" : "half"); if (m >= 1 && f.k >= 2 && f.k > had) sfx("combo");
     } else {
       f.art.attack(); floater("bsMiss", had >= 2 ? "Combo lost" : "Miss", "The boss strikes back"); pulse("#bsVig");
-      if (sndOn(f.key)) sfx("miss");
+      sfx("miss");
       if (!f.still) { f.root.classList.remove("bsShake"); void f.root.offsetWidth; f.root.classList.add("bsShake"); }
     }
     var more = hud(pts > 0); live(text + (more ? " " + more : ""));
+    if (m >= 1 && f.k > had && !f.still && (f.k === 2 || f.k === 4 || f.k >= 6)) cry("COMBO \u00d7" + (s.mult / 100), f.k >= 6 ? "On fire!" : "Keep it going!");
     if (!wasDown && hpNow() <= 0 && f.practice && !f.fell) { f.fell = true; f.art.surge(); cry("DOWN!", "Finisher at the end"); }
     if (f.ask) askPaint();
     after(f.still ? FB_STILL : FB_MS, step);
@@ -1344,7 +1369,7 @@
   }
   function endShow(r, kind) {
     var f = F; f.phase = "end";
-    if (kind === "kill" && sndOn(f.key)) sfx("reward");
+    if (kind === "kill") sfx("reward");
     $("#bsMain", f.root).innerHTML = endHTML(r, kind, f);
     live($("#bsEnd", f.root).textContent.replace(/\s+/g, " ").replace(/Continue$|See the victory$/, "").trim());
     var b = $("#bsDone", f.root); if (b) try { b.focus({ preventScroll: true }); } catch (e) { }
@@ -1366,13 +1391,14 @@
     var rights = r.qs.filter(function (q) { return q.m >= 1; }).length, fall = end === "kill" || (f.practice && f.fell), kind = fall ? "fall" : rights >= 6 ? "stagger" : rights <= 3 ? "strike" : "clash";
     var over = function () { if (F !== f || f.phase !== "outro") return; clearTimeout(f.outroT); f.outroDone = null; cineOff(f); if (fall) f.art.set({ dead: true }); endShow(r, end); };
     if (end === "kill") { store().seenWinCine = f.month; save(); }
-    if (f.still || f.left || (f.down && !fall) || !f.art.cine) { if (fall) { f.art.defeat(); f.art.party(true); if (aOut && sndOn(f.key)) aOut.defeat(f.key); } endShow(r, end); return; }
+    if (f.still || f.left || (f.down && !fall) || !f.art.cine) { if (fall) { f.art.defeat(); f.art.party(true); if (aOut) aOut.defeat(f.key); } endShow(r, end); return; }
     var short = watched((fall ? "fall:" : "outro:") + f.key);
     f.phase = "outro";
     var played = f.art.cine(kind, short, over);
-    if (!played) { if (fall) { f.art.defeat(); f.art.party(true); if (aOut && sndOn(f.key)) aOut.defeat(f.key); } f.phase = "send"; endShow(r, end); return; }          /* no 3D: the still picture and the result */
+    if (!played) { if (fall) { f.art.defeat(); f.art.party(true); if (aOut) aOut.defeat(f.key); } f.phase = "send"; endShow(r, end); return; }          /* no 3D: the still picture and the result */
     f.cine = "outro"; f.outroDone = over; cineOn(f); f.root.classList.add("bsOutro");
-    var say = fall ? (f.practice ? ["Practice finisher \u00b7 nothing is recorded", "It comes apart!"] : ["The final blow", bossOf(f.key).short + " is beaten!"]) : kind === "stagger" ? ["Great run", "It staggers!"] : kind === "strike" ? ["Next time", "It strikes back!"] : ["Good fight", "Still standing"];
+    var say = fall ? (f.practice ? ["Practice finisher \u00b7 nothing is recorded", "It comes apart!"] : ["The final blow", (LINES[f.key] || {}).fall || (bossOf(f.key).short + " is beaten!")]) : kind === "stagger" ? ["Great run", "It staggers!"] : kind === "strike" ? ["Next time", "It strikes back!"] : ["Good fight", "Still standing"];
+    if (fall) bossTalk(f, 2.2);                                                  /* its last words, in its own voice */
     var t = document.createElement("div"); t.id = "bsTitle"; t.className = "bsTitle"; t.innerHTML = "<span>" + esc(say[0]) + "</span><b>" + esc(say[1]) + "</b>"; $("#bsArena", f.root).appendChild(t);
     $("#bsMain", f.root).innerHTML = "";
     live(say[0] + ". " + say[1]);

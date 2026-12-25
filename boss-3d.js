@@ -307,15 +307,15 @@
        eye = its eyes at phase 1, wave = [how far, how often along an arm, how fast], core = where hits land */
     var THEME = {
       glacius: { rim: 0x8fe4ff, crack: 0xc9f6ff, sky: [0x1b56a8, 0x3a1f7a, 0x9fe8ff], eye: 0x9ff4ff, wave: [.1, 2, 1.2], core: [0, .3, 2], crackF: 1.15 },
-      mole: { rim: 0xffb45e, crack: 0xff8c28, sky: [0x7a3410, 0x2c1a58, 0xffb050], eye: 0xffd35a, wave: [.16, 3, 2], core: [0, -.3, 2.8], crackF: 1.3 },
+      mole: { rim: 0xc9a2ff, crack: 0x8a6aff, sky: [0x2a1a58, 0x0e0a2e, 0xb49aff], eye: 0xb49aff, wave: [.16, 3, 2], core: [0, -.3, 2.8], crackF: 1.3 },
       entropy: { rim: 0x93d2ff, crack: 0xfff1a0, sky: [0x22357a, 0x4a1f70, 0x7fdcff], eye: 0xfff09a, wave: [.3, 3.4, 2.6], core: [0, .4, 2.2], crackF: 1.2 },
       hydra: { rim: 0xffe4a0, crack: 0xff5a40, sky: [0x6a5216, 0x1c3058, 0xffe6a0], eye: 0xff5648, wave: [.45, 2.4, 1.5], core: [0, -1, 2], crackF: 1.4 },
-      chronos: { rim: 0xffd47c, crack: 0xff7a2a, sky: [0x6a4608, 0x2a145c, 0xffc45a], eye: 0xffc33a, wave: [.08, 2, 2], core: [0, 0, 2], crackF: 1.1 },
+      chronos: { rim: 0xffd47c, crack: 0xff5a30, sky: [0x4a1f8a, 0x140a34, 0xffd45a], eye: 0xffd45a, wave: [.08, 2, 2], core: [0, .3, 2], crackF: 1.1 },
       kraken: { rim: 0x62a8ff, crack: 0x7dfcff, sky: [0x07307a, 0x0a4a52, 0x3f8cff], eye: 0xffd04a, wave: [1.15, 3.6, 1.7], core: [0, 1, 2.2], crackF: 1.35 },
       ghost: { rim: 0x86ffe2, crack: 0x54ffcf, sky: [0x07524c, 0x1a1c62, 0x7ff0d8], eye: 0x8afff0, wave: [.55, 2.6, 1.8], core: [0, .4, 1.8], crackF: 1.3 },
       dragon: { rim: 0x8affb4, crack: 0xffa22a, sky: [0x0d6038, 0x471878, 0x78e8a8], eye: 0xffe24a, wave: [.5, 2.4, 1.6], core: [0, -.6, 2.4], crackF: 1.4 },
       quadratica: { rim: 0xff8ed4, crack: 0xff4668, sky: [0x641462, 0x141e78, 0xff8ec8], eye: 0xff4fb0, wave: [.14, 2.4, 1.4], core: [0, .6, 1.6], crackF: 1.1 },
-      spider: { rim: 0x6affa8, crack: 0xff4848, sky: [0x07482a, 0x102456, 0x5cf0a0], eye: 0x5cff9c, wave: [.06, 2, 3], core: [0, -.5, 2.4], crackF: 1.2 },
+      spider: { rim: 0x9fb8ff, crack: 0xff4040, sky: [0x1a2a5a, 0x0a1030, 0x8ab8ff], eye: 0xff4040, wave: [.06, 2, 3], core: [0, -.5, 2.4], crackF: 1.2 },
       magmar: { rim: 0xff7a34, crack: 0xff7414, sky: [0x7a1c04, 0x300a40, 0xff8228], eye: 0xffdc5a, wave: [.1, 2, 1.4], core: [0, -.6, 2.6], crackF: 1.05, crackBase: .42 },
       examiner: { rim: 0xa08cff, crack: 0xff3a5a, sky: [0x261a86, 0x4c0c46, 0xa898ff], eye: 0xffd85e, wave: [.16, 2.6, 1.5], core: [0, .6, 2], crackF: 1.2 }
     };
@@ -410,56 +410,76 @@
       ambient({ n: 150, from: around(8, 6, 4, 0, 1, 0), vel: drift(-.25, -.9, 0, .5), life: 7, size: .16, color: 0xd8f4ff, sway: .7, op: .8 });
     };
 
-    /* February: The Mole Monster. Pencils for claws, a ruler for a belt, formula sheets stuck all over its back. */
+    /* February: The Snooze Sloth. It hangs from a branch of sticky notes above its pillow of flashcards, and it is
+       always five more minutes away from everything. (The server still calls this month "mole".) */
     BUILD.mole = function () {
-      var FUR = 0x7a5070, DARK = 0x3a2440, BEL = 0xb88868, PINK = 0xff7fa8, i, r = rng(22);
-      B.def = "satin"; B.colorMat = {}; B.colorMat[FUR] = "fur"; B.colorMat[DARK] = "fur"; B.colorMat[0x8a5c7a] = "fur"; B.colorMat[BEL] = "fur"; B.colorMat[0x6a4060] = "fur"; B.colorMat[0xd89a3a] = "brass"; B.colorMat[0xd89a18] = "brass"; B.colorMat[0xdc9a18] = "gloss"; B.colorMat[0x6a5418] = "brass";
+      var FUR = 0x8a6ab0, DARK = 0x5a3c80, BEL = 0xd8c4f0, PIL = 0xf4ecff, NOTE = 0xffe98a, i, r = rng(22);
+      B.def = "fur"; B.colorMat = {}; B.colorMat[FUR] = "fur"; B.colorMat[DARK] = "fur"; B.colorMat[BEL] = "fur"; B.colorMat[PIL] = "satin"; B.colorMat[NOTE] = "paper"; B.colorMat[0x6a4a94] = "fur";
       var body = group();
-      var parts = [{ g: blob(3.0, .07, 1.3, 3, 56, 40), c: FUR, c2: DARK, y0: -4, y1: .6, p: [0, -1.5, -.3], s: [1.3, 1.02, .95] }, { g: blob(2.0, .04, 2.4, 5), c: BEL, c2: 0x8a5a58, y0: -3.8, y1: -1.2, p: [0, -2.2, 1.85], s: [1.1, .86, .42], m: "fur" }];
-      for (i = 0; i < 90; i++) { var a = r() * TAU, b = r() * 1.35, x = cos(a) * sin(b) * 3.8, y = cos(b) * 3.0, z = sin(a) * sin(b) * 2.7; if (z > 1.3 && y < 1.6) continue; parts.push({ g: cone(.22, .9 + r() * .55, 5), c: r() < .5 ? FUR : DARK, p: [x, y - 1.4, z - .3], r: [z * .24, 0, -x * .22] }); }
-      parts.push({ g: box(5.6, .56, .14), c: 0xffd24a, p: [0, -3.05, 2.72], r: [.12, 0, .06], e: .12, flat: true, m: "gloss" });
-      for (i = -13; i <= 13; i++) parts.push({ g: box(.045, i % 5 ? .16 : .3, .04), c: 0x2a1a08, p: [i * .2, -2.88 + i * .012 - (i % 5 ? 0 : .07), 2.8], r: [.12, 0, .06] });
-      [-1, 1].forEach(function (s) { parts.push({ g: blob(.85, .05, 2.4, 4 + s), c: DARK, p: [s * 1.7, -4.55, 1.3], s: [1.1, .65, 1.3] }); for (var k = -1; k <= 1; k++) parts.push({ g: cone(.14, .55, 5), c: 0xfff0d6, p: [s * 1.7 + k * .4, -4.75, 2.45], r: [PI / 2 + .3, 0, 0], e: .1, m: "gloss" }); });
-      solid(body, parts);
-      var sheets = [["n = m\u00f7M", "mol"], ["\u03c1 = m\u00f7V", "g/cm\u00b3"], ["c = n\u00f7V", "mol/dm\u00b3"], ["v = u + at", "m/s"], ["F = ma", "N"], ["P = F\u00f7A", "Pa"], ["Q = It", "C"]];
-      var back = sheets.map(function (q) { return picture(128, 160, formula(q[0], q[1])); });
-      [[-3.5, .3, .2, .55], [-2.8, 1.7, -.6, .32], [3.5, .3, .2, -.55], [2.8, 1.7, -.6, -.32], [-3.9, -1.5, .1, .95], [3.9, -1.5, .1, -.95]].forEach(function (q, j) { var m = plane(body, 1.55, 1.95, back[j], { tint: 0xc8c0a8 }); m.position.set(q[0], q[1], q[2]); m.rotation.set(-.1, -q[3] * .4, q[3]); });
-      var head = group(body, 0, 1.35, .95);
-      var hp = [{ g: blob(2.05, .05, 1.6, 8, 48, 34), c: 0x8a5c7a, c2: 0x5a3656, y0: -1.4, y1: 1.6, s: [1.08, .94, .95] },
-        { g: sph(1.0), c: BEL, p: [0, -.62, 1.82], s: [1.18, .82, 1.05] },
-        { g: sph(.46), c: PINK, p: [0, -.22, 2.82], s: [1.25, .9, .9], e: .25, m: "gloss" },
-        { g: box(.42, .66, .14), c: 0xfffdf0, p: [-.25, -1.38, 2.45], e: .12, flat: true, m: "gloss" }, { g: box(.42, .66, .14), c: 0xfffdf0, p: [.25, -1.38, 2.45], e: .12, flat: true, m: "gloss" }];
+      /* the branch it hangs from, hung with sticky notes */
+      solid(body, [{ g: cyl(.32, .38, 8.5, 10), c: 0x6a4a38, p: [0, 3.3, -.4], dir: [1, 0, 0], flat: true }]);
+      var NOTES = ["#ffe98a", "#ff9ec4", "#9ee8ff", "#c8ffc8"];
+      for (i = -3; i <= 3; i++) (function (i2) {
+        if (!i2) return;
+        var nn = card(body, .62, .62, 64, 64, function (g, w, h) { g.fillStyle = NOTES[(i2 + 3) % 4]; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(120,80,0,.35)"; g.fillRect(10, 14, 44, 4); g.fillRect(10, 26, 34, 4); }, { tint: 0xffffff });
+        nn.position.set(i2 * 1.1, 2.6 - (i2 % 2 ? .25 : 0), -.35); nn.rotation.z = i2 * .09;
+      })(i);
+      /* long arms holding the branch */
       [-1, 1].forEach(function (s) {
-        hp.push({ g: sph(.58), c: 0x6a4060, p: [s * 1.95, .95, -.25], s: [1, 1, .55] }, { g: sph(.34), c: PINK, p: [s * 1.98, .95, .08], s: [1, 1, .35], e: .1 },
-          { g: torus(.66, .17, 14, 40), c: 0xd89a3a, p: [s * .78, .32, 1.78] }, { g: box(.5, .22, .22), c: 0x3a2a2c, p: [s * 1.62, .38, 1.5], r: [0, s * .6, 0], m: "leather" });
-        for (i = -1; i <= 1; i++) hp.push({ g: tube([[s * .9, -.65 + i * .16, 2.3], [s * 1.9, -.7 + i * .42, 2.35], [s * 2.8, -.85 + i * .8, 1.9]], [.035, .01], 14, 4), c: 0xf4e8d8, e: .35, tk: .35 });
+        solid(body, [{ g: tube([[s * 1.5, .8, .1], [s * 1.9, 2.0, -.1], [s * 1.55, 3.15, -.35]], [.4, .26], 16, 12), c: FUR, c2: DARK, y0: .8, y1: 3.1 },
+          { g: sph(.34), c: DARK, p: [s * 1.55, 3.15, -.35] },
+          { g: cone(.1, .5, 6), c: 0xf0e2bc, p: [s * 1.75, 3.3, -.15], r: [PI, 0, .2], flat: true }, { g: cone(.1, .5, 6), c: 0xf0e2bc, p: [s * 1.4, 3.34, -.15], r: [PI, 0, -.2], flat: true }]);
       });
-      hp.push({ g: cyl(.09, .09, .5, 8), c: 0xd89a3a, p: [0, .32, 1.86], r: [0, 0, PI / 2] });
-      hp.push({ g: lathe([[2.02, 0], [1.92, .6], [1.45, 1.16], [.75, 1.45], [0, 1.52]], 40), c: 0xdc9a18, c2: 0x8a5a08, y0: .9, y1: 2.2, p: [0, .95, -.18] }, { g: torus(2.04, .16, 10, 48), c: 0xd89a18, p: [0, .98, -.18], r: [PI / 2, 0, 0] }, { g: cyl(.5, .58, .5, 24), c: 0x6a5418, p: [0, 1.95, 1.5], r: [PI / 2 - .25, 0, 0] });
+      /* the soft body slumped under the branch */
+      solid(body, [
+        { g: blob(2.5, .08, 1.4, 3, 40, 30), c: FUR, c2: DARK, y0: -3.4, y1: 1, p: [0, -1.2, -.2], s: [1.15, 1.1, .95] },
+        { g: blob(1.7, .05, 2.0, 5), c: BEL, c2: 0xb094d8, y0: -3.2, y1: .4, p: [0, -1.7, 1.1], s: [1, .9, .5], m: "fur" }]);
+      for (i = 0; i < 26; i++) { var a = r() * TAU, b = r() * 1.2, x = cos(a) * sin(b) * 2.7, y = cos(b) * 2.4, z = sin(a) * sin(b) * 1.6; if (z > .8 && y < .8) continue; solid(body, [{ g: cone(.16, .6 + r() * .4, 5), c: r() < .5 ? FUR : DARK, p: [x, y - 1.2, z - .2], r: [z * .3, 0, -x * .3] }]); }
+      /* legs tucked up, pencil claws */
+      [-1, 1].forEach(function (s) {
+        solid(body, [{ g: blob(.85, .05, 2.2, 4 + s), c: DARK, p: [s * 1.6, -3.9, .9], s: [1.1, .65, 1.2] }]);
+        for (i = -1; i <= 1; i++) pencil(body, [s * 1.6 + i * .38, -4.15, 1.4], [s * 1.6 + i * .42, -4.85, 1.9], .09);
+      });
+      /* the pillow of flashcards it never studies */
+      var pil = group(body, 0, -4.55, .3), pp = [{ g: blob(1.9, .04, 1.6, 6), c: PIL, c2: 0xd0bce8, y0: -1, y1: 1, s: [1.25, .5, .85], m: "satin" }];
+      solid(pil, pp);
+      var pc = card(pil, 1.5, 1.1, 128, 96, function (g, w, h) { g.fillStyle = "#f4ecff"; g.fillRect(0, 0, w, h); words(g, "revision", w / 2, 26, 15, "#8a6ab0", "700"); words(g, "zzz", w / 2, 58, 30, "#b094d8", "900"); }, { tint: 0xffffff });
+      pc.position.set(0, .45, .4); pc.rotation.x = -.5;
+      /* the head: big sleepy mask, tiny smile */
+      var head = group(body, 0, .95, .85);
+      var hp = [{ g: blob(1.5, .05, 1.8, 8, 40, 30), c: FUR, c2: DARK, y0: -1.3, y1: 1.3, s: [1.05, .95, .95] },
+        { g: blob(1.1, .03, 2.4, 9), c: BEL, p: [0, -.35, .75], s: [1.15, .8, .6], m: "fur" }];
       solid(head, hp);
-      eye(head, -.78, .32, 1.68, .46, { s: [1, 1, .35], pupil: true, halo: 2.8, haloOp: .45, pz: .42 }); eye(head, .78, .32, 1.68, .46, { s: [1, 1, .35], pupil: true, halo: 2.8, haloOp: .45, pz: .42 });
-      var lamp = new THREE.Mesh(sph(.34, 18, 12), basic(0xfff6c8)); lamp.position.set(0, 2.0, 1.78); head.add(lamp);
-      var lampGlow = glow(head, 0, 2.0, 2.1, 2.5, 0xffc858, .7);
-      var beam = holo(head, [{ g: cyl(.34, 2.3, 7, 28, true), c: 0xffffff, fade: [-3.5, 3.5] }], 0xffc870, { base: .045, pow: 1.2, own: true }); beam.position.set(0, 3.05, 5.3); beam.rotation.x = -PI / 2 - .3;
-      tick(function (t, dt, st) { head.rotation.set(sin(t * 1.1) * .04 + st.atk * .25, sin(t * .7) * .2, 0); var fl = st.ph >= 2 ? (sin(t * 19) > -.45 ? 1 : .15) : 1; lampGlow.material.opacity *= fl; beam.material.uniforms.uOp.value = fl * (1 - st.dead) * SHOW.value; lamp.material.color.setRGB(1, st.ph === 3 ? .35 : .96, st.ph === 3 ? .25 : .78); });
-      follow(head, 1, 0);
-      var PC = [0xffc832, 0xff6a5a, 0x4ab0ff, 0xffc832];
-      [-1, 1].forEach(function (s) {
-        var paw = group(body, s * 4.05, -1.55, 1.7), pp = [{ g: blob(1.12, .08, 2, 12 + s), c: FUR, s: [1.05, .95, .75] }, { g: sph(.62), c: PINK, p: [-s * .1, -.05, .72], s: [1, .9, .3], e: .08, m: "leather" },
-          { g: tube([[-s * 1.8, .7, -1], [-s * .8, .25, -.4], [0, 0, 0]], [.55, .85], 16, 12), c: DARK }];
-        for (i = 0; i < 4; i++) { var an = -1.05 + i * .55, ux = cos(an) * s, uy = sin(an) - .12; pencil(pp, [ux * .55, uy * .55, .3], [ux * 2.9, uy * 2.3, .9], .2, PC[i]); }
-        solid(paw, pp);
-        var tipGlow = group(paw); for (i = 0; i < 4; i++) { var an2 = -1.05 + i * .55; glow(tipGlow, cos(an2) * s * 2.9, (sin(an2) - .12) * 2.3, .95, .9, 0xff9a3a, .9); } from(2, tipGlow);
-        tick(function (t, dt, st) { var dig = sin(t * (2.2 + st.ph * .7) + s * 1.4); paw.position.set(s * 4.05, -1.55 + dig * .42 + st.atk * 1.4, 1.7 + st.atk * 2.2); paw.rotation.set(dig * .28 - st.atk * .6, -s * .2, -s * (st.atk * .5) + sin(t * 1.3 + s) * .12); });
-        follow(paw, .6, s);
+      var lidK = { v: .55 };
+      var eyeL = eye(head, -.52, .12, .55, .34, { pupil: true, halo: 5 }), eyeR = eye(head, .52, .12, .55, .34, { pupil: true, halo: 5 });
+      /* the sleepy lids: purple caps that droop over the eyes */
+      var lids = group(head), lp = [];
+      [-1, 1].forEach(function (s) { lp.push({ g: sph(.38), c: FUR, p: [s * .52, .42, .58], s: [1.15, .55, .6], flat: true }); });
+      solid(lids, lp);
+      var mouth = group(head, 0, -.55, .8); solid(mouth, [{ g: torus(.22, .06, 8, 16, PI), c: 0x3a2050, r: [0, 0, PI] }]);
+      tick(function (t, dt, st) {
+        var sleepy = st.still ? .6 : .45 + Math.sin(t * .5) * .15, yawn = st.atk;
+        eyeL.scale.y = eyeR.scale.y = Math.max(.12, 1 - sleepy - yawn * .3);
+        lids.position.y = sleepy * .35;
+        mouth.scale.set(1 + yawn * 1.6, .6 + yawn * 3, 1);
+        head.position.y = .95 + Math.sin(t * .8) * .08 * (1 - st.dead) - yawn * .15;
+        head.rotation.z = Math.sin(t * .45) * .06; head.rotation.x = st.atk * .35;
       });
-      var gp = [];
-      for (i = 0; i < 26; i++) { var gx = (r() * 2 - 1) * 5.4, gz = (r() * 2 - 1) * 2.4; gp.push({ g: rock(.35 + r() * .45, .45, i, 1), c: r() < .7 ? 0xb8ac90 : 0x8a7e68, p: [gx, -5.3 + r() * .4 + max(0, 1 - abs(gx) / 4) * .2, gz], r: [r() * 3, r() * 3, 0], flat: true, m: "paper" }); }
-      solid(null, gp);
-      for (i = 0; i < 7; i++) { var m = plane(null, 1.2, 1.5, back[i], { tint: 0xa8a08c }); m.position.set((r() * 2 - 1) * 5.5, -4.75 + r() * .2, (r() * 2 - 1) * 2 + 1); m.rotation.set(-PI / 2 + .25, 0, r() * 3); }
-      var fly = []; for (i = 0; i < 8; i++) fly.push(plane(null, 1.05, 1.32, back[i % 7], { tint: 0xd8d0b8 }));
-      tick(function (t, dt, st) { fly.forEach(function (m, j) { m.visible = j < 4 + st.ph; var a = t * (.16 + st.ph * .08) + j * TAU / 8; m.position.set(cos(a) * 6.1, -.3 + sin(a * 1.7 + j) * 2.7 + (st.dead > .5 ? -4 : 0), sin(a) * 2.6 - .6); m.rotation.set(sin(t + j) * .25, sin(a) * .5, sin(t * .8 + j) * .3); }); });
-      ambient({ n: 90, from: around(6, .6, 3, 0, -4.6, 0), vel: drift(0, 1.0, 0, .7), life: 5, size: .16, color: 0xffb24a, sway: .6 });
+      follow(head, .8, 0);
+      /* the alarm clock it ignores (phase 2): it rings and rings */
+      var alarm = group(body, 2.6, 2.7, -.3);
+      solid(alarm, [{ g: sph(.5), c: 0xe0344a, e: .2 }, { g: cyl(.06, .06, .5, 8), c: 0x9aa8c4, p: [0, -.6, 0], flat: true }, { g: sph(.12), c: 0xffd45a, p: [0, .58, 0] }]);
+      var bellL = group(alarm, -.35, .5, 0), bellR = group(alarm, .35, .5, 0);
+      solid(bellL, [{ g: lathe([[.3, 0], [.26, .1], [.2, .28], [0, .36]], 20), c: 0xffd45a }]);
+      solid(bellR, [{ g: lathe([[.3, 0], [.26, .1], [.2, .28], [0, .36]], 20), c: 0xffd45a }]);
+      tick(function (t, dt, st) { var ring = st.ph >= 2 && !st.still ? Math.sin(t * 30) * .3 : 0; bellL.rotation.z = ring; bellR.rotation.z = -ring; alarm.rotation.z = st.ph >= 2 ? Math.sin(t * 30) * .06 : 0; });
+      from(2, alarm);
+      /* Z z z rising from its head */
+      ["z", "Z", "z", "Z", "z"].forEach(function (txt, j) {
+        var s = sprite(null, .8 + j * .12, 64, 64, function (g) { words(g, txt, 32, 32, 44, "#c9a2ff", "900"); }, .8);
+        tick(function (t, dt, st) { var u = st.still ? (j * .2) % 1 : (t * .16 + j * .2) % 1; s.position.set(.9 + j * .28 + u * .8, 1.4 + u * 3.6, .6); s.material.opacity = .8 * (1 - u) * (1 - st.dead); });
+      });
+      ambient({ n: 110, from: around(5, 4.5, 3), vel: drift(0, .3, 0, .4), life: 7, size: .15, color: 0xb49aff, sway: .5, op: .7 });
     };
 
     /* March: The Scatterstorm. A storm bird made of loose notes, with highlighters for flight feathers. */
@@ -535,124 +555,155 @@
       ambient({ n: 130, from: around(2.4, .3, 2.4, 0, -5.3, 0), vel: function (i, r) { var a = r() * TAU; return [cos(a) * 1.3, .25 + r() * .6, sin(a) * 1.3]; }, life: 2.6, size: .2, color: 0x9ec8ff, sway: 1.2, op: .7 });
     };
 
-    /* April: The Paper Hydra. A serpent of past papers: finish one and two more are waiting. */
+    /* April: The Scroll Serpent. A long serpent coiled from past papers, one loop for every paper put off. Its rattle
+       is a stack of mock papers. (The server still calls this month "hydra".) */
     BUILD.hydra = function () {
-      var PAP = 0xc9bd98, SH = 0x857856, INK = 0x2a3258, i, r = rng(44);
-      B.def = "paper"; B.colorMat = {}; B.colorMat[0xffffff] = "gloss"; B.colorMat[0x8a1c30] = "wax";
-      var base = group(), bp = [{ g: rock(2.2, .16, 7, 2), c: PAP, c2: SH, y0: -3.8, y1: -1.6, p: [0, -2.9, -.3], s: [1.6, .9, 1.05], flat: true }];
-      for (i = 0; i < 52; i++) { var x = (r() * 2 - 1) * 4.6, z = (r() * 2 - 1) * 2.4, y = -4.9 + r() * .7 + max(0, 1 - abs(x) / 4) * .9; bp.push({ g: box(1.5, .09, 1.95), c: r() < .62 ? PAP : SH, p: [x, y, z], r: [(r() - .5) * .45, r() * PI, (r() - .5) * .45], flat: true }); if (r() < .4) bp.push({ g: box(.9, .02, .09), c: r() < .4 ? 0xe0344a : INK, p: [x, y + .09, z], r: [0, r() * PI, 0], flat: true }); }
-      solid(base, bp);
-      var PG = [0, 1, 2].map(function (k) { return picture(96, 120, function (g, w, h) { g.fillStyle = "#f2ecd8"; g.fillRect(0, 0, w, h); g.fillStyle = "#2a3258"; g.fillRect(8, 8, w - 16, 14); words(g, "PAPER " + [1, 2, 4][k], w / 2, 15.5, 11, "#fff", "900"); g.fillStyle = "#59618e"; for (var j = 0; j < 6; j++) g.fillRect(12, 34 + j * 13, w - 40 - ((j * 29) % 17), 3); words(g, "[" + (j - k) + "]", w - 16, h - 14, 14, "#c01c3a", "900"); g.strokeStyle = "#857856"; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4); }); });
-      function neck(parent, path, r0, r1, scale) {
-        var g = group(parent), geo = tube(path, function (t) { return lerp(r0, r1, t) * (1 + .12 * (((t * 11) % 1) < .5 ? 1 : 0)); }, 60, 14), parts = [{ g: geo, c: PAP, c2: SH, bands: 11, tk: 1 }], curve = geo.userData.curve, k, scales = [];
-        for (k = 1; k < 10; k++) { var t = k / 10.5, q = curve.getPointAt(t), tg = curve.getTangentAt(t), up = v3(-tg.y, tg.x, 0).normalize(); if (up.y < 0 && abs(up.x) < .3) up.negate(); var side = path[path.length - 1][0] < 0 ? -1 : 1; if (up.x * side < 0) up.negate(); var rad = lerp(r0, r1, t); parts.push({ g: cone(.2 * scale, .8 * scale, 4), c: SH, p: [q.x + up.x * rad, q.y + up.y * rad, q.z - .25], r: [0, 0, Math.atan2(-up.x, up.y)], t: t, flat: true }); }
-        solid(g, parts);
-        for (k = 1; k < 9; k++) { var t2 = k / 9.4, q2 = curve.getPointAt(t2), tg2 = curve.getTangentAt(t2), rad2 = lerp(r0, r1, t2), m = plane(g, rad2 * 1.35, rad2 * 1.6, PG[(k + (path[1][0] > 0 ? 1 : 0)) % 3], { tint: 0xc4b898 }); scales.push({ m: m, x: q2.x, y: q2.y, z: q2.z + rad2 * 1.16 + k * .012, t: t2, rz: Math.atan2(-tg2.x, tg2.y) }); }
-        var tmp = v3(0, 0, 0);
-        tick(function (t) { scales.forEach(function (s) { waveAt(tmp, s.x, s.y, s.z, s.t, t); s.m.position.copy(tmp); s.m.rotation.set(-.12, 0, s.rz); }); });
-        return { g: g, end: path[path.length - 1] };
+      var PAP = 0xf4ecd0, SH = 0xc9bd98, INK = 0x2a3258, RED = 0xc01c3a, GOLD = 0xd8b040, i, r = rng(44);
+      B.def = "paper"; B.colorMat = {}; B.colorMat[PAP] = "paper"; B.colorMat[SH] = "paper"; B.colorMat[RED] = "wax"; B.colorMat[GOLD] = "gold";
+      /* the coil it rests in: loops of paper, each one a paper never done */
+      var coil = group(), cp = [];
+      for (i = 0; i < 5; i++) {
+        var rr2 = 2.9 - i * .45;
+        cp.push({ g: torus(rr2, .3, 10, 44), c: i % 2 ? PAP : SH, p: [0, -4.6 + i * .42, 0], r: [PI / 2, 0, 0], flat: true });
       }
-      function head(parent, scale, no) {
-        var h = group(parent), inner = group(h); inner.scale.setScalar(scale);
-        var up = [{ g: cone(1.0, 2.5, 4), c: PAP, p: [0, .12, 1.15], r: [PI / 2, PI / 4, 0], order: "YXZ", s: [1.3, 1, .62], flat: true },
-          { g: ico(.95, 0), c: PAP, p: [0, .2, -.1], s: [1.18, .92, 1], flat: true },
-          { g: box(1.5, .14, .7), c: SH, p: [0, .72, .55], r: [-.18, 0, 0], flat: true }];
-        [-1, 1].forEach(function (s) {
-          up.push({ g: cone(.24, 1.7, 4), c: SH, p: [s * .72, 1.0, -.7], r: [-.75, 0, -s * .5], flat: true }, { g: cone(.4, 1.15, 3), c: PAP, p: [s * 1.2, .1, -.45], r: [-.5, 0, -s * 1.35], flat: true });
-          for (i = 0; i < 4; i++) up.push({ g: cone(.085, .34, 4), c: 0xffffff, p: [s * (.62 - i * .14), -.3, .65 + i * .38], r: [PI, 0, 0], e: .2, flat: true });
-        });
-        solid(inner, up);
-        var crest = plane(inner, 1.15, 1.45, PG[no], { tint: 0xd8d0b4 }); crest.position.set(0, 1.45, -.35); crest.rotation.set(-.22, 0, .07);
-        var jaw = group(inner, 0, -.34, -.15), lp = [{ g: cone(.72, 2.15, 4), c: SH, p: [0, -.18, 1.05], r: [PI / 2, PI / 4, 0], order: "YXZ", s: [1.3, 1, .42], flat: true }, { g: box(.62, .05, 1.5), c: 0x8a1c30, p: [0, -.02, .9], e: .25 }];
-        [-1, 1].forEach(function (s) { for (i = 0; i < 3; i++) lp.push({ g: cone(.07, .3, 4), c: 0xffffff, p: [s * (.46 - i * .12), .08, .75 + i * .45], e: .2, flat: true }); });
-        solid(jaw, lp);
-        eye(inner, -.66, .42, .55, .2, { pupil: "slit", halo: 6 }); eye(inner, .66, .42, .55, .2, { pupil: "slit", halo: 6 });
-        var fire = glow(inner, 0, -.45, 1.6, 2.2, 0xff5a3a, 0);
-        return { h: h, jaw: jaw, fire: fire };
+      solid(coil, cp);
+      tick(function (t, dt, st) { coil.rotation.y = st.still ? .2 : t * .12; });
+      /* the body: a long neck of paper segments rising from the coil */
+      var neck = group(), seg = [], N = 9, pts = [];
+      for (i = 0; i <= N; i++) { var q = i / N, x = Math.sin(q * 2.2) * (1 - q * .3) * 1.6, y = -3.4 + q * 6.2, z = Math.cos(q * 1.8) * .5; pts.push([x, y, z]); }
+      var nk = tube(pts, [.62, .34], 60, 12);
+      solid(neck, [{ g: nk, c: PAP, c2: SH, y0: -3.4, y1: 2.8 }]);
+      /* paper fins along the neck: the papers it is made of */
+      var fins = [];
+      for (i = 1; i < N; i++) {
+        var a = pts[i - 1], b = pts[i], cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2, cz = (a[2] + b[2]) / 2;
+        fins.push({ g: slab(.95, .68, .06, .1), c: i % 2 ? 0xfbf6e6 : PAP, p: [cx + .3 * (i % 2 ? 1 : -1), cy, cz + .3], r: [0, i * .5, (i % 2 ? 1 : -1) * .5], flat: true });
       }
-      function beast(parent, path, r0, r1, hs, ph, yaw, no) {
-        var n = neck(parent, path, r0, r1, hs), h = head(n.g, hs, no), e = n.end, tmp = v3(0, 0, 0);
-        tick(function (t, dt, st) {
-          waveAt(tmp, e[0], e[1], e[2], 1, t); h.h.position.copy(tmp); h.h.rotation.set(sin(t * 1.3 + ph) * .1 + st.atk * .3 - .06, yaw * (1 - st.atk * .8) + sin(t * .8 + ph) * .22, sin(t * 1.1 + ph * 2) * .08);
-          h.jaw.rotation.x = .34 + .16 * sin(t * 2.2 + ph) + (st.ph - 1) * .12 + st.atk * .6; h.fire.material.opacity = st.atk * .9 + (st.ph === 3 ? .35 : 0) * (1 - st.dead);
-        });
-        follow(h.h, 1, ph - 2);
-        return n;
-      }
-      beast(null, [[0, -2.6, -.2], [0, -1.2, .7], [.2, .5, .2], [-.1, 1.8, .2], [0, 2.9, 1.0]], 1.0, .56, 1.38, 0, -.5, 1);
-      beast(null, [[-1.5, -3.0, 0], [-3.3, -2.0, .5], [-4.2, -.3, .3], [-3.6, 1.0, .5], [-3.9, 1.8, 1.3]], .82, .45, 1.1, 2.1, -.92, 0);
-      beast(null, [[1.5, -3.0, 0], [3.3, -2.0, .5], [4.2, -.3, .3], [3.6, 1.0, .5], [3.9, 1.8, 1.3]], .82, .45, 1.1, 4.2, .92, 2);
-      var two = group(); beast(two, [[-.9, -2.8, -.9], [-2.0, -.6, -1.7], [-2.6, 1.6, -1.6], [-1.9, 3.1, -1.2], [-2.6, 4.1, -.4]], .5, .3, .66, 1.0, .25, 2); beast(two, [[.9, -2.8, -.9], [2.0, -.6, -1.7], [2.6, 1.6, -1.6], [1.9, 3.1, -1.2], [2.6, 4.1, -.4]], .5, .3, .66, 3.1, -.25, 0); from(2, two);
-      var flying = [], F = group();
-      for (i = 0; i < 12; i++) flying.push(plane(F, .7, .9, PG[i % 3], { tint: 0xd8d0b4 }));
-      tick(function (t, dt, st) { flying.forEach(function (m, j) { var u = ((t * (.07 + st.ph * .03) + j * .0833) % 1), a = j * 2.4; m.position.set(cos(a + t * .15) * (5.0 + (j % 4) * .6), 5.8 - u * 11.4, sin(a + t * .15) * 3.0 - 1.4); m.rotation.set(t * .9 + j, t * .6 + j * 2, sin(t + j)); }); });
-      ambient({ n: 80, from: around(6, .5, 2.5, 0, -4.4, 0), vel: drift(0, .9, 0, .6), life: 6, size: .14, color: 0xffd97a, sway: .8 });
+      solid(neck, fins);
+      tick(function (t, dt, st) { neck.rotation.y = st.still ? 0 : Math.sin(t * .5) * .14 * (1 - st.dead); neck.rotation.z = st.atk * .18; });
+      follow(neck, .6, 0);
+      /* the head: an open exam paper, with a red cross for a tongue */
+      var head = group(neck, pts[N][0], pts[N][1] + .3, pts[N][2]);
+      var hp = [{ g: slab(1.7, 1.25, .3, .16), c: SH, p: [0, 0, -.15], flat: true },
+        { g: cone(.16, .5, 4), c: GOLD, p: [-.62, .78, -.1], r: [0, 0, .5], flat: true }, { g: cone(.16, .5, 4), c: GOLD, p: [.62, .78, -.1], r: [0, 0, -.5], flat: true }];
+      solid(head, hp);
+      var face = card(head, 1.55, 1.1, 160, 110, function (g, w, h) {
+        g.fillStyle = "#fbf6e6"; g.fillRect(0, 0, w, h);
+        g.fillStyle = "#59618e"; for (var i = 0; i < 3; i++) g.fillRect(16, 18 + i * 18, w - 50, 3);
+        g.strokeStyle = "#c01c3a"; g.lineWidth = 5; g.beginPath(); g.moveTo(w - 44, h - 40); g.lineTo(w - 20, h - 16); g.moveTo(w - 20, h - 40); g.lineTo(w - 44, h - 16); g.stroke();
+      }, { tint: 0xf0e2bc });
+      face.position.set(0, .05, .02);
+      eye(head, -.38, .22, .1, .17, { pupil: "slit", halo: 5 }); eye(head, .38, .22, .1, .17, { pupil: "slit", halo: 5 });
+      /* the tongue: a red cross mark that flicks out */
+      var tongue = group(head, 0, -.32, .3);
+      solid(tongue, [{ g: box(.09, .5, .05), c: RED, r: [0, 0, .5] }, { g: box(.09, .5, .05), c: RED, r: [0, 0, -.5] }]);
+      tick(function (t, dt, st) {
+        var flick = st.still ? .3 : (Math.sin(t * (1.2 + st.ph * .5)) > .7 ? 1 : 0);
+        tongue.position.z = .3 + flick * .5 + st.atk * .5; tongue.scale.setScalar(.7 + flick * .4);
+        head.position.y = pts[N][1] + .3 + Math.sin(t * 1.4) * .1; head.rotation.y = Math.sin(t * .8) * .3 + st.atk * .4; head.rotation.x = st.atk * .3;
+      });
+      follow(head, 1, 0);
+      /* the rattle: a fan of mock papers at the tail */
+      var rattle = group(neck, pts[0][0], pts[0][1], pts[0][2] - .3), rp = [];
+      for (i = -2; i <= 2; i++) rp.push({ g: slab(.8, 1.05, .07, .1), c: i % 2 ? PAP : 0xfbf6e6, p: [i * .3, -.4, 0], r: [0, 0, i * .4], flat: true });
+      solid(rattle, rp);
+      tick(function (t, dt, st) { rattle.rotation.z = st.still ? 0 : Math.sin(t * (6 + st.ph * 3)) * .12 * (1 - st.dead); });
+      /* loose papers orbit the coil */
+      var storm = group(), PG = picture(64, 80, page("", 0, null, "#fbf6e6")), sheets = [];
+      for (i = 0; i < 14; i++) sheets.push(plane(storm, .55, .72, PG, { tint: 0xd8cca8 }));
+      tick(function (t, dt, st) { sheets.forEach(function (m, j) { var n2 = st.ph === 3 ? 14 : 8; m.visible = j < n2; var u = (j * .618) % 1, a = t * (.3 + st.ph * .15) + j * 2.4, rr3 = 4.2 + u * 1.6; m.position.set(cos(a) * rr3, -3 + u * 7 + sin(t + j) * .3, sin(a) * rr3 * .55); m.rotation.set(sin(t * 1.2 + j) * .6, a + t * .3, sin(t * .8 + j) * .5); }); });
+      ambient({ n: 120, from: around(5.5, 4, 3), vel: drift(0, -.4, 0, .5), life: 6, size: .15, color: 0xf4e6b0, sway: .6 });
     };
 
-    /* May: Ticktock, the Clock Eater. A clockwork beast built out of a mock timer. */
+    /* May: The Deadline King. A king crowned with unstarted homework; his robe is a to-do list on which nothing is
+       ever crossed out. He rules the land of Later. (The server still calls this month "chronos".) */
     BUILD.chronos = function () {
-      var BR = 0xc48a2e, GD = 0xf4c45a, DB = 0x6a4618, FACE = 0xfbf0d0, INK = 0x2a1a0a, i;
-      B.def = "brass"; B.colorMat = {}; B.colorMat[GD] = "gold"; B.colorMat[FACE] = "satin"; B.colorMat[INK] = "gloss"; B.colorMat[0x140402] = "gloss"; B.colorMat[0xfffbe8] = "gloss"; B.colorMat[0x22060a] = "satin"; B.colorMat[0xe0344a] = "gloss"; B.colorMat[0x2ac080] = "gloss"; B.colorMat[0xe8ecf8] = "steel"; B.colorMat[0xd8dce8] = "steel"; B.colorMat[0x1c1004] = "gloss";
-      var body = group(null, 0, .1, 0);
-      solid(body, [{ g: extrude(rrect(4.5, 2.9, .6), 1.8, .28), c: BR, c2: DB, y0: -2.4, y1: .2, p: [0, -1.25, 0] }, { g: extrude(rrect(3.75, 1.75, .28), .2, .04), c: 0x140402, p: [0, -1.5, 1.14] },
-        { g: torus(.2, .07, 8, 20), c: GD, p: [-1.75, -.18, 1.16] }, { g: torus(.2, .07, 8, 20), c: GD, p: [1.75, -.18, 1.16] }, { g: cyl(.34, .34, .4, 20), c: 0xe0344a, p: [-1.45, .42, .3], e: .2 }, { g: cyl(.34, .34, .4, 20), c: 0x2ac080, p: [1.45, .42, .3], e: .2 },
-        { g: cyl(.75, .9, .9, 10), c: DB, p: [0, .5, .1], flat: true }]);
-      var disp = card(body, 3.55, 1.55, 320, 140, function () { }, { tint: 0xffffff }); disp.position.set(0, -1.5, 1.3);
-      var lastShown = "";
-      tick(function (t, dt, st) {
-        var left = st.dead > .5 ? 0 : st.still ? 47 : Math.max(0, 59 - Math.floor(t * (st.ph === 1 ? 1 : st.ph === 2 ? 2 : 4)) % 60), txt = "00:" + (left < 10 ? "0" : "") + left;
-        if (txt === lastShown) return; lastShown = txt; var c = disp.userData.tex.image, g = c.getContext("2d"); g.clearRect(0, 0, 320, 140); g.fillStyle = "#1a0503"; g.fillRect(0, 0, 320, 140);
-        words(g, "MOCK PAPER \u00b7 TIME LEFT", 160, 24, 19, "#ffb060", "800"); g.shadowColor = "#ff3020"; g.shadowBlur = 18; words(g, txt, 160, 88, 86, "#ff4a34", "900"); g.shadowBlur = 0; disp.userData.tex.needsUpdate = true;
-      });
-      var head = group(body, 0, 2.55, .55);
-      var hp = [{ g: cyl(1.75, 1.75, .95, 64), c: BR, c2: DB, y0: -1, y1: 1, r: [PI / 2, 0, 0] }, { g: torus(1.74, .24, 16, 72), c: GD, p: [0, 0, .47] }, { g: new THREE.CircleGeometry(1.56, 56), c: FACE, c2: 0xd9bd80, y0: -1.6, y1: .8, p: [0, 0, .5], e: .06 }];
-      for (i = 0; i < 12; i++) { var a = i / 12 * TAU; hp.push({ g: box(i % 3 ? .06 : .12, i % 3 ? .18 : .3, .06), c: INK, p: [sin(a) * 1.34, cos(a) * 1.34, .54], r: [0, 0, -a] }); }
-      [-1, 1].forEach(function (s) { hp.push({ g: sph(.42), c: 0x1c1004, p: [s * .6, .34, .5], s: [1.05, 1, .3] }, { g: box(.95, .22, .26), c: INK, p: [s * .62, .86, .68], r: [0, 0, s * .42] }); });
-      hp.push({ g: extrude([[-1.1, -.28], [1.1, -.28, 0, -.5], [-1.1, -.28, 0, -1.6]], .1, .05), c: 0x22060a, p: [0, -.08, .55] });
-      for (i = -3; i <= 3; i++) hp.push({ g: cone(.13, .38 - abs(i) * .02, 4), c: 0xfffbe8, p: [i * .29, -.6 + i * i * .016, .72], r: [PI, 0, 0], e: .14, flat: true });
-      solid(head, hp);
-      eye(head, -.6, .34, .68, .26, { pupil: "slit", halo: 5.5 }); eye(head, .6, .34, .68, .26, { pupil: "slit", halo: 5.5 });
-      var hh = group(head, 0, 0, .72), mh = group(head, 0, 0, .8);
-      solid(hh, [{ g: extrude([[-.08, -.15], [.08, -.15], [.05, .55], [.16, .58], [0, .85], [-.16, .58], [-.05, .55]], .05), c: INK }]); solid(mh, [{ g: extrude([[-.05, -.25], [.05, -.25], [.03, 1.0], [.1, 1.02], [0, 1.35], [-.1, 1.02], [-.03, 1.0]], .04), c: 0x8a1010, e: .3 }]);
-      solid(head, [{ g: sph(.13), c: GD, p: [0, 0, .86] }]);
-      var hang = 0; tick(function (t, dt, st) { hang += dt * (st.ph === 1 ? .8 : st.ph === 2 ? 2.8 : 6.5) * (1 - st.dead); mh.rotation.z = -hang; hh.rotation.z = -hang / 9 - 1.9; });
-      var jaw = group(head, 0, -.5, .5); var jp = [{ g: torus(1.12, .2, 10, 40, PI * .72), c: GD, p: [0, -.02, .05], r: [0, 0, PI * 1.14], s: [1, .9, 1] }];
-      for (i = -2; i <= 2; i++) jp.push({ g: cone(.12, .34, 4), c: 0xfffbe8, p: [i * .3, -.82 + i * i * .065, .2], e: .12, flat: true });
-      solid(jaw, jp);
-      var throat = glow(head, 0, -.85, .9, 1.9, 0xff5a20, .5);
-      tick(function (t, dt, st) { var chomp = max(0, sin(t * (2 + st.ph))) * .3; jaw.position.y = -.5 - chomp * .35 - st.atk * .55; throat.material.opacity = (.3 + .18 * st.ph + st.atk * .5) * (1 - st.dead); head.position.y = 2.55 + sin(t * 1.6) * .08; head.rotation.set(0, sin(t * .7) * .2, sin(t * .45) * .05); });
-      follow(head, 1, 0);
-      var hammer = group(head, 0, 1.75, -.1);
-      solid(hammer, [{ g: cyl(.07, .07, .6, 10), c: DB, p: [0, .3, 0] }, { g: sph(.2), c: GD, p: [0, .65, 0] }]);
-      tick(function (t, dt, st) { hammer.rotation.z = sin(t * (st.ph >= 2 ? 30 : 3)) * (st.ph >= 2 ? .65 : .15) * (1 - st.dead); });
+      var ROY = 0x5a2ea8, RD = 0x3a1c78, GD = 0xf4c45a, GDB = 0xc48a2e, CREAM = 0xfbf3d8, RED = 0xe0344a, i;
+      B.def = "satin"; B.colorMat = {}; B.colorMat[ROY] = "satin"; B.colorMat[RD] = "satin"; B.colorMat[CREAM] = "paper"; B.colorMat[0xf0e2bc] = "paper"; B.colorMat[0x8a2a4a] = "leather"; B.colorMat[0x2a6ac8] = "leather"; B.colorMat[0x1f9a6a] = "leather";
+      var body = group();
+      /* the robe: a bell of royal velvet with a golden hem, standing on his unstarted planners */
+      var rp = [{ g: lathe([[.7, 0], [2.35, .25], [3.15, 1.3], [3.35, 2.5], [2.3, 3.3], [1.15, 3.55]], 44), c: ROY, c2: RD, y0: 0, y1: 3.55, p: [0, -3.3, 0] },
+        { g: torus(3.28, .17, 10, 48), c: GD, p: [0, -.95, 0], r: [PI / 2, 0, 0], flat: true },
+        { g: torus(1.3, .16, 10, 36), c: GD, p: [0, .14, 0], r: [PI / 2, 0, 0], flat: true },
+        { g: torus(2.4, .1, 8, 40), c: GDB, p: [0, -2.25, 0], r: [PI / 2, 0, 0], flat: true }];
+      solid(body, rp);
+      var bp = [];
+      book(bp, 2.7, .55, 2.0, [-1.35, -3.95, .55], [0, .32, 0], 0x8a2a4a);
+      book(bp, 2.4, .5, 1.8, [1.4, -3.85, .35], [0, -.24, 0], 0x2a6ac8);
+      book(bp, 2.2, .45, 1.7, [.15, -4.15, -.6], [0, .1, 0], 0x1f9a6a);
+      solid(body, bp);
+      /* his chest is the royal to-do list: rows of boxes, not one of them ticked */
+      var chest = card(body, 3.1, 3.6, 240, 280, function (g, w, h) {
+        g.fillStyle = "#fbf3d8"; g.fillRect(0, 0, w, h);
+        g.fillStyle = "#c8b060"; g.fillRect(0, 0, w, 34); words(g, "TO DO", w / 2, 18, 24, "#4a3006", "900");
+        for (var i = 0; i < 6; i++) {
+          var y = 52 + i * 37;
+          g.strokeStyle = "#8a6a20"; g.lineWidth = 3; g.strokeRect(18, y, 18, 18);
+          g.fillStyle = "#59618e"; g.fillRect(48, y + 7, w - 70 - (i * 29) % 40, 5);
+        }
+        words(g, "due: yesterday", w / 2, h - 18, 17, "#c01c3a", "800");
+      }, { tint: 0xf0e2bc });
+      chest.position.set(0, -.9, 1.62); chest.rotation.x = -.12;
+      /* the cape of red DUE notes: it grows out of him from phase 2 */
+      var cape = group(body, 0, -.4, -1.5), cpp = [];
+      for (i = -2; i <= 2; i++) cpp.push({ g: slab(1.15, 3.6 - abs(i) * .3, .1, .2), c: 0xb01c3a, c2: 0x6a0a24, y0: -1.8, y1: 1.8, p: [i * 1.05, .6 + abs(i) * .12, -abs(i) * .22], r: [0, i * .22, 0], flat: true });
+      solid(cape, cpp); from(2, cape);
+      /* arms: the scepter of Later in one hand, the DUE stamp in the other */
       [-1, 1].forEach(function (s) {
-        var bell = group(head, s * 1.3, 1.45, -.1);
-        solid(bell, [{ g: lathe([[.85, 0], [.78, .12], [.66, .44], [.46, .68], [0, .8]], 36), c: GD, c2: BR, y0: 0, y1: .8 }, { g: torus(.82, .07, 10, 40), c: BR, p: [0, .04, 0], r: [PI / 2, 0, 0] }, { g: sph(.13), c: DB, p: [0, .86, 0] }]);
-        tick(function (t, dt, st) { bell.rotation.z = -s * .62 + (st.ph >= 2 ? sin(t * 38 + s) * .06 * (st.ph - 1) * (1 - st.dead) : 0); });
-      });
-      [-1, 1].forEach(function (s) {
-        var wheel = group(body, s * 2.75, -.35, .15); solid(wheel, [{ g: gear(1.15, 12, .5), c: GD, c2: BR, y0: -1.1, y1: 1.1, flat: true }, { g: cyl(.34, .34, .8, 20), c: DB, r: [PI / 2, 0, 0] }, { g: sph(.2), c: 0xe0344a, p: [0, 0, .44], e: .5 }]);
-        tick(function (t, dt, st) { wheel.rotation.z += dt * -s * .7 * st.ph * (1 - st.dead); });
-        var arm = group(body, s * 2.85, -.45, .3);
-        solid(arm, [{ g: tube([[0, 0, 0], [s * .95, -.75, .25], [s * 1.35, -1.75, .7]], [.36, .28], 16, 14), c: BR }, { g: sph(.46), c: GD, p: [s * 1.35, -1.75, .7] }, { g: tube([[s * 1.35, -1.75, .7], [s * 1.55, -2.55, 1.2], [s * 1.5, -3.05, 1.55]], [.3, .46], 14, 14), c: GD, c2: BR, y0: -3.1, y1: -1.7 }]);
-        var claws = group(arm, s * 1.5, -3.15, 1.6), cp = [{ g: sph(.5), c: BR, s: [1.1, .8, .9] }];
-        for (i = -1; i <= 1; i++) cp.push({ g: extrude([[-.11, 0], [.11, 0], [.07, -.9], [.3, -.95], [0, -1.7], [-.3, -.95], [-.07, -.9]], .09), c: 0xe8ecf8, p: [i * .42, -.15, .12 - abs(i) * .05], r: [-.2, 0, i * .42], e: .12, flat: true });
-        solid(claws, cp);
-        tick(function (t, dt, st) { arm.rotation.z = s * (sin(t * 1.3 + s) * .08 + st.atk * .95); arm.rotation.x = -st.atk * 1.1; claws.rotation.x = -st.atk * .7 + sin(t * 2 + s) * .1; });
+        var arm = group(body, s * 2.35, -.5, .35), ap = [];
+        for (i = 0; i < 3; i++) flash(ap, .95 - i * .05, .95, [s * (.3 + i * .4), -.42 - i * .6, i * .16], [PI / 2 - .2, 0, -s * (.5 - i * .1)], i % 2 ? ROY : 0x6a3ac8, GDB);
+        ap.push({ g: sph(.42), c: GD, p: [s * 1.45, -2.0, .5] });
+        solid(arm, ap);
+        if (s > 0) {
+          var sc = group(arm, 1.45, -2.1, .55);
+          solid(sc, [{ g: cyl(.09, .09, 3.2, 12), c: GD, p: [0, .6, 0] }, { g: sph(.16), c: GDB, p: [0, 2.3, 0] }]);
+          var note = card(sc, 1.15, 1.15, 128, 128, function (g, w, h) { g.fillStyle = "#ffe98a"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(200,150,40,.5)"; g.fillRect(0, h - 20, w, 20); words(g, "LATER", 64, 58, 34, "#8a5a06", "900"); }, { tint: 0xffffff });
+          note.position.set(0, 3.05, .1); note.rotation.z = -.12;
+          glow(sc, 0, 3.05, .3, 2.2, 0xffe98a, .4);
+          tick(function (t, dt, st) { sc.rotation.z = sin(t * 1.1) * .1 - st.atk * .9; note.rotation.z = -.12 + sin(t * 1.7) * .06 - st.atk * .3; });
+        } else {
+          var st2 = group(arm, -1.45, -2.15, .6);
+          solid(st2, [{ g: cyl(.16, .22, .8, 12), c: GDB, p: [0, .1, 0] }, { g: box(.9, .5, .9), c: RED, p: [0, -.55, 0], e: .18, flat: true, m: "gloss" }]);
+          var stamp = card(st2, .82, .82, 128, 96, function (g, w, h) { g.fillStyle = "#e0344a"; g.fillRect(0, 0, w, h); words(g, "DUE", 64, 48, 40, "#fff", "900"); }, { tint: 0xffffff });
+          stamp.position.set(0, -.55, .48);
+          tick(function (t, dt, st) { st2.rotation.x = -st.atk * 1.1; });
+        }
+        tick(function (t, dt, st) { arm.rotation.z = s * (sin(t * 1.2 + s) * .06 + st.atk * .7); arm.rotation.x = -st.atk * .8; });
         follow(arm, .5, s);
-        solid(body, [{ g: tube([[s * 1.2, -2.6, 0], [s * 1.75, -3.45, .3], [s * 1.6, -4.45, .3]], [.52, .38], 14, 12), c: DB }, { g: sph(.5), c: BR, p: [s * 1.75, -3.45, .3] }, { g: extrude(rrect(1.55, .7, .25), 1.6, .12), c: GD, c2: BR, y0: -5.3, y1: -4.6, p: [s * 1.68, -4.85, .55], flat: true }]);
       });
-      var pend = group(body, 0, -2.4, -1.0);
-      solid(pend, [{ g: cyl(.1, .1, 2.3, 10), c: GD, p: [0, -1.1, 0] }, { g: cyl(.65, .65, .24, 36), c: GD, p: [0, -2.4, 0], r: [PI / 2, 0, 0] }, { g: torus(.65, .11, 10, 36), c: BR, p: [0, -2.4, 0] }]);
-      tick(function (t, dt, st) { pend.rotation.z = sin(t * 2.4 * st.ph) * 1.0 * (1 - st.dead); });
-      var spr = group(body), sp = [];
-      [[-2.2, -.2, -1, 1], [2.2, -.5, 1, 1], [-1.8, -2.2, -1, -.4]].forEach(function (q) { var pts = [], j; for (j = 0; j <= 44; j++) { var u = j / 44, a = u * TAU * 5; pts.push([q[0] + q[2] * (u * 2.0) + cos(a) * .12, q[1] + q[3] * u * 1.5 + sin(a) * .4, .8 + cos(a) * .4]); } sp.push({ g: tube(pts, .075, 90, 6), c: 0xd8dce8 }); });
-      solid(spr, sp); from(3, spr);
-      ["XII", "III", "VI", "IX", "\u23f3", "XI"].forEach(function (txt, j) {
-        var s = sprite(null, 1.4, 128, 80, function (g) { g.shadowColor = "#ffb020"; g.shadowBlur = 16; words(g, txt, 64, 40, 44, "#ffe0a0"); }, .7);
-        tick(function (t, dt, st) { var a = -t * (.2 + st.ph * .12) + j * TAU / 6; s.position.set(cos(a) * 6.4, .8 + sin(a * 2 + j) * 2.2, -1.8 + sin(a) * 1.2); s.material.opacity = .7 * (1 - st.dead); });
+      /* the head: a planner page for a face, the crown of postponed work above it */
+      var head = group(body, 0, 1.6, .35), hp = [{ g: slab(2.5, 2.5, .5, .24), c: GDB, p: [0, .55, -.25], flat: true }];
+      for (i = -1; i <= 1; i++) hp.push({ g: crystal(.22, 1.5 - abs(i) * .25, 5), c: GD, c2: GDB, y0: 0, y1: 1.5, p: [i * .8, .62, -.3], r: [0, 0, -i * .3], flat: true });
+      solid(head, hp);
+      var face = card(head, 2.15, 2.35, 220, 240, function (g, w, h) {
+        g.fillStyle = "#fdf6e0"; g.fillRect(0, 0, w, h);
+        g.fillStyle = "#e8d8a8"; g.fillRect(0, 0, w, 30); words(g, "PLANNER", w / 2, 15, 19, "#6a4a08", "900");
+        g.fillStyle = "#cadef6"; for (var k = 0; k < 5; k++) g.fillRect(20, 52 + k * 32, w - 40, 2);
+        words(g, "start revision", w / 2, 66, 17, "#59618e", "700"); words(g, "start revision", w / 2, 98, 17, "#59618e", "700");
+        words(g, "START SOMETHING", w / 2, 130, 17, "#c01c3a", "800"); words(g, "anything…", w / 2, 162, 15, "#59618e", "700");
+      }, { tint: 0xf0e2bc });
+      face.position.set(0, .55, .06);
+      var eyeL = eye(head, -.45, .78, .12, .2, { pupil: "bar", halo: 5 }), eyeR = eye(head, .45, .78, .12, .2, { pupil: "bar", halo: 5 });
+      var mouth = group(head, 0, .28, .1); solid(mouth, [{ g: box(.8, .1, .06), c: 0x241040, m: "gloss" }]);
+      tick(function (t, dt, st) { var lean = .1 + st.ph * .07; eyeL.rotation.z = -lean; eyeR.rotation.z = lean; head.position.y = 1.6 + sin(t * 1.3) * .07; head.rotation.y = sin(t * .55) * .14; head.rotation.x = st.atk * .2; mouth.scale.set(1 - st.atk * .25, 1 + st.atk * 4, 1); });
+      follow(head, 1, 0);
+      /* the crown: golden spikes and sticky notes for jewels */
+      var crown = group(head, 0, 2.1, -.1), cp = [{ g: cyl(1.15, 1.3, .55, 24), c: GD, c2: GDB, y0: 0, y1: .55, flat: true }, { g: torus(1.27, .09, 10, 36), c: GDB, p: [0, .05, 0], r: [PI / 2, 0, 0], flat: true }];
+      for (i = -3; i <= 3; i++) cp.push({ g: cone(.17, .8 - abs(i) * .07, 4), c: GD, p: [sin(i * .44) * 1.22, .75, (i % 2 ? .1 : -.1) + (abs(i) > 2 ? -.15 : .55)], e: .14, flat: true });
+      solid(crown, cp);
+      var NOTES = ["#ffe98a", "#ff9ec4", "#9ee8ff"];
+      for (i = -1; i <= 1; i++) (function (i2) {
+        var nn = card(crown, .52, .52, 64, 64, function (g, w, h) { g.fillStyle = NOTES[i2 + 1]; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(120,80,0,.35)"; g.fillRect(10, 14, 44, 4); g.fillRect(10, 26, 34, 4); }, { tint: 0xffffff });
+        nn.position.set(i2 * .78, .34, 1.22); nn.rotation.z = i2 * .1;
+      })(i);
+      var jewel = glow(crown, 0, .9, 1.0, 2.6, 0xffd45a, .45);
+      tick(function (t, dt, st) { crown.rotation.z = st.ph === 3 && !st.still ? .14 + sin(t * 1.1) * .06 : st.ph * .03; crown.position.y = 2.1 + sin(t * 1.3 + 1) * .05; jewel.material.opacity = (.3 + st.ph * .15) * (1 - st.dead); });
+      /* sticky notes with his favourite word, circling his throne */
+      ["LATER", "later", "tomorrow", "LATER"].forEach(function (txt, j) {
+        var s = sprite(null, 1.35, 128, 96, function (g) { g.fillStyle = "#ffe98a"; g.fillRect(0, 0, 128, 96); g.shadowColor = "#8a5a06"; g.shadowBlur = 6; words(g, txt, 64, 48, 30, "#7a4e04", "900"); }, .85);
+        tick(function (t, dt, st) { var a = -t * (.22 + st.ph * .1) + j * TAU / 4; s.position.set(cos(a) * 5.6, .4 + sin(a * 2 + j) * 2.4, -1.4 + sin(a) * 1.6); s.material.opacity = .85 * (1 - st.dead); });
       });
-      ambient({ n: 130, from: around(5.5, 4.5, 2.5), vel: drift(0, -.45, 0, .4), life: 5, size: .15, color: 0xffcc55, sway: .4 });
+      ambient({ n: 140, from: around(6, 4.5, 3), vel: drift(0, -.5, 0, .5), life: 6, size: .16, color: 0xffe0a0, sway: .5, op: .8 });
     };
 
     /* June: The Careless Kraken. It lives in your mistakes notebook. */
@@ -871,54 +922,74 @@
       ambient({ n: 110, from: around(4.5, .4, 4, 0, -5, 0), vel: drift(0, 1.1, 0, .5), life: 6, size: .17, color: 0xff9ae0, sway: .7 });
     };
 
-    /* October: The Syntax Spider. Keyboard keys on its back, pen nibs for feet, key words caught in its web. */
+    /* October: The Shortcut Bot. A friendly-looking homework machine: it prints finished answers and understands
+       none of them. White shell, red and blue buttons, a screen face that always says COPY. (Server: "spider".) */
     BUILD.spider = function () {
-      var ST = 0x8fa6c4, SH = 0x2a3448, GR = 0x54ffa0, GD = 0xffc850, i, j;
-      B.def = "steel"; B.colorMat = {}; B.colorMat[GD] = "gold"; B.colorMat[0x1c2436] = "gloss"; B.colorMat[0x02100a] = "gloss"; B.colorMat[0x1a2030] = "leather"; B.colorMat[GR] = "gloss";
-      var webPos = [], N = 14, R = 11;
-      for (i = 0; i < N; i++) { var a = i / N * TAU + .11; webPos.push(0, 0, 0, cos(a) * R, sin(a) * R, 0); }
-      for (j = 1; j <= 7; j++) for (i = 0; i < N; i++) { var a1 = i / N * TAU + .11, a2 = (i + 1) / N * TAU + .11, am = (a1 + a2) / 2, rr = j * 1.45; webPos.push(cos(a1) * rr, sin(a1) * rr, 0, cos(am) * rr * .9, sin(am) * rr * .9, 0, cos(am) * rr * .9, sin(am) * rr * .9, 0, cos(a2) * rr, sin(a2) * rr, 0); }
-      var wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(webPos), 3));
-      var web = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x5cffb0, transparent: true, opacity: .28, blending: THREE.AdditiveBlending, depthWrite: false })); web.position.set(0, .8, -3.6); B.root.add(web);
-      var packets = []; for (i = 0; i < 10; i++) packets.push(glow(null, 0, 0, -3.5, .7, GR, .9));
-      tick(function (t, dt, st) { web.material.color.setRGB(st.ph === 3 ? 1 : .36, st.ph === 3 ? .35 : 1, st.ph === 3 ? .35 : .69); web.material.opacity = .28 * (1 - st.dead * .7); packets.forEach(function (p, k) { var a = ((k * 5) % N) / N * TAU + .11, u = (t * (.16 + st.ph * .08) + k * .173) % 1; p.position.set(cos(a) * u * R, .8 + sin(a) * u * R, -3.5); p.material.opacity = .85 * sin(u * PI) * (1 - st.dead); p.material.color.setRGB(st.ph === 3 ? 1 : .35, st.ph === 3 ? .3 : 1, .5); }); });
-      var WD = ["because", "therefore", "rate", "increases", "particles", "evidence", "compare", "define"], caught = [];
-      for (i = 0; i < 8; i++) caught.push(plane(null, 2.0, .72, picture(200, 72, (function (w0) { return function (g, w, h) { g.fillStyle = "#eafff2"; g.fillRect(3, 3, w - 6, h - 6); words(g, w0, w / 2, h / 2 + 2, 32, "#0a4a2a", "900"); g.fillStyle = "#ffd23c"; g.fillRect(20, h - 14, w - 40, 5); }; })(WD[i])), { tint: 0xbce0c8 }));
-      tick(function (t, dt, st) { caught.forEach(function (m, k) { var a = k / 8 * TAU + .42, rr = 6.0 + (k % 2) * .7; m.position.set(cos(a) * rr * 1.02, .8 + sin(a) * rr * .82 - st.dead * 3, -3.3); m.rotation.z = sin(t * 1.4 + k * 2) * .14 + (k % 2 ? .1 : -.1); }); });
-      var body = group(null, 0, .1, 0);
-      var ab = [{ g: new THREE.DodecahedronGeometry(2.35), c: ST, c2: SH, y0: -.6, y1: 3.6, p: [0, 1.55, -1.3], s: [1.22, .98, 1], flat: true }, { g: torus(2.3, .16, 10, 56), c: 0x1a2030, p: [0, .85, -1.0], r: [PI / 2 - .25, 0, 0], s: [1.18, 1, 1] },
-        { g: cyl(.05, .05, 4, 8), c: 0xc8ffe0, p: [0, 5.6, -1.4], e: .6 }];
-      for (j = 0; j < 3; j++) for (i = -4; i <= 4; i++) { var x = i * .52 + (j % 2) * .2, yy = 3.55 - j * .5 - x * x * .06, lit = (i * 7 + j * 3) % 5 === 0; ab.push({ g: slab(.42, .4, .3, .07), c: lit ? GR : 0x1c2436, p: [x, yy, .15 + j * .34 - abs(x) * .14], r: [-.62 + j * .14, x * .14, -x * .11], e: lit ? .7 : 0 }, { g: box(.22, .2, .04), c: 0xd8f0e4, p: [x, yy + .1, .34 + j * .34 - abs(x) * .14], r: [-.62 + j * .14, x * .14, -x * .11], e: .4 }); }
-      solid(body, ab);
-      var head = group(body, 0, -.95, 1.45);
-      var hp = [{ g: extrude(rrect(3.7, 2.7, .55), 1.2, .22), c: ST, c2: SH, y0: -1.4, y1: 1.4 }, { g: extrude(rrect(3.12, 2.14, .3), .16, .03), c: 0x02100a, p: [0, 0, .84] }];
-      [-1, 1].forEach(function (s) { hp.push({ g: cyl(.34, .34, .5, 18), c: SH, p: [s * 1.98, 0, 0], r: [0, 0, PI / 2] }, { g: sph(.17, 12, 10), c: GR, p: [s * 2.25, 0, 0], e: 1 }, { g: tube([[s * .8, 1.45, -.2], [s * 1.25, 2.0, .1], [s * 1.75, 1.95, .45]], .07, 14, 8), c: ST }, { g: sph(.16, 12, 10), c: GR, p: [s * 1.78, 1.95, .47], e: 1 }); });
-      solid(head, hp);
-      var SCR = { 1: ["#6affb0", "_"], 2: ["#ffc04a", "vague?"], 3: ["#ff5a5a", "ERROR"] };
-      var screen = card(head, 2.95, 1.97, 256, 172, function () { }, { tint: 0xffffff }); screen.position.set(0, 0, .97);
-      function paintScreen(ph, dead) {
-        var c = screen.userData.tex.image, g = c.getContext("2d"), q = SCR[ph]; g.clearRect(0, 0, 256, 172); g.fillStyle = "#03140c"; g.fillRect(0, 0, 256, 172);
-        g.shadowColor = q[0]; g.shadowBlur = 16; words(g, dead ? "\u00d7" : ">", 72, 68, 92, q[0], "900"); words(g, dead ? "\u00d7" : "<", 184, 68, 92, q[0], "900"); words(g, dead ? "offline" : q[1], 128, 138, q[1].length > 3 ? 34 : 46, q[0], "800"); g.shadowBlur = 0;
-        g.fillStyle = "rgba(0,0,0,.35)"; for (var y = 0; y < 172; y += 6) g.fillRect(0, y, 256, 2); screen.userData.tex.needsUpdate = true;
-      }
-      var shownScr = ""; tick(function (t, dt, st) { var key = st.ph + "|" + (st.dead > .5 ? 1 : 0); if (key !== shownScr) { shownScr = key; paintScreen(st.ph, st.dead > .5); } screen.position.x = st.ph === 3 && !st.still && sin(t * 23) > .9 ? .08 : 0; });
-      var sg = glow(head, 0, 0, 1.3, 5.2, GR, .3);
-      [-1, 1].forEach(function (s) { var f = group(head, s * .85, -1.45, .45); solid(f, [{ g: tube([[0, 0, 0], [s * .35, -.6, .35], [-s * .1, -1.35, .55]], [.26, .015], 18, 10), c: ST }, { g: sph(.3, 14, 10), c: SH }]); glow(f, -s * .1, -1.35, .6, .8, GR, .7); tick(function (t, dt, st) { f.rotation.z = s * (.06 + .16 * abs(sin(t * (3 + st.ph))) + st.atk * .5); }); });
-      tick(function (t, dt, st) { head.rotation.set(0, sin(t * .8) * .2, sin(t * 1.3) * .04); head.position.y = -.95 + sin(t * 1.8) * .12 - st.atk * .2; head.position.z = 1.45 + st.atk * .8; sg.material.color.setRGB(st.ph === 1 ? .35 : 1, st.ph === 1 ? 1 : st.ph === 2 ? .72 : .28, st.ph === 1 ? .63 : .3); body.position.y = .1 + sin(t * 1.5) * .18; });
-      follow(head, .8, 0);
-      [-1, 1].forEach(function (s) {
-        for (var n = 0; n < 4; n++) (function (n) {
-          var hip = [s * 1.55, -.3 - n * .12, .5 - n * .62], leg = group(body, hip[0], hip[1], hip[2]);
-          var kn = [s * (1.9 + n * .42), 2.6 - n * .28 + (n === 0 ? -.4 : 0), 1.3 - n * 1.25], ft = [s * (3.4 + [.2, 1.4, 1.5, .9][n]), -3.6 + n * .35, 2.6 - n * 1.6];
-          solid(leg, [{ g: tube([[0, 0, 0], [kn[0] * .55, kn[1] * .8, kn[2] * .55], kn], [.34, .22], 14, 10), c: SH }, { g: sph(.34, 14, 10), c: ST, p: kn }, { g: sph(.13, 10, 8), c: GR, p: [kn[0], kn[1], kn[2] + .32], e: 1 },
-            { g: tube([kn, [lerp(kn[0], ft[0], .55) + s * .5, lerp(kn[1], ft[1], .45), lerp(kn[2], ft[2], .5)], ft], [.23, .15], 18, 10), c: ST, c2: SH, y0: -4, y1: 2 },
-            { g: cyl(.24, .24, .42, 14), c: GR, p: [ft[0], ft[1] - .15, ft[2]], e: .6 }, { g: extrude([[-.34, 0], [.34, 0], [.26, -.45], [0, -1.15], [-.26, -.45]], .14, .03), c: GD, p: [ft[0], ft[1] - .34, ft[2]], r: [0, -s * .25, s * .16], flat: true }, { g: box(.035, .62, .2), c: 0x3a2600, p: [ft[0] + s * .11, ft[1] - 1.1, ft[2]], r: [0, -s * .25, s * .16] }, { g: sph(.08, 8, 6), c: 0x3a2600, p: [ft[0] + s * .06, ft[1] - .76, ft[2] + .1] }]);
-          tick(function (t, dt, st) { var cyc = t * (1.7 + st.ph * .6) + n * 1.7 + (s > 0 ? PI : 0), lift = max(0, sin(cyc)) * (1 - st.dead); leg.rotation.z = s * (lift * .09 + (n === 0 ? st.atk * .5 : st.atk * .1) - st.dead * .25); leg.rotation.y = s * cos(cyc) * .05; leg.rotation.x = n === 0 ? -st.atk * .7 : 0; });
-        })(n);
+      var SHELL = 0xe8ecf4, SHADE = 0x9aa8c4, DARK = 0x1c2436, RED = 0xe0344a, BLU = 0x2a6ac8, GRN = 0x2ac080, SCR = 0x061224, i, r = rng(1010);
+      B.def = "steel"; B.colorMat = {}; B.colorMat[SHELL] = "steel"; B.colorMat[SHADE] = "steel"; B.colorMat[RED] = "gloss"; B.colorMat[BLU] = "gloss"; B.colorMat[GRN] = "gloss"; B.colorMat[DARK] = "gloss"; B.colorMat[0x8a94ac] = "steel";
+      var body = group();
+      /* the body: a rounded white answer machine with a panel of colourful buttons */
+      solid(body, [
+        { g: extrude(rrect(4.6, 4.4, .9), 2.6, .3), c: SHELL, c2: SHADE, y0: -2.2, y1: 2.2, p: [0, -.4, 0] },
+        { g: extrude(rrect(3.9, 1.1, .3), .3, .06), c: DARK, p: [0, -2.3, 1.42] },
+        { g: torus(.28, .09, 8, 24), c: RED, p: [-1.5, -2.3, 1.56], e: .3 }, { g: torus(.28, .09, 8, 24), c: BLU, p: [-0.5, -2.3, 1.56], e: .3 },
+        { g: torus(.28, .09, 8, 24), c: GRN, p: [0.5, -2.3, 1.56], e: .3 }, { g: torus(.28, .09, 8, 24), c: 0xffc850, p: [1.5, -2.3, 1.56], e: .3 },
+        { g: box(4.9, .5, 2.9), c: SHADE, p: [0, -2.75, 0], flat: true }]);
+      /* the screen face: it always offers the answer */
+      var scr = card(body, 3.8, 2.6, 320, 220, function (g, w, h) { }, { tint: 0xffffff });
+      scr.position.set(0, .35, 1.55);
+      var lastShown = -1;
+      tick(function (t, dt, st) {
+        var mood = st.dead > .5 ? 3 : st.ph >= 3 ? 2 : st.ph === 2 ? 1 : 0;
+        if (mood === lastShown) return; lastShown = mood;
+        var c = scr.userData.tex.image, g = c.getContext("2d");
+        g.fillStyle = "#061224"; g.fillRect(0, 0, 320, 220);
+        g.strokeStyle = "#3a5a9a"; g.lineWidth = 6; g.strokeRect(8, 8, 304, 204);
+        if (mood === 0) { words(g, "HOMEWORK?", 160, 60, 34, "#8ab8ff", "800"); g.shadowColor = "#2affc0"; g.shadowBlur = 16; words(g, "COPY [Y/n]", 160, 130, 44, "#2affc0", "900"); g.shadowBlur = 0; }
+        else if (mood === 1) { words(g, "ANSWERS", 160, 60, 36, "#ffb020", "800"); g.shadowColor = "#ffb020"; g.shadowBlur = 16; words(g, "READY", 160, 130, 48, "#ffb020", "900"); g.shadowBlur = 0; }
+        else if (mood === 2) { g.shadowColor = "#ff3020"; g.shadowBlur = 18; words(g, "LEARNING", 160, 60, 36, "#ff5040", "900"); words(g, "NOT FOUND", 160, 130, 44, "#ff5040", "900"); g.shadowBlur = 0; }
+        else { g.fillStyle = "#0a0a12"; g.fillRect(8, 8, 304, 204); words(g, "…", 160, 110, 60, "#3a5a9a", "900"); }
+        scr.userData.tex.needsUpdate = true;
       });
-      var sparks = ambient({ n: 90, from: function (i, rn) { return [(rn() < .5 ? -1 : 1) * 2.0, -.3 + rn() * .5, .8]; }, vel: function (i, rn) { var a = rn() * TAU; return [cos(a) * 3, sin(a) * 3, rn()]; }, life: .9, size: .2, color: 0xffd070, grav: [0, -4, 0] }); from(3, sparks);
-      var bits = []; ["{", "}", ";", "0", "1", "( )", "//", "=="].forEach(function (txt) { bits.push(sprite(null, .9, 80, 80, function (g) { g.shadowColor = "#40ff90"; g.shadowBlur = 10; words(g, txt, 40, 40, 46, "#a8ffd0", "800"); }, .7)); });
-      tick(function (t, dt, st) { bits.forEach(function (s, k) { var u = (t * (.07 + st.ph * .03) + k * .131) % 1; s.position.set(((k * 2.618) % 1 * 2 - 1) * 7, 5.5 - u * 11, -1.8 + (k % 3) * .8); s.material.opacity = .7 * sin(u * PI) * (1 - st.dead); s.material.color.setRGB(1, st.ph === 3 ? .45 : 1, st.ph === 3 ? .45 : 1); }); });
+      /* eyes on stalks: two LEDs */
+      [-1, 1].forEach(function (s) {
+        solid(body, [{ g: cyl(.07, .07, .9, 8), c: SHADE, p: [s * .8, 2.2, .4] }]);
+        var e = eye(body, s * .8, 2.68, .42, .3, { halo: 6 });
+        tick(function (t, dt, st) { e.position.y = 2.68 + sin(t * 1.5 + s) * .06; });
+      });
+      /* arms: printer arms that feed out answer slips */
+      [-1, 1].forEach(function (s) {
+        var arm = group(body, s * 2.6, -.6, .3);
+        solid(arm, [{ g: tube([[0, 0, 0], [s * .7, -.9, .3], [s * .6, -1.9, .7]], [.3, .22], 14, 12), c: SHADE }, { g: sph(.34), c: SHELL, p: [s * .6, -1.9, .7] },
+          { g: box(.5, .7, .5), c: s > 0 ? RED : BLU, p: [s * .55, -2.35, .9], e: .14, flat: true, m: "gloss" }]);
+        tick(function (t, dt, st) { arm.rotation.z = s * (sin(t * 1.4 + s) * .07 + st.atk * .8); arm.rotation.x = -st.atk * .9; });
+        follow(arm, .5, s);
+      });
+      /* the answer slip it feeds out, forever */
+      var slip = card(body, .9, 1.5, 96, 160, function (g, w, h) {
+        g.fillStyle = "#f8f8f2"; g.fillRect(0, 0, w, h);
+        for (var i = 0; i < 6; i++) { g.fillStyle = "#9aa4c0"; g.fillRect(12, 16 + i * 22, w - 30, 4); }
+        words(g, "A+", 48, 140, 26, "#e11d3c", "900");
+      }, { tint: 0xffffff });
+      slip.position.set(0, -2.2, 1.5);
+      var slipY = 0;
+      tick(function (t, dt, st) { slipY = st.still ? .3 : (t * .5) % 1; slip.position.y = -2.2 - slipY * 1.6; slip.material.opacity = (1 - slipY) * (1 - st.dead); });
+      /* wheels */
+      [-1.4, 0, 1.4].forEach(function (x) {
+        var w = group(body, x, -3.1, .6);
+        solid(w, [{ g: cyl(.62, .62, .5, 20), c: DARK, r: [PI / 2, 0, 0] }, { g: cyl(.3, .3, .56, 12), c: SHADE, r: [PI / 2, 0, 0] }]);
+        tick(function (t, dt, st) { w.rotation.z += dt * (1 + st.ph) * (st.dead ? 0 : .6); });
+      });
+      /* antenna with a red light: it blinks faster as it gets angrier */
+      solid(body, [{ g: cyl(.06, .06, 1.4, 8), c: SHADE, p: [0, 2.6, -.6] }]);
+      var tip = glow(body, 0, 3.4, -.6, 2.4, 0xff4040, .8);
+      solid(body, [{ g: sph(.18), c: RED, p: [0, 3.4, -.6], e: .3 }]);
+      tick(function (t, dt, st) { var on = st.still || sin(t * (2 + st.ph * 4)) > 0; tip.material.opacity = (on ? .8 : .1) * (1 - st.dead); });
+      /* the paper tray of stolen homework on its back */
+      var tray = group(body, 0, .4, -1.6), tp = [];
+      for (i = 0; i < 4; i++) tp.push({ g: slab(2.4 - i * .1, 1.5, .08, .14), c: 0xf8f8f2, c2: 0xd8dcea, y0: 0, y1: 1.5, p: [(r() - .5) * .3, .2 + i * .5, -i * .12], r: [-.2 - i * .06, (r() - .5) * .3, 0], flat: true });
+      solid(tray, tp); from(2, tray);
+      ambient({ n: 120, from: around(5, 4, 3), vel: drift(0, -.6, 0, .6), life: 5, size: .14, color: 0x8ab8ff, sway: .4 });
     };
 
     /* November: The Cramosaurus. A beast of stacked textbooks, on fire with everything left for later. */
@@ -1142,15 +1213,15 @@
        cam = where the camera starts [turn, tilt, distance, height] and the turn of its close shot */
     var CAST = {
       glacius: { obj: "card", tint: [0xcfeaff, 0x9fd0ff, 0xffffff], intro: "blizzard", reveal: "dissolve", fall: "snow", sign: "\u2713", cam: [-1.1, .02, 1.35, 1.2], hero: .34 },
-      mole: { obj: "sheet", tint: [0xffffff, 0xfff0d0], intro: "erupt", reveal: "rise", fall: "flutter", sign: "\u03c0", cam: [.2, .42, .9, -2.5], hero: -.36 },
+      mole: { obj: "pillow", tint: [0xf4ecff, 0xc9a2ff, 0xffffff], intro: "drop", reveal: "down", fall: "float", sign: "\u03c0", cam: [.2, .42, .9, -2.5], hero: -.36 },
       entropy: { obj: "note", tint: [0xfff04a, 0xff5ca8, 0x5cff8a, 0x4ad8ff, 0xffffff], intro: "vortex", reveal: "dissolve", fall: "swirl", sign: "\u2605", cam: [.9, -.1, 1.25, -1.5], hero: -.3 },
-      hydra: { obj: "paper", tint: [0xf4ecd0, 0xffffff], intro: "stack", reveal: "up", fall: "flutter", sign: "A*", cam: [-.7, .3, 1.05, -3], hero: .42 },
-      chronos: { obj: "gear", tint: [0xffc850, 0xe0a030, 0xfff0b0], intro: "lock", reveal: "dissolve", fall: "gravity", sign: "\u2605", cam: [1.0, .12, 1.3, .5], hero: .28 },
+      hydra: { obj: "paper", tint: [0xf4ecd0, 0xffffff, 0xd8b040], intro: "swarm", reveal: "swoop", fall: "swirl", sign: "A*", cam: [-.7, .3, 1.05, -3], hero: .42 },
+      chronos: { obj: "todo", tint: [0xffe98a, 0xfbf3d8, 0xffd45a], intro: "rain", reveal: "rise", fall: "flutter", sign: "\u2605", cam: [1.0, .12, 1.3, .5], hero: .28 },
       kraken: { obj: "mistake", tint: [0xffffff, 0xe8e0ff], intro: "rain", reveal: "drop", fall: "flutter", sign: "\u2713", cam: [-.4, -.12, 1.2, 1.5], hero: -.3 },
       ghost: { obj: "faded", tint: [0xbdfff0, 0xffffff], intro: "rise", reveal: "dissolve", fall: "float", sign: "!", cam: [.5, -.08, .75, 2.6], hero: .38 },
       dragon: { obj: "phone", tint: [0xffffff, 0xd8d0ff], intro: "swarm", reveal: "swoop", fall: "scatter", sign: "\u2713", cam: [-1.0, .2, 1.3, .8], hero: .45 },
       quadratica: { obj: "pencil", tint: [0xffd060, 0xff5cb0, 0x66e8ff], intro: "parabola", reveal: "down", fall: "arc", sign: "x\u00b2", cam: [.8, .28, 1.2, -1], hero: -.34 },
-      spider: { obj: "key", tint: [0xffffff, 0x9cffc8], intro: "drop", reveal: "lower", fall: "gravity", sign: "{ }", cam: [-.6, -.14, 1.1, 2], hero: .32 },
+      spider: { obj: "slip", tint: [0xffffff, 0x9fb8ff, 0xffb0b0], intro: "lock", reveal: "up", fall: "gravity", sign: "{ }", cam: [-.6, -.14, 1.1, 2], hero: .32 },
       magmar: { obj: "book", tint: [0xc8344e, 0x2a6ac8, 0x1f9a6a, 0x8a3ac0, 0xd8862a], intro: "pile", reveal: "dissolve", fall: "gravity", sign: "\u2605", cam: [1.1, -.14, 1.15, -2], hero: -.5 },
       examiner: { obj: "graded", tint: [0xffffff, 0xf0eaff], intro: "verdict", reveal: "dissolve", fall: "flutter", sign: "A*", cam: [-.3, -.16, .7, 2.2], hero: .3 }
     };
@@ -1164,6 +1235,9 @@
       paper: [function () { return new THREE.PlaneGeometry(.68, .9); }, 96, 124, function (g, w, h) { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.fillStyle = "#2a3258"; g.fillRect(8, 8, w - 16, 16); words(g, "PAPER 1", w / 2, 16.5, 12, "#fff", "900"); g.fillStyle = "#59618e"; for (var i = 0; i < 6; i++) g.fillRect(12, 36 + i * 13, w - 40 - (i * 29) % 17, 3); words(g, "[3]", w - 18, h - 14, 14, "#c01c3a", "900"); }],
       gear: [function () { return gear(.46, 9, .14); }, 8, 8, function (g) { g.fillStyle = "#fff"; g.fillRect(0, 0, 8, 8); }],
       mistake: [function () { return new THREE.PlaneGeometry(.68, .9); }, 96, 124, page("\u2717", 6, "#e3243c")],
+      pillow: [function () { return new THREE.PlaneGeometry(.8, .62); }, 96, 80, function (g, w, h) { g.fillStyle = "#f4ecff"; g.beginPath(); g.moveTo(10, 0); g.lineTo(w - 10, 0); g.quadraticCurveTo(w, 0, w, 10); g.lineTo(w, h - 10); g.quadraticCurveTo(w, h, w - 10, h); g.lineTo(10, h); g.quadraticCurveTo(0, h, 0, h - 10); g.lineTo(0, 10); g.quadraticCurveTo(0, 0, 10, 0); g.fill(); g.strokeStyle = "#c9a2ff"; g.lineWidth = 3; g.stroke(); words(g, "Z", w / 2, h / 2, 34, "#b094d8", "900"); }],
+      slip: [function () { return new THREE.PlaneGeometry(.56, .86); }, 96, 124, function (g, w, h) { g.fillStyle = "#f8f8f2"; g.fillRect(0, 0, w, h); g.fillStyle = "#9aa4c0"; for (var i = 0; i < 4; i++) g.fillRect(14, 16 + i * 20, w - 34, 4); words(g, "A+", w / 2, h - 20, 22, "#e11d3c", "900"); }],
+      todo: [function () { return new THREE.PlaneGeometry(.62, .82); }, 96, 124, function (g, w, h) { g.fillStyle = "#ffe98a"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(200,150,40,.6)"; g.fillRect(0, h - 16, w, 16); g.strokeStyle = "#8a6a20"; g.lineWidth = 3; g.strokeRect(12, 14, 14, 14); g.fillStyle = "#8a6a20"; g.fillRect(34, 18, w - 48, 4); g.strokeRect(12, 40, 14, 14); g.fillRect(34, 44, w - 58, 4); g.strokeRect(12, 66, 14, 14); g.fillRect(34, 70, w - 52, 4); }],
       faded: [function () { return new THREE.PlaneGeometry(.9, .64); }, 96, 68, function (g, w, h) { g.fillStyle = "#e4fff6"; g.fillRect(0, 0, w, h); words(g, "?", w / 2, h / 2 + 2, 46, "rgba(20,110,96,.7)", "900"); }],
       phone: [function () { return new THREE.BoxGeometry(.42, .72, .07); }, 64, 112, function (g, w, h) { g.fillStyle = "#10142a"; g.fillRect(0, 0, w, h); g.fillStyle = "#ff5a78"; g.fillRect(8, 20, w - 16, 20); g.fillStyle = "#4aa8ff"; g.fillRect(8, 46, w - 16, 20); g.fillStyle = "#62e88c"; g.fillRect(8, 72, w - 16, 20); g.strokeStyle = "#c8d0ee"; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4); }],
       pencil: [function () { return new THREE.CylinderGeometry(.09, .09, 1.15, 6); }, 16, 64, function (g) { g.fillStyle = "#fff"; g.fillRect(0, 0, 16, 64); g.fillStyle = "#f0cfa4"; g.fillRect(0, 0, 16, 9); g.fillStyle = "#c8ccd8"; g.fillRect(0, 54, 16, 6); g.fillStyle = "#ff7f9a"; g.fillRect(0, 60, 16, 4); }],
@@ -1229,7 +1303,7 @@
       else { d = sp * (1 - Math.exp(-t * 3)) / 3; x += dx * d * 3.2; y += dy * d * 3; z += dz * d * 1.6; y -= t * t * .5; rx *= 2; ry *= 2; }
       out.x = x; out.y = y; out.z = z; out.rx = rx; out.ry = ry; out.rz = rz; out.s = 1;
     }
-    var P1 = {}, P2 = {}, SIGN_SIZE = { card: .58, sheet: .6, note: .78, paper: .6, gear: .72, mistake: .6, faded: .6, phone: .88, pencil: .62, key: .86, book: .48, graded: .58 };
+    var P1 = {}, P2 = {}, SIGN_SIZE = { card: .58, sheet: .6, note: .78, paper: .6, gear: .72, mistake: .6, todo: .6, slip: .62, pillow: .66, faded: .6, phone: .88, pencil: .62, key: .86, book: .48, graded: .58 };
     function swarmSign(t, k) {          /* the pieces stand as the sign, breathing a little; k = how far they have got there from where they fell */
       var C = CAST[B.key], i;
       for (i = 0; i < SW.n; i++) {
@@ -1268,7 +1342,7 @@
     }
 
     /* ------------------------------------------------------------ state, camera */
-    var S = { ph: 1, dead: 0, still: false, look: "trophy", atk: 0, hit: 0, surge: 0, party: 0, hp: 1, hpNow: 1, shake: 0, flash: 0, danger: 0, phShow: 1, kx: 0, kv: 0, cine: null, expo: 1, eyeK: 1 };
+    var S = { ph: 1, dead: 0, still: false, look: "trophy", atk: 0, hit: 0, surge: 0, party: 0, hp: 1, hpNow: 1, shake: 0, flash: 0, danger: 0, phShow: 1, kx: 0, kv: 0, cine: null, expo: 1, eyeK: 1, talk: 0 };
     var W = 2, H = 2, DPR = 1, inset = { top: 0, bottom: 0 }, bound = false, hidden = false, visible = true, raf = 0, frames = 0, drawn = 0, lost = false, T = 0, lastDraw = 0, dirty = 0, seq = 0, sentReady = 0, activeUntil = 0, partyT = 0;
     var step = soft ? 0 : 1, STEPS = [{ pr: .65 }, { pr: .9 }, { pr: 1.2 }, { pr: 1.5 }], tune = { n: 0, sum: 0, skip: 20, ceil: 3, ups: 0, downs: 0 };
     var cam = { dist: 24, ty: 0, aspect: 1 }, CV = { yaw: 0, pitch: 0, mul: 1, ty: 0 }, IN = { x: 0, y: 0, z: 0, sq: 0, ry: 0 };
@@ -1387,6 +1461,87 @@
           if (once(c, "gEyes", u, 3.85)) cue("eyes");
           if (once(c, "gStep", u, 4.05)) { cue("step"); shockwave(v3(0, -5.3, 1), 0x9fe8ff, 1, 15, 1.0, .7, 0, true); burst(v3(0, -5, 1.5), 0xd8f4ff, 130, 8, .45, 1.8, [0, .4, 0]); }
           S.eyeK = ease(seg(u, 3.7, 4.0));
+        } else if (B.key === "chronos" && !c.short) {
+          /* The Deadline King: his notes rain down and stack into a throne, the DUE stamp slams twice,
+             the crown drops on last with a golden chime */
+          if (once(c, "kNotes", u, .05)) { cue("wind"); burst(v3(0, 4, 0), 0xffe98a, 70, 5, .4, 2.0, [0, -2, 0]); }
+          if (once(c, "kStamp1", u, 1.1)) { cue("step"); S.shake = max(S.shake, .35); flashAt(v3(0, -1.5, 1.6), 0xe0344a, 5, .5); }
+          if (once(c, "kStamp2", u, 1.9)) { cue("step"); S.shake = max(S.shake, .45); flashAt(v3(0, -1.5, 1.6), 0xe0344a, 6, .55); shockwave(v3(0, -5.3, 1), 0xe0344a, 1, 13, .9, .6, 0, true); }
+          if (once(c, "kCrown", u, 3.85)) { cue("chime"); flashAt(bossPoint(v3(0, 2.6, 0)), 0xffd45a, 4.5, .7); ringAt(0xffd45a, 12, .9, .7); }
+          S.eyeK = ease(seg(u, 3.8, 4.05));
+        } else if (B.key === "spider" && !c.short) {
+          /* The Shortcut Bot: its parts click into place one by one, the antenna light blinks on,
+             and its screen boots up with a flicker */
+          if (once(c, "sBoot", u, .05)) { cue("wind"); }
+          if (once(c, "sClick1", u, .9)) { cue("chime"); }
+          if (once(c, "sClick2", u, 1.5)) { cue("chime"); }
+          if (once(c, "sClick3", u, 2.2)) { cue("chime"); }
+          if (once(c, "sScreen", u, 3.7)) { cue("eyes"); flashAt(bossPoint(v3(0, .4, 1.6)), 0x2affc0, 4, .5); }
+          if (once(c, "sBlink", u, 4.05)) { flashAt(bossPoint(v3(0, 3.4, -.6)), 0xff4040, 3, .5); }
+          S.eyeK = ease(seg(u, 3.65, 3.95));
+        } else if (B.key === "mole" && !c.short) {
+          /* The Snooze Sloth: it lowers itself from above, yawns once (wide and slow), then its eyes
+             almost open. Almost. */
+          if (once(c, "mYawn", u, .8)) { cue("wind"); }
+          if (once(c, "mNote", u, 1.8)) { cue("chime"); }
+          if (once(c, "mEyes", u, 3.85)) { cue("eyes"); }
+          S.eyeK = .35 + ease(seg(u, 3.7, 4.0)) * .55;
+        } else if (B.key === "entropy" && !c.short) {
+          /* The Scatterstorm: pages spiral, a shadow crosses the floor, the bird dives through, and its
+             feathers light up one by one */
+          if (once(c, "eShadow", u, .05)) { cue("wind"); shockwave(v3(0, -5.4, 0), 0x7fd8ff, .5, 15, 2.0, .5, 0, true); }
+          if (once(c, "eF1", u, .9)) { cue("chime"); flashAt(bossPoint(v3(-1.5, 1, 1)), CAST[B.key].tint[1] || 0xff5ca8, 2.5, .4); }
+          if (once(c, "eF2", u, 1.5)) { cue("chime"); flashAt(bossPoint(v3(1.5, 1, 1)), 0x5cff8a, 2.5, .4); }
+          if (once(c, "eF3", u, 2.1)) { cue("chime"); flashAt(bossPoint(v3(0, 2, 1)), 0x4ad8ff, 2.5, .4); }
+          if (once(c, "eCall", u, 3.9)) { cue("eyes"); burst(bossPoint(v3(0, 1, 1)), 0xfff04a, 60, 5, .3, 1.4, [0, -1, 0]); }
+          S.eyeK = ease(seg(u, 3.75, 4.0));
+        } else if (B.key === "hydra" && !c.short) {
+          /* The Scroll Serpent: the papers swirl into a coil, the rattle shakes, the red cross tongue flicks out */
+          if (once(c, "hCoil", u, .05)) { cue("wind"); shockwave(v3(0, -5.4, 0), 0xf4e6b0, .5, 14, 2.0, .5, 0, true); }
+          if (once(c, "hRattle", u, 1.6)) { cue("chime"); S.shake = max(S.shake, .3); }
+          if (once(c, "hTongue", u, 3.85)) { cue("eyes"); flashAt(bossPoint(v3(0, 2.4, 1.2)), 0xc01c3a, 3, .5); }
+          S.eyeK = ease(seg(u, 3.75, 4.0));
+        } else if (B.key === "kraken" && !c.short) {
+          /* The Careless Kraken: a book appears in a pool of purple light, opens by itself, crosses float
+             out, and the tentacles rise one by one */
+          if (once(c, "kBook", u, .05)) { cue("wind"); shockwave(v3(0, -5.4, 0), 0x7dfcff, .5, 13, 2.2, .5, 0, true); }
+          if (once(c, "kOpen", u, 1.1)) { cue("chime"); flashAt(bossPoint(v3(0, 0, 1.5)), 0x62a8ff, 3.5, .6); }
+          if (once(c, "kT1", u, 1.8)) { cue("chime"); }
+          if (once(c, "kT2", u, 2.5)) { cue("chime"); }
+          if (once(c, "kEyes", u, 3.85)) { cue("eyes"); }
+          S.eyeK = ease(seg(u, 3.75, 4.0));
+        } else if (B.key === "ghost" && !c.short) {
+          /* Sir Forget-a-Lot: faded cards rise like mist, the ghost fades in, and he draws his great eraser */
+          if (once(c, "gMist", u, .05)) { cue("wind"); burst(v3(0, -4, 1), 0xbdfff0, 80, 3.5, .5, 2.4, [0, .8, 0]); }
+          if (once(c, "gFade", u, 2.0)) { cue("chime"); }
+          if (once(c, "gDraw", u, 3.85)) { cue("eyes"); flashAt(bossPoint(v3(1.6, .8, 1)), 0x8afff0, 3, .5); }
+          S.eyeK = ease(seg(u, 3.75, 4.0));
+        } else if (B.key === "dragon" && !c.short) {
+          /* The Distraction Dragon: the cards rush past and freeze, a green spark jumps between them,
+             and the dragon lands in their orbit */
+          if (once(c, "dRush", u, .05)) { cue("wind"); }
+          if (once(c, "dSpark", u, 1.4)) { cue("chime"); flashAt(bossPoint(v3(0, 1, 1)), 0x7fe3a8, 3.5, .5); }
+          if (once(c, "dLand", u, 3.6)) { cue("land"); S.shake = max(S.shake, .5); shockwave(v3(0, -5.3, 1), 0x7fe3a8, 1, 13, .9, .6, 0, true); }
+          S.eyeK = ease(seg(u, 3.7, 3.95));
+        } else if (B.key === "quadratica" && !c.short) {
+          /* Queen Quadratica: the pencils fly their parabolas, she descends, and her crown glows */
+          if (once(c, "qPens", u, .05)) { cue("wind"); }
+          if (once(c, "qCrown", u, 3.85)) { cue("chime"); flashAt(bossPoint(v3(0, 3, 0)), 0xff8ed4, 3.5, .6); ringAt(0xff8ed4, 11, .9, .6); }
+          S.eyeK = ease(seg(u, 3.75, 4.0));
+        } else if (B.key === "magmar" && !c.short) {
+          /* The Cramosaurus: the books pile up, then the pile catches its study-fire glow */
+          if (once(c, "mPile", u, .05)) { cue("wind"); }
+          if (once(c, "mGlow1", u, 2.0)) { cue("chime"); }
+          if (once(c, "mFire", u, 3.85)) { cue("eyes"); burst(bossPoint(v3(0, -2, 1)), 0xff8228, 90, 5, .4, 1.6, [0, 1.5, 0]); }
+          S.eyeK = ease(seg(u, 3.75, 4.0));
+        } else if (B.key === "examiner" && !c.short) {
+          /* The Final Examiner: the lights dim to violet, the symbols rise from the floor, the golden ring
+             forms, and the staff rises into a constellation */
+          if (once(c, "xDim", u, .05)) { cue("wind"); S.expo = .55; }
+          if (once(c, "xSym", u, 1.2)) { cue("chime"); }
+          if (once(c, "xRing", u, 2.6)) { cue("chime"); ringAt(0xffd45a, 12, 1.1, .7); }
+          if (once(c, "xStaff", u, 3.9)) { cue("eyes"); flashAt(bossPoint(v3(1.4, 2.6, 1)), 0xffd45a, 4, .7); S.expo = 1; }
+          S.eyeK = ease(seg(u, 3.8, 4.05));
         } else S.eyeK = 1;
         var h = C.hero;
         CV.yaw = CV.pitch = CV.ty = 0; CV.mul = 1;
@@ -1462,7 +1617,7 @@
       var st = S, i;
       if (!st.still) T += dt; else T = 2.4;
       U.uTime.value = T;
-      st.atk = max(0, st.atk - dt * 1.25); st.hit = max(0, st.hit - dt * 2.6); st.surge = max(0, st.surge - dt * .9); st.shake = max(0, st.shake - dt * 2.4); st.flash = max(0, st.flash - dt * 2.4); st.danger = max(0, st.danger - dt * 1.1); st.party = max(0, st.party - dt / 7);
+      st.talk = max(0, (st.talk || 0) - dt); st.atk = max(0, st.atk - dt * 1.25); st.hit = max(0, st.hit - dt * 2.6); st.surge = max(0, st.surge - dt * .9); st.shake = max(0, st.shake - dt * 2.4); st.flash = max(0, st.flash - dt * 2.4); st.danger = max(0, st.danger - dt * 1.1); st.party = max(0, st.party - dt / 7);
       var h = min(dt, .033), n = Math.ceil(dt / .033) || 1; for (i = 0; i < n && i < 4; i++) { st.kv += (-st.kx * 70 - st.kv * 7) * h; st.kx += st.kv * h; }
       st.hpNow += (st.hp - st.hpNow) * (st.still ? 1 : min(1, dt * 1.6));
       phaseLook(dt);
@@ -1477,9 +1632,9 @@
       hold.position.set((st.still ? 0 : sin(T * .33) * .4 * (1 - dead) * calm + st.hit * sin(T * 70) * .16) + IN.x,
         (st.still ? 0 : sin(T * .9) * .22 * (1 - dead) * calm) + IN.y - dead * .6,
         -back - st.kx * 1.6 + atkU * 3.2 - dead * 2 + IN.z);
-      var sc = .93 * (1 + sin(clamp(st.surge, 0, 1) * PI) * .13 + atkU * .05) * (1 - dead * .1);
+      var sc = .93 * (1 + sin(clamp(st.surge, 0, 1) * PI) * .13 + atkU * .05) * (1 - dead * .1) * (1 + (st.talk > 0 ? sin(T * 37) * .012 * min(1, st.talk) : 0));
       hold.scale.set(sc * (1 + IN.sq), sc * (1 - IN.sq), sc * (1 + IN.sq));
-      hold.rotation.set(atkU * .2 - st.kx * .16 + dead * .16, (st.still ? .12 : sin(T * .27) * .2 * (1 - dead) * calm) + IN.ry + dead * .3, dead * .2 + (st.still ? 0 : sin(T * .5) * .02) + st.kx * .04);
+      hold.rotation.set(atkU * .2 - st.kx * .16 + dead * .16, (st.still ? .12 : sin(T * .27) * .2 * (1 - dead) * calm) + IN.ry + dead * .3 + (st.talk > 0 ? sin(T * 43) * .014 * min(1, st.talk) : 0), dead * .2 + (st.still ? 0 : sin(T * .5) * .02) + st.kx * .04);
       var breathe = st.still ? 0 : sin(T * 1.9) * .014 * (1 - dead); root.scale.set(1 - breathe * .7, 1 + breathe, 1 - breathe * .7); root.position.y = breathe * 3;
       var sdt = dt * (1 - dead * .9), tst = { ph: st.ph, atk: atkU, hit: st.hit, dead: dead, still: st.still, surge: st.surge };
       for (i = 0; i < B.follow.length; i++) { var f = B.follow[i]; f.g.rotation.x -= f.ax; f.g.rotation.z -= f.az; }
@@ -1612,6 +1767,7 @@
       hit: function (m) { doHit(m.k == null ? 1 : m.k, m.combo | 0); },
       attack: function () { doAttack(); },
       surge: function () { doSurge(); },
+      talk: function (m) { S.talk = Math.max(S.talk || 0, (m && m.dur) || 1); poke(); },
       defeat: function () { if (S.still) { S.dead = 1; poke(); } else if (S.dead < 1 && !S.cine && B) { startCine("fall", true, 0); poke(); } },
       cine: function (m) {
         if (!B || !LEN[m.kind]) { self.postMessage({ t: "cineEnd", id: m.id }); return; }
