@@ -360,14 +360,14 @@
       var C = (LV && LV.CREDIT_COSTS) || {}, line = "";
       try { line = EV.creditLine ? EV.creditLine() : ""; } catch (e) { }
       var h = '<h2 id="evTourH" tabindex="-1">Meet Knovo, your study tutor</h2><p>Knovo knows the EduVerse notes for your subjects. Three things to try:</p><ul class="tourList">' +
-        '<li><span class="tourIc" aria-hidden="true">💬</span><span><b>Ask on any page</b><span class="tourDs">Press “Ask Knovo” (the Knovo tab on a phone) and type your question. Knovo explains it step by step.</span>' + (typeof C.chat === "number" ? '<span class="tourCr">' + C.chat + " credit for a normal message</span>" : "") + "</span></li>" +
+        '<li><span class="tourIc" aria-hidden="true">💬</span><span><b>Ask on any page</b><span class="tourDs">Press “Ask Knovo” (the Knovo tab on a phone) and type your question. Knovo explains it step by step, in English unless you choose another language.</span>' + (typeof C.chat === "number" ? '<span class="tourCr">' + C.chat + " credit for a normal message</span>" : "") + "</span></li>" +
         '<li><span class="tourIc" aria-hidden="true">🎙</span><span><b>Talk quiz</b><span class="tourDs">Knovo asks flashcard questions out loud. You answer by voice or by typing.</span><span class="tourCr">Uses no credits</span></span></li>' +
         '<li><span class="tourIc" aria-hidden="true">✨</span><span><b>Live Lesson</b><span class="tourDs">Name a topic and Knovo teaches it on a board, step by step, with voice.</span>' + (typeof C.whiteboard === "number" ? '<span class="tourCr">' + C.whiteboard + " credits for one lesson</span>" : "") + "</span></li></ul>" +
         (line ? '<p class="tourNote">Your Knovo credits: <b style="color:var(--ivory,#eceee8)">' + esc(line) + "</b>. Reading notes, flashcards, practice questions and mocks never use credits.</p>" : "");
       if (!voiceOK()) return h + '<p class="tourNote">Voice control needs Chrome, Edge or Safari. Everything else works without it.</p>';
       var st = T().voice || "";
-      if (voiceOn()) return h + '<div class="tourVoice"><b>🎙 Voice is on</b><p style="margin:0">Say “Hey Knovo” and what you need, or press 🎙 at the top. You can switch it off in ☰ → Settings.</p></div>';
-      return h + '<div class="tourVoice"><b>🎙 Want to use your voice?</b><p>Say “Hey Knovo, open Physics notes” and EduVerse goes there. Your browser will ask for the microphone. You can switch it off any time in ☰ → Settings.</p>' +
+      if (voiceOn()) return h + '<div class="tourVoice"><b>🎙 Voice is on</b><p style="margin:0">Say “Hey Knovo” once, then just keep talking until you say “goodbye”. Or press 🎙 at the top. You can switch it off in ☰ → Settings.</p></div>';
+      return h + '<div class="tourVoice"><b>🎙 Want to use your voice?</b><p>Say “Hey Knovo” once and have a conversation: ask a question, open a page, or say “speak in another language”. Your browser will ask for the microphone. You can switch it off any time in ☰ → Settings.</p>' +
         '<div class="tourRow"><button type="button" class="btn teal" id="evTourVoiceYes">Turn on voice</button><button type="button" class="btn" id="evTourVoiceNo" aria-pressed="' + (st === "no") + '">Not now</button></div>' +
         '<p class="tourNote" id="evTourVoiceMsg" role="status" aria-live="polite" style="margin:10px 0 0">' + (st === "no" ? "No problem. Voice stays off." : "") + "</p></div>";
     },
@@ -546,6 +546,8 @@
     if (!cs.length) return "Everything else";
     return cs.length === 1 ? cs[0] : cs.slice(0, -1).join(", ") + " and " + cs[cs.length - 1];
   }
+  /* a category in the top row on a computer, or in the bottom bar on a phone */
+  function catLink(id) { var a = $('#nav a[data-cat="' + id + '"]'); return visible(a) ? a : $('#tabbar a[data-cat="' + id + '"]'); }
   var STOPS = [
     { find: function () { return $("#evSubnav"); }, t: "The pages of your dashboard",
       d: function (el) { var n = el ? el.querySelectorAll("a.snTab").length : 0; return "Your dashboard has " + (n > 1 ? n + " pages" : "more pages") + ": your plan, your mistakes, exam technique, mocks and more. This row takes you to each one."; } },
@@ -554,8 +556,11 @@
     { find: function () { return $("#dlContinue"); }, t: "Carry on quickly", d: "Shortcuts to what you used last, and to anything that is waiting for you." },
     { fixed: true, find: function () { var n = $("#nav"); if (visible(n)) return n; return $("#tabbar"); }, t: "The menu",
       d: function (el) { return el && el.id === "nav" ? menuNames() + " are up here. Rest the mouse on a name with a small arrow to see its pages. The ☰ button shows everything at once." : menuNames() + " are down here. “More” opens the full menu with every page."; } },
+    { fixed: true, find: function () { return catLink("universe"); }, t: "Your Universe", d: "Each subject you choose becomes a planet. It gets brighter as you learn its topics, and red where you need more work." },
+    { fixed: true, find: function () { return catLink("arena"); }, t: "Arena and the monthly boss", d: "Race another student in a duel, or fight this month’s boss: a study problem such as cramming or forgetting. You need a squad to damage it; practice runs are open to everyone." },
+    { fixed: true, find: function () { return catLink("squads"); }, t: "Squads, study hall and your class", d: "Join a public squad or make your own, study quietly together in the hall, and read messages from your teacher in your class." },
     { fixed: true, find: function () { var d = $("#dock"); if (visible(d)) return d; return $('#tabbar a[data-n="knovo"]'); },
-      t: "Ask Knovo", d: function (el) { return el && el.id === "dock" ? "Stuck on something? Press this on any page and type your question." : "Stuck on something? Open the Knovo tab and type your question."; } }
+      t: "Ask Knovo", d: function (el) { return el && el.id === "dock" ? "Stuck on something? Press this on any page and type your question, or talk to Knovo." : "Stuck on something? Open the Knovo tab and type your question, or talk to Knovo."; } }
   ];
   var spotI = 0, spotList = [], spotIv = 0;
   function usable(s) { var el = null; try { el = s.find(); } catch (e) { } return visible(el) ? el : null; }
