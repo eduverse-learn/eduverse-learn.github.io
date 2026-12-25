@@ -332,26 +332,28 @@ TAB.notes=function(o,b){
     if(askedI==null){for(var fi=0;fi<notes.length;fi++)if(notes[fi].gi===selC){openI=fi;break;}}
   }
   var h='<div class="hd"><div><h2 class="h2" style="margin:0;font-size:1.7rem">'+esc(o.s.name)+' notes</h2><p class="sub" style="margin-top:6px">'+(o.papersN?(o.big?'Choose a paper, then a chapter: '+o.papersN.length+' chapters in all. Short notes give the key points; detailed notes add full explanations, diagrams, worked examples, exam tips and common mistakes, and are in the study book below as one PDF.':'Paper by paper: '+o.papersN.length+' chapters across the papers. Short notes give the key points; detailed notes add diagrams, worked examples and exam tips, and are also in the study books below.'):o.deep?'Expanded edition: '+notes.length+' detailed chapters.':notes.length+' chapters covering the syllabus.')+' Mark a section as learned when you could teach it back from memory.</p></div><span class="pill ok">Free</span></div>';
-  if(o.res&&o.res.quickref&&o.res.quickref.length)h+='<div class="libGroup" style="margin-top:18px"><h3>🗒 Quick reference sheets <span class="pill ok">Free</span></h3>'+o.res.quickref.map(EV.pdfRow).join('')+'</div>';
-  if(o.res&&o.res.detailed)h+='<div class="libGroup" style="margin-top:18px"><h3>📚 Study notes, paper by paper (PDF) <span class="pill ok">Free</span></h3>'+o.res.detailed.map(EV.pdfRow).join('')+'</div>';
+  var isG=!!(EV.isGuest&&EV.isGuest());
+  if(!isG&&o.res&&o.res.quickref&&o.res.quickref.length)h+='<div class="libGroup" style="margin-top:18px"><h3>🗒 Quick reference sheets <span class="pill ok">Free</span></h3>'+o.res.quickref.map(EV.pdfRow).join('')+'</div>';
+  if(!isG&&o.res&&o.res.detailed)h+='<div class="libGroup" style="margin-top:18px"><h3>📚 Study notes, paper by paper (PDF) <span class="pill ok">Free</span></h3>'+o.res.detailed.map(EV.pdfRow).join('')+'</div>';
   /* Premium notes sit directly under the free study book. Shown only when a subject has some. */
-  var prem=o.res&&o.res.premium&&o.res.premium.length?o.res.premium:null;
+  var prem=!isG&&o.res&&o.res.premium&&o.res.premium.length?o.res.premium:null;
   if(prem){var pro=EVLive.isPro();
     h+='<div class="libGroup premBox" id="premNotes" style="margin-top:18px"><h3>⭐ Premium notes <span class="pill">'+prem.length+'</span></h3>'+
       (pro?'':'<p class="premSay">These are for plan holders. Plans are not on sale yet, so nothing can be bought here. Everything above and below stays free.</p>')+
       prem.map(function(it){return pro||EVLive.canOpenPaid(it.f)?EV.pdfRow(it):EV.pdfLockRow(it);}).join('')+
       (pro?'':'<div class="row"><button class="btn sm" type="button" data-plans>See the plans</button></div>')+'</div>';}
   /* paper-by-paper subjects have two views: short notes (the key points only) and detailed notes (with diagrams, worked examples and tips) */
-  var mode=o.papersN?(EV.notesMode==='detailed'?'detailed':'short'):'full';
-  function bodyOf(nt){if(mode!=='short')return nt.b;var m=/<ul>[\s\S]*?<\/ul>/.exec(nt.b);return m?m[0]:nt.b;}
+  var guest=!!(EV.isGuest&&EV.isGuest()); /* a guest reads and prints the short notes only */
+  var mode=guest?'short':o.papersN?(EV.notesMode==='detailed'?'detailed':'short'):'full';
+  function bodyOf(nt){if(mode!=='short')return nt.b;var m=/<ul>[\s\S]*?<\/ul>/.exec(nt.b)||(guest&&(/<ol>[\s\S]*?<\/ol>/.exec(nt.b)||/<p>[\s\S]*?<\/p>/.exec(nt.b)));return m?m[0]:guest?'<p>'+esc(EV.strip(nt.b).slice(0,280))+'…</p>':nt.b;}
   /* the paper buttons come first; the short / detailed switch and the notes follow */
   if(LEV)h+='<h3 class="pickHead">Choose your level</h3><div class="lvPick" id="lvPick" role="group" aria-label="AS or A2">'+['AS','A2'].map(function(L){var ps=PARTS.filter(function(P){return P.lv===L}),n=ps.reduce(function(a,P){return a+P.secs},0);return '<button type="button" data-lv="'+L+'" class="'+(L===selL?'on':'')+'" aria-pressed="'+(L===selL)+'">'+L+' Level<small>'+ps.length+' '+(/^Unit/.test(ps[0].k)||!/Paper/.test(ps[0].k)?'unit':'paper')+(ps.length===1?'':'s')+' · '+ps.reduce(function(a,P){return a+P.chs.length},0)+' chapters</small></button>';}).join('')+'</div>';
   var pickWord=PARTS&&!LEV&&PARTS.every(function(P){return P.k==='AS'||P.k==='A2'})?'your level':PARTS&&PARTS.some(function(P){return /Paper/.test(P.k)})?'a paper':'a unit';
   if(PARTS)h+='<h3 class="pickHead">Choose '+pickWord+'</h3>'+'<div class="partPick" id="partPick" role="group" aria-label="Choose '+pickWord+'">'+PARTS.map(function(P,x){if(LEV&&P.lv!==selL)return '';return '<button type="button" data-part="'+x+'" class="'+(x===selP?'on':'')+'" aria-pressed="'+(x===selP)+'"><b>'+esc(LEV?P.label.replace(/^(AS|A2) · /,''):P.label)+'</b><span>'+P.chs.length+' chapter'+(P.chs.length===1?'':'s')+'</span></button>';}).join('')+'</div>';
   if(o.papersN)h+='<div class="notesMode" role="group" aria-label="Short or detailed notes"><button type="button" data-nmode="short" class="'+(mode==='short'?'on':'')+'" aria-pressed="'+(mode==='short')+'">Short notes<small>key points only</small></button><button type="button" data-nmode="detailed" class="'+(mode==='detailed'?'on':'')+'" aria-pressed="'+(mode==='detailed')+'">Detailed notes<small>diagrams, worked examples, tips</small></button></div>';
   /* print buttons, and the subject's formula sheet as its own block */
-  var tps=EV.topicSets(o);if(tps.length)h+='<div class="tpRow" style="margin-top:14px"><b>📝 Free topic practice for this subject:</b> <a class="btn sm" href="#library-'+o.slug+'">Open the topic practice sets ('+tps.length+' sets)</a></div>';
-  var hasF=!!(window.EV_FORMULAS||{})[o.ref];
+  var tps=EV.topicSets(o);if(tps.length&&!isG)h+='<div class="tpRow" style="margin-top:14px"><b>📝 Free topic practice for this subject:</b> <a class="btn sm" href="#library-'+o.slug+'">Open the topic practice sets ('+tps.length+' sets)</a></div>';
+  var hasF=!isG&&!!(window.EV_FORMULAS||{})[o.ref];
   h+='<div class="row notesTools" style="margin-top:16px"><button class="btn sm gold" type="button" id="printNotes">🖨 Print these '+(mode==='short'?'short ':mode==='detailed'?'detailed ':'')+'notes</button>'+(hasF?'<button class="btn sm" type="button" id="printFormulas">🖨 Print the formula sheet</button>':'')+'<span class="small muted">Prints on white paper, with the diagrams. Choose "Save as PDF" to keep a copy.</span></div>';
   if(hasF)h+='<details class="note fsBox" id="formulaSheet"><summary><span class="nn">ƒ</span><b>Formula sheet</b><span class="pill gold">Separate sheet</span><span class="chev" aria-hidden="true">›</span></summary><div class="nb"><div class="rich">'+EV.formulaHTML(o)+'<p class="small muted">In the exam, use the official formula list or data booklet you are given.</p></div></div></details>';
   /* notes split paper by paper: a row of jump buttons, then one heading per paper */
