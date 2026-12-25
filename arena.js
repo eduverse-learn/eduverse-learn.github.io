@@ -143,6 +143,7 @@
     ".arCTitle span{display:block;font-size:.72rem;font-weight:800;letter-spacing:.3em;color:var(--gold);text-transform:uppercase;margin-bottom:8px}" +
     ".arCTitle b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.7rem,7vw,3.2rem);line-height:1.1;color:#fff;text-shadow:0 0 30px rgba(240,180,41,.45)}" +
     "#arCine .arCSkip{position:absolute;right:14px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:4;min-height:44px;min-width:84px;padding:0 20px;border-radius:999px;border:1px solid var(--rim2);background:rgba(3,4,5,.72);color:var(--ivory);font:700 .9rem var(--body);cursor:pointer}#arCine .arCSkip:focus-visible{outline:2px solid var(--gold);outline-offset:2px}" +
+    "body.arCining #voiceFloat,body.arCining #voiceTalk,body.arCining #voiceBubble,body.arCining #voiceAsk{display:none!important}" +
     "@media(prefers-reduced-motion:reduce){.arCFloor,.arCPage{animation:none}.arCLogo,.arCTitle,.arCLights i,.arCGate{transition:none}}" +
     "@media(prefers-reduced-motion:reduce){.arTile{transition:none}.arTile:hover{transform:none}.arFlash{animation:none}}";
   function css() { if (byId("arStyle")) return; var st = document.createElement("style"); st.id = "arStyle"; st.textContent = CSS; document.head.appendChild(st); }
@@ -564,7 +565,8 @@
      The score is made by code (boss-audio.js, key "arena"). It can always be skipped (button, Escape or a tap),
      reduced-effects devices are never auto-played, and a small "Opening" button on the page plays it again. */
   var CINE = null;
-  function cineStop() { if (!CINE) return; var c = CINE; CINE = null; c.timers.forEach(clearTimeout); var A = window.EVBossAudio; if (A) A.stopLoop(); document.removeEventListener("keydown", c.key, true); if (c.d.parentNode) c.d.remove(); }
+  function cineBody(on) { document.body.classList.toggle("arCining", !!on); }
+  function cineStop() { cineBody(false); if (!CINE) return; var c = CINE; CINE = null; c.timers.forEach(clearTimeout); var A = window.EVBossAudio; if (A) A.stopLoop(); document.removeEventListener("keydown", c.key, true); if (c.d.parentNode) c.d.remove(); }
   function cine(replay) {
     if (CINE) return;
     var A = window.EVBossAudio || null, reduce = calm() || !!(ST.boss && ST.boss.calm);
@@ -580,11 +582,11 @@
       '<img class="arCLogo" src="assets/eduverse-logo.png" alt="EduVerse">' +
       '<div class="arCTitle"><span>Welcome to</span><b>EDUVERSE ARENA</b></div>' +
       '<button type="button" class="arCSkip" id="arCSkip">Skip</button>';
-    document.body.appendChild(d);
+    document.body.appendChild(d); cineBody(true);
     var C = CINE = { d: d, timers: [], key: null };
     var speed = reduce ? .4 : 1;
     function later(ms, fn) { C.timers.push(setTimeout(fn, Math.round(ms * speed))); }
-    function end() { if (CINE !== C) return; CINE = null; C.timers.forEach(clearTimeout); if (A) A.stopLoop(); document.removeEventListener("keydown", C.key, true); d.classList.add("arCOut"); setTimeout(function () { d.remove(); }, 750); }
+    function end() { if (CINE !== C) return; CINE = null; cineBody(false); C.timers.forEach(clearTimeout); if (A) A.stopLoop(); document.removeEventListener("keydown", C.key, true); d.classList.add("arCOut"); setTimeout(function () { d.remove(); }, 750); }
     if (A) { A.unlock(); A.enter("arena"); A.loop("arena"); }
     later(300, function () { d.classList.add("arCLogoOn"); });
     [].slice.call(d.querySelectorAll(".arCLights i")).forEach(function (dot, k) { later(1100 + k * 170, function () { dot.classList.add("on"); if (A) A.sfx("tick"); }); });
@@ -674,7 +676,7 @@
       '<section class="arSec" aria-label="This week\'s tournament"><div class="card stack" id="arWeek" tabindex="-1" style="outline:none"></div></section>' +
       '<div class="grid g2 arSec"><section class="card stack" id="arFriends" aria-label="Challenge a friend"></section><section class="card stack" id="arRecent" aria-label="Recent matches"></section></div></div>';
     paintStrip(); paintTitles(); paintPlay(); paintBoss(); paintWeek(); paintFriends(); paintRecent();
-    EV.cleanup = function () { if (!rankBoxes().length) stop(); cineStop(); };
+    EV.cleanup = function () { if (!rankBoxes().length) stop(); if (!(EV.route && EV.route.name === "arena")) cineStop(); };
     cine(false);
     startTimer();
     if (!ST.arenaSeen) { ST.arenaSeen = 1; if (EV.save) EV.save(); }
