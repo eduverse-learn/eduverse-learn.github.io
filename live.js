@@ -37,6 +37,7 @@ function storeSession(d,email){
   }
 }
 L.clearAuth=clearAuth;
+L.useSession=storeSession; /* a fresh session from a second sign-in step (owner.js, authenticator code) */
 L.hasSession=function(){return !!lsGet("ev_auth_token");};
 L.user=function(){if(!L.hasSession())return null;var u=jsonGet("ev_auth_user",{})||{};return {email:u.email||"",name:u.full_name||"",role:u.user_role||""};};
 var refreshing=null;

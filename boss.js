@@ -1065,7 +1065,8 @@
 
   /* ------------------------------------------------------------------ the fight (full screen) ------------------------------------------------------------------ */
   var F = null;
-  function start(practice) {
+  /* test: { key, hp } for the owner's command area: a practice run against any boss, starting at that share of health */
+  function start(practice, test) {
     if (F || SHOW) return;
     if (!LV.hasSession()) { EV.go("signin"); return; }
     if (!EV.flashReady) { say("The questions are still loading. Try again in a moment."); return; }
@@ -1077,8 +1078,8 @@
     }
     var g = pickGeneral(R.q_n);
     if (!g) { say("There are not enough flashcards to fight with yet. Open a subject first.", true); return; }
-    var L = deviceMonth(), key = st ? st.boss.key : L.key;
-    var hpMax = practice || !st ? PRACTICE_HP : Number(st.boss.hp_max) || 1, hpLeft = practice || !st ? PRACTICE_HP : Math.max(0, Number(st.boss.hp_left) || 0);
+    var L = deviceMonth(), key = practice && test && BOSS[test.key] ? test.key : st ? st.boss.key : L.key;
+    var hpMax = practice || !st ? PRACTICE_HP : Number(st.boss.hp_max) || 1, hpLeft = practice || !st ? Math.round(PRACTICE_HP * (test && test.hp > 0 && test.hp <= 1 ? test.hp : 1)) : Math.max(0, Number(st.boss.hp_left) || 0);
     F = { practice: !!practice, ref: "general", key: key, month: st ? st.month : L.month, title: namesText(g.subs), own: g.own, qs: g.qs, R: R, i: 0, k: 0, best: 0, total: 0, marks: [], ms: [], said: [], per: [], seen: 0,
       phase: "", timers: [], hpMax: hpMax, hp0: hpLeft, floor: practice || !st || st.boss.defeated_at ? 0 : Math.min(hpLeft, Math.max(0, Number(st.boss.floor_left) || 0)), down: !practice && !!(st && st.boss.defeated_at),
       look: practice || !st ? 1 : Number(st.boss.phase) || 1, still: still(), sent: false, sending: false, failed: false, left: false, ask: false, pend: null, runsLeft: st ? Number((st.me || {}).runs_left) || 0 : 0, startedAt: Date.now() };
@@ -1546,6 +1547,8 @@
 
   EV.boss = {
     open: function () { EV.go("boss"); }, cardHTML: cardHTML, state: function () { return S.st; }, refresh: refresh, busy: function () { return !!(F || SHOW); },
+    test: function (key, hp) { if (!BOSS[key] || F || SHOW) return; store().cine = null; start(true, { key: key, hp: hp }); },          /* with the full cutscenes */
+    finisher: function (key) { if (!BOSS[key] || F || SHOW) return; store().cine = null; showVictory({ key: key, month: deviceMonth().month, practice: true }, { cine: true }); },
     KEYS: KEYS.slice(), info: function (key) { var b = BOSS[key]; return b ? { key: key, name: b.name, short: b.short, theme: b.theme, story: b.story } : null; },
     calc: function (marks, ms) { return calc(marks, ms, rules()); },
     /* which subjects an attack would use now: { own: true|false, refs: [...] } */
