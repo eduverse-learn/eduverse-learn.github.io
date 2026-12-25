@@ -1,8 +1,6 @@
-/* EduVerse · arena.js: the Arena page (#arena), the weekly tournament and the short opening scene.
-   The Arena is the place for every fight on EduVerse. This file draws the page, adds a weekly
-   tournament and plays a short welcome scene the first time the page opens each day (see "the Arena
-   opening" below: skippable, quiet on calm devices, made with the code sounds of boss-audio.js).
-   Duels are duel.js, friends and profiles are friends.js, the monthly boss is boss.js: this file only
+/* EduVerse · arena.js: the Arena page (#arena) and the weekly tournament.
+   The Arena is the place for every fight on EduVerse. This file draws the page and adds one new thing: a weekly
+   tournament. Duels are duel.js, friends and profiles are friends.js, the monthly boss is boss.js: this file only
    uses what they offer, and every use is checked first (any of those files may not be loaded).
 
    The page, top to bottom
@@ -123,28 +121,6 @@
     ".arRec:hover{border-color:var(--goldline)}.arRec small{display:block;color:#a9b0b8;font-size:.8rem;line-height:1.4}.arRec .go{font-weight:700;font-size:.84rem;color:var(--gold);white-space:nowrap}" +
     ".arRec .w{font-weight:700}.arRec .w.w{color:var(--ok)}.arRec .w.l{color:var(--bad)}.arRec .w.t{color:var(--gold)}" +
     ".arWhat{margin:0;padding-left:1.2em;color:#b9c0c8;font-size:.92rem;line-height:1.7}.arWhat b{color:var(--ivory)}" +
-    /* the opening scene: a short welcome, once a day, always skippable */
-    "#arCine{position:fixed;inset:0;z-index:10020;background:#030507;overflow:hidden;display:grid;place-items:center;animation:arCFade .5s ease-out both}" +
-    "@keyframes arCFade{0%{opacity:0}100%{opacity:1}}#arCine.arCOut{animation:arCOut .7s ease-in both}@keyframes arCOut{0%{opacity:1}100%{opacity:0}}" +
-    ".arCFloor{position:absolute;left:-50%;right:-50%;bottom:-12%;height:70%;background:repeating-linear-gradient(90deg,rgba(240,180,41,.16) 0 2px,transparent 2px 90px),repeating-linear-gradient(0deg,rgba(240,180,41,.12) 0 2px,transparent 2px 56px);transform:perspective(520px) rotateX(64deg);transform-origin:50% 100%;animation:arCGrid 8s linear both;opacity:.9}" +
-    "@keyframes arCGrid{0%{background-position:0 0,0 0;filter:brightness(.4)}100%{background-position:0 0,0 560px;filter:brightness(1.15)}}" +
-    ".arCLogo{width:min(240px,60vw);opacity:0;transform:scale(.92);position:relative;z-index:2;transition:opacity 1.2s ease,transform 1.2s ease,filter 1.6s ease;filter:drop-shadow(0 0 0 rgba(240,180,41,0))}" +
-    "#arCine.arCLogoOn .arCLogo{opacity:1;transform:scale(1);filter:drop-shadow(0 0 34px rgba(240,180,41,.75))}" +
-    ".arCLights{position:absolute;top:8%;left:0;right:0;display:flex;justify-content:center;gap:min(4vw,26px);z-index:2}" +
-    ".arCLights i{width:10px;height:10px;border-radius:50%;background:#2a2f38;transition:background .3s,box-shadow .5s}" +
-    ".arCLights i.on{background:#ffd98a;box-shadow:0 0 18px rgba(240,180,41,.9)}" +
-    ".arCPage{position:absolute;z-index:1;padding:6px 9px;border-radius:6px;background:rgba(20,26,36,.85);border:1px solid var(--rim2);color:#9fd0ff;font-weight:800;font-size:.9rem;opacity:0;animation:arCPage 6s ease-in both}" +
-    "@keyframes arCPage{0%{opacity:0;transform:translateY(30vh) rotate(-8deg)}12%{opacity:.9}80%{opacity:.8}100%{opacity:0;transform:translateY(-46vh) rotate(10deg)}}" +
-    ".arCGate{position:absolute;top:0;bottom:0;width:12px;z-index:1;transition:background 1s ease,box-shadow 1s ease}" +
-    ".arCGate.l{left:6%}.arCGate.r{right:6%}" +
-    "#arCine.arCGateOn .arCGate{background:linear-gradient(180deg,rgba(240,180,41,.05),rgba(240,180,41,.85) 50%,rgba(240,180,41,.05));box-shadow:0 0 44px rgba(240,180,41,.5)}" +
-    ".arCTitle{position:relative;z-index:3;text-align:center;padding:0 16px;opacity:0;transform:translateY(14px);transition:opacity .9s ease,transform .9s ease}" +
-    "#arCine.arCTitleOn .arCTitle{opacity:1;transform:none}" +
-    ".arCTitle span{display:block;font-size:.72rem;font-weight:800;letter-spacing:.3em;color:var(--gold);text-transform:uppercase;margin-bottom:8px}" +
-    ".arCTitle b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.7rem,7vw,3.2rem);line-height:1.1;color:#fff;text-shadow:0 0 30px rgba(240,180,41,.45)}" +
-    "#arCine .arCSkip{position:absolute;right:14px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:4;min-height:44px;min-width:84px;padding:0 20px;border-radius:999px;border:1px solid var(--rim2);background:rgba(3,4,5,.72);color:var(--ivory);font:700 .9rem var(--body);cursor:pointer}#arCine .arCSkip:focus-visible{outline:2px solid var(--gold);outline-offset:2px}" +
-    "body.arCining #voiceFloat,body.arCining #voiceTalk,body.arCining #voiceBubble,body.arCining #voiceAsk{display:none!important}" +
-    "@media(prefers-reduced-motion:reduce){.arCFloor,.arCPage{animation:none}.arCLogo,.arCTitle,.arCLights i,.arCGate{transition:none}}" +
     "@media(prefers-reduced-motion:reduce){.arTile{transition:none}.arTile:hover{transform:none}.arFlash{animation:none}}";
   function css() { if (byId("arStyle")) return; var st = document.createElement("style"); st.id = "arStyle"; st.textContent = CSS; document.head.appendChild(st); }
   css();
@@ -348,8 +324,7 @@
     h += '<div class="arUsing" id="arUsing"><p class="arNote">' + (c ? "Ranked and not-ranked duels find you a random student and use your last choice: <b>" + esc(txt) + "</b>."
       : ready ? "Ranked and not-ranked duels find you a random student. You have not chosen a subject yet, so both buttons open the duel page first."
         : "The flashcards are still loading…") + '</p><a class="btn sm" href="#duel" id="arChange">' + (c ? "Change subject" : "Choose a subject") + "</a></div>" +
-      '<p class="arMsg" id="arSay" role="status" aria-live="polite">' + esc(P.msg) + "</p>" +
-      '<div class="row"><button class="btn sm ghost" type="button" id="arCineAgain" title="Watch the Arena opening again">\u25B6 Arena opening</button></div>';
+      '<p class="arMsg" id="arSay" role="status" aria-live="polite">' + esc(P.msg) + "</p>";
     return h;
   }
   function paintPlay() { if (onPage()) setBox(byId("arPlayBox"), playHTML()); }
@@ -559,48 +534,6 @@
     tick();
   });
 
-  /* ------------------------------------------------------------------ the Arena opening ------------------------------------------------------------------
-     A short welcome scene the first time the Arena opens each day: the logo lights up, the arena lights come on one
-     by one, the camera travels over the floor, study pages drift up, the gates glow, then WELCOME TO EDUVERSE ARENA.
-     The score is made by code (boss-audio.js, key "arena"). It can always be skipped (button, Escape or a tap),
-     reduced-effects devices are never auto-played, and a small "Opening" button on the page plays it again. */
-  var CINE = null;
-  function cineBody(on) { document.body.classList.toggle("arCining", !!on); }
-  function cineStop() { cineBody(false); if (!CINE) return; var c = CINE; CINE = null; c.timers.forEach(clearTimeout); var A = window.EVBossAudio; if (A) A.stopLoop(); document.removeEventListener("keydown", c.key, true); if (c.d.parentNode) c.d.remove(); }
-  function cine(replay) {
-    if (CINE) return;
-    var A = window.EVBossAudio || null, reduce = calm() || !!(ST.boss && ST.boss.calm);
-    if (!replay && reduce) return;                                  /* calm devices go straight to the page */
-    var day = (function () { var d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); })();
-    if (!replay && ST.arCineDay === day) return;
-    ST.arCineDay = day; if (EV.save) EV.save();
-    var d = document.createElement("div"); d.id = "arCine"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", "Welcome to EduVerse Arena");
-    var SYMB = ["\u2211", "?", "\u2713", "A*", "\u03C0", "H\u2082O", "x\u00B2", "\u270E", "%", "\u03B2"], pages = "", i;
-    for (i = 0; i < 10; i++) pages += '<span class="arCPage" aria-hidden="true" style="left:' + (6 + (i * 37) % 88) + '%;bottom:-10%;animation-delay:' + (1.6 + i * .34).toFixed(2) + 's">' + SYMB[i] + "</span>";
-    var lights = ""; for (i = 0; i < 8; i++) lights += "<i></i>";
-    d.innerHTML = '<div class="arCFloor" aria-hidden="true"></div><div class="arCGate l" aria-hidden="true"></div><div class="arCGate r" aria-hidden="true"></div><div class="arCLights" aria-hidden="true">' + lights + "</div>" + pages +
-      '<img class="arCLogo" src="assets/eduverse-logo.png" alt="EduVerse">' +
-      '<div class="arCTitle"><span>Welcome to</span><b>EDUVERSE ARENA</b></div>' +
-      '<button type="button" class="arCSkip" id="arCSkip">Skip</button>';
-    document.body.appendChild(d); cineBody(true);
-    var C = CINE = { d: d, timers: [], key: null };
-    var speed = reduce ? .4 : 1;
-    function later(ms, fn) { C.timers.push(setTimeout(fn, Math.round(ms * speed))); }
-    function end() { if (CINE !== C) return; CINE = null; cineBody(false); C.timers.forEach(clearTimeout); if (A) A.stopLoop(); document.removeEventListener("keydown", C.key, true); d.classList.add("arCOut"); setTimeout(function () { d.remove(); }, 750); }
-    if (A) { A.unlock(); A.enter("arena"); A.loop("arena"); }
-    later(300, function () { d.classList.add("arCLogoOn"); });
-    [].slice.call(d.querySelectorAll(".arCLights i")).forEach(function (dot, k) { later(1100 + k * 170, function () { dot.classList.add("on"); if (A) A.sfx("tick"); }); });
-    later(2500, function () { if (A) A.cue("arena", "wind"); });
-    later(4300, function () { d.classList.add("arCGateOn"); if (A) A.cue("arena", "land"); });
-    later(5100, function () { d.classList.add("arCTitleOn"); if (A) A.sfx("go"); });
-    later(7800, end);
-    d.querySelector("#arCSkip").addEventListener("click", function (e) { e.stopPropagation(); end(); });
-    d.addEventListener("click", function (e) { if (e.target === d || e.target.classList.contains("arCFloor")) end(); });
-    C.key = function (e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(); } };
-    document.addEventListener("keydown", C.key, true);
-    try { d.querySelector("#arCSkip").focus({ preventScroll: true }); } catch (e) { }
-  }
-
   /* ------------------------------------------------------------------ #arena ------------------------------------------------------------------ */
   function headHTML() {
     return '<div class="pageHead"><span class="eyebrow"><b>The Arena</b> · Every fight in one place</span><h1>Arena</h1><p class="sub">1v1 duels, a tournament that starts again every week' + (hasBoss() ? ", the monthly boss" : "") + " and your friends to challenge.</p></div>";
@@ -651,7 +584,6 @@
     if (t.closest("#arPlayRanked")) { play(true); return; }
     if (t.closest("#arPlayFun")) { play(false); return; }
     if (t.closest("#arPlayFriend")) { toFriends(); return; }
-    if (t.closest("#arCineAgain")) { cine(true); return; }
     if (t.closest("[data-ar-full]")) { toRanksTab(); return; }
     if (t.closest("#arStatWeek")) {
       var card = byId("arWeek"); if (!card) return;
@@ -676,8 +608,7 @@
       '<section class="arSec" aria-label="This week\'s tournament"><div class="card stack" id="arWeek" tabindex="-1" style="outline:none"></div></section>' +
       '<div class="grid g2 arSec"><section class="card stack" id="arFriends" aria-label="Challenge a friend"></section><section class="card stack" id="arRecent" aria-label="Recent matches"></section></div></div>';
     paintStrip(); paintTitles(); paintPlay(); paintBoss(); paintWeek(); paintFriends(); paintRecent();
-    EV.cleanup = function () { if (!rankBoxes().length) stop(); if (!(EV.route && EV.route.name === "arena")) cineStop(); };
-    cine(false);
+    EV.cleanup = function () { if (!rankBoxes().length) stop(); };
     startTimer();
     if (!ST.arenaSeen) { ST.arenaSeen = 1; if (EV.save) EV.save(); }
     loadWeek(false).then(function () { loadTitles(false); });
@@ -719,7 +650,7 @@
   /* the flashcards arrived after the page: now we know which subject a random duel would use */
   document.addEventListener("ev-flash", function () { if (onPage()) paintPlay(); });
   /* signed out, or another student signed in on this device: nothing of the last student may stay */
-  window.addEventListener("hashchange", function () { setTimeout(function () { if (!signedIn()) forget(); else sameUser(); if (!live()) { stop(); cineStop(); } }, 0); });
+  window.addEventListener("hashchange", function () { setTimeout(function () { if (!signedIn()) forget(); else sameUser(); if (!live()) stop(); }, 0); });
 
   /* ------------------------------------------------------------------ my place, for other parts of the site ------------------------------------------------------------------ */
   /* my place this week, when it is known (asked for in the last minutes, for the week that is still running) */
