@@ -456,7 +456,8 @@ EV.views={};
 EV.OPEN_ROUTES={signin:1};
 EV.render=function(){
   var r=EV.parse();
-  if(!ST.profile&&!EV.OPEN_ROUTES[r.name]){if(r.name!=='home'||location.hash)EV.afterSignin=(location.hash||'#home').slice(1);r={name:'signin',gated:true};}
+  if(EV.guestRoute)r=EV.guestRoute(r); /* guest.js: a few pages can be read without an account */
+  if(!ST.profile&&!EV.OPEN_ROUTES[r.name]&&!r.guest){if(r.name!=='home'||location.hash)EV.afterSignin=(location.hash||'#home').slice(1);r={name:'signin',gated:true};}
   EV.route=r;
   document.body.classList.toggle('signedOut',!ST.profile);
   /* the sign-in form is already on the page, so the header Sign in button would be a duplicate there */

@@ -753,7 +753,7 @@
     } else if (S.setup) {
       h += '<section class="card stack bsOne" aria-label="Boss badges"><div class="hd"><h3>\uD83C\uDFC5 Boss badges</h3><span class="pill">Coming with the fight</span></div>' + badgeTiles() + "</section>";
     }
-    h += yearHTML(key) + howHTML();
+    h += howHTML();   /* only this month's boss is shown: the list of all twelve (yearHTML) is off while the owner prepares new art */
     /* the page keeps one outer box for its whole life and only its own two parts are redrawn, so anything another
        part of the site adds around them (the row of sub-pages above the heading, a Back button) stays where it is */
     var root = $(".bsPage", el), hd = root && $("#bsHead", root), body = root && $("#bsBody", root);
