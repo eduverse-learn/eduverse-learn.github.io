@@ -47,6 +47,9 @@
                                  never on the page). No 3D (old browser, no WebGL, a lost context, a failed load): the
                                  2D picture stays, with no error. One 3D engine is kept and moved between the page and
                                  the fight; it is paused when off screen and let go after 10 minutes without use.
+     the sound                   boss-audio.js makes every sound and each boss's battle music with WebAudio on the
+                                 device: no files, nothing copied. The 🔊 button (fight, victory screen, this page)
+                                 opens master / music / effects volumes, a mute and the calm reduced-effects switch.
      a full-screen fight         #bsRoot on <body>, body.bsOpen (a real run, or a practice run that records nothing)
      the result                  on the page after the fight: damage, best combo, each question the student reached with
                                  the model answer and their own answer, "Add my misses to Mistakes", "Ask Knovo"
@@ -104,6 +107,20 @@
       does: "It asks about the whole course, and rewards only what is written on the page.", tip: "Mark sample answers yourself to see what earns a mark, then write your own the same way.", go: ["#examiner", "You are the examiner"] }
   };
   var PHASE = { 1: "Awake", 2: "Angry", 3: "Furious" };
+  /* the motto shown under a creature's name while it arrives. None for Ticktock: he is left exactly as he is. */
+  var TAG = {
+    glacius: "Only clear thinking can break the freeze.",
+    mole: "Every unit tells the truth.",
+    entropy: "Knowledge takes flight when you understand it.",
+    hydra: "One paper at a time beats the pile.",
+    kraken: "Every mistake leaves a clue.",
+    ghost: "What you can recall, you keep.",
+    dragon: "Focus on what matters.",
+    quadratica: "Every step earns its mark.",
+    spider: "Say exactly what you mean.",
+    magmar: "A little every day beats one long night.",
+    examiner: "Show what you truly understand."
+  };
   var BADGE = {
     slayer: { ic: "\uD83D\uDC09", t: "Boss Slayer", how: function () { return "Do " + num(rules().slayer_min) + " damage in a month when the boss is beaten"; }, got: "Helped to beat" },
     hero:   { ic: "\u2694\uFE0F", t: "Raid Hero", how: function () { return "Finish a month in the top " + rules().hero_top + " for boss damage"; }, got: "Top " + 10 + " against" },
@@ -115,7 +132,12 @@
   function $(s, r) { return (r || document).querySelector(s); }
   function num(x) { return Math.round(Number(x) || 0).toLocaleString("en-US"); }
   function signedIn() { return !!(ST.profile && LV.hasSession()); }
-  function still() { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
+  /* the calm switch (in the sound panel) does the same as the device's reduced-motion setting */
+  function still() { if (store().calm) return true; try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
+  /* every sound of the fight is made by code (boss-audio.js). The clock boss is left exactly as he is: silent. */
+  function AU() { return window.EVBossAudio || null; }
+  function sfx(name) { var a = AU(); if (a) a.sfx(name); }
+  function sndOn(key) { return key !== "chronos"; }
   function rpc(name, body) {
     return LV.rpc(name, body || {}).catch(function (e) {
       var missing = e.status === 404 || e.code === "PGRST202" || /could not find|schema cache/i.test(e.message || "");
@@ -343,6 +365,7 @@
         if (m.t === "boot") { if (!m.ok) { g3Drop(2); return; } g.booted = true; if (g.owner) g3Bind(g.owner); }
         else if (m.t === "ready") { if (m.seq === g.seq && g.owner) { g.shown = g.owner.key; g.owner.shown3d(false); } }
         else if (m.t === "fail") g3Drop(1);
+        else if (m.t === "cue") { var au = AU(); if (au && g.owner && sndOn(g.owner.key)) au.cue(g.owner.key, m.cue); }
         else if (m.t === "cineEnd") { var d = g.cines[m.id]; if (d) { delete g.cines[m.id]; d(); } }
         else if (m.t === "info") { var f = g.waits[m.token]; if (f) { delete g.waits[m.token]; f(m.info); } }
       };
@@ -462,6 +485,39 @@
   }
   function minisSoon() { setTimeout(paintMinis, 0); setTimeout(paintMinis, 200); }
 
+  /* ------------------------------------------------------------------ the sound & effects panel ------------------------------------------------------------------
+     One small panel, opened from the fight, the boss page and the victory screen: master / music /
+     effects volumes, a mute, and the calm switch for reduced effects. Saved on the device. */
+  var SND = null;
+  function sndClose() { if (!SND) return; try { SND.remove(); } catch (e) { } SND = null; document.removeEventListener("click", sndOut, true); }
+  function sndOut(e) { if (SND && !e.target.closest("#bsSndP") && !e.target.closest("#bsSnd") && !e.target.closest("#bsSndBtn") && !e.target.closest("#bsSndV")) sndClose(); }
+  function sndBtn() { var a = AU(), on = a ? !a.muted() : true; return '<button type="button" class="bsSndBtn" id="bsSnd" aria-label="Sound and effects settings" aria-haspopup="dialog">' + (on ? "\uD83D\uDD0A" : "\uD83D\uDD07") + "</button>"; }
+  function sndPanel(host) {
+    var a = AU(); if (!a) return;
+    if (SND) { sndClose(); return; }
+    var s = a.settings(), b = store();
+    var d = document.createElement("div"); d.id = "bsSndP"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Sound and effects");
+    d.innerHTML = '<div class="bsSndIn"><h3>Sound &amp; effects</h3>' +
+      '<label class="bsSndR">Master volume<input type="range" id="bsSvM" min="0" max="100" value="' + Math.round(s.master * 100) + '" aria-label="Master volume"></label>' +
+      '<label class="bsSndR">Music<input type="range" id="bsSvMu" min="0" max="100" value="' + Math.round(s.music * 100) + '" aria-label="Music volume"></label>' +
+      '<label class="bsSndR">Sound effects<input type="range" id="bsSvFx" min="0" max="100" value="' + Math.round(s.sfx * 100) + '" aria-label="Sound effects volume"></label>' +
+      '<div class="bsRow2"><button class="btn sm" type="button" id="bsSMute">' + (s.mute ? "\uD83D\uDD07 Muted" : "\uD83D\uDD0A Sound on") + '</button>' +
+      '<label class="bsSndCalm"><input type="checkbox" id="bsSCalm"' + (b.calm ? " checked" : "") + "> Reduced effects</label></div>" +
+      '<p class="small muted" style="margin:0">Saved on this device. Reduced effects calms the motion and the flashes.</p></div>';
+    (host || document.body).appendChild(d); SND = d;
+    d.addEventListener("input", function (e) {
+      var a2 = AU(); if (!a2) return;
+      if (e.target.id === "bsSvM") a2.setVol("master", e.target.value / 100);
+      else if (e.target.id === "bsSvMu") a2.setVol("music", e.target.value / 100);
+      else if (e.target.id === "bsSvFx") { a2.setVol("sfx", e.target.value / 100); a2.sfx("hit"); }
+      else if (e.target.id === "bsSCalm") { store().calm = e.target.checked ? 1 : 0; save(); }
+    });
+    d.addEventListener("click", function (e) {
+      if (e.target.closest("#bsSMute")) { var a2 = AU(); if (a2) { a2.setMute(!a2.muted()); e.target.textContent = a2.muted() ? "\uD83D\uDD07 Muted" : "\uD83D\uDD0A Sound on"; } }
+    });
+    setTimeout(function () { document.addEventListener("click", sndOut, true); }, 0);
+  }
+
   /* ------------------------------------------------------------------ style ------------------------------------------------------------------ */
   var CSS = [
     ".bsPage .btn{white-space:normal;text-align:center;line-height:1.25}.bsPage .btn.sm,.bsMiniCard .btn.sm,.bsRk .btn.sm{min-height:40px;padding:0 16px;font-size:.84rem}.bsPage .btn:focus-visible,.bsMiniCard .btn:focus-visible,.bsRk .btn:focus-visible,.bsPage summary:focus-visible,.bsWho:focus-visible,.bsMix a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}",
@@ -550,13 +606,20 @@
     ".bsFoot{padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--rim2);background:var(--deck);flex:none}.bsFootIn{max-width:760px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}",
     "#bsA{width:100%;box-sizing:border-box;min-height:52px;max-height:120px;font:500 16px/1.4 var(--body);padding:12px;border-radius:12px;border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);resize:none}#bsA:focus{outline:2px solid var(--gold);outline-offset:1px}#bsGo{min-height:52px;min-width:88px}",
     ".bsCount{display:grid;gap:8px;justify-items:center;text-align:center;align-content:center;min-height:30vh}.bsCount p{margin:0;color:#b9c0c8;max-width:48ch}",
-    ".bsCount .bsK{font-size:.7rem;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--bsC);animation:bsQIn .4s ease-out both}.bsCount h2{font-size:clamp(1.5rem,6vw,2.4rem);line-height:1.1;animation:bsName .6s cubic-bezier(.2,.8,.2,1) both}@keyframes bsName{0%{opacity:0;transform:scale(1.35,1.15)}100%{opacity:1;transform:none}}",
+    ".bsCount .bsK{font-size:.7rem;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--bsC);animation:bsQIn .4s ease-out both}.bsCount h2{font-size:clamp(1.5rem,6vw,2.4rem);line-height:1.1;animation:bsName .6s cubic-bezier(.2,.8,.2,1) both}@keyframes bsName{0%{opacity:0;transform:scale(1.35,1.15)}100%{opacity:1;transform:none}}.bsTag{margin:0;color:var(--bsC);font-weight:600;font-size:1rem;line-height:1.4;text-shadow:0 1px 8px #000}",
     ".bsCount .bsNumBig{font-family:var(--display);font-weight:800;font-size:clamp(3.6rem,20vw,6.4rem);line-height:1;color:var(--gold);text-shadow:0 0 34px rgba(240,180,41,.5)}.bsNumBig.bsTick{animation:bsTick .5s cubic-bezier(.2,.9,.3,1.3)}@keyframes bsTick{0%{transform:scale(1.7);opacity:.2}100%{transform:scale(1);opacity:1}}",
     ".bsEnd{display:grid;gap:12px;justify-items:center;text-align:center;align-content:center;min-height:30vh}.bsEnd p{margin:0;color:#c9cfd6;max-width:46ch}.bsEnd .bsRow2{justify-content:center}.bsEnd .bsIc{font-size:2.2rem;line-height:1}.bsEnd .bsBig{animation:bsTick .5s cubic-bezier(.2,.9,.3,1.3)}.bsEnd.bsWin h2{color:var(--gold);font-size:clamp(1.7rem,7vw,2.6rem);text-shadow:0 0 26px rgba(240,180,41,.5)}.bsEnd .btn{min-width:160px;min-height:48px}",
     ".bsStats{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.bsStats .pill{font-size:.78rem;padding:6px 12px}",
     /* cutscenes: the arena takes the screen; the words stay, the rest steps back */
     ".bsSkip{position:absolute;right:12px;z-index:30;min-height:44px;min-width:84px;padding:0 20px;border-radius:999px;border:1px solid var(--rim2);background:rgba(3,4,5,.72);color:var(--ivory);font:700 .9rem var(--body);cursor:pointer}.bsSkip[hidden]{display:none}.bsSkip:focus-visible{outline:2px solid var(--gold);outline-offset:2px}",
     "#bsRoot .bsSkip{top:calc(env(safe-area-inset-top,0px) + 108px)}",
+    /* the sound & effects button and its panel */
+    ".bsSndBtn{position:absolute;left:12px;z-index:30;min-height:44px;min-width:54px;padding:0 14px;border-radius:999px;border:1px solid var(--rim2);background:rgba(3,4,5,.72);color:var(--ivory);font-size:1rem;cursor:pointer}.bsSndBtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}",
+    "#bsRoot .bsSndBtn{top:calc(env(safe-area-inset-top,0px) + 108px)}#bsShow .bsSndBtn{top:calc(env(safe-area-inset-top,0px) + 12px)}",
+    "#bsSndP{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:10010;animation:bsQIn .22s ease-out both}",
+    ".bsSndIn{display:grid;gap:12px;padding:16px;border-radius:16px;border:1px solid var(--goldline);background:var(--deck);box-shadow:0 30px 80px -20px #000;width:min(320px,calc(100vw - 24px))}",
+    ".bsSndIn h3{margin:0;font-size:1.05rem}.bsSndR{display:grid;gap:4px;font-size:.84rem;color:#c9cfd6}.bsSndR input{width:100%;min-height:32px;accent-color:var(--gold)}.bsSndCalm{display:flex;gap:8px;align-items:center;font-size:.88rem;min-height:40px}",
+    "@media(max-width:520px){#bsSndP{left:12px;right:12px}.bsSndIn{width:auto}}",
     "#bsRoot.bsCine .bsArena{flex:1;height:auto;min-height:0}#bsRoot.bsCine .bsChip,#bsRoot.bsCine .bsFoot{display:none}#bsRoot.bsCine .bsMain{position:absolute;left:0;right:0;bottom:0;z-index:4;flex:none;overflow:hidden;padding:56px 14px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(3,4,5,0),rgba(3,4,5,.82) 55%);pointer-events:none}",
     "#bsRoot.bsCine .bsCount{min-height:0;gap:5px}#bsRoot.bsCine .bsCount h2{font-size:clamp(1.7rem,7vw,3rem);text-shadow:0 3px 18px #000}#bsRoot.bsCine .bsSoft{display:none}#bsRoot.bsCine .bsNumBig{font-size:clamp(2.6rem,12vw,4.4rem);min-height:1em}#bsRoot.bsCine .bsCountTip{border:0;padding:0;max-width:56ch;text-shadow:0 1px 8px #000}#bsRoot.bsOutro .bsMain{display:none}",
     "#bsRoot.bsCine.bsAsking .bsMain{visibility:hidden}#bsRoot.bsAsking .bsSkip{display:none}",
@@ -609,7 +672,7 @@
   function howHTML() {
     var R = rules();
     return '<details class="card bsOne" id="bsHowBox"><summary>How the fight works</summary><ol class="bsHow">' +
-      "<li><b>One boss a month.</b> Everyone on EduVerse fights the same boss: a study enemy, and every right answer pushes it back. A short cutscene plays when an attack starts and ends; Skip, Escape or a tap skips it. The countdown at the top shows when it leaves and the next one arrives.</li>" +
+      "<li><b>One boss a month.</b> Everyone on EduVerse fights the same boss: a study enemy, and every right answer pushes it back. A short cutscene with its own music and sounds plays when an attack starts and ends; Skip, Escape or a tap skips it. The 🔊 button in the fight sets the volumes and a calmer reduced-effects mode. The countdown at the top shows when it leaves and the next one arrives.</li>" +
       "<li><b>Only squads can damage the boss.</b> You must be in a squad (up to " + SQUAD_MAX + " members) to attack. A practice run needs no squad and records nothing.</li>" +
       "<li><b>An attack is " + R.q_n + " general questions</b>, " + R.q_secs + " seconds each: a mix from your own subjects. You cannot choose the subject. If you have not chosen any subjects yet, the mix comes from the core subjects of your level. You type the answer; it is checked on your device and what you type is never sent anywhere.</li>" +
       "<li><b>Damage:</b> a right answer does " + R.base + ", a half-right answer " + Math.round(R.base / 2) + ". Right answers in a row build a combo: each one adds " + R.combo_step + "%, up to \u00d7" + (R.combo_cap / 100) + ". A right answer in " + Math.round(R.fast_ms / 1000) + " seconds or less adds " + R.fast_bonus + " more.</li>" +
@@ -812,11 +875,12 @@
   function pageArt(phase, dead, calm, intro, st, down) {
     return { phase: phase, dead: dead, still: calm || !!F, intro: intro, three: !F && !SHOW, look: "trophy", hp: st && Number(st.boss.hp_max) > 0 ? Math.max(0, Math.min(1, Number(st.boss.hp_left) / Number(st.boss.hp_max))) : 1, inset: { top: 34, bottom: down ? 140 : 58 } };
   }
+  function sndPageBtn() { return '<div class="bsRow2"><button class="btn sm ghost" type="button" id="bsSndBtn">\uD83D\uDD0A Sound &amp; effects</button></div>'; }
   function ctaHTML(st, B) {
     var R = rules(), h = '<div class="bsCta">';
-    if (!LV.hasSession()) return h + '<a class="btn gold" href="#signin">Sign in to attack</a><p class="bsMsg">Everyone on EduVerse fights the same boss each month.</p></div>';
-    if (!EV.flashReady) return h + '<button class="btn gold" type="button" disabled>Loading the questions\u2026</button><p class="bsMsg" role="status">One moment.</p></div>';
-    if (!mixNow().list.length) return h + '<p class="bsMsg">There are no flashcards to fight with yet. Open a subject first.</p></div>';
+    if (!LV.hasSession()) return h + '<a class="btn gold" href="#signin">Sign in to attack</a><p class="bsMsg">Everyone on EduVerse fights the same boss each month.</p>' + sndPageBtn() + '</div>';
+    if (!EV.flashReady) return h + '<button class="btn gold" type="button" disabled>Loading the questions\u2026</button><p class="bsMsg" role="status">One moment.</p>' + sndPageBtn() + '</div>';
+    if (!mixNow().list.length) return h + '<p class="bsMsg">There are no flashcards to fight with yet. Open a subject first.</p>' + sndPageBtn() + '</div>';
     var what = R.q_n + " general questions \u00b7 " + R.q_secs + " seconds each";
     if (st && st.boss.defeated_at) h += '<div class="bsRow2" id="bsWinRow"><button class="btn teal sm" type="button" id="bsAgain">\u25B6 Watch the finisher again</button><button class="btn sm ghost" type="button" id="bsWinOpen">\uD83C\uDFC6 Squad victory screen</button></div>';
     if (st) {
@@ -839,7 +903,7 @@
     } else {
       h += '<button class="btn gold" type="button" disabled>Finding the boss\u2026</button><p class="bsMsg" id="bsMsg" role="status" aria-live="polite">Checking on the boss.</p>';
     }
-    return h + mixHTML() + "</div>";
+    return h + mixHTML() + sndPageBtn() + "</div>";
   }
   /* the boss before this one: beaten or got away, who struck the final blow, the Squad of the Month, my own part */
   function lastHTML(l, isNew, B) {
@@ -858,6 +922,7 @@
       if ((b = t.closest("[data-bs-mon]"))) { if (PG) { var k = b.getAttribute("data-bs-mon"); PG.sel = PG.sel === k ? "" : k; yearShow(el); } return; }
       if ((b = t.closest("[data-bs-prof]"))) { try { EV.profile.open(b.getAttribute("data-bs-prof")); } catch (x) { } return; }
       if (t.closest("#bsRetry")) { S.err = ""; refresh(true); paint(); return; }
+      if (t.closest("#bsSndBtn")) { sfx("click"); sndPanel(document.body); return; }
       if (t.closest("#bsAttack")) { start(false); return; }
       if (t.closest("#bsPractice")) { start(true); return; }
       if (t.closest("#bsResX")) { LAST = null; delete store().last; save(); if (PG) { PG.html = ""; paint(); } return; }
@@ -924,7 +989,7 @@
     var B = bossOf(v.key), calm = still();
     if (PG && PG.art) { PG.art.stop(); PG.art = null; PG.html = ""; }
     var root = document.createElement("div"); root.id = "bsShow"; root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", (v.practice ? "Practice finisher: " : "Victory over ") + B.name); root.style.setProperty("--bsC", B.c); root.tabIndex = -1;
-    root.innerHTML = '<div class="bsShowStage" id="bsShowStage"><canvas id="bsWinArt" role="img" aria-label="' + esc(B.name + ", beaten") + '"></canvas><div class="bsTitle" id="bsWinTitle" aria-live="polite"></div></div><button type="button" class="bsSkip" id="bsWinSkip">Skip</button>' +
+    root.innerHTML = '<div class="bsShowStage" id="bsShowStage"><canvas id="bsWinArt" role="img" aria-label="' + esc(B.name + ", beaten") + '"></canvas><div class="bsTitle" id="bsWinTitle" aria-live="polite"></div></div><button type="button" class="bsSkip" id="bsWinSkip">Skip</button>' + sndBtn() +
       '<div class="bsWinBody" id="bsWin" hidden><div class="bsWinIn">' + winPanel(v) + '<div class="bsRow2"><button class="btn ghost" type="button" id="bsWinAgain">\u25B6 Watch again</button><button class="btn gold" type="button" id="bsWinClose">Back to the boss</button></div></div></div>';
     var old = document.getElementById("bsShow"); if (old) old.remove();
     document.body.appendChild(root); document.body.classList.add("bsOpen");
@@ -939,6 +1004,7 @@
       var tag = "win:" + v.key + (v.practice ? ":p" : ""), short = full ? false : watched(tag); if (full) watched(tag);
       root.classList.remove("bsDoneCine"); $("#bsWin", root).hidden = true; var sk = $("#bsWinSkip", root); sk.hidden = false; try { sk.focus({ preventScroll: true }); } catch (e) { }
       R.playing = true; title(v.practice ? "Practice finisher" : monthName(v.month) + " \u00b7 beaten", B.name);
+      var aW = AU(); if (aW) { aW.stopLoop(); if (sndOn(v.key)) aW.victory(v.key); }
       if (R.art) R.art.stop();
       var cv = $("#bsWinArt", root); cv.style.visibility = "";
       R.art = art(cv, v.key, { phase: 3, dead: calm, still: calm, three: true, look: "trophy", inset: { top: 10, bottom: 56 } });
@@ -952,7 +1018,7 @@
     }
     R.skip = function () { if (SHOW !== R || !R.playing) return; if (R.art) R.art.skip(); panel(); };
     R.close = function () {
-      if (SHOW !== R) return; SHOW = null; clearTimeout(R.timer); if (R.art) R.art.stop(); document.removeEventListener("keydown", R.onKey, true); root.remove(); document.body.classList.remove("bsOpen");
+      if (SHOW !== R) return; SHOW = null; sndClose(); clearTimeout(R.timer); if (R.art) R.art.stop(); document.removeEventListener("keydown", R.onKey, true); root.remove(); document.body.classList.remove("bsOpen");
       if (PG && EV.route && EV.route.name === "boss") { PG.html = ""; paint(); var f = R.from && R.from.id && document.getElementById(R.from.id); if (f) try { f.focus({ preventScroll: true }); } catch (e) { } }
     };
     R.onKey = function (e) {
@@ -964,6 +1030,7 @@
     };
     document.addEventListener("keydown", R.onKey, true);
     root.addEventListener("click", function (e) {
+      if (e.target.closest("#bsSnd")) { sfx("click"); sndPanel(root); return; }
       if (e.target.closest("#bsWinClose")) { R.close(); return; }
       if (e.target.closest("#bsWinAgain")) { play(true); return; }
       if (e.target.closest("#bsWinNoSq a")) { R.close(); return; }
@@ -1003,7 +1070,7 @@
     if (PG && PG.art) { PG.art.stop(); PG.art = null; PG.html = ""; }              /* the page is covered: it rests, and the 3D moves into the fight */
     var root = document.createElement("div"); root.id = "bsRoot"; root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", (f.practice ? "Practice run against " : "Boss fight: ") + B.name); root.tabIndex = -1;
     root.style.setProperty("--bsC", B.c);
-    root.innerHTML = '<div class="bsTop" id="bsTop"><div class="bsTopIn"><div class="bsHead"><b>' + esc(B.name) + "</b>" + (f.practice ? '<span class="pill teal">Practice</span>' : '<span class="pill gold" id="bsLook">Phase ' + f.look + "</span>") + '<button type="button" id="bsX">Leave</button></div>' +
+    root.innerHTML = '<div class="bsTop" id="bsTop"><div class="bsTopIn"><div class="bsHead"><b>' + esc(B.name) + "</b>" + (f.practice ? '<span class="pill teal">Practice</span>' : '<span class="pill gold" id="bsLook">Phase ' + f.look + "</span>") + sndBtn() + '<button type="button" id="bsX">Leave</button></div>' +
       '<div class="bsHpRow"><div id="bsHpBox">' + hpBar(pct(hpNow(), f.hpMax), f.down, f.practice ? "Practice shadow health" : "Boss health") + '</div><span id="bsHpTxt"></span></div></div></div>' +
       '<div class="bsArena" id="bsArena"><canvas id="bsFArt" aria-hidden="true"></canvas><div class="bsVig" id="bsVig"></div><div class="bsGlow" id="bsGlow"></div><span class="bsChip bsL" id="bsCombo">Combo <b>\u00d71</b></span><span class="bsChip bsR" id="bsDmg">Damage <b>0</b></span></div>' +
       '<div class="bsMain" id="bsMain"></div><div class="bsFoot" id="bsFoot" hidden></div><button type="button" class="bsSkip" id="bsSkip" hidden>Skip</button><p class="sr" id="bsLive" role="status" aria-live="polite"></p>';
@@ -1016,6 +1083,7 @@
       if (e.target.closest("#bsStay")) { askClose(true); return; }
       if (e.target.closest("#bsQuit")) { quit(); return; }
       if (f.ask) return;
+      if (e.target.closest("#bsSnd")) { sfx("click"); sndPanel(f.root); return; }
       if (e.target.closest("#bsSkip") || (e.target.closest("#bsArena") && f.cine)) { skipCine(); return; }
       if (e.target.closest("#bsGo")) { submit(false); return; }
       if (e.target.closest("#bsOpt")) { showOptions(); return; }
@@ -1047,7 +1115,7 @@
     /* the entrance: the boss arrives, its name, then 3, 2, 1 */
     f.phase = "count";
     var short = watched("intro:" + f.key), dur = CINE.intro[short ? 1 : 0];
-    $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + " \u00b7 " + esc(B.theme) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2><div class="bsNumBig" id="bsNum" aria-hidden="true"></div><p class="bsSoft">' + f.R.q_n + " general questions \u00b7 " + f.R.q_secs + " seconds each</p><p class=\"bsSoft\">" + (f.own ? "A mix from your subjects: " : "A mix of core subjects: ") + esc(f.title) + ".</p><p class=\"bsSoft\">" +
+    $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + " \u00b7 " + esc(B.theme) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2>' + (TAG[f.key] ? '<p class="bsTag">' + esc(TAG[f.key]) + "</p>" : "") + '<div class="bsNumBig" id="bsNum" aria-hidden="true"></div><p class="bsSoft">' + f.R.q_n + " general questions \u00b7 " + f.R.q_secs + " seconds each</p><p class=\"bsSoft\">" + (f.own ? "A mix from your subjects: " : "A mix of core subjects: ") + esc(f.title) + ".</p><p class=\"bsSoft\">" +
       (f.practice ? "This is a practice shadow. Nothing is recorded." : f.down ? "The boss is beaten. Your damage still counts on the tables." : "Right answers in a row hit harder. Stuck? Press Show options.") + '</p><p class="bsCountTip"><b>Beat it:</b> ' + esc(B.tip) + "</p></div></div>";
     live((f.practice ? "Practice run. " : "Attack. ") + f.R.q_n + " general questions, " + f.R.q_secs + " seconds each. Get ready.");
     /* the arrival: in 3D when that is ready in time, else the 2D picture with a shorter wait. The question clock starts
@@ -1058,6 +1126,7 @@
       if (F !== f || f.cine !== "wait" || f.phase !== "count") return;
       if (f.down || !f.art.cine("intro", short, function () { if (F === f && f.cine === "intro") { f.goAt = Date.now(); frame(); } })) { plain(); return; }
       f.cine = "intro"; f.cineEnd = Date.now() + dur; f.goAt = f.cineEnd + 5000;          /* the picture says when it has finished; this is only in case it cannot */
+      var aIn = AU(); if (aIn && sndOn(f.key)) aIn.enter(f.key);
     }, plain);
     f.loop = setInterval(frame, 100); frame();
   }
@@ -1084,7 +1153,7 @@
     /* the boss gets angrier: a new look, a wave of light, and a banner across the arena */
     if (f.art && look !== f.lookShown) {
       var up = look > f.lookShown; f.lookShown = look; f.art.set({ phase: look });
-      if (up && !f.down) { f.art.surge(); cry(PHASE[look].toUpperCase() + "!", "Phase " + look + " of 3"); return "The boss is now " + PHASE[look].toLowerCase() + "."; }
+      if (up && !f.down) { f.art.surge(); cry(PHASE[look].toUpperCase() + "!", "Phase " + look + " of 3"); if (sndOn(f.key)) sfx("surge"); return "The boss is now " + PHASE[look].toLowerCase() + "."; }
     }
     return "";
   }
@@ -1101,7 +1170,7 @@
     if (f.phase === "count") {
       var left = f.goAt - Date.now(), shownLeft = f.cine === "wait" ? 0 : (f.cine === "intro" ? f.cineEnd : f.goAt) - Date.now(), n = document.getElementById("bsNum"), txt = shownLeft > 0 && shownLeft <= 3050 ? String(Math.min(3, Math.ceil(shownLeft / 1000))) : "";
       if (left <= 0) { if (f.ask) { f.pend = showQ; return; } showQ(); return; }          /* the first question waits behind the question about leaving */
-      if (n && n.textContent !== txt) { n.textContent = txt; if (!f.still && txt) { n.classList.remove("bsTick"); void n.offsetWidth; n.classList.add("bsTick"); } }
+      if (n && n.textContent !== txt) { n.textContent = txt; if (txt && sndOn(f.key)) sfx("tick"); if (!f.still && txt) { n.classList.remove("bsTick"); void n.offsetWidth; n.classList.add("bsTick"); } }
       return;
     }
     if (f.phase !== "q") return;
@@ -1118,6 +1187,7 @@
     var f = F, q = f.qs[f.i], n = f.qs.length, root = f.root;
     if (f.cine) { if (f.art) f.art.skip(); cineOff(f); }
     f.phase = "q"; f.shownAt = Date.now(); f.deadline = f.shownAt + f.R.q_secs * 1000; f.seen = f.i + 1; shown(q);
+    if (f.i === 0) { var a0 = AU(); if (a0 && sndOn(f.key)) { a0.sfx("go"); a0.loop(f.key); } if (!f.still) cry("BEGIN!", "Question 1 of " + n); }
     var last = f.last;
     $("#bsMain", root).innerHTML = '<div class="bsIn"><p class="bsLast ' + (last ? (last.m >= 1 ? "bsG" : last.m > 0 ? "bsP" : "bsM") : "") + '" id="bsLast">' + (last ? esc(last.text) : "") + "</p>" +
       '<div class="bsHud"><span>Question <b>' + (f.i + 1) + "</b> of " + n + '</span><span class="bsPips" id="bsPips" aria-hidden="true">' + pipsHTML() + '</span><span class="bsSecs" id="bsSecs">' + f.R.q_secs + ' s</span></div><div class="bsTime" id="bsTime"><i></i></div>' +
@@ -1183,8 +1253,10 @@
       f.art.hit(m >= 1 ? Math.min(1, 0.72 + f.k * 0.07) : 0.5, null, null, f.k);
       floater(m >= 1 ? (f.k >= 3 ? "bsCrit" : "") : "bsHalf", "\u2212" + num(pts), m >= 1 ? (f.k >= 2 ? "Combo \u00d7" + (s.mult / 100) : "Hit!") : isPick ? "Right pick" : "Half right");
       if (!f.still) pulse("#bsGlow");
+      if (sndOn(f.key)) { sfx(m >= 1 ? "hit" : "half"); if (m >= 1 && f.k >= 2 && f.k > had) sfx("combo"); }
     } else {
       f.art.attack(); floater("bsMiss", had >= 2 ? "Combo lost" : "Miss", "The boss strikes back"); pulse("#bsVig");
+      if (sndOn(f.key)) sfx("miss");
       if (!f.still) { f.root.classList.remove("bsShake"); void f.root.offsetWidth; f.root.classList.add("bsShake"); }
     }
     var more = hud(pts > 0); live(text + (more ? " " + more : ""));
@@ -1272,6 +1344,7 @@
   }
   function endShow(r, kind) {
     var f = F; f.phase = "end";
+    if (kind === "kill" && sndOn(f.key)) sfx("reward");
     $("#bsMain", f.root).innerHTML = endHTML(r, kind, f);
     live($("#bsEnd", f.root).textContent.replace(/\s+/g, " ").replace(/Continue$|See the victory$/, "").trim());
     var b = $("#bsDone", f.root); if (b) try { b.focus({ preventScroll: true }); } catch (e) { }
@@ -1289,14 +1362,15 @@
      It never touches what was counted: a real run has already been answered by the server when this starts. */
   function outro(r, end) {
     var f = F; if (!f) return;
+    var aOut = AU(); if (aOut) aOut.stopLoop();                                     /* the battle music bows out here */
     var rights = r.qs.filter(function (q) { return q.m >= 1; }).length, fall = end === "kill" || (f.practice && f.fell), kind = fall ? "fall" : rights >= 6 ? "stagger" : rights <= 3 ? "strike" : "clash";
     var over = function () { if (F !== f || f.phase !== "outro") return; clearTimeout(f.outroT); f.outroDone = null; cineOff(f); if (fall) f.art.set({ dead: true }); endShow(r, end); };
     if (end === "kill") { store().seenWinCine = f.month; save(); }
-    if (f.still || f.left || (f.down && !fall) || !f.art.cine) { if (fall) { f.art.defeat(); f.art.party(true); } endShow(r, end); return; }
+    if (f.still || f.left || (f.down && !fall) || !f.art.cine) { if (fall) { f.art.defeat(); f.art.party(true); if (aOut && sndOn(f.key)) aOut.defeat(f.key); } endShow(r, end); return; }
     var short = watched((fall ? "fall:" : "outro:") + f.key);
     f.phase = "outro";
     var played = f.art.cine(kind, short, over);
-    if (!played) { if (fall) { f.art.defeat(); f.art.party(true); } f.phase = "send"; endShow(r, end); return; }          /* no 3D: the still picture and the result */
+    if (!played) { if (fall) { f.art.defeat(); f.art.party(true); if (aOut && sndOn(f.key)) aOut.defeat(f.key); } f.phase = "send"; endShow(r, end); return; }          /* no 3D: the still picture and the result */
     f.cine = "outro"; f.outroDone = over; cineOn(f); f.root.classList.add("bsOutro");
     var say = fall ? (f.practice ? ["Practice finisher \u00b7 nothing is recorded", "It comes apart!"] : ["The final blow", bossOf(f.key).short + " is beaten!"]) : kind === "stagger" ? ["Great run", "It staggers!"] : kind === "strike" ? ["Next time", "It strikes back!"] : ["Good fight", "Still standing"];
     var t = document.createElement("div"); t.id = "bsTitle"; t.className = "bsTitle"; t.innerHTML = "<span>" + esc(say[0]) + "</span><b>" + esc(say[1]) + "</b>"; $("#bsArena", f.root).appendChild(t);
@@ -1345,6 +1419,8 @@
   }
   function closeFight() {
     var f = F; if (!f) return; F = null;
+    var aC = AU(); if (aC) aC.stopLoop();
+    sndClose();
     clearInterval(f.loop); f.timers.forEach(function (id) { clearTimeout(id); });
     if (f.art) f.art.stop();
     if (f.onKey) document.removeEventListener("keydown", f.onKey, true);
