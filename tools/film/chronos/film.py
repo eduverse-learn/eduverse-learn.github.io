@@ -337,7 +337,7 @@ def look(pos, target, lens, fstop=None, shake=0.0, t=0.0, roll=0.0, focus=None):
     if fstop: cam_d.dof.aperture_fstop = fstop; cam_d.dof.focus_distance = ((focus and Vector(focus)) or target).__sub__(pos).length
 
 # where he speaks, film seconds -> (voice file, from, to)
-VOICE = [(6.25, "chronos_intro1", 1.1, 2.45), (8.35, "chronos_intro1", 2.75, 4.1), (9.8, "chronos_intro1", 4.45, 5.35),
+VOICE = [(6.25, "chronos_intro1", 1.1, 2.45), (8.15, "chronos_intro1", 2.75, 4.1), (9.4, "chronos_intro1", 4.45, 5.35),
          (ENT + 2.55, "chronos_fall", 1.0, 3.55), (ENT + 5.2, "chronos_fall", 5.2, 6.75)]
 def talking(t):
     import wave, array
@@ -385,12 +385,13 @@ def set_scene(f):
     breathe = math.sin(t * 2.1) * .04
     if not d:
         rise = smooth(6.05, 7.3, t)
-        roar = smooth(8.34, 8.5, t) * (1 - smooth(9.25, 9.4, t))
+        roar = smooth(8.34, 8.5, t) * (1 - smooth(10.02, 10.14, t))
+        ha = smooth(9.45, 9.55, t) * (1 - smooth(10.02, 10.14, t))
         king.location = vl((0, 4.3, -.35), (0, 1.9, 1.0), rise) + Vector((0, 0, breathe))
         body.scale = (1, 1, lerp(.76, 1.0, rise)); body.rotation_euler = (0, 0, 0)
         eyes = smooth(5.35, 5.6, t)
         head.rotation_euler = (lerp(.3, 0, smooth(5.0, 5.7, t)) - .1 * roar, .06 * math.sin(t * 38) * roar, 0)
-        head.location = (0, -.35 - 1.7 * roar * (.75 + .25 * smooth(8.5, 9.2, t)), 6.0 + .15 * roar)
+        head.location = (0, -.35 - 1.7 * roar * (.75 + .25 * smooth(8.5, 9.2, t)) - .5 * ha, 6.0 + .15 * roar)
         lift = smooth(7.35, 7.8, t) * (1 - smooth(7.93, 8.04, t))
         for i, a in enumerate(ARMS):
             s = 1 if i else -1
@@ -399,7 +400,7 @@ def set_scene(f):
         sceptre.rotation_euler = (0, -.25 * lift + .06, 0); sceptre.location = (1.45, -.75, -2.0 - .25 * smooth(7.93, 8.04, t))
         brow = .3
     else:
-        roar = 0.0; head.location = (0, -.35, 6.0)
+        roar = ha = 0.0; head.location = (0, -.35, 6.0)
         slump = smooth(.9, 2.6, u) * (1 - smooth(6.9, 7.7, u))
         king.location = (0, 1.9 - .5 * smooth(4.6, 6.0, u), 1.0 + breathe)
         body.scale = (1, 1, 1 - .07 * slump); body.rotation_euler = (.07 * slump, 0, 0)
@@ -413,8 +414,8 @@ def set_scene(f):
     blink = 1 if (t % 2.9) > .13 else .15
     for i, e in enumerate(EYES): e.scale = (1, 1, max(.08, eyes * blink))
     for i, b in enumerate(BROWS): b.rotation_euler = (0, (1 if i == 0 else -1) * brow, 0)
-    mouth.scale = (1 - .25 * talk + .55 * roar, 1, 1 + 4.5 * talk * (1 - roar) + (7.5 + 2.5 * talk) * roar)
-    mouth.location.z = lerp(.17, .05, roar); tongue.hide_render = roar < .5
+    mouth.scale = (1 - .25 * talk + .55 * roar, 1, 1 + 4.5 * talk * (1 - roar) + (7.5 + 2.5 * talk + 2.2 * ha) * roar)
+    mouth.location.z = lerp(.17, .05, roar) - .06 * ha; tongue.hide_render = roar < .5
     sceptre.hide_render = False
     for o in sceptre.children: o.hide_render = d and u > 4.6
     # pencil: waiting on the marble, then picked up, then writing
@@ -485,7 +486,7 @@ def set_scene(f):
                 z = (r[4] * 11 + (tp - start) * (1.2 + r[5])) % 12.5
                 pos = Vector((math.cos(a) * rad, 1.0 + math.sin(a) * rad * .55, z))
                 p = clamp((t - start) / .5); pos = Vector((-14 if r[6] < .5 else 14, 0, z)).lerp(pos, p)
-                if pos.y > (5.5 if 8.34 <= t < 9.38 else -.5 if t >= 7.35 else -6.5): o.location = pos; o.rotation_euler = (math.sin(t * 3 + i) * .8, t * 2 + i, a); o.scale = (1, 1, 1); o.hide_render = False
+                if pos.y > (5.5 if 8.34 <= t < 10.1 else -.5 if t >= 7.35 else -6.5): o.location = pos; o.rotation_euler = (math.sin(t * 3 + i) * .8, t * 2 + i, a); o.scale = (1, 1, 1); o.hide_render = False
         elif d and u > 7.0 and i < 40:
             z = 11 - (u - 7.0) * (1.4 + r[1]) - r[2] * 4
             if z > .1:
@@ -498,7 +499,7 @@ def set_scene(f):
     hit = Vector((3.8, .3, 1.05))
     ring.hide_render = d or not 0 <= s < .9
     if not ring.hide_render: ring.location = hit; ring.scale = (1 + s * 16, 1 + s * 16, 1.5)
-    s2 = t - 8.4
+    s2 = t - 9.5 if t >= 9.5 else t - 8.4
     ring2.hide_render = d or not 0 <= s2 < .8
     if not ring2.hide_render: ring2.location = (0, 3.6, 7.6); ring2.scale = (1 + s2 * 13, 1 + s2 * 13, 1 + s2 * 13)
     for o, r in DUST:
@@ -540,10 +541,11 @@ def set_scene(f):
             k = smooth(7.35, 8.0, t); look(vl((7.5, -20, 2.2), (6.8, -18.5, 2.0), k), (1.6, 1, 6.8), 36)
         elif t < 8.36:     # it strikes
             look((8.5, -10.5, 1.5), (3.5, .3, 2.5), 36, None, sh(8.02, .4, .45), t, -.07)
-        elif t < 9.38:     # the roar, right into the lens
-            k = smooth(8.36, 9.38, t); look(vl((.5, -15.0, 6.2), (.2, -12.2, 6.5), k), (0, 0, 8.05), 42, None, sh(8.4, .22, 1.0), t, lerp(.07, .03, k))
+        elif t < 10.1:     # the roar, right into the lens
+            k = smooth(8.36, 9.3, t); j = smooth(9.46, 9.62, t)
+            look(vl((.5, -15.0, 6.2), (.2, -13.4, 6.3), k).lerp(Vector((-.2, -13.0, 5.9)), j), (0, 0, 8.45), 42, None, sh(8.4, .22, 1.0) + sh(9.5, .3, .6), t, lerp(.07, .03, k) - .08 * j)
         else:              # the king of Later
-            k = smooth(9.38, ENT, t); look(vl((0, -20, 2.4), (0, -24, 3.2), k), vl((0, 2, 5.6), (0, 2, 5.4), k), 33, None, sh(9.38, .12, .5), t)
+            k = smooth(10.1, ENT, t); look(vl((0, -20, 2.4), (0, -24, 3.2), k), vl((0, 2, 5.6), (0, 2, 5.4), k), 33, None, sh(10.1, .12, .5), t)
     else:
         if u < 1.9:        # the notes tick off one by one
             k = smooth(0, 1.9, u); look((11.0 + lerp(-1.3, 1.2, k), -22.5 + 1.0 * k, 3.7), (11.0 + lerp(-.6, .5, k), -9, lerp(3.8, 3.2, k)), 45, 1.4)
