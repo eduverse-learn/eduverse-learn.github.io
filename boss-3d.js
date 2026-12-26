@@ -1214,7 +1214,7 @@
        fall = how the things behave when it comes apart · sign = what they spell out at the end
        cam = where the camera starts [turn, tilt, distance, height] and the turn of its close shot */
     var CAST = {
-      glacius: { obj: "card", tint: [0xcfeaff, 0x9fd0ff, 0xffffff], intro: "blizzard", reveal: "dissolve", fall: "snow", sign: "\u2713", cam: [-1.1, .02, 1.35, 1.2], hero: .34 },
+      glacius: { obj: "card", tint: [0xcfeaff, 0x9fd0ff, 0xffffff], intro: "blizzard", reveal: "dissolve", fall: "snow", sign: "\u2713", cam: [-1.15, .1, 1.32, 1.45], hero: .34 },
       mole: { obj: "pillow", tint: [0xf4ecff, 0xc9a2ff, 0xffffff], intro: "drop", reveal: "down", fall: "float", sign: "\u03c0", cam: [.2, .42, .9, -2.5], hero: -.36 },
       entropy: { obj: "note", tint: [0xfff04a, 0xff5ca8, 0x5cff8a, 0x4ad8ff, 0xffffff], intro: "vortex", reveal: "dissolve", fall: "swirl", sign: "\u2605", cam: [.9, -.1, 1.25, -1.5], hero: -.3 },
       hydra: { obj: "paper", tint: [0xf4ecd0, 0xffffff, 0xd8b040], intro: "swarm", reveal: "swoop", fall: "swirl", sign: "A*", cam: [-.7, .3, 1.05, -3], hero: .42 },
@@ -1444,10 +1444,13 @@
         /* the study things fly in and sink into it */
         SW.m.visible = u < 4.2;
         if (SW.m.visible) {
+          var bliz = C.intro === "blizzard";
           for (i = 0; i < SW.n; i++) {
-            var s = SW.seed[i], dl = C.intro === "pile" || C.intro === "stack" || C.intro === "blizzard" ? clamp((SW.target[i].y + 5.5) / 11, 0, 1) * 1.1 + s[3] * .2 : s[3] * 1.05;
-            inbound(C.intro, i, seg(u, .25 + dl, 2.45 + dl * .75), u, P1);
-            put(i, P1.x, P1.y, P1.z, P1.rx, P1.ry, P1.rz, P1.s * (1 - seg(u, 3.0 + s[4] * .5, 3.55 + s[4] * .5)));
+            var s = SW.seed[i], dl;
+            if (bliz) { var ty = SW.target[i].y, band = ty < -2.2 ? 0 : ty < -.3 ? 1 : ty < 1.2 ? 2 : 3; dl = band * .7 + s[3] * .12; }        /* the Frost Warden slams together in four parts: legs, body, arms, head */
+            else dl = C.intro === "pile" || C.intro === "stack" ? clamp((SW.target[i].y + 5.5) / 11, 0, 1) * 1.1 + s[3] * .2 : s[3] * 1.05;
+            inbound(C.intro, i, seg(u, .25 + dl, (bliz ? 1.15 : 2.45) + dl * (bliz ? 1 : .75)), u, P1);
+            put(i, P1.x, P1.y, P1.z, P1.rx, P1.ry, P1.rz, P1.s * (1 - seg(u, (bliz ? 3.55 : 3.0) + s[4] * .4, (bliz ? 4.0 : 3.55) + s[4] * .4)));
           }
           SW.m.instanceMatrix.needsUpdate = true;
         }
@@ -1456,13 +1459,18 @@
         /* The Blank-Out's own arrival: frost spreads, the body locks together from the legs up, a chime for each
            part, the eyes light last, then one heavy frozen step and a wave of mist */
         if (B.key === "glacius" && !c.short) {
-          if (once(c, "gWind", u, .05)) { cue("wind"); shockwave(v3(0, -5.4, 0), 0x9fe8ff, .5, 16, 2.2, .5, 0, true); }
-          if (once(c, "gCh1", u, .9)) cue("chime");
-          if (once(c, "gCh2", u, 1.7)) cue("chime");
-          if (once(c, "gMist", u, 2.4)) burst(v3(0, -5.2, 2), 0xd8f4ff, 90, 6, .5, 2.2, [0, .6, 0]);
-          if (once(c, "gEyes", u, 3.85)) cue("eyes");
-          if (once(c, "gStep", u, 4.05)) { cue("step"); shockwave(v3(0, -5.3, 1), 0x9fe8ff, 1, 15, 1.0, .7, 0, true); burst(v3(0, -5, 1.5), 0xd8f4ff, 130, 8, .45, 1.8, [0, .4, 0]); }
-          S.eyeK = ease(seg(u, 3.7, 4.0));
+          /* The Frost Warden, like a film: the arena dims and rumbles, frost spreads and crackles, the body
+             slams together piece by piece (legs, body, arms, head), one beat of silence, the eyes snap open,
+             and a single heavy step rolls a wave of mist at the camera */
+          if (once(c, "gRumble", u, .05)) { cue("rumble"); shockwave(v3(0, -5.4, 0), 0x9fe8ff, .5, 17, 2.6, .5, 0, true); }
+          if (once(c, "gCrack", u, .6)) { cue("crack"); burst(v3(0, -5.2, 1.5), 0xcfeaff, 70, 5, .4, 1.6, [0, 1.5, 0]); }
+          if (once(c, "gLegs", u, 1.2)) { cue("slam"); S.shake = max(S.shake, .5); burst(v3(0, -4.6, 1), 0x9fe8ff, 60, 5, .4, 1.4, [0, 1, 0]); }
+          if (once(c, "gTorso", u, 1.9)) { cue("slam"); S.shake = max(S.shake, .55); burst(v3(0, -2, 1), 0xcfeaff, 70, 5, .42, 1.5, [0, 1, 0]); }
+          if (once(c, "gArms", u, 2.6)) { cue("slam"); S.shake = max(S.shake, .6); burst(v3(0, 0, 1), 0xcfeaff, 80, 5.5, .45, 1.5, [0, 1, 0]); }
+          if (once(c, "gHead", u, 3.3)) { cue("slam"); cue("chime"); S.shake = max(S.shake, .65); burst(v3(0, 2.4, 1), 0xffffff, 80, 5, .4, 1.4, [0, 1, 0]); }
+          if (once(c, "gEyes", u, 3.85)) { cue("eyes"); flashAt(bossPoint(v3(0, 3.3, .8)), 0x9ff4ff, 4.5, .6); ringAt(0x9fe8ff, 12, .8, .6); }
+          if (once(c, "gStep", u, 4.35)) { cue("step"); S.shake = 1; shockwave(v3(0, -5.3, 1), 0x9fe8ff, 1, 16, 1.1, .75, 0, true); burst(v3(0, -5, 1.5), 0xd8f4ff, 150, 9, .5, 2.0, [0, .4, 0]); burst(v3(0, -4, 3), 0xffffff, 90, 7, .45, 1.6, [0, .6, 0]); }
+          S.eyeK = ease(seg(u, 3.85, 4.0));
         } else if (B.key === "chronos" && !c.short) {
           /* The Deadline King: his notes rain down and stack into a throne, the DUE stamp slams twice,
              the crown drops on last with a golden chime */
@@ -1555,7 +1563,10 @@
         S.expo = 1;
         var h2 = C.hero;
         var spk = B.key;
-        if (spk === "kraken" && !c.short) {
+        if (spk === "glacius" && !c.short) {
+          if (once(c, "fgHold", u, 1.95)) IN.y -= .7;
+          if (once(c, "fgCrystal", u, 5.7)) { cue("crystal"); flashAt(v3(0, .6, 1), 0x9fe8ff, 3.5, 1.1); }
+        } else if (spk === "kraken" && !c.short) {
           /* The Careless Kraken: the red crosses turn green — every mistake corrected */
           if (once(c, "fkFix", u, 2.15)) { burst(bossPoint(v3(0, 0, 1.2)), 0x2aff80, 110, 6, .42, 2.0, [0, -1, 0]); cue("chime"); }
         } else if (spk === "dragon" && !c.short) {
@@ -1604,9 +1615,9 @@
         if (once(c, "break", u, 1.9)) { var cp = bossPoint(v3(0, 0, 0)); burst(cp, th.crack, 240, 9, .5, 2.6, [0, -2.5, 0]); burst(cp, 0xffd25a, 160, 6.5, .42, 3.0, [0, -1.6, 0]); ringAt(0xffffff, 17, 1.0, .8); ringAt(th.rim, 13, 1.3, .8); shockwave(v3(0, -5.3, 0), 0xffd25a, 1, 18, 1.4, .8, .15, true); flashAt(cp, 0xfff0c8, 10, .7); S.flash = .36; S.shake = 1; S.kv = 0; cue("break"); }
         if (u >= 1.9) {
           U.uCrack.value = 1.6; U.uCrackCol.value.set(1, .92, .66);
-          var d = seg(u, 1.9, 2.35); U.uDissolve.value = d * 1.05; hideExtras(true); B.holder.visible = d < 1;
+          var d0 = spk === "glacius" ? 2.3 : 1.9, d = seg(u, d0, d0 + .45); U.uDissolve.value = d * 1.05; hideExtras(true); B.holder.visible = d < 1;
           var k = seg(u, 5.2, 7.3);
-          if (k <= 0) { for (i = 0; i < SW.n; i++) { outbound(C.fall, i, (u - 1.9), P1); put(i, P1.x, P1.y, P1.z, P1.rx, P1.ry, P1.rz, seg(u, 1.9, 2.1)); } SW.m.instanceMatrix.needsUpdate = true; SW.m.visible = true; }
+          if (k <= 0) { for (i = 0; i < SW.n; i++) { outbound(C.fall, i, (u - d0), P1); put(i, P1.x, P1.y, P1.z, P1.rx, P1.ry, P1.rz, seg(u, d0, d0 + .2)); } SW.m.instanceMatrix.needsUpdate = true; SW.m.visible = true; }
           else swarmSign(T, k);
           if (once(c, "shimmer", u, 2.3)) cue("shimmer");
           CV.yaw = h2 * .8; CV.pitch = -.05; CV.mul = .76; CV.ty = .3;
