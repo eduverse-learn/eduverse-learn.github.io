@@ -1404,6 +1404,9 @@
 
     /* ------------------------------------------------------------ cutscenes */
     var LEN = { intro: [6.2, 2.0], fall: [9.6, 2.8], stagger: [3.4, 1.7], strike: [3.2, 1.6], clash: [3.2, 1.6] };
+    /* bosses with their own longer, film-length scenes */
+    var LENK = { glacius: { intro: [8.2, 2.2], fall: [11.5, 3.0] } };
+    function lenFull(kind) { var d = LENK[B.key] && LENK[B.key][kind] || LEN[kind]; return d[0]; }
     function once(c, name, u, at) { if (!c.ev[name] && u >= at) { c.ev[name] = 1; return true; } return false; }
     /* tell the page a sound moment has arrived (boss.js plays it with boss-audio.js) */
     function cue(name) { try { self.postMessage({ t: "cue", cue: name }); } catch (e) { } }
@@ -1413,7 +1416,7 @@
     function startCine(kind, short, id) {
       clearFx(); resetReveal(); S.atk = S.hit = S.shake = S.flash = S.danger = S.surge = S.kx = S.kv = 0; S.eyeK = 1;
       if (kind === "intro" || kind === "fall") { S.dead = 0; S.party = 0; }
-      S.cine = { kind: kind, id: id, t: 0, short: !!short, dur: LEN[kind][short ? 1 : 0], ev: {} };
+      S.cine = { kind: kind, id: id, t: 0, short: !!short, dur: (LENK[B.key] && LENK[B.key][kind] || LEN[kind])[short ? 1 : 0], ev: {} };
     }
     function endCine(skipped) {
       var c = S.cine; if (!c) return; S.cine = null;
@@ -1426,7 +1429,7 @@
     }
     /* the timelines. u = seconds along the full version; the short one runs the same story faster */
     function director(dt) {
-      var c = S.cine, C = CAST[B.key], i, th = B.th, full = LEN[c.kind][0], u, soften = c.short ? .45 : 1;
+      var c = S.cine, C = CAST[B.key], i, th = B.th, full = lenFull(c.kind), u, soften = c.short ? .45 : 1;
       c.t += dt;
       if (c.kind === "fall" && c.short) u = 1.55 + c.t / c.dur * (full - 1.55); else u = c.t / c.dur * full;
       if (c.kind === "intro") {
@@ -1468,9 +1471,9 @@
           if (once(c, "gTorso", u, 1.9)) { cue("slam"); S.shake = max(S.shake, .55); burst(v3(0, -2, 1), 0xcfeaff, 70, 5, .42, 1.5, [0, 1, 0]); }
           if (once(c, "gArms", u, 2.6)) { cue("slam"); S.shake = max(S.shake, .6); burst(v3(0, 0, 1), 0xcfeaff, 80, 5.5, .45, 1.5, [0, 1, 0]); }
           if (once(c, "gHead", u, 3.3)) { cue("slam"); cue("chime"); S.shake = max(S.shake, .65); burst(v3(0, 2.4, 1), 0xffffff, 80, 5, .4, 1.4, [0, 1, 0]); }
-          if (once(c, "gEyes", u, 3.85)) { cue("eyes"); flashAt(bossPoint(v3(0, 3.3, .8)), 0x9ff4ff, 4.5, .6); ringAt(0x9fe8ff, 12, .8, .6); }
-          if (once(c, "gStep", u, 4.35)) { cue("step"); S.shake = 1; shockwave(v3(0, -5.3, 1), 0x9fe8ff, 1, 16, 1.1, .75, 0, true); burst(v3(0, -5, 1.5), 0xd8f4ff, 150, 9, .5, 2.0, [0, .4, 0]); burst(v3(0, -4, 3), 0xffffff, 90, 7, .45, 1.6, [0, .6, 0]); }
-          S.eyeK = ease(seg(u, 3.85, 4.0));
+          if (once(c, "gEyes", u, 4.6)) { cue("eyes"); flashAt(bossPoint(v3(0, 3.3, .8)), 0x9ff4ff, 4.5, .6); ringAt(0x9fe8ff, 12, .8, .6); }
+          if (once(c, "gStep", u, 5.9)) { cue("step"); S.shake = 1; shockwave(v3(0, -5.3, 1), 0x9fe8ff, 1, 16, 1.1, .75, 0, true); burst(v3(0, -5, 1.5), 0xd8f4ff, 150, 9, .5, 2.0, [0, .4, 0]); burst(v3(0, -4, 3), 0xffffff, 90, 7, .45, 1.6, [0, .6, 0]); }
+          S.eyeK = ease(seg(u, 4.6, 4.75));
         } else if (B.key === "chronos" && !c.short) {
           /* The Deadline King: his notes rain down and stack into a throne, the DUE stamp slams twice,
              the crown drops on last with a golden chime */
@@ -1555,17 +1558,26 @@
         } else S.eyeK = 1;
         var h = C.hero;
         CV.yaw = CV.pitch = CV.ty = 0; CV.mul = 1;
-        var a = ease(seg(u, 0, 3.5)); camTo(lerp(C.cam[0], h * .5, a), lerp(C.cam[1], 0, a), lerp(C.cam[2], 1.02, a), lerp(C.cam[3], 0, a), 1);
-        camTo(h, -.08, .9, .25, ease(seg(u, 3.5, 4.5)));
-        camTo(0, 0, 1, 0, ease(seg(u, 5.0, 6.2)));
+        if (B.key === "glacius" && !c.short) {
+          /* the Frost Warden, in four shots: close on the frozen floor · low angle while the body slams
+             together · the face as the eyes snap open · wide, the step and the wave of mist */
+          if (u < 2.0) camTo(.5, -.3, 2.7, -3.4 + u * .3, u < .12 ? 1 : .1);
+          else if (u < 4.0) { if (once(c, "mv2", u, 2.0)) { CV.yaw = -1.1; CV.pitch = .16; CV.mul = 1.55; CV.ty = .9; } camTo(-1.1 + (u - 2) * .1, .16, 1.55 - (u - 2) * .12, .9 - (u - 2) * .15, .12); }
+          else if (u < 5.4) { if (once(c, "mv3", u, 4.0)) { CV.yaw = .1; CV.pitch = .03; CV.mul = .62; CV.ty = 1.7; } camTo(.1, .03, .62, 1.7, .14); }
+          else { if (once(c, "mv4", u, 5.4)) { CV.yaw = -.65; CV.pitch = .09; CV.mul = 1.4; CV.ty = .9; } camTo(-.65 + (u - 5.4) * .07, .09, 1.4 - (u - 5.4) * .1, .9, .1); }
+        } else {
+          var a = ease(seg(u, 0, 3.5)); camTo(lerp(C.cam[0], h * .5, a), lerp(C.cam[1], 0, a), lerp(C.cam[2], 1.02, a), lerp(C.cam[3], 0, a), 1);
+          camTo(h, -.08, .9, .25, ease(seg(u, 3.5, 4.5)));
+          camTo(0, 0, 1, 0, ease(seg(u, 5.0, 6.2)));
+        }
         CV.yaw *= c.short ? .5 : 1;
       } else if (c.kind === "fall") {
         S.expo = 1;
         var h2 = C.hero;
         var spk = B.key;
         if (spk === "glacius" && !c.short) {
-          if (once(c, "fgHold", u, 1.95)) IN.y -= .7;
-          if (once(c, "fgCrystal", u, 5.7)) { cue("crystal"); flashAt(v3(0, .6, 1), 0x9fe8ff, 3.5, 1.1); }
+          if (once(c, "fgHold", u, 2.9)) IN.y -= .8;
+          if (once(c, "fgCrystal", u, 7.2)) { cue("crystal"); flashAt(v3(0, .6, 1), 0x9fe8ff, 3.5, 1.1); }
         } else if (spk === "kraken" && !c.short) {
           /* The Careless Kraken: the red crosses turn green — every mistake corrected */
           if (once(c, "fkFix", u, 2.15)) { burst(bossPoint(v3(0, 0, 1.2)), 0x2aff80, 110, 6, .42, 2.0, [0, -1, 0]); cue("chime"); }
@@ -1601,30 +1613,40 @@
           /* The Snooze Sloth: it simply falls asleep, at last */
           if (once(c, "fmSleep", u, 2.1)) { burst(bossPoint(v3(0, 1, 1)), 0xc9a2ff, 70, 3, .5, 2.6, [0, 1, 0]); cue("chime"); }
         }
-        if (u < 1.9) {
-          if (once(c, "h1", u, .12)) { S.hit = 1; S.kv += 7; S.shake = .7; burst(bossPoint(v3(1.5, 1, 1)), 0xffd25a, 50, 6, .34, 1.0); cue("hit1"); }
-          if (once(c, "h2", u, .62)) { S.hit = 1; S.kv += 8; S.shake = .8; burst(bossPoint(v3(-1.8, -.5, 1)), 0x6ae8ff, 60, 6, .34, 1.0); cue("hit2"); }
-          if (once(c, "h3", u, 1.12)) { S.hit = 1; S.kv += 9; S.shake = 1; burst(bossPoint(v3(0, .5, 1.5)), 0xffffff, 80, 7, .36, 1.1); cue("hit3"); }
-          U.uCrack.value = 1 + u * .9; U.uCrackCol.value.set(1, .92, .66);
-          IN.x = sin(u * 57) * .22 * seg(u, .1, 1.9);
-          IN.y = -sin(seg(u, .2, 1.7) * PI) * .5;
-          CV.yaw = CV.pitch = CV.ty = 0; CV.mul = 1; camTo(h2 * .8, -.05, .76, .3, ease(seg(u, 0, 1.6)));
-          if (u > 1.55) S.flash = max(S.flash, seg(u, 1.55, 1.9) * .45);
+        var hEnd = spk === "glacius" ? 3.4 : 1.9, movie = spk === "glacius" && !c.short;
+        var h1t = spk === "glacius" ? .3 : .12, h2t = spk === "glacius" ? 1.3 : .62, h3t = spk === "glacius" ? 2.3 : 1.12;
+        if (u < hEnd) {
+          if (once(c, "h1", u, h1t)) { S.hit = 1; S.kv += 7; S.shake = .7; burst(bossPoint(v3(1.5, 1, 1)), 0xffd25a, 50, 6, .34, 1.0); cue("hit1"); }
+          if (once(c, "h2", u, h2t)) { S.hit = 1; S.kv += 8; S.shake = .8; burst(bossPoint(v3(-1.8, -.5, 1)), 0x6ae8ff, 60, 6, .34, 1.0); cue("hit2"); }
+          if (once(c, "h3", u, h3t)) { S.hit = 1; S.kv += 9; S.shake = 1; burst(bossPoint(v3(0, .5, 1.5)), 0xffffff, 80, 7, .36, 1.1); cue("hit3"); }
+          U.uCrack.value = 1 + u * .9 * (spk === "glacius" ? .45 : 1); U.uCrackCol.value.set(1, .92, .66);
+          IN.x = sin(u * 57) * .22 * seg(u, .1, hEnd);
+          IN.y = -sin(seg(u, .2, spk === "glacius" ? 2.7 : 1.7) * PI) * .5;
+          if (!movie) { CV.yaw = CV.pitch = CV.ty = 0; CV.mul = 1; camTo(h2 * .8, -.05, .76, .3, ease(seg(u, 0, 1.6))); }
+          else camTo(h2 * .7, .04, .68, .6, ease(seg(u, 0, 2.4)));
+          if (u > hEnd - .35) S.flash = max(S.flash, seg(u, hEnd - .35, hEnd) * .45);
           hideExtras(false); B.holder.visible = true; SW.m.visible = false;
         }
-        if (once(c, "break", u, 1.9)) { var cp = bossPoint(v3(0, 0, 0)); burst(cp, th.crack, 240, 9, .5, 2.6, [0, -2.5, 0]); burst(cp, 0xffd25a, 160, 6.5, .42, 3.0, [0, -1.6, 0]); ringAt(0xffffff, 17, 1.0, .8); ringAt(th.rim, 13, 1.3, .8); shockwave(v3(0, -5.3, 0), 0xffd25a, 1, 18, 1.4, .8, .15, true); flashAt(cp, 0xfff0c8, 10, .7); S.flash = .36; S.shake = 1; S.kv = 0; cue("break"); }
-        if (u >= 1.9) {
+        if (once(c, "break", u, hEnd)) { var cp = bossPoint(v3(0, 0, 0)); burst(cp, th.crack, 240, 9, .5, 2.6, [0, -2.5, 0]); burst(cp, 0xffd25a, 160, 6.5, .42, 3.0, [0, -1.6, 0]); ringAt(0xffffff, 17, 1.0, .8); ringAt(th.rim, 13, 1.3, .8); shockwave(v3(0, -5.3, 0), 0xffd25a, 1, 18, 1.4, .8, .15, true); flashAt(cp, 0xfff0c8, 10, .7); S.flash = .36; S.shake = 1; S.kv = 0; cue("break"); }
+        if (u >= hEnd) {
           U.uCrack.value = 1.6; U.uCrackCol.value.set(1, .92, .66);
-          var d0 = spk === "glacius" ? 2.3 : 1.9, d = seg(u, d0, d0 + .45); U.uDissolve.value = d * 1.05; hideExtras(true); B.holder.visible = d < 1;
-          var k = seg(u, 5.2, 7.3);
-          if (k <= 0) { for (i = 0; i < SW.n; i++) { outbound(C.fall, i, (u - d0), P1); put(i, P1.x, P1.y, P1.z, P1.rx, P1.ry, P1.rz, seg(u, d0, d0 + .2)); } SW.m.instanceMatrix.needsUpdate = true; SW.m.visible = true; }
+          var d = seg(u, hEnd, hEnd + .45); U.uDissolve.value = d * 1.05; hideExtras(true); B.holder.visible = d < 1;
+          var k = seg(u, spk === "glacius" ? 6.8 : 5.2, spk === "glacius" ? 8.8 : 7.3);
+          if (k <= 0) { for (i = 0; i < SW.n; i++) { outbound(C.fall, i, (u - hEnd), P1); put(i, P1.x, P1.y, P1.z, P1.rx, P1.ry, P1.rz, seg(u, hEnd, hEnd + .2)); } SW.m.instanceMatrix.needsUpdate = true; SW.m.visible = true; }
           else swarmSign(T, k);
-          if (once(c, "shimmer", u, 2.3)) cue("shimmer");
-          CV.yaw = h2 * .8; CV.pitch = -.05; CV.mul = .76; CV.ty = .3;
-          camTo(-h2, .2, 1.16, -.5, ease(seg(u, 2.0, 4.6)));
-          camTo(h2 * .25, -.04, 1.02, .2, ease(seg(u, 5.0, 7.4)));
-          camTo(0, -.02, .96, .2, ease(seg(u, 7.6, 9.6)));
-          if (once(c, "cup", u, 6.7)) { S.flash = .22; S.party = 1; ringAt(0xffd25a, 15, 1.2, .8); burst(v3(0, 0, 1), 0xffd25a, 170, 8, .34, 2.4, [0, -2.2, 0]); cue("cup"); }
+          if (once(c, "shimmer", u, spk === "glacius" ? 3.7 : 2.3)) cue("shimmer");
+          if (!movie) {
+            CV.yaw = h2 * .8; CV.pitch = -.05; CV.mul = .76; CV.ty = .3;
+            camTo(-h2, .2, 1.16, -.5, ease(seg(u, 2.0, 4.6)));
+            camTo(h2 * .25, -.04, 1.02, .2, ease(seg(u, 5.0, 7.4)));
+            camTo(0, -.02, .96, .2, ease(seg(u, 7.6, 9.6)));
+          } else {
+            /* the melt: the camera lifts slowly away and up, then closes on the one crystal that stays */
+            camTo(-h2 * .9, .3, 1.45, -.7, ease(seg(u, hEnd, 6.2)));
+            camTo(h2 * .2, -.02, .72, .45, ease(seg(u, 6.6, 8.4)));
+            camTo(0, 0, 1, .2, ease(seg(u, 9.8, 11.4)));
+          }
+          if (once(c, "cup", u, spk === "glacius" ? 8.5 : 6.7)) { S.flash = .22; S.party = 1; ringAt(0xffd25a, 15, 1.2, .8); burst(v3(0, 0, 1), 0xffd25a, 170, 8, .34, 2.4, [0, -2.2, 0]); cue("cup"); }
         }
       } else {
         /* the short ones at the end of an attack */
@@ -1695,7 +1717,7 @@
       }
       if (c) { /* the director has decided what is seen */ }
       else { hideExtras(false); B.holder.visible = !cupState; SW.m.visible = false; if (cupState) swarmSign(st.still ? 0 : T, 1); }
-      if (cupState) showTrophy(1, T); else if (c && c.kind === "fall") { var fu = c.short ? 1.55 + c.t / c.dur * 8.05 : c.t / c.dur * 9.6; showTrophy(seg(fu, 5.6, 7.1), T); } else if (TR) TR.g.visible = false;
+      if (cupState) showTrophy(1, T); else if (c && c.kind === "fall") { var fu = c.short ? 1.55 + c.t / c.dur * (lenFull("fall") - 1.55) : c.t / c.dur * lenFull("fall"); showTrophy(seg(fu, 5.6, 7.1), T); } else if (TR) TR.g.visible = false;
       /* shadow, floor, light shafts, pages far off */
       var high = clamp((hold.position.y + 1) / 10, 0, 1); shadow.position.set(hold.position.x, -5.5, hold.position.z * .6); shadow.scale.set(11 * (1 - high * .5), 6 * (1 - high * .5), 1); shadow.visible = B.holder.visible && !cupState; shadowMat.opacity = (1 - high) * (1 - U.uDissolve.value);
       if (cupState) { shadow.visible = true; shadow.position.set(0, -5.5, .4); shadow.scale.set(5.5, 3, 1); shadowMat.opacity = .9; }
