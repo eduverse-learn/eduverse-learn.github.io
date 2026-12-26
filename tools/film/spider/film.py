@@ -9,7 +9,7 @@ WORK = os.environ.get("FILM_WORK", HERE)
 OUT = os.path.join(WORK, "raw"); TEX = os.path.join(WORK, "tex_%d" % os.getpid())
 os.makedirs(OUT, exist_ok=True); os.makedirs(TEX, exist_ok=True)
 FPS = 24
-ENT = 9.75                      # seconds of entrance; the defeat follows
+ENT = 10.25                     # seconds of entrance; the defeat follows
 DEF = 7.75
 TOTAL = int((ENT + DEF) * FPS)
 W, H = 1024, 428
@@ -175,6 +175,15 @@ def screen_image(state, p):
         mid(". " * (1 + int(p) % 3), 250, 90, (80, 130, 220))
     elif state == "scan":
         mid("SCANNING", 190, 80, red); mid("YOUR BRAIN", 310, 74, red)
+    elif state == "roar":        # p = how far the mouth is open
+        d.rectangle([20, 20, 739, 499], fill=(46, 4, 18))
+        hh = int(40 + 200 * clamp(p)); top, bot = 260 - hh, 260 + hh
+        d.rounded_rectangle([50, top, 710, bot], radius=min(110, hh), fill=(8, 0, 6), outline=(255, 70, 90), width=20)
+        for i in range(7):
+            x = 100 + i * 80; th = int(24 + 46 * clamp(p))
+            d.polygon([(x, top + 14), (x + 72, top + 14), (x + 36, top + 14 + th)], fill=(255, 244, 222))
+            d.polygon([(x, bot - 14), (x + 72, bot - 14), (x + 36, bot - 14 - th)], fill=(255, 244, 222))
+        if p > .6: mid("COPY!", 262, 150, (255, 196, 40))
     elif state == "copying":
         mid("COPYING…", 215, 80, green); bar(320, p, green)
     elif state == "fail":
@@ -307,6 +316,21 @@ def pose_legs(ks, lift, spin):
         stick(a, hip, kn, .21); stick(b, kn, p, .16); knee.location = kn; hipb.location = hip
         for o in (a, b, knee): o.hide_render = k < .03
 
+def ring_mesh():
+    n = 72; v = []; f = []
+    for i in range(n):
+        a = i / n * 2 * math.pi
+        v += [(.9 * math.cos(a), .9 * math.sin(a), 0), (math.cos(a), math.sin(a), 0)]
+    for i in range(n):
+        j = (i + 1) % n; f.append((2 * i, 2 * i + 1, 2 * j + 1, 2 * j))
+    for i in range(n):
+        a = i / n * 2 * math.pi; v.append((math.cos(a), math.sin(a), .22))
+    for i in range(n):
+        j = (i + 1) % n; f.append((2 * i + 1, 2 * n + i, 2 * n + j, 2 * j + 1))
+    me = bpy.data.meshes.new("ring"); me.from_pydata(v, [], f); me.update(); return me
+RINGS = []
+for i, col in enumerate(((1.0, .08, .5), (0.05, .8, 1.0), (1.0, .6, .1))):
+    rm_ = ring_mesh(); rm_.materials.append(mat("ring%d" % i, col, .4, emit=col, estr=7)); RINGS.append(obj(rm_))
 # the cable it comes down on
 CABLE = rod((0, 0, 0), (0, 0, 1), .07, M_STEEL); HOOK = obj(torus(.34, .08, 20, 8), M_AMB)
 CLAW = obj(box(.7, .5, .35, .08), M_MACH)
@@ -322,7 +346,7 @@ def fan():
     me = bpy.data.meshes.new("fan")
     me.from_pydata([(0, 0, 0), (-.05, -1, -.16), (.05, -1, -.16), (.05, -1, .02), (-.05, -1, .02)], [], [(0, 1, 2), (0, 3, 4), (0, 2, 3), (0, 4, 1)])
     me.update(); return me
-BEAM = obj(fan(), beam_mat("beam", (0.1, 1.0, 0.75), 1.6, .045))
+BEAM = obj(fan(), beam_mat("beam", (0.1, 1.0, 0.75), 1.4, .018))
 BEAM_E = [rod((0, 0, 0), (0, 0, 1), .025, mat("beamline", (0, 1, .7), .4, emit=(0.15, 1.0, 0.7), estr=8)) for _ in range(2)]
 
 # ---------------------------------------------------------------- the factory
@@ -505,12 +529,10 @@ STAND = 1.6                                   # extra height when first standing
 LEG_AT = (5.45, 5.8, 6.15)                     # the three legs unfold, one by one
 def belt_clock(t):
     """how far the belts have run: they start, hold still for the quiet beat, and die in the defeat"""
-    def speed(x):
-        if x < ENT: return smooth(2.25, 3.4, x) * (1 - smooth(6.85, 7.05, x)) + smooth(8.75, 9.0, x)
-        u = x - ENT
-        return 1 - smooth(3.0, 3.9, u)
-    n = int(t * FPS)
-    return sum(speed(i / FPS) for i in range(n)) / FPS
+    def going(x): return smooth(2.25, 3.4, x) * (1 - smooth(6.85, 7.05, x)) + smooth(8.75, 9.0, x)
+    if t < ENT: return sum(going(i / FPS) for i in range(int(t * FPS))) / FPS
+    before = sum(going(i / FPS) for i in range(234)) / FPS
+    return before + sum(1 - smooth(3.0, 3.9, i / FPS) for i in range(int((t - ENT) * FPS + .01))) / FPS
 
 set_screen_key = [None]
 def set_screen(state, p):
@@ -549,6 +571,8 @@ def set_scene(f):
         lampk = [1.0 if t > 2.1 + i * .22 else 0.0 for i in (0, 1, 2, 3, 4, 5)]
         neonk = [1.0 if (t > 2.3 + i * .24 and not (2.36 + i * .24 < t < 2.46 + i * .24)) else 0.0 for i in range(3)]
         if 7.0 < t < 8.2: neonk = [n_ * .25 for n_ in neonk]; lampk = [l * .12 for l in lampk]
+        amb *= 1 - .6 * smooth(8.75, 8.85, t) * (1 - smooth(9.05, 9.12, t))        # the held breath
+        boost = 1 + hit(t, 9.15, .35, .5); amb *= boost; lampk = [l * boost for l in lampk]
     else:
         die = [1 - smooth(3.15 + i * .13, 3.2 + i * .13, u) for i in range(6)]
         lampk = die
@@ -582,11 +606,16 @@ def set_scene(f):
             lift = lerp(STAND, .12, k) - .16 * math.sin(math.pi * clamp((t - 6.85) / .3))
         if t >= 8.8: lift = .12 + .35 * smooth(8.8, 9.2, t)
         pos.z = lift
+        back = smooth(8.75, 9.02, t); go = smooth(9.04, 9.2, t); settle = smooth(9.75, 10.1, t)
+        if t >= 8.75:
+            lift = .12 - .2 * back * (1 - go) + .75 * go - .3 * settle; pos.z = lift
+            pos.y = .7 * back * (1 - go) - (3.6 - 1.6 * settle) * go
         sway = math.sin(t * 2.4) * .035 * (1 - smooth(5.0, 5.6, t))
         armk = {-1: smooth(6.35, 6.65, t), 1: smooth(6.6, 6.9, t)}
         eyek = 0 if t < 3.6 else (1.0 if t < 6.95 else (0.0 if t < 7.85 else 1.0 + 1.4 * math.exp(-(t - 7.85) * 5)))
         if 1.75 < t < 2.0: eyek = smooth(1.75, 2.0, t)
-        tilt = -.05 * smooth(8.8, 9.2, t)
+        tilt = -.14 * back * (1 - go) + (.13 - .09 * settle) * go
+        if t >= 9.04: eyek = 1.35
         if t < 6.4:   # the legs take the weight from the cable
             cable_top = True
         else: cable_top = smooth(6.4, 7.3, t)
@@ -606,6 +635,8 @@ def set_scene(f):
         if desk:
             scale = SM; pos = Vector((0, .05, .86 - .97 * SM)); lift = 0; slump = 0; sway = 0
             eyek = 1.0; eyeup = [1, 1]; tilt = .07 + .015 * math.sin(u * 3)
+    roar = smooth(9.04, 9.2, t) if ent else 0.0
+    for e in EYES: e.scale = (1 + .4 * roar * (1 - .5 * smooth(9.75, 10.1, t)),) * 3
     BOT.location = pos; BOT.scale = (scale,) * 3; BOT.rotation_euler = (0, sway, 0)
     UP.rotation_euler = (tilt + slump, slump * .35, 0)
     if desk:      # sitting on the stool: little wheels dangle in front
@@ -622,6 +653,11 @@ def set_scene(f):
         swing = math.sin(t * 2.3 + s) * .05
         a.rotation_euler = (lerp(.9, 0, k), s * (lerp(2.5, 0, k) + swing - .25 * math.sin(math.pi * k)), 0)
         a.scale = (lerp(.55, 1, k),) * 3
+        if ent and t >= 8.75:
+            back = smooth(8.75, 9.02, t); go = smooth(9.04, 9.2, t); settle = smooth(9.75, 10.1, t)
+            out = (1.55 - .55 * settle + .08 * math.sin(t * 40) * (1 - settle)) * go
+            a.rotation_euler = (.3 * back * (1 - go) - (.45 - .25 * settle) * go, -s * out + s * .35 * back * (1 - go), 0)
+            a.scale = (1 + .12 * go,) * 3
         if not ent and not desk: a.rotation_euler = (0, s * (swing - .32 * smooth(3.45, 4.1, u)) - s * .5 * smooth(1.6, 2.2, u) * (1 - smooth(3.0, 3.6, u)) * abs(math.sin(u * 13)), 0)
     for e, k, side in zip(EYES, eyeup, (-1, 1)):
         e.location = T(side * .8, 1.8 - .5 * (1 - k), .4); e.rotation_euler = ((1 - k) * .5, side * (1 - k) * .9, 0)
@@ -637,7 +673,9 @@ def set_scene(f):
         if t < 2.0: set_screen("boot", math.floor(t * 12) / 12)
         elif t < 6.95: set_screen("offer", None)
         elif t < 7.85: set_screen("quiet", math.floor((t - 6.95) * 4))
-        elif t < 8.8: set_screen("scan", None)
+        elif t < 8.75: set_screen("scan", None)
+        elif t < 9.04: set_screen("quiet", 2)
+        elif t < 10.0: set_screen("roar", math.floor(smooth(9.04, 9.22, t) * 6) / 6 - (.12 if int(t * 12) % 2 and t > 9.3 else 0))
         else: set_screen("offer", None)
         estr(M_SCREEN, 1.5)
     else:
@@ -654,7 +692,7 @@ def set_scene(f):
     # ---- the homework slip it feeds out
     sl = (run * .7) % 1
     slip.location = T(0, -2.55 - sl * .75, 1.8 + sl * .2); slip.scale = (1, max(.2, min(1, sl * 3)), 1)
-    slip.hide_render = desk or (ent and t < 6.9) or (not ent and u > 1.6)
+    slip.hide_render = desk or (ent and (t < 6.9 or 8.75 < t < 10.0)) or (not ent and u > 1.6)
     # ---- the cable
     on = ent and t < 7.6
     for o in (CABLE, HOOK, CLAW): o.hide_render = not on
@@ -664,13 +702,13 @@ def set_scene(f):
         HOOK.location = top; CLAW.location = top + Vector((0, 0, .45)); stick(CABLE, top + Vector((0, 0, .5)), top + Vector((0, 0, 40)), .07)
     SPOT.data.energy = 0
     if ent and t > 3.4:
-        SPOT.data.energy = 5000 * smooth(3.4, 3.9, t) * (1 - .4 * smooth(6.8, 7.1, t)) + hit(t, 7.85, 2000)
-        SPOT.rotation_euler = (Vector((0, 0, pos.z + 3)) - SPOT.location).to_track_quat("-Z", "Y").to_euler()
+        SPOT.data.energy = 5000 * smooth(3.4, 3.9, t) * (1 - .4 * smooth(6.8, 7.1, t)) + hit(t, 7.85, 2000) + 600 * smooth(9.04, 9.2, t)
+        SPOT.rotation_euler = (Vector((0, pos.y, pos.z + 3)) - SPOT.location).to_track_quat("-Z", "Y").to_euler()
     elif not ent and not desk:
         SPOT.data.energy = 3500 * (1 - smooth(3.35, 3.5, u))
         SPOT.rotation_euler = (Vector((0, 0, 3)) - SPOT.location).to_track_quat("-Z", "Y").to_euler()
     # ---- the scanning beam
-    on = ent and 7.95 <= t < 8.8
+    on = ent and 7.95 <= t < 8.75
     for o in [BEAM] + BEAM_E: o.hide_render = not on
     if on:
         origin = pos + Vector((0, -1.75, 5.15))
@@ -684,7 +722,7 @@ def set_scene(f):
         for rd, sx in zip(BEAM_E, (-1, 1)):
             stick(rd, origin, origin + q @ Vector((sx * .06 * L * 1.6, -L, -.0)), .018)
     # ---- the question it cannot copy
-    QCARD.hide_render = not ((not ent) and .15 <= u < 3.45)
+    QCARD.hide_render = not ((not ent) and .15 <= u < 3.45) or 1.5 <= u < 2.75
     for o in QRIM: o.hide_render = QCARD.hide_render
     GOLD.data.energy = 0
     if not QCARD.hide_render:
@@ -728,6 +766,10 @@ def set_scene(f):
         a = r[0] * 6.283 + run * (.25 + r[1] * .3); rad = 4.5 + r[2] * 8
         z = (r[3] * 11 - run * (.35 + r[4] * .4)) % 11 + .4
         o.location = (math.cos(a) * rad, math.sin(a) * rad * .5 + 6, z)
+        if ent and t >= 8.75:
+            k = 1 - math.exp(-max(0, t - 9.15) * 4)
+            o.location.x += math.cos(a) * 5 * k; o.location.z += (z - 4) * .5 * k
+            o.location.y = max(1.0, o.location.y)
         o.rotation_euler = (math.sin(run * 1.7 + r[5] * 6) * .9 + 1.1, run * (r[6] - .5) * 2, a)
         o.scale = (.62,) * 3
         o.hide_render = i % 2 == 1 and desk
@@ -736,6 +778,12 @@ def set_scene(f):
         o.hide_render = ent and t < 2.0
     # ---- the desk
     show(DESK, desk)
+    for i, o in enumerate(RINGS):
+        age = t - (9.16 + i * .13)
+        o.hide_render = not (ent and 0 <= age < .6)
+        if not o.hide_render:
+            r_ = 1.5 + 17 * (1 - math.exp(-age * 2.4)); o.location = (0, -2.6, .06 + i * .02); o.scale = (r_, r_, 1)
+            estr(o.data.materials[0], 3.5 * (1 - smooth(.15, .6, age)))
     if desk:
         written = smooth(5.4, 7.2, u)
         n = written * len(INK)
@@ -769,20 +817,24 @@ def camera(t):
             look(vl((6.6, -18.5, .8), (5.0, -19.5, 1.2), k), (0, 0, lerp(h + 5.0, h + 4.2, k)), 30, None, 0, t, lerp(-.09, -.03, k))
         elif t < 6.95:                                  # three legs, one by one
             k = smooth(5.35, 6.95, t)
-            look(vl((-7.8, -17.5, 1.0), (-2.6, -19.0, 1.5), k), vl((0, 0, 3.9), (0, 0, 3.8), k), 30, None, sum(hit(t, a + .27, .12) for a in LEG_AT), t, lerp(.04, 0, k))
+            look(vl((-7.8, -17.5, 1.0), (-2.6, -19.0, 1.5), k), vl((0, 0, 4.25), (0, 0, 4.0), k), 28, None, sum(hit(t, a + .27, .12) for a in LEG_AT), t, lerp(.04, 0, k))
         elif t < 7.95:                                  # quiet. then the eyes
             k = smooth(6.95, 7.95, t)
             look(vl((2.0, -15.0, 4.9), (.9, -13.0, 5.2), k), vl((0, -1, 4.85), (0, -1, 4.95), k), 50, 1.2, hit(t, 7.85, .08), t, lerp(-.05, 0, k))
-        elif t < 8.8:                                   # it scans you
+        elif t < 8.75:                                  # it scans you
             look(cam_scan_pos, (0, 0, 3.95), lerp(29, 32, smooth(7.95, 8.8, t)), None, 0, t)
+        elif t < 9.75:                                  # it comes right at you
+            k = smooth(8.75, 9.75, t)
+            look(vl((1.8, -18.0, 2.6), (.7, -16.4, 2.4), k), vl((0, -1.0, 4.45), (0, -3.2, 5.1), smooth(9.04, 9.2, t)),
+                 lerp(25.5, 26.5, k), None, hit(t, 9.15, .5, .9) + hit(t, 9.45, .12), t, lerp(.0, -.07, smooth(9.04, 9.2, t)))
         else:                                           # hero
-            k = smooth(8.8, 9.75, t)
-            look(vl((-5.6, -18.0, .9), (-4.0, -20.4, 1.2), k), vl((0, 0, 3.3), (0, 0, 3.45), k), 34, None, hit(t, 8.8, .25, .6), t, lerp(-.05, -.02, k))
+            k = smooth(9.75, 10.25, t)
+            look(vl((-5.4, -20.5, .9), (-4.6, -21.6, 1.1), k), vl((0, -1.5, 3.95), (0, -1.5, 3.85), k), 30, None, hit(t, 9.75, .12), t, lerp(-.05, -.025, k))
     else:
         u = t - ENT
         if u < 1.5:                                     # a question comes down
             k = smooth(0, 1.5, u)
-            look(vl((-3.6, -20.0, 5.0), (-1.4, -18.5, 3.8), k), vl((.6, 0, 3.7), (.8, -1, 3.7), k), 34, None, 0, t)
+            look(vl((-3.6, -20.0, 5.0), (-1.4, -18.5, 3.8), k), vl((.6, 0, 3.45), (.8, -1, 3.45), k), 31, None, 0, t)
         elif u < 2.75:                                  # it cannot copy this
             k = smooth(1.5, 2.75, u)
             look(vl((-1.8, -12.6, 4.0), (-.3, -11.0, 4.2), k), (0, -1.5, 4.15), 42, 2.0, .02 + .06 * k, t, lerp(.09, -.07, k))
@@ -795,7 +847,7 @@ def camera(t):
             look(vl((0, -10.2, z + .1), (0, -8.8, z + .1), k), (0, -1.5, z), 52, 1.8, 0, t)
         else:                                           # a student
             k = smooth(5.1, 7.75, u)
-            look(vl((2.6, -6.6, 3.0), (3.9, -10.4, 4.2), k), vl((0, -1.2, 1.9), (0, -1.0, 1.9), k), lerp(34, 45, smooth(5.1, 6.6, u)), 2.8 if u < 6.4 else None, 0, t)
+            look(vl((2.6, -6.6, 3.0), (3.9, -10.4, 4.2), k), vl((0, -1.2, 2.05), (0, -1.0, 2.0), k), lerp(31, 40, k), 2.8 if u < 6.4 else None, 0, t)
 
 for m_ in bpy.data.materials: m_.cycles.emission_sampling = "NONE"
 
