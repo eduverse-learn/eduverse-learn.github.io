@@ -161,7 +161,8 @@
       '<label class="ownF" for="ownFrameDo">Do<select id="ownFrameDo"><option value="give">Give it</option><option value="take">Take it away</option></select></label><button class="btn gold" type="submit">Frame</button></form>';
   }
   function body() {
-    if (S.tab === "bosses") return '<p class="small muted">Test fights record nothing and use none of your daily attacks. \u201cNearly beaten\u201d starts the boss with a tenth of its health, so one or two right answers show how it falls.</p><div class="ownGrid">' + EV.boss.KEYS.map(bossCard).join("") + "</div>";
+    if (S.tab === "bosses") return '<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button type="button" class="btn gold" data-own="refill">\u2694\uFE0F Give me new attacks</button><span class="small muted">Fills your own attacks for today again. Real attacks still count their damage.</span></div>' +
+      '<p class="small muted">Test fights record nothing and use none of your daily attacks. \u201cNearly beaten\u201d starts the boss with a tenth of its health, so one or two right answers show how it falls.</p><div class="ownGrid">' + EV.boss.KEYS.map(bossCard).join("") + "</div>";
     if (S.tab === "settings") return settingsHTML();
     if (S.lock !== "open") return lockHTML();
     if (S.tab === "gifts") return '<form class="ownForm" data-form="gift">' + field("ownMail", "Student\u2019s email", 'type="email" required autocomplete="off"') +
@@ -281,6 +282,7 @@
     if (what === "ask") { ask = k; msg = ""; paint(); var y = root.querySelector('[data-own="set"]'); if (y) y.focus(); return; }
     if (what === "no") { ask = ""; S.confirm = null; return paint(); }
     if (what === "set") return run(function () { return rpc("eduverse_console_set_boss", { p_key: k }).then(function () { now = k; ask = ""; if (EV.boss.refresh) EV.boss.refresh(true); }); }, "Done. " + EV.boss.info(k).name + " is now this month\u2019s boss for everyone. Health and damage are unchanged.");
+    if (what === "refill") return run(function () { return rpc("eduverse_console_new_attacks", {}).then(function () { if (EV.boss.refresh) EV.boss.refresh(true); }); }, "Done. You have all of today\u2019s attacks again.");
     if (what === "yes" && S.confirm) return S.confirm.go();
   }
 

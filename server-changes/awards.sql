@@ -264,6 +264,21 @@ begin
   return 'ok';
 end $$;
 
+-- The owner's own attacks for today, given back (for trying the fight out). Nothing is deleted: today's attacks are
+-- moved to a date long ago, so they stop counting towards the daily limit. The damage they did stays.
+create or replace function public.eduverse_console_new_attacks()
+returns integer language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_now timestamptz := public.eduverse_boss__now(); v_day date; v_n integer;
+begin
+  if not public.eduverse_console_ok() then raise exception 'Owner only'; end if;
+  v_day := public.eduverse_boss__day(v_now, public.eduverse_boss__month(v_now));
+  update public.boss_runs set day = day - 10000 where user_id = auth.uid() and day = v_day;
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+revoke execute on function public.eduverse_console_new_attacks() from public, anon;
+grant execute on function public.eduverse_console_new_attacks() to authenticated;
+
 revoke execute on function public.eduverse_award__give(uuid, date, text, integer, integer, text, timestamptz),
   public.eduverse_award__badge(uuid, date, text, timestamptz), public.eduverse_award__on_badge(), public.eduverse_award__on_run(),
   public.eduverse_award__on_month(), public.eduverse_award__keep_credits() from public, anon, authenticated;
