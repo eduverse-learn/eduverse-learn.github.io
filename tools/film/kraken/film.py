@@ -426,10 +426,25 @@ for j, s in enumerate((-1, 1)):
     b = part(plane_xz(1.95, 1.45), mat("sv%d" % j, (0.45, 0.45, 0.45), 0.8, image=sum_tex(tpath("sv%d.png" % j), SUMS[j], True), estr=0.45), (0, -.004, 0), parent=e)
     PAPERS.append((e, a, b, s))
 
-def kraken(t, wave=.42, droop=0.0, wave_front=0.0):
-    for i, a in enumerate(ARMS): a.update(t, wave * (1 + .25 * (i % 3)), offs=(0, 0, -droop * .15), phase=i * .9)
+M_GUM = mat("gum", (0.02, 0.001, 0.025), 0.9)
+M_TONG = mat("tongue", (0.55, 0.05, 0.22), 0.45, emit=(0.5, 0.03, 0.18), estr=0.35)
+MOUTH = empty((0, -1.75, -2.1), HEAD)
+MPARTS = [part(ico(1.0, 4), M_GUM, (0, 0, 0), scale=(1.3, .22, .86), parent=MOUTH),
+          part(torus_mesh(1.0, .15, 48, 12), M_LT, (0, -.16, 0), (math.pi / 2, 0, 0), (1.3, .86, 1), parent=MOUTH),
+          part(ico(1.0, 3), M_TONG, (0, -.2, -.46), scale=(.7, .14, .27), parent=MOUTH)]
+for x in (-.72, -.36, 0, .36, .72):
+    MPARTS.append(part(cone_mesh(.0, .15, .34, 12, True), M_PAGES, (x, -.27, .86 * math.sqrt(1 - (x / 1.3) ** 2) - .26), parent=MOUTH))
+for x in (-.54, -.18, .18, .54):
+    MPARTS.append(part(cone_mesh(.13, .0, .26, 12, True), M_PAGES, (x, -.3, -.86 * math.sqrt(1 - (x / 1.3) ** 2) + .24), parent=MOUTH))
+BEAK = [o for o in HEAD.children if o.type == "MESH" and abs(o.location.z + 2.2) < .01]
+def mouth(open_):
+    MOUTH.scale = (lerp(.55, 1.0, min(1, open_)), 1, max(.02, open_))
+    for o in MPARTS: o.hide_render = open_ < .04
+    for o in BEAK: o.hide_render = open_ >= .04
+def kraken(t, wave=.42, droop=0.0, wave_front=0.0, spread=0.0):
+    for i, a in enumerate(ARMS): a.update(t, wave * (1 + .25 * (i % 3)), offs=((-1 if i < 4 else 1) * spread * .7, 0, -droop * .15 - spread * (1.15 if i % 4 < 2 else .4)), phase=i * .9)
     for j, (a, (e, _, _, s)) in enumerate(zip(FRONT, PAPERS)):
-        off = (s * wave_front * .2 * math.sin(t * 7 + j), 0, -droop * .2)
+        off = (s * (wave_front * .2 * math.sin(t * 7 + j) + spread * .5), 0, -droop * .2 + spread * .5)
         c = a.update(t, wave * .5 + wave_front * .7, offs=off, phase=j * 3.0)
         tip = c[-1]; e.location = (tip[0], tip[1] - .25, tip[2] + .45); e.rotation_euler = (0, s * .18 + math.sin(t * 1.9 + s) * .14, s * .2)
 
@@ -544,7 +559,7 @@ EXTRA = [(text3d(rr.choice(("−", "−", "+", "cm", "not", "²", "=", "kg")), M
 # the eight tentacles that rise around the camera (same skin, same suckers)
 RC = Vector((0, -5.0, 0))
 RISE = []
-for i, (ang, d, hh, t0) in enumerate(((-38, 7.5, 8.0, 4.65), (33, 8.0, 7.4, 5.0), (-78, 5.5, 6.6, 5.35), (8, 11.0, 10.0, 5.65), (70, 5.8, 7.0, 5.95), (-14, 13.0, 11.0, 6.2))):
+for i, (ang, d, hh, t0) in enumerate(((-38, 7.5, 8.0, 4.35), (33, 8.0, 7.4, 4.65), (-78, 5.5, 6.6, 5.35), (8, 11.0, 10.0, 5.65), (70, 5.8, 7.0, 5.95), (-14, 13.0, 11.0, 6.2))):
     a = math.radians(ang); base_ = RC + Vector((math.sin(a) * d, math.cos(a) * d, -1.0))
     inward = (RC - base_); inward.z = 0; inward.normalize(); side = Vector((-inward.y, inward.x, 0)) * (1 if i % 2 else -1)
     pts = [base_, base_ + Vector((0, 0, hh * .4)) - inward * .7 + side * .5, base_ + Vector((0, 0, hh * .78)) + inward * .3 - side * .4,
@@ -660,6 +675,7 @@ def set_scene(f):
     for pu in PUPILS: pu.scale = (1, 1, 1); pu.location.x = EX * (-1 if pu is PUPILS[0] else 1)
     for _, a, b, _s in PAPERS: a.hide_render = False; b.hide_render = True
     LAB_X.hide_render = False; LAB_V.hide_render = True
+    mouth(0)
     DEEP, MID, SC = (0.0022, 0.009, 0.03), (0.008, 0.075, 0.15), (0.25, 0.75, 1.0)
 
     if f < ENTF:                                   # ---------------- the entrance
@@ -672,9 +688,9 @@ def set_scene(f):
             k = t / 2.55
             cp = vl((0, -17, 10.6), (0, -16.2, 9.8), k)
             look(cp, vl((0, -8, 10.4), (0, -7, 6.5), smooth(1.2, 2.55, t)), 34, .012, t, focus=3.4, fstop=.45)
-            mz = 11.4 - .72 * t
             MINUS.hide_render = False; MINUS.scale = (.7, .7, .7)
-            MINUS.location = (.45 - .55 * k + math.sin(t * 2.3) * .12, -13.6 + .55 * t, mz)
+            bpy.context.view_layer.update(); R_ = CAM.rotation_quaternion
+            MINUS.location = CAM.location + R_ @ Vector((.45 - .55 * k + math.sin(t * 2.3) * .1, lerp(.3, -.34, k), -3.4))
             MINUS.rotation_euler = (.35 * math.sin(t * 2), -.55 + t * .42, .5 * math.sin(t * 1.4))
             ML.energy = 90; MLo.location = MINUS.location + Vector((0, -.6, .3))
             KEY.data.energy = 500
@@ -693,36 +709,58 @@ def set_scene(f):
                 p = smooth(t0 - .05, t0 + .95, t)
                 tb.update(t, .5, p, phase=i * 1.7)
             KEY.data.energy = 1100; TOPL.data.energy = 3200
-        elif t < 8.3:                              # silence; a huge eye opens
-            op = smooth(7.55, 7.78, t)
+        elif t < 8.0:                              # silence; a huge eye opens
+            op = smooth(7.45, 7.65, t)
             dim = smooth(6.85, 7.0, t)
             water((0.001, 0.003, 0.012), (0.003, 0.025, 0.06), SC, .15, .05, den=.03, t=t)
             KEY.data.energy = 130 + 500 * op; RIM.data.energy = 500 + 1500 * op; TOPL.data.energy = 300; RIM2.data.energy = 500
             HEAD.location = (0, .1, 1.35 + Z0); HEAD.rotation_euler = (0, 0, 0)
             kraken(t, .2)
             for pu, s in zip(PUPILS, (-1, 1)):
-                pu.scale = (lerp(1.3, 1.0, smooth(7.75, 8.1, t)), 1, lerp(2.2, 1.0, smooth(7.7, 8.0, t)))
-                pu.location.x = s * EX + .09 * smooth(7.9, 8.0, t) * -s
-            k = smooth(6.85, 8.3, t)
+                pu.scale = (lerp(1.3, 1.0, smooth(7.65, 7.95, t)), 1, lerp(2.2, 1.0, smooth(7.6, 7.85, t)))
+                pu.location.x = s * EX + .09 * smooth(7.8, 7.9, t) * -s
+            k = smooth(6.85, 8.0, t)
             ez = 1.35 + Z0 + EZ
-            look(vl((4.6, -10.0, ez - .7), (3.2, -8.2, ez - .35), k), (.75, -.9, ez + .05), 56, .002 + .09 * math.exp(-max(0, t - 7.6) * 6) * (t > 7.6), t)
-            eyes(op, .25 + 2.3 * op + 3.0 * math.exp(-abs(t - 7.75) * 7))
-        else:                                      # the whole Kraken, from below, then the hero shot
-            k = smooth(8.3, 10.3, t)
-            rise = smooth(8.25, 9.0, t)
-            KRAK.location = (0, 0, lerp(-2.0, 0, rise))
-            kraken(t, .45 + .25 * math.exp(-(t - 8.3) * 2))
-            roar = math.exp(-((t - 8.85) / .35) ** 2)
-            HEAD.rotation_euler = (-.14 * roar, math.sin(t * .65) * .05, math.sin(t * .5) * .05)
-            eyes(1.0, 2.2 + 2.0 * roar)
-            look(vl((-4.6, -15.0, 1.0), (-.8, -21.5, 4.2), k), vl((0, 0, 5.8), (0, 0, 4.6), k), lerp(30, 37, k), .11 * roar, t, roll=lerp(.07, 0, k))
+            look(vl((4.6, -10.0, ez - .7), (3.0, -7.8, ez - .3), k), (.75, -.9, ez + .05), 56, .002 + .06 * math.exp(-max(0, t - 7.45) * 7) * (t > 7.45), t)
+            eyes(op, .25 + 2.0 * op)
+            mouth(0)
+        elif t < 8.55:                             # the quiet beat: it draws back and takes a breath
+            k = smooth(8.0, 8.5, t)
+            water((0.001, 0.004, 0.016), (0.004, 0.035, 0.085), SC, .2, .08, den=.025, t=t)
+            KEY.data.energy = 800; RIM.data.energy = 2600; TOPL.data.energy = 900
+            KRAK.location = (0, 1.7 * k, .25 * k)
+            HEAD.location = (0, .1, 1.35 + Z0 + .25 * k); HEAD.rotation_euler = (-.1 * k, 0, 0)
+            kraken(t * .4, .16)
+            eyes(1.0 - .5 * k, 1.6)
+            mouth(0)
+            look(vl((0, -14.0, 4.8), (0, -13.2, 4.8), k), (0, 0, 5.6), 33, 0.0, t)
+        elif t < 9.55:                             # THE ROAR: it lunges at the lens, mouth wide open
+            a_ = smooth(8.55, 8.72, t); over = math.sin(max(0, t - 8.72) * 13) * math.exp(-max(0, t - 8.72) * 5) * (t > 8.72)
+            m = smooth(8.55, 8.68, t) * (1 + .09 * math.sin(t * 34) * (t > 8.68))
+            KEY.data.energy = 2600; RIM.data.energy = 4200; RIM2.data.energy = 1800
+            KRAK.location = (0, lerp(1.7, -2.7, a_) - .35 * over, lerp(.25, 0, a_))
+            HEAD.location = (0, .1, 1.35 + Z0 + .35 * a_); HEAD.rotation_euler = (-.1 * (1 - a_) - .06 * a_ + .03 * over, .02 * math.sin(t * 41), .025 * math.sin(t * 29))
+            kraken(t * 1.8, .75, spread=a_)
+            eyes(1.0, 2.0, angry=1.6)
+            mouth(m)
+            k = smooth(8.55, 9.55, t)
+            sh = .26 * math.exp(-max(0, t - 8.66) * 2.6) * (t > 8.6) + .015
+            look(vl((.9, -12.4, 3.5), (.35, -11.7, 3.7), k), (0, -2.6, 5.05), lerp(27, 29, k), sh, t, roll=lerp(-.08, -.02, k))
+        else:                                      # pull back: the whole Kraken, the hero shot
+            k = smooth(9.55, 10.15, t)
+            kraken(t, .45)
+            KRAK.location = (0, lerp(-1.6, 0, k), 0)
+            HEAD.location = (0, .1, 1.35 + Z0 + math.sin(t * 1.1) * .12); HEAD.rotation_euler = (-.04 * (1 - k), math.sin(t * .65) * .05, math.sin(t * .5) * .05)
+            eyes(1.0, 2.2, angry=1.3)
+            mouth(lerp(.75, .34, smooth(9.55, 10.3, t)))
+            look(vl((-2.6, -17.5, 2.4), (-.3, -21.5, 4.2), k), vl((0, -1, 5.2), (0, 0, 4.6), k), lerp(32, 37, k), .09 * math.exp(-(t - 9.55) * 7), t, roll=lerp(.05, 0, k))
     else:                                          # ---------------- the defeat
         u = t - ENT
         clear = smooth(4.7, 6.3, u)
-        water(tuple(lerp(a, b, clear) for a, b in zip(DEEP, (0.015, 0.14, 0.24))), tuple(lerp(a, b, clear) for a, b in zip(MID, (0.12, 0.6, 0.72))),
-              tuple(lerp(a, b, clear) for a, b in zip(SC, (1.0, 0.85, 0.55))), lerp(.35, .9, clear), lerp(.25, 1.1, clear), den=lerp(.018, .014, clear), t=t)
+        water(tuple(lerp(a, b, clear) for a, b in zip(DEEP, (0.008, 0.085, 0.18))), tuple(lerp(a, b, clear) for a, b in zip(MID, (0.035, 0.31, 0.5))),
+              tuple(lerp(a, b, clear) for a, b in zip(SC, (0.85, 0.8, 0.6))), lerp(.35, .5, clear), lerp(.25, .5, clear), den=lerp(.018, .014, clear), t=t)
         SUNDIR.default_value = Vector((0, .5, .86)).normalized()
-        TOPL.data.color = tuple(lerp(a, b, clear) for a, b in zip((0.3, 0.8, 0.95), (1.0, 0.82, 0.52))); TOPL.data.energy = 2200 + 5000 * clear
+        TOPL.data.color = tuple(lerp(a, b, clear) for a, b in zip((0.3, 0.8, 0.95), (1.0, 0.82, 0.52))); TOPL.data.energy = 2200 + 3000 * clear
         KEY.data.color = tuple(lerp(a, b, clear) for a, b in zip((0.5, 0.85, 1.0), (1.0, 0.88, 0.68))); KEY.data.energy = 1600 + 900 * clear
         calm = smooth(3.4, 5.2, u)
         hits = [smooth(x, x + .06, u) for x in TICK_T]
@@ -731,7 +769,7 @@ def set_scene(f):
         HEAD.location = (0, .1, 1.35 + Z0 - .5 * calm + math.sin(t * 1.1) * .12 + .12 * jolt * math.sin(u * 45))
         recoil = smooth(.7, 1.3, u) * (1 - smooth(1.6, 2.2, u))
         HEAD.rotation_euler = (.18 * recoil, .06 * jolt * math.sin(u * 30) + .1 * smooth(5.0, 5.8, u), 0)
-        closed = smooth(4.8, 5.3, u)
+        closed = smooth(4.7, 5.05, u)
         eyes((1 - closed) * (1 - .25 * calm), lerp(2.2, 1.1, calm), angry=lerp(1, -.4, smooth(2.0, 3.4, u)), happy=closed)
         for i, (e, a, b, s) in enumerate(PAPERS):
             h = hits[0 if s < 0 else 2]; a.hide_render = h > .5; b.hide_render = h <= .5
@@ -739,9 +777,9 @@ def set_scene(f):
         # the pen: swoops in, writes three ticks, leaves upward
         if u < 3.45:
             if u < TICK_T[0]:
-                k = smooth(.25, TICK_T[0], u)
-                p = Vector((13, -6, 17)).lerp(TICK_AT[0] + Vector((-.9, 0, .15)), k) + Vector((0, -2.0, 2.5)) * math.sin(k * math.pi)
-                tilt = (0, lerp(1.6, .65, k), 0)
+                k = smooth(.15, 1.75, u)
+                p = Vector((9.0, -8, 4.0)).lerp(TICK_AT[0] + Vector((-.9, 0, .15)), k) + Vector((0, -2.2, -.9)) * math.sin(k * math.pi)
+                tilt = (0, lerp(1.35, .65, k), 0)
             else:
                 tilt = (0, .65, 0)
                 for i, x in enumerate(TICK_T):
@@ -782,23 +820,23 @@ def set_scene(f):
             o.rotation_euler = (math.pi / 2 + math.sin(u * 9 + i) * .4, q * 7 * (r[1] - .5), a * .3); s = 1 - max(0, q - .8) * 5; o.scale = (s, s, s)
         if u < 1.75:                               # the pen arrives
             k = smooth(0, 1.75, u)
-            look(vl((6.5, -17.5, 1.6), (3.0, -19.0, 3.4), k), vl((0, 0, 6.4), (-.6, 0, 5.8), k), lerp(33, 36, k), .015, t, roll=lerp(-.06, 0, k))
+            look(vl((6.5, -19.5, 1.8), (3.0, -20.5, 3.6), k), vl((0, 0, 6.4), (-.6, 0, 5.9), k), lerp(30, 35, k), .015 + .07 * math.exp(-((u - .9) / .3) ** 2), t, roll=lerp(-.06, 0, k))
         elif u < 3.4:                              # three ticks
             k = smooth(1.75, 3.4, u)
             look(vl((-1.0, -21.0, 5.8), (.5, -19.0, 5.6), k), (0, -1.5, 5.7), 40, .05 * jolt, t)
         elif u < 4.9:                              # high up: the symbols go back where they belong
             k = smooth(3.4, 4.9, u)
-            look(vl((3.0, -20.0, 15.0), (-1.0, -18.0, 12.5), k), vl((0, -2.6, 3.2), (0, -5.0, .8), k), 30, .01, t)
+            look(vl((3.0, -28.0, 19.5), (-1.0, -26.5, 18.0), k), vl((0, -1.9, 4.0), (0, -4.4, 2.4), k), 30, .01, t)
         elif u < 6.0:                              # quiet: it closes its eyes, the water clears
             k = smooth(4.9, 6.0, u)
-            look(vl((-3.6, -13.0, 5.4), (-2.2, -14.5, 5.8), k), (0, -.5, 5.6), 38, .004, t)
+            look(vl((-4.6, -17.6, 5.2), (-3.0, -19.0, 5.8), k), (0, -.5, 5.5), 39, .004, t)
         elif u < 7.0:                              # up, towards the light
             k = smooth(6.0, 7.05, u) ** 1.3
             look(vl((-1.0, -17, 6), (0, -8, 25), k), vl((0, 0, 6), (0, -2, 40), smooth(6.0, 6.6, u)), 26, .01, t)
         else:                                      # above the water, in the sun
             k = smooth(7.0, 8.0, u)
             water((0.9, 0.28, 0.06), (0.015, 0.09, 0.45), (1.0, 0.5, 0.12), 0.0, 1.1, fog=(0.7, 0.3, 0.15), den=0.003, t=t)
-            SUNDIR.default_value = Vector((-.12, 1, .13)).normalized(); W_STEEP.outputs[0].default_value = 6.0
+            SUNDIR.default_value = Vector((-.12, 1, .08)).normalized(); W_STEEP.outputs[0].default_value = 6.0
             for o in KRAK.children_recursive: o.hide_render = True
             SEA.hide_render = False; SUNL.data.energy = 2.5
             SEA.location = (0, -((t * .6) % 1.0), 0)
@@ -809,6 +847,13 @@ def set_scene(f):
             return
     cp = CAM.location.copy()
     drift(t, 0, cp)
+    if f < ENTF and 8.0 <= t < 9.75:
+        for o, _ in SNOW + BUBBLES + LEAVES:
+            if o.location.y < 1 and abs(o.location.x) < 6: o.hide_render = True
+        if t >= 8.6:
+            for i, (o, r) in enumerate(BUBBLES[:44]):
+                a = r[0] * 6.283; d = 2.9 + (t - 8.6) * (7 + 9 * r[1])
+                o.location = (math.cos(a) * d * 1.35, -4.2 - (t - 8.6) * 2 * r[2], 4.6 + math.sin(a) * d * .8); s = .05 + r[3] * .17; o.scale = (s, s, s); o.hide_render = False
     # ink
     if f < ENTF:
         hz = .15 if t < 2.55 else lerp(.15, .75, smooth(2.8, 4.4, t))
@@ -826,11 +871,11 @@ def set_scene(f):
                     a = j * 1.05 + r[0]
                     set_puff(o, base_ + Vector((math.cos(a) * 1.7 * g, math.sin(a) * 1.3 * g, 1.3 + r[1] * 1.3 * g)), (.8 + r[2] * 1.3) * (.3 + g), INK if j % 2 else INK2, .9 * smooth(t0 - .2, t0, t), r[3] * 6 + t * (r[4] - .5))
         elif t >= 6.85:
-            op = smooth(8.3, 9.6, t) if t >= 8.3 else 0
+            op = smooth(8.55, 9.0, t)
             for i, (o, r) in enumerate(BLOOM):
                 side = -1 if i % 2 else 1
-                if t < 8.3 and i < 18: pos = (side * (2.6 + r[0] * 4), 1.5 + r[1] * 3, r[2] * 9)
-                elif t < 8.3: continue
+                if t < 8.0 and i < 18: pos = (side * (2.6 + r[0] * 4), 1.5 + r[1] * 3, r[2] * 9)
+                elif t < 8.0: continue
                 else: pos = (side * (4.0 + r[0] * 5 + op * 3.0), -1.0 + r[1] * 7, .3 + r[2] * 2.4 - op * .5 + (6 * r[3] if i % 5 == 0 else 0))
                 set_puff(o, pos, 1.2 + r[4] * 2.2 + op, INK if i % 3 else INK2, .9 - .35 * op, r[5] * 6 + t * (r[6] - .5) * .5)
     else:

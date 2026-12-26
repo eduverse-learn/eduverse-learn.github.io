@@ -42,10 +42,9 @@ def load_voice(name):
 def voice_plan(which):
     """(samples or None, start, caption start, caption end)"""
     D = length(which)
-    if which == "in":                  # he asks as the visor lights; "Exactly." lands after the title
+    if which == "in":                  # he asks in the close-up, the blow lands in his pause, then "Exactly."
         v = load_voice("ghost_intro1.wav")
-        d = len(v) / SR if v is not None else 2.9
-        start = max(6.55, min(6.9, D - d + .2))
+        start = 6.65
         return v, start, start, D
     v = load_voice("ghost_fall.wav")   # after the salute, in the quiet
     d = len(v) / SR if v is not None else 1.8
@@ -88,12 +87,14 @@ def picture(args):
     last = NIN if which == "in" else NOUT
     im = Image.open(os.path.join(RAW, "%04d.png" % f)).convert("RGB")
     zoom = 1 + max(0, i - last + 1) / HOLD[which] * .022
+    hit_at = 9.15 if which == "in" else 3.75
+    if t >= hit_at: zoom += (.07 if which == "in" else .045) * math.exp(-(t - hit_at) * 7)
     if zoom > 1:
         w, h = im.size; dw, dh = w * (1 - 1 / zoom) / 2, h * (1 - 1 / zoom) / 2
         im = im.crop((dw, dh, w - dw, h - dh))
     im = im.resize((W, PH), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.2, 55, 2))
     a = glow(im) * VIG
-    flashes = ((7.1, .22, 7, (190, 255, 235)),) if which == "in" else ((.35, .2, 9, (255, 244, 214)), (1.0, .24, 9, (255, 244, 214)), (3.75, .7, 4.5, (255, 232, 180)))
+    flashes = ((7.1, .08, 7, (190, 255, 235)),) if which == "in" else ((.35, .08, 9, (255, 244, 214)), (1.0, .1, 9, (255, 244, 214)), (3.75, .14, 6, (255, 232, 180)))
     for when, amt, fall, col in flashes:
         if t >= when:
             k = amt * math.exp(-(t - when) * fall)
@@ -106,8 +107,9 @@ def picture(args):
     if which == "in":
         text(cv, "ENTRANCE", 32, 19, .6 * window(t, .3, length(which) + 1), track=9, fill=(140, 240, 215))
         text(cv, "Wait… what was on that page?", cap, 28, window(t, .55, 2.45), it, (210, 232, 228))
-        text(cv, "“What did you learn yesterday? …Exactly.”", cap, 28, window(t, cap0, cap1 + .3), it, (150, 250, 220))
-        k = smooth(9.15, 9.45, t)
+        said = "“What did you learn yesterday?" + (" …Exactly.”" if t >= cap0 + 2.85 else "”")
+        text(cv, said, cap, 28, window(t, cap0, cap1 + .3), it, (150, 250, 220))
+        k = smooth(9.82, 10.08, t)
         s = 1 + .2 * (1 - k)
         text(cv, "SIR FORGET-A-LOT", TOPY + PH - 122, int(58 * s), k, track=9, glowc=(20, 190, 140))
         text(cv, "THE BOSS OF FORGETTING", TOPY + PH - 46, 18, k, track=7, fill=(214, 255, 242), glowc=(8, 70, 55))
@@ -230,13 +232,39 @@ def sound_in(m, D):
     for f0 in (2100, 3150, 4700):
         m.put(7.75, sine(np.linspace(f0, f0 * 1.22, int(1.3 * SR)), 1.3) * env(1.3, .25, .3, 2.6), .022, .35, .8)
     flutter(m, 7.75, .6, 1.3, .4)
-    whoosh(m, 8.5, .7, .55, 250, 2600, .4)
-    chink(m, 9.18, 1.6, 880, .4)
+    d = .6; k = tt(d) / d                              # the wind-up
+    m.put(8.42, sine(np.linspace(110, 520, len(k)), d) * (k ** 2).astype(np.float32), .09, .2, .4)
+    m.put(8.42, m.noise(d, 600, 6000) * (k ** 3).astype(np.float32), .16, 0, .3)
+    hush(m, 8.98, STRIKE_IN)
+    blow(m, STRIKE_IN, 1.0)
     # the title
-    thud(m, 9.2, 1.35, 40, 1.55)
-    for n, g in (("D4", 1.3), ("F4", 1.0), ("A4", .9), ("E5", .6)): bell(m, 9.2, N[n], g * 1.3, 1.55)
-    drone(m, 9.2, D - 9.2, 73.4, 1.4, .05, .5)
-    for i, n in enumerate(("D5", "F5", "E5")): musicbox(m, 9.55 + i * .32, N[n], .8, 0, .25 * i)
+    thud(m, 9.82, .7, 40, 1.1)
+    for n, g in (("D4", 1.3), ("F4", 1.0), ("A4", .9), ("E5", .6)): bell(m, 9.82, N[n], g * 1.0, 1.15)
+    drone(m, 9.7, D - 9.7, 73.4, 1.0, .1, .4)
+    for i, n in enumerate(("D5", "F5", "E5")): musicbox(m, 10.05 + i * .27, N[n], .8, 0, .25 * i)
+
+STRIKE_IN = 9.15
+def hush(m, a, b, keep=.12):
+    """the quiet beat: pull everything already playing right down until the hit"""
+    i, j = int(a * SR), int(b * SR); n = j - i
+    g = np.interp(np.arange(n), [0, int(.07 * SR), n - 1], [1, keep, keep]).astype(np.float32)[:, None]
+    m.dry[i:j] *= g; m.wet[i:j] *= g
+def howl(m, at, d, f0, g=1.0):
+    """a hollow ghostly roar out of the empty helm"""
+    t = tt(d); k = t / d
+    f = f0 * (1 + .55 * np.sin(np.pi * np.clip(k * 1.6, 0, 1)) - .3 * k) * (1 + .03 * np.sin(2 * np.pi * 9 * t))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = sum(np.sin(ph * h) * (math.exp(-((h * f0 - 520) / 260) ** 2) + .8 * math.exp(-((h * f0 - 1100) / 320) ** 2) + .35 / h) for h in range(1, 22)).astype(np.float32)
+    x = np.tanh(x * (1 + .4 * np.sin(2 * np.pi * 29 * t)).astype(np.float32) * .9)
+    m.put(at, x * env(d, .06, .4, 1.1), .3 * g, 0, .55)
+    m.put(at, m.noise(d, 500, 4500, .4) * env(d, .05, .4, 2.4), .2 * g, 0, .5)
+def blow(m, at, g):
+    thud(m, at, 2.0 * g, 36, 1.6); thud(m, at + .02, 1.2 * g, 62, .8)
+    m.put(at, m.noise(.5, 40, 1800) * env(.5, .002, .1, 8), .7 * g, 0, .5)
+    for base, pan in ((430, -.3), (610, .3), (1270, 0)): chink(m, at, 4.0 * g, base, pan)
+    howl(m, at + .03, .9, 98, g); howl(m, at + .03, .9, 147, .6 * g)
+    whoosh(m, at + .02, .9, .5 * g, 200, 5000)
+    flutter(m, at + .05, .8, 2.2 * g)
 
 def sound_out(m, D):
     t = tt(D)
@@ -256,7 +284,9 @@ def sound_out(m, D):
     x = sine(np.linspace(300, 1200, int(.8 * SR)), .8) * ((tt(.8) / .8) ** 2).astype(np.float32)
     m.put(2.95, x, .07, 0, .6); whoosh(m, 3.0, .75, .4, 600, 8000)
     # solid for a moment
-    thud(m, 3.75, 1.4, 44, 2.0)
+    hush(m, 3.5, 3.74, .2)
+    thud(m, 3.75, 1.8, 40, 2.0); whoosh(m, 3.76, .9, .45, 300, 6000)
+    m.put(3.75, m.noise(.4, 60, 2500) * env(.4, .002, .1, 9), .45, 0, .5)
     for i, n in enumerate(("D4", "A4", "D5", "Fs5", "A5")): bell(m, 3.75 + i * .02, N[n], 1.3, 2.4, -.4 + i * .2)
     choir(m, 3.75, 1.9, [146.8, 185.0, 220.0, 293.7], 1.5, .1, .8)
     for _ in range(40):
@@ -306,6 +336,7 @@ def sound(which):
         v = np.tanh(v * 1.1) * .85
         out[a:a + len(v)] += v[:, None]
         out /= max(1.0, np.abs(out).max() / .95)
+    out *= min(1.0, .86 / np.abs(out).max())            # headroom for the AAC encoder
     fade = int(SR * .5)
     out[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)[:, None]
     os.makedirs(FIN, exist_ok=True)

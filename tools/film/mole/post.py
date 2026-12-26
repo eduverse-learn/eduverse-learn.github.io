@@ -9,15 +9,15 @@ RAW = os.path.join(HERE, "raw"); FIN = os.path.join(HERE, "fin")
 DEST = os.path.join(HERE, "..", "..", "..", "assets", "cutscenes")
 VOICES = os.path.join(HERE, "..", "voices")
 FPS = 24
-LAST = {"in": 240, "out": 192}
-HOLD = {"in": 20, "out": 24}
+LAST = {"in": 264, "out": 216}
+HOLD = {"in": 0, "out": 0}
 FONT = "/usr/share/fonts/truetype/dejavu/"
 W, H = 1280, 720
 PH = 536
 TOPY = (H - PH) // 2
 SR = 44100
 INTRO, FALL = "“Shhh… five more minutes won't hurt…”", "“Just… five… more…”"
-VOICE = {"in": ("mole_intro1.wav", 6.6), "out": ("mole_fall.wav", 4.42)}
+VOICE = {"in": ("mole_intro1.wav", 4.75), "out": ("mole_fall.wav", 4.42)}
 
 def font(n, s): return ImageFont.truetype(FONT + n, s)
 def clamp(x, a=0.0, b=1.0): return max(a, min(b, x))
@@ -48,6 +48,32 @@ def glow(im, thresh, amount):
     g2 = np.asarray(small.filter(ImageFilter.GaussianBlur(14)).resize((W, PH), Image.BILINEAR), np.float32)
     add = (g1 * .34 + g2 * .5) * amount
     return 255 - (255 - a) * (255 - np.clip(add, 0, 255)) / 255
+
+# the shockwaves of the big moments: when, where in the picture, how hard
+WAVES = {"in": ((9.06, .5, .6, 1.0), (9.34, .5, .6, .55)), "out": ((1.56, .47, .52, .9), (2.12, .5, .5, .6))}
+def shock(im, t, part):
+    """A ring of bent air rushing outwards, and a short smear of the edges. The middle stays sharp."""
+    for t0, cx, cy, power in WAVES[part]:
+        u = t - t0
+        if not 0 <= u < .6: continue
+        dx, dy = xx - cx * W, yy - cy * PH; r = np.sqrt(dx * dx + dy * dy) + 1e-3
+        if u < .3:                                        # smear, only far from the face
+            amt = power * (1 - u / .3)
+            blur = np.asarray(im, np.float32)
+            for z in (1.025, 1.05, 1.075):
+                k = 1 + (z - 1) * amt * 1.3; w, h = W / k, PH / k; x0, y0 = cx * (W - w), cy * (PH - h)
+                blur = blur + np.asarray(im.resize((W, PH), Image.BILINEAR, box=(x0, y0, x0 + w, y0 + h)), np.float32)
+            edge = np.clip((r - 250) / 230, 0, 1)[..., None]
+            im = Image.fromarray((np.asarray(im, np.float32) * (1 - edge) + blur / 4 * edge).astype(np.uint8))
+        a = np.asarray(im)
+        front = 190 + 1350 * u ** .85; band = np.exp(-((r - front) / 34.0) ** 2)
+        push = band * 34 * power * math.exp(-u * 3.2)
+        sx = np.clip(xx - dx / r * push, 0, W - 1).astype(np.int32); sy = np.clip(yy - dy / r * push, 0, PH - 1).astype(np.int32)
+        out = a[sy, sx].astype(np.float32)
+        lit = (band ** 2 * .5 * power * math.exp(-u * 4.5))[..., None]
+        out = out + (np.array([222, 200, 255], np.float32) - out) * lit
+        im = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+    return im
 
 def lids(t):
     """How far the screen's sleepy eyelids are shut (entrance only)."""
@@ -88,13 +114,14 @@ def picture(job):
     part, i, vlen = job
     t = i / FPS; last = LAST[part]
     im = raw(part, min(i, last - 1))
-    zoom = 1 + max(0, i - last + 1) / HOLD[part] * .022
+    zoom = 1 + max(0, i - last + 1) / max(1, HOLD[part]) * .022
     if zoom > 1:
         w, h = im.size; dw, dh = w * (1 - 1 / zoom) / 2, h * (1 - 1 / zoom) / 2
         im = im.resize((W, PH), Image.LANCZOS, box=(dw, dh, w - dw, h - dh))
     else:
         im = im.resize((W, PH), Image.LANCZOS)
     im = im.filter(ImageFilter.UnsharpMask(1.2, 55, 2))
+    im = shock(im, t, part)
     e = lids(t) if part == "in" else 0.0
     if e > .02: im = im.filter(ImageFilter.GaussianBlur(e * 5))
     dawn = smooth(2.8, 4.2, t) if part == "out" else 0.0
@@ -105,7 +132,7 @@ def picture(job):
         a = np.clip((a - 150) * (1 + .14 * dawn) + 150 - 6 * dawn, 0, 255)
     a = a * VIG
     white, tint = 0.0, np.array([255, 240, 210], np.float32)
-    flashes = ((3.7, .42, 7), (8.85, .28, 7)) if part == "in" else ((1.55, .28, 8), (3.3, .22, 2.6), (6.05, .12, 5))
+    flashes = ((3.7, .16, 8),) if part == "in" else ((1.55, .08, 9),)
     for when, amt, fall in flashes:
         if t >= when: white = max(white, amt * math.exp(-(t - when) * fall))
     a = a + (tint - a) * white
@@ -116,21 +143,21 @@ def picture(job):
     cap, it = H - TOPY + 28, "DejaVuSerif.ttf"
     end = (last + HOLD[part]) / FPS
     if part == "in":
-        text(cv, "ENTRANCE", 32, 19, .6 * window(t, .3, 9.0), track=9, fill=(201, 162, 255))
+        text(cv, "ENTRANCE", 32, 19, .6 * window(t, .3, 10.0), track=9, fill=(201, 162, 255))
         text(cv, "Just one more page…", cap, 28, window(t, .5, 2.3), it, (222, 210, 245))
         text(cv, "Midnight came… and went.", cap, 28, window(t, 2.6, 4.35), it, (222, 210, 245))
         text(cv, INTRO, cap, 28, window(t, VOICE["in"][1] - .1, min(end - .05, VOICE["in"][1] + max(2.6, vlen) + .5)), it, (206, 176, 255))
-        k = window(t, 8.95, 30, .2)
-        s = 1 + .25 * (1 - smooth(8.95, 9.25, t))
+        k = window(t, 9.95, 30, .15)
+        s = 1 + .25 * (1 - smooth(9.95, 10.22, t))
         text(cv, "THE SNOOZE SLOTH", TOPY + PH - 112, int(60 * s), k, track=9, glowc=(96, 40, 180), halo=3.0)
         text(cv, "THE BOSS OF TIRED ALL-NIGHTERS", TOPY + PH - 37, 17, k, track=6, fill=(236, 224, 255), glowc=(40, 14, 90), halo=4.0)
     else:
-        text(cv, "DEFEAT", 32, 19, .6 * window(t, .2, 6.6), track=9, fill=(255, 214, 130))
+        text(cv, "DEFEAT", 32, 19, .6 * window(t, .2, 7.6), track=9, fill=(255, 214, 130))
         text(cv, "Time's up, sleepyhead.", cap, 28, window(t, 1.6, 3.2), it, (255, 228, 170))
         text(cv, FALL, cap, 28, window(t, VOICE["out"][1] - .1, VOICE["out"][1] + max(1.9, vlen) + .35), it, (206, 176, 255))
-        k = smooth(7.05, 7.45, t)
-        text(cv, "BOSS DEFEATED", TOPY + 226, int(62 * (1 + .2 * (1 - k))), k, track=12, fill=(255, 244, 205), glowc=(90, 36, 130), halo=3.6)
-        text(cv, "A GOOD NIGHT'S SLEEP BEATS THE ALL-NIGHTER", TOPY + 304, 18, k, track=5, fill=(255, 255, 255), glowc=(74, 28, 110), halo=5.0)
+        k = smooth(7.8, 8.12, t)
+        text(cv, "BOSS DEFEATED", TOPY + PH - 112, int(60 * (1 + .2 * (1 - k))), k, track=10, fill=(255, 244, 205), glowc=(90, 36, 130), halo=3.6)
+        text(cv, "A GOOD NIGHT'S SLEEP BEATS THE ALL-NIGHTER", TOPY + PH - 37, 17, k, track=5, fill=(255, 255, 255), glowc=(74, 28, 110), halo=5.0)
     cv.convert("RGB").save(os.path.join(FIN, part, "%04d.jpg" % i), quality=94)
 
 # ---------------------------------------------------------------- sound
@@ -239,27 +266,34 @@ def entrance(m):
         d = .4; f = 190 + 30 * np.sin(2 * np.pi * 7 * tt(d))
         x = np.sign(sine(f, d)) * (m.rng.random(int(d * SR)) > .3)
         m.put(at, (x * env(d, .05, .2)).astype(np.float32) * m.noise(d, 200, 1400), .2, .3, .4)
-    pad(m, 4.95, 2.2, [45, 52, 57, 60], .8, .7, .6)
-    for k, n in enumerate((69, 72, 76, 75)): musicbox(m, 5.6 + k * .3, n, .8, .4 - .2 * k)
-    # the great yawn, right into the lens
-    voiced(m, 7.15, 1.7, [150, 230, 200, 105], [(350, 900), (750, 1150), (320, 700)], .2, 0, .2)
-    whoosh(m, 7.2, 1.5, .22, 300, 1800)
+    pad(m, 4.95, 3.55, [45, 52, 57, 60], .8, .7, .5)
+    for k, n in enumerate((69, 72, 76, 75, 72, 69)): musicbox(m, 5.6 + k * .42, n, .7, .4 - .16 * k)
+    # the quiet beat: one long breath in
+    d = .42; t = tt(d); m.put(8.55, m.noise(d, 700, 4200) * ((t / d) ** 2.2).astype(np.float32) * env(d, .01, .03), .2, 0, .15)
+    d = .4; m.put(8.56, sine(240 + 420 * (tt(d) / d) ** 2, d) * env(d, .2, .05), .05, 0, .3)
+    # THE YAWN
+    voiced(m, 8.96, 1.05, [120, 215, 170, 85], [(420, 950), (780, 1180), (330, 700)], .75, 0, .35)
+    voiced(m, 8.98, 1.0, [60, 108, 85, 43], [(300, 700), (520, 900), (250, 600)], .45, 0, .3)
+    thud(m, 9.03, 2.0, 36, 1.9); thud(m, 9.34, .9, 46, 1.0)
+    whoosh(m, 8.95, .8, .9, 120, 5000)
+    for k, n in enumerate((45, 52, 57)): bell(m, 9.05, hz(n), 1.1, 1.8, -.4 + .4 * k)
     # the title
-    whoosh(m, 8.35, .55, .55, 300, 6000)
-    thud(m, 8.88, 1.25, 42, 2.0)
-    for k, n in enumerate((64, 71, 76, 79, 83)): bell(m, 8.9 + k * .03, hz(n), 1.1, 2.4, -.5 + .25 * k)
-    pad(m, 8.85, m.dur - 8.85, [40, 52, 59, 64, 67, 71], 1.4, .06, .8, 5)
-    for k, n in enumerate((88, 86, 83, 79, 76)): musicbox(m, 9.35 + k * .22, n, .9, .3 - .15 * k)
+    whoosh(m, 9.6, .4, .45, 400, 7000)
+    thud(m, 9.97, 1.2, 44, 1.2)
+    for k, n in enumerate((64, 71, 76, 79, 83)): bell(m, 9.98 + k * .03, hz(n), 1.1, 1.4, -.5 + .25 * k)
+    pad(m, 9.95, m.dur - 9.95, [40, 52, 59, 64, 67, 71], 1.4, .05, .4, 5)
+    for k, n in enumerate((88, 86, 83, 79)): musicbox(m, 10.15 + k * .16, n, .9, .3 - .15 * k)
 
 def defeat(m):
     wind(m, [0, 1.3, 1.6, 3.0, m.dur], [.07, .06, .03, .03, .04])
     # quiet: a slow snore, a slow clock, the lullaby far away
     voiced(m, .1, .75, [95, 115], [(320, 750), (380, 850), (300, 700)], .1, -.1, .6)
     d = .45; m.put(.9, m.noise(d, 900, 3500) * (np.sin(np.pi * tt(d) / d) ** 2).astype(np.float32), .05, .1, .3)
-    for k in range(3): tick(m, .2 + k * .5, k % 2 == 0, .8)
-    for at, n in ((.15, 76), (.6, 79), (1.05, 74)): musicbox(m, at, n, .5)
+    for k in range(2): tick(m, .2 + k * .5, k % 2 == 0, .8)
+    for at, n in ((.15, 76), (.6, 79)): musicbox(m, at, n, .5)
     # RING
-    whoosh(m, 1.2, .4, .5, 300, 5000, -.6); thud(m, 1.52, .9, 60, .8)
+    whoosh(m, 1.36, .3, .65, 300, 6000, -.4); thud(m, 1.54, 1.8, 46, 1.4); bell(m, 1.56, 660, 2.0, 1.0, -.3)
+    thud(m, 2.12, 1.3, 52, .9)
     k, at = 0, 1.55
     while at < 3.7:
         f = 1318.5 if k % 2 else 1568
@@ -267,8 +301,8 @@ def defeat(m):
         x = sine(f, .2) + .6 * sine(f * 2.41, .2) + .35 * sine(f * 3.93, .2)
         m.put(at, x * env(.2, .001, .03, 22), .13 * g, -.55, .3)
         at += .058; k += 1
-    d = .45; t = tt(d); m.put(1.9, sine(220 + 500 * (t / d) + 90 * np.sin(2 * np.pi * 14 * t), d) * env(d, .02, .15), .13, .3, .3)     # boing
-    voiced(m, 2.0, .45, [230, 330], [(600, 1200), (800, 1300), (500, 1000)], .14, .2)
+    d = .45; t = tt(d); m.put(2.08, sine(220 + 500 * (t / d) + 90 * np.sin(2 * np.pi * 14 * t), d) * env(d, .02, .15), .13, .3, .3)     # boing
+    voiced(m, 2.1, .45, [230, 330], [(600, 1200), (800, 1300), (500, 1000)], .14, .2)
     pad(m, 1.5, 1.6, [46, 52, 58], 1.2, .05, .6, 6)
     # sunrise
     pad(m, 2.75, 3.4, [48, 55, 60, 64, 67, 72], 1.35, 1.2, 1.0, 4)
@@ -282,9 +316,10 @@ def defeat(m):
     thud(m, 6.42, .5, 68, .6); m.put(6.4, m.noise(.5, 200, 2200) * env(.5, .01, .2, 8), .25, 0, .4)        # poof
     pad(m, 6.0, m.dur - 6.0, [43, 55, 60, 64, 71], 1.1, .8, 1.4, 3)
     for at, n in ((6.25, 79), (6.6, 76), (6.95, 72)): musicbox(m, at, n, .9)
-    for k, n in enumerate((72, 76, 79, 84)): bell(m, 7.08 + k * .04, hz(n), 1.0, 2.0, -.4 + .27 * k)
-    for k, n in enumerate((76, 74, 72)): musicbox(m, 7.6 + k * .32, n, .8, .2)
-    for at in (6.85, 7.95): voiced(m, at, .7, [92, 108], [(320, 750), (380, 850), (300, 700)], .055, -.1, .7)
+    for k, n in enumerate((84, 88, 91, 96)): musicbox(m, 7.0 + k * .11, n, .9, -.5 + .33 * k)
+    for k, n in enumerate((72, 76, 79, 84)): bell(m, 7.82 + k * .04, hz(n), 1.0, 2.0, -.4 + .27 * k)
+    for k, n in enumerate((76, 74, 72)): musicbox(m, 8.2 + k * .24, n, .8, .2)
+    for at in (6.85, 8.25): voiced(m, at, .7, [92, 108], [(320, 750), (380, 850), (300, 700)], .055, -.1, .7)
 
 def sound(part):
     dur = (LAST[part] + HOLD[part]) / FPS
@@ -300,6 +335,11 @@ def sound(part):
     out = out[: int(dur * SR)]
     out = np.tanh(out * 1.15)
     out /= np.abs(out).max() / .9
+    ts = np.arange(len(out)) / SR
+    a_, b_ = (8.45, 8.95) if part == "in" else (1.05, 1.5)
+    hush = np.interp(ts, [a_ - .12, a_, b_ - .03, b_], [0, 1, 1, 0]).astype(np.float32)
+    keep = np.interp(ts, [a_, a_ + .1, b_ - .45, b_], [.1, .1, .1, .55 if part == "in" else .1]).astype(np.float32)
+    out *= (1 - hush * (1 - keep))[:, None]
     v = voice(part)
     if v is not None:
         at = int(VOICE[part][1] * SR); v = v[: len(out) - at]
