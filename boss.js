@@ -1102,7 +1102,8 @@
     hud();
     /* the entrance: the boss arrives, its name, then 3, 2, 1 */
     f.phase = "count";
-    var short = watched("intro:" + f.key), dur = cineMs(f.key, "intro", short);
+    /* practice runs always show the full film: the short repeat version is only for real attacks later the same day */
+    var short = f.practice ? false : watched("intro:" + f.key), dur = cineMs(f.key, "intro", short);
     $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + " \u00b7 " + esc(B.theme) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2>' + (TAG[f.key] ? '<p class="bsTag">' + esc(TAG[f.key]) + "</p>" : "") + '<div class="bsNumBig" id="bsNum" aria-hidden="true"></div><p class="bsSoft">' + f.R.q_n + " general knowledge questions \u00b7 " + f.R.q_secs + " seconds each</p><p class=\"bsSoft\">" +
       (f.practice ? "This is a practice shadow. Nothing is recorded." : f.down ? "The boss is beaten. Your damage still counts on the tables." : "Right answers in a row hit harder. Stuck? Press Show options.") + '</p><p class="bsCountTip"><b>Beat it:</b> ' + esc(B.tip) + "</p></div></div>";
     live((f.practice ? "Practice run. " : "Attack. ") + f.R.q_n + " general knowledge questions, " + f.R.q_secs + " seconds each. Get ready.");
@@ -1378,7 +1379,7 @@
     var over = function () { if (F !== f || f.phase !== "outro") return; clearTimeout(f.outroT); f.outroDone = null; cineOff(f); if (fall) f.art.set({ dead: true }); endShow(r, end); };
     if (end === "kill") { store().seenWinCine = f.month; save(); }
     if (f.still || f.left || (f.down && !fall) || !f.art.cine) { if (fall) { f.art.defeat(); f.art.party(true); if (aOut) aOut.defeat(f.key); } endShow(r, end); return; }
-    var short = watched((fall ? "fall:" : "outro:") + f.key);
+    var short = f.practice && fall ? false : watched((fall ? "fall:" : "outro:") + f.key);
     f.phase = "outro";
     var played = f.art.cine(kind, short, over);
     if (!played) { if (fall) { f.art.defeat(); f.art.party(true); if (aOut) aOut.defeat(f.key); } f.phase = "send"; endShow(r, end); return; }          /* no 3D: the still picture and the result */
