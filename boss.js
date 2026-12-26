@@ -183,6 +183,9 @@
   }
   /* how long each takes, in milliseconds: the full one, and the one after the first view that day (boss-3d.js plays these) */
   var CINE = { intro: [6200, 2000], fall: [9600, 2800], stagger: [3400, 1700], strike: [3200, 1600], clash: [3200, 1600] };
+  /* bosses with their own longer, film-length scenes */
+  var CINEK = { glacius: { intro: [8200, 2200], fall: [11500, 3000] } };
+  function cineMs(key, kind, short) { var d = CINEK[key] && CINEK[key][kind] || CINE[kind]; return d[short ? 1 : 0]; }
 
   /* ------------------------------------------------------------------ general time ------------------------------------------------------------------ */
   /* the month on the world's standard clock (UTC), worked out on the device: used before the server answers, and when
@@ -565,12 +568,15 @@
     ".bsFloat{position:absolute;left:50%;top:30%;z-index:3;transform:translate(-50%,0);font-family:var(--display);font-weight:800;font-size:clamp(1.9rem,8vw,3.1rem);line-height:1;color:var(--gold);text-shadow:0 2px 0 #000,0 0 8px #000,0 0 22px rgba(240,180,41,.7);pointer-events:none;white-space:nowrap;text-align:center;will-change:transform,opacity;animation:bsRise 1.05s cubic-bezier(.2,.8,.2,1) forwards}.bsFloat small{display:block;font-family:var(--body);font-size:.82rem;font-weight:800;color:#fff;text-align:center;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 0 #000,0 0 6px #000,0 0 10px #000;margin-top:4px}",
     ".bsFloat.bsMiss{color:#ff7b7b;text-shadow:0 2px 0 #000,0 0 8px #000,0 0 22px rgba(255,107,107,.7)}.bsFloat.bsHalf{color:#ffd98a}.bsFloat.bsCrit{color:#fff3c4;font-size:clamp(2.2rem,9.5vw,3.7rem);text-shadow:0 2px 0 #000,0 0 10px #000,0 0 30px rgba(255,200,60,.95)}",
     /* the boss talks: a speech bubble over the arena, bottom left */
-    ".bsSpeak{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:5;width:max-content;max-width:min(560px,88%);padding:8px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(3,4,5,.8);box-shadow:0 10px 30px -10px #000;animation:bsSpeakIn .25s ease-out both;pointer-events:none;text-align:center}.bsSpeak b{display:block;font-size:.6rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--bsC,#f0b429);margin-bottom:2px}.bsSpeak span{display:block;font-size:.88rem;font-weight:600;line-height:1.35;color:var(--ivory)}@keyframes bsSpeakIn{0%{opacity:0;transform:translate(-50%,8px)}100%{opacity:1;transform:translate(-50%,0)}}@media(prefers-reduced-motion:reduce){.bsSpeak{animation:none}}",
+    ".bsSpeak{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:7;width:max-content;max-width:min(560px,88%);padding:8px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(3,4,5,.8);box-shadow:0 10px 30px -10px #000;animation:bsSpeakIn .25s ease-out both;pointer-events:none;text-align:center}.bsSpeak b{display:block;font-size:.6rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--bsC,#f0b429);margin-bottom:2px}.bsSpeak span{display:block;font-size:.88rem;font-weight:600;line-height:1.35;color:var(--ivory)}@keyframes bsSpeakIn{0%{opacity:0;transform:translate(-50%,8px)}100%{opacity:1;transform:translate(-50%,0)}}@media(prefers-reduced-motion:reduce){.bsSpeak{animation:none}}",
     "#bsRoot.bsOutro .bsSpeak{bottom:calc(env(safe-area-inset-bottom,0px) + 138px)}",          /* above the ending's big title, which fills the bottom on a phone */
+    /* the letterbox bars: on while a film scene plays */
+    "#bsRoot.bsMovie::before,#bsRoot.bsMovie::after{content:\"\";position:absolute;left:0;right:0;height:9vh;background:#000;z-index:6;pointer-events:none}",
+    "#bsRoot.bsMovie::before{top:0}#bsRoot.bsMovie::after{bottom:0}",
     "@keyframes bsRise{0%{opacity:0;transform:translate(-50%,22px) scale(.5) rotate(var(--bsTilt,0deg))}16%{opacity:1;transform:translate(-50%,0) scale(1.2) rotate(var(--bsTilt,0deg))}30%{transform:translate(-50%,-4px) scale(1) rotate(var(--bsTilt,0deg))}100%{opacity:0;transform:translate(-50%,-60px) scale(1) rotate(var(--bsTilt,0deg))}}",
     ".bsVig{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,rgba(229,72,77,0) 40%,rgba(229,72,77,.78) 100%);opacity:0;will-change:opacity}.bsVig.on{animation:bsVig .75s ease-out}@keyframes bsVig{0%{opacity:1}100%{opacity:0}}",
     ".bsGlow{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,rgba(255,236,170,.5),rgba(255,236,170,0) 62%);opacity:0;will-change:opacity}.bsGlow.on{animation:bsVig .42s ease-out}",
-    ".bsCry{position:absolute;left:0;right:0;top:50%;z-index:4;transform:translateY(-50%);padding:10px 0;text-align:center;pointer-events:none;background:linear-gradient(90deg,rgba(229,72,77,0),rgba(229,72,77,.82) 22%,rgba(229,72,77,.82) 78%,rgba(229,72,77,0));animation:bsCry 1.7s cubic-bezier(.2,.8,.2,1) forwards;will-change:transform,opacity}.bsCry b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.6rem,7vw,2.6rem);letter-spacing:.14em;line-height:1;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.6)}.bsCry span{display:block;font-size:.74rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#ffe1e1;margin-top:3px}",
+    ".bsCry{position:absolute;left:0;right:0;top:50%;z-index:7;transform:translateY(-50%);padding:10px 0;text-align:center;pointer-events:none;background:linear-gradient(90deg,rgba(229,72,77,0),rgba(229,72,77,.82) 22%,rgba(229,72,77,.82) 78%,rgba(229,72,77,0));animation:bsCry 1.7s cubic-bezier(.2,.8,.2,1) forwards;will-change:transform,opacity}.bsCry b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.6rem,7vw,2.6rem);letter-spacing:.14em;line-height:1;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.6)}.bsCry span{display:block;font-size:.74rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#ffe1e1;margin-top:3px}",
     "@keyframes bsCry{0%{opacity:0;transform:translateY(-50%) scaleX(.2)}14%{opacity:1;transform:translateY(-50%) scaleX(1.04)}22%{transform:translateY(-50%) scaleX(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-50%) scaleX(1)}}",
     "#bsRoot.bsShake .bsMain{animation:bsShake .38s linear;will-change:transform}@keyframes bsShake{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}",
     ".bsMain{flex:1;min-height:0;overflow:auto;padding:12px 14px;display:flex;justify-content:center}.bsIn{width:100%;max-width:760px;display:grid;gap:10px;align-content:start}",
@@ -599,7 +605,7 @@
     "#bsRoot.bsCine .bsArena{flex:1;height:auto;min-height:0}#bsRoot.bsCine .bsChip,#bsRoot.bsCine .bsFoot{display:none}#bsRoot.bsCine .bsMain{position:absolute;left:0;right:0;bottom:0;z-index:4;flex:none;overflow:hidden;padding:56px 14px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(3,4,5,0),rgba(3,4,5,.82) 55%);pointer-events:none}",
     "#bsRoot.bsCine .bsCount{min-height:0;gap:5px}#bsRoot.bsCine .bsCount h2{font-size:clamp(1.7rem,7vw,3rem);text-shadow:0 3px 18px #000}#bsRoot.bsCine .bsSoft{display:none}#bsRoot.bsCine .bsNumBig{font-size:clamp(2.6rem,12vw,4.4rem);min-height:1em}#bsRoot.bsCine .bsCountTip{border:0;padding:0;max-width:56ch;text-shadow:0 1px 8px #000}#bsRoot.bsOutro .bsMain{display:none}",
     "#bsRoot.bsCine.bsAsking .bsMain{visibility:hidden}#bsRoot.bsAsking .bsSkip{display:none}",
-    ".bsTitle{position:absolute;left:0;right:0;bottom:6%;z-index:3;text-align:center;padding:0 14px;pointer-events:none;animation:bsName .7s cubic-bezier(.2,.8,.2,1) both}.bsTitle span{display:block;font-size:.72rem;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--bsC,#f0b429);text-shadow:0 1px 8px #000}.bsTitle b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.8rem,7vw,3.4rem);line-height:1.08;color:#fff;text-shadow:0 3px 20px #000,0 0 26px rgba(240,180,41,.35)}",
+    ".bsTitle{position:absolute;left:0;right:0;bottom:6%;z-index:7;text-align:center;padding:0 14px;pointer-events:none;animation:bsName .7s cubic-bezier(.2,.8,.2,1) both}.bsTitle span{display:block;font-size:.72rem;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--bsC,#f0b429);text-shadow:0 1px 8px #000}.bsTitle b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(1.8rem,7vw,3.4rem);line-height:1.08;color:#fff;text-shadow:0 3px 20px #000,0 0 26px rgba(240,180,41,.35)}",
     /* the victory screen */
     "#bsShow{--bsC:#f0b429;position:fixed;left:0;top:0;width:100%;height:100vh;height:100dvh;z-index:9990;background:var(--void);color:var(--ivory);display:flex;flex-direction:column;font-family:var(--body)}#bsShow:focus{outline:none}#bsShow .bsSkip{top:calc(env(safe-area-inset-top,0px) + 12px)}",
     ".bsShowStage{position:relative;flex:1;min-height:0;background:#05070a;overflow:hidden}.bsShowStage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}.bsShowStage canvas.bsGL{opacity:0;transition:opacity .5s ease}.bsShowStage canvas.bsGL.bsGLon{opacity:1}#bsShow.bsDoneCine .bsShowStage{flex:none;height:clamp(180px,38vh,360px);border-bottom:1px solid var(--goldline)}",
@@ -981,7 +987,7 @@
       R.art.when3d(2500, function () {
         if (SHOW !== R || !R.playing) return;
         if (!R.art.cine("fall", short, panel)) { two(); return; }
-        R.timer = setTimeout(panel, CINE.fall[short ? 1 : 0] + 6000);        /* if the answer never comes */
+        R.timer = setTimeout(panel, cineMs(v.key, "fall", short) + 6000);        /* if the answer never comes */
       }, two);
     }
     R.skip = function () { if (SHOW !== R || !R.playing) return; if (R.art) R.art.skip(); panel(); };
@@ -1082,15 +1088,15 @@
     hud();
     /* the entrance: the boss arrives, its name, then 3, 2, 1 */
     f.phase = "count";
-    var short = watched("intro:" + f.key), dur = CINE.intro[short ? 1 : 0];
+    var short = watched("intro:" + f.key), dur = cineMs(f.key, "intro", short);
     $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + " \u00b7 " + esc(B.theme) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2>' + (TAG[f.key] ? '<p class="bsTag">' + esc(TAG[f.key]) + "</p>" : "") + '<div class="bsNumBig" id="bsNum" aria-hidden="true"></div><p class="bsSoft">' + f.R.q_n + " general knowledge questions \u00b7 " + f.R.q_secs + " seconds each</p><p class=\"bsSoft\">" +
       (f.practice ? "This is a practice shadow. Nothing is recorded." : f.down ? "The boss is beaten. Your damage still counts on the tables." : "Right answers in a row hit harder. Stuck? Press Show options.") + '</p><p class="bsCountTip"><b>Beat it:</b> ' + esc(B.tip) + "</p></div></div>";
     live((f.practice ? "Practice run. " : "Attack. ") + f.R.q_n + " general knowledge questions, " + f.R.q_secs + " seconds each. Get ready.");
     /* the arrival: in 3D when that is ready in time, else the still picture with a shorter wait. The question clock starts
        only when this is over (or skipped): showQ is what starts it. */
-    f.cine = "wait"; f.goAt = f.cineEnd = Date.now() + 30000; cineOn(f);
+    f.cine = "wait"; f.goAt = f.cineEnd = Date.now() + 30000; cineOn(f, true);
     var plain = function () { if (F !== f || f.cine !== "wait") return; f.cine = "still"; speakLine(f, introLine(f), short ? 1500 : 2400); f.goAt = f.cineEnd = Date.now() + (short ? 1800 : 3200); };
-    f.art.when3d(1600, function () {
+    f.art.when3d(4200, function () {
       if (F !== f || f.cine !== "wait" || f.phase !== "count") return;
       if (f.down || !f.art.cine("intro", short, function () { if (F === f && f.cine === "intro") arrive(f, short); })) { plain(); return; }
       f.cine = "intro"; f.cineEnd = Date.now() + dur; f.goAt = f.cineEnd + 5000;          /* the picture says when it has finished; this is only in case it cannot */
@@ -1107,8 +1113,8 @@
     f.goAt = Date.now() + (short ? 1900 : 2900);
     frame();
   }
-  function cineOn(f) { f.root.classList.remove("bsShake"); f.root.classList.add("bsCine"); var k = $("#bsSkip", f.root); if (k) k.hidden = false; }
-  function cineOff(f) { if (!f || !f.root) return; f.cine = ""; f.root.classList.remove("bsCine", "bsOutro"); var k = $("#bsSkip", f.root); if (k) { if (document.activeElement === k) try { f.root.focus({ preventScroll: true }); } catch (e) { } k.hidden = true; } var t = $("#bsTitle", f.root); if (t) t.remove(); }
+  function cineOn(f, movie) { f.root.classList.remove("bsShake"); f.root.classList.add("bsCine"); if (movie) f.root.classList.add("bsMovie"); var k = $("#bsSkip", f.root); if (k) k.hidden = false; }
+  function cineOff(f) { if (!f || !f.root) return; f.cine = ""; f.root.classList.remove("bsCine", "bsOutro", "bsMovie"); var k = $("#bsSkip", f.root); if (k) { if (document.activeElement === k) try { f.root.focus({ preventScroll: true }); } catch (e) { } k.hidden = true; } var t = $("#bsTitle", f.root); if (t) t.remove(); }
   function skipCine() {
     var f = F; if (!f || !f.cine) return;
     if (f.phase === "count") { if (f.art) f.art.skip(); f.goAt = Date.now(); frame(); return; }
@@ -1139,15 +1145,19 @@
     var d = document.createElement("div"); d.className = "bsCry"; d.id = "bsCry"; d.setAttribute("aria-hidden", "true"); d.innerHTML = "<b>" + esc(big) + "</b><span>" + esc(small) + "</span>"; ar.appendChild(d);
     after(f.still ? 1200 : 1750, function () { if (d.parentNode) d.remove(); });
   }
-  /* the boss says a line: a speech bubble over the arena, its creature voice, its mouth moving */
+  /* the boss says a line: a subtitle at the bottom of the arena, the line said out loud in its own voice
+     (real speech, tuned per boss), its mouth moving. The subtitle stays for as long as it speaks. */
   function speakLine(f, text, ms) {
     var ar = f && f.root && $("#bsArena", f.root); if (!ar || !text) return;
     [].forEach.call(ar.querySelectorAll(".bsSpeak"), function (x) { x.remove(); });
     var d = document.createElement("div"); d.className = "bsSpeak"; d.setAttribute("role", "status");
     d.innerHTML = "<b>" + esc(bossOf(f.key).short) + "</b><span>\u201C" + esc(text) + "\u201D</span>";
     ar.appendChild(d);
-    after(f.still ? Math.max(1800, (ms || 2400) - 800) : ms || 2400, function () { if (d.parentNode) d.remove(); });
-    bossTalk(f, f.still ? 1.2 : Math.min(2.6, (ms || 2400) / 1000), text.split(/\s+/).length);
+    var a = AU(), secs = a && a.say && !f.still ? (a.say(f.key, text) || 0) : 0;
+    if (secs) { if (f.art && f.art.talk) f.art.talk(Math.min(6, secs + .3)); }
+    else bossTalk(f, f.still ? 1.2 : Math.min(2.6, (ms || 2400) / 1000), text.split(/\s+/).length);
+    var show = Math.max(ms || 2400, secs * 1000 + 400);
+    after(f.still ? Math.max(1800, show - 800) : show, function () { if (d.parentNode) d.remove(); });
   }
   function frame() {
     var f = F; if (!f || !f.root) return;
@@ -1358,13 +1368,13 @@
     f.phase = "outro";
     var played = f.art.cine(kind, short, over);
     if (!played) { if (fall) { f.art.defeat(); f.art.party(true); if (aOut) aOut.defeat(f.key); } f.phase = "send"; endShow(r, end); return; }          /* no 3D: the still picture and the result */
-    f.cine = "outro"; f.outroDone = over; cineOn(f); f.root.classList.add("bsOutro");
+    f.cine = "outro"; f.outroDone = over; cineOn(f, fall); f.root.classList.add("bsOutro");
     var say = fall ? (f.practice ? ["Practice finisher \u00b7 nothing is recorded", "It comes apart!"] : ["The final blow", (LINES[f.key] || {}).fall || (bossOf(f.key).short + " is beaten!")]) : kind === "stagger" ? ["Great run", "It staggers!"] : kind === "strike" ? ["Next time", "It strikes back!"] : ["Good fight", "Still standing"];
     if (fall) { speakLine(f, (LINES[f.key] || {}).fall, 2600); }                 /* its last words, in its own voice */
     var t = document.createElement("div"); t.id = "bsTitle"; t.className = "bsTitle"; t.innerHTML = "<span>" + esc(say[0]) + "</span><b>" + esc(say[1]) + "</b>"; $("#bsArena", f.root).appendChild(t);
     $("#bsMain", f.root).innerHTML = "";
     live(say[0] + ". " + say[1]);
-    f.outroT = after(CINE[kind][short ? 1 : 0] + 5000, over);
+    f.outroT = after(cineMs(f.key, kind, short) + 5000, over);
   }
   /* sends one run once. It works with or without the fight on screen, so a student who walks away still has the run counted. */
   function post(f) {

@@ -296,7 +296,7 @@
   function vol(kind) { return settings()[kind]; }
   function setVol(kind, v) { var s = store(); s[kind] = Math.max(0, Math.min(1, Number(v))); applyVol(); persist(); }
   function muted() { return settings().mute; }
-  function setMute(on) { var s = store(); s.mute = !!on; applyVol(); persist(); }
+  function setMute(on) { var s = store(); s.mute = !!on; applyVol(); if (on) stopSay(); persist(); }
 
   /* ------------------------------------------------------------ creature voices ------------------------------------------------------------
      Each boss talks in its own synthesized voice: no real words, but full of character. The words it "says"
@@ -342,9 +342,42 @@
     }
   }
 
+  /* ------------------------------------------------------------ real spoken words ------------------------------------------------------------
+     Each boss really says its line, in its own voice: the device's speech, tuned per creature (pitch and pace).
+     Returns roughly how many seconds the line takes, or 0 when speech is not possible. */
+  var SAY = {
+    glacius:    { pitch: .12, rate: .76 },
+    mole:       { pitch: .5,  rate: .7 },
+    entropy:    { pitch: 1.5, rate: 1.1 },
+    hydra:      { pitch: .7,  rate: .92 },
+    chronos:    { pitch: .45, rate: .85 },
+    kraken:     { pitch: .38, rate: .8 },
+    ghost:      { pitch: .85, rate: .78 },
+    dragon:     { pitch: .8,  rate: .98 },
+    quadratica: { pitch: 1.25, rate: .98 },
+    spider:     { pitch: 1.05, rate: 1.2 },
+    magmar:     { pitch: .3,  rate: .84 },
+    examiner:   { pitch: .5,  rate: .84 }
+  };
+  var voiceOf = null;
+  function say(key, text) {
+    try {
+      var SS = window.speechSynthesis; if (!SS) return 0;
+      var st = settings(); if (st.mute || st.master <= 0 || st.sfx <= 0) return 0;
+      SS.cancel();
+      var u = new SpeechSynthesisUtterance(text), v = SAY[key] || SAY.examiner;
+      u.pitch = v.pitch; u.rate = v.rate; u.volume = Math.max(0, Math.min(1, st.sfx * st.master * 1.2));
+      if (voiceOf === null) { var vs = SS.getVoices(); voiceOf = vs.filter(function (x) { return /^en(-|_|$)/i.test(x.lang); })[0] || vs[0] || undefined; }
+      if (voiceOf) u.voice = voiceOf;
+      SS.speak(u);
+      return Math.max(1.2, text.split(/\s+/).length / (2.9 * v.rate));
+    } catch (e) { return 0; }
+  }
+  function stopSay() { try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { } }
+
   window.EVBossAudio = {
     unlock: unlock, ready: function () { return !!AC; },
-    sfx: sfx, enter: enter, cue: cue, loop: loop, stopLoop: stopLoop, defeat: defeat, victory: victory, talk: talk,
+    sfx: sfx, enter: enter, cue: cue, loop: loop, stopLoop: stopLoop, defeat: defeat, victory: victory, talk: talk, say: say, stopSay: stopSay,
     vol: vol, setVol: setVol, muted: muted, setMute: setMute, settings: settings
   };
 })();
