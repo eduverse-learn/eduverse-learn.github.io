@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.environ.get("FILM_WORK", HERE)
 RAW = os.path.join(WORK, "raw"); FIN = os.path.join(WORK, "fin"); os.makedirs(FIN, exist_ok=True)
 OUT = os.path.join(HERE, "..", "..", "..", "assets", "cutscenes"); VOICES = os.path.join(HERE, "..", "voices")
-FPS, ENT, DEF = 24, 10.7, 9.0
+FPS, ENT, DEF = 24, 10.7 + 7 / 24, 9.0
 ENTF, TOTALF = int(round(ENT * FPS)), int(round((ENT + DEF) * FPS))
 FONT = "/usr/share/fonts/truetype/dejavu/"
 W, H = 1280, 720
@@ -58,7 +58,7 @@ def picture(i):
     im = im.resize((W, PH), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.2, 60, 2))
     a = glow(im) * VIG
     white = 0.0
-    for when, amt in ((4.25, .2), (8.02, .65), (ENT + 7.65, .3)):
+    for when, amt in ((4.25, .2), (8.02, .16), (ENT + 7.65, .25)):
         if t >= when: white = max(white, amt * math.exp(-(t - when) * 7))
     a = a + (np.array((255, 236, 190), np.float32) - a) * white
     dark = smooth(0, .6, t) * (1 - smooth(ENT - .35, ENT - .03, t)) if i < ENTF else smooth(ENT, ENT + .35, t) * (1 - smooth(ENT + DEF - .35, ENT + DEF - .02, t))
@@ -68,11 +68,11 @@ def picture(i):
     cap = H - TOPY + 30; it = "DejaVuSerif.ttf"; gold = (255, 220, 140)
     text(cv, "Far away, in the land of Later…", cap, 28, window(t, .7, 2.9), it, (220, 208, 245))
     text(cv, "“Start tomorrow.”", cap, 28, window(t, 6.25, 7.9), it, gold)
-    text(cv, "“Start never. Ha!”", cap, 28, window(t, 8.35, 10.65), it, gold)
+    text(cv, "“Start never. Ha!”", cap, 28, window(t, 8.35, 10.9), it, gold)
     text(cv, "One small job… done. Then another.", cap, 28, window(u, .3, 2.2), it, (200, 240, 205))
     text(cv, "“I’ll start… tomorrow…”", cap, 28, window(u, 2.55, 6.6), it, gold)
     text(cv, "…or right now.", cap, 28, window(u, 6.9, 8.8), it, (255, 240, 210))
-    k = window(t, 8.7, ENT, .2, .2); s = 1 + .25 * (1 - smooth(8.7, 9.0, t))
+    k = window(t, 9.45, ENT, .15, .2); s = 1 + .25 * (1 - smooth(9.45, 9.75, t))
     text(cv, "THE DEADLINE KING", TOPY + PH - 122, int(60 * s), k, track=8, fill=(255, 238, 196), glowc=(190, 100, 20))
     text(cv, "THE BOSS OF PUTTING IT OFF", TOPY + PH - 44, 17, k, track=6, fill=(255, 232, 196), glowc=(20, 0, 40))
     k = smooth(7.65, 8.1, u)
@@ -165,17 +165,22 @@ def sound():
     bell(5.42, 1174.7, 1.0, 1.4); bell(5.42, 1661, .6, 1.2, .3)          # quiet: the eyes open
     # he rises
     d = 1.9; t = tt(d); put(5.95, noise(d, 30, 180) * (t / d).astype(np.float32) * env(d, .2, .2), .5, 0, .3)
-    pad(6.0, 2.0, [73.4, 87.3, 110, 146.8], 1.7, 1.2, .2, 6)
-    for i, n in enumerate((146.8, 174.6, 220, 233.1)): brass(6.1 + i * .42, n, .5, 1.4)
-    for i in range(14): tick(6.0 + 2.0 * (1 - (1 - i / 14) ** 1.6), .6, i % 2 == 0)
-    whoosh(7.6, .42, .6, 500, 7000, .5)
+    pad(6.0, 1.4, [73.4, 87.3, 110, 146.8], 1.7, 1.0, .15, 6)
+    for i, n in enumerate((146.8, 174.6, 220, 233.1)): brass(6.1 + i * .3, n, .5, 1.4)
+    for i in range(10): tick(6.0 + 1.3 * (1 - (1 - i / 10) ** 1.6), .6, i % 2 == 0)
+    tick(7.62, .9, False); whoosh(7.8, .22, .5, 500, 7000, .5)               # near silence before it
     # the sceptre comes down
     boom(8.02, 1.4, 36, 2.6, .3); clank(8.02, 2.2, 610, .4); clank(8.03, 1.2, 1240, .3); crackle(8.02, .5, 1.0, 80)
     put(8.02, noise(1.2, 150, 5000) * env(1.2, .004, .3, 3.5), .45, 0, .5)
-    for n, pan in ((146.8, -.3), (220, .3), (293.7, 0), (349.2, .1)): brass(8.05, n, 1.1, 1.5, pan)
-    for at, n in ((9.15, 277.2), (9.5, 261.6), (9.85, 220)): brass(at, n, .34, 1.3)
-    brass(10.2, 146.8, .55, 1.8); brass(10.2, 220, .55, 1.4)
-    for i in range(5): boom(8.5 + i * .5, .35, 55, .6)
+    # the roar, into the lens
+    d = 1.1; t = tt(d); f = 105 * (1 + .25 * np.exp(-t * 6)) * (1 - .18 * t); ph = 2 * np.pi * np.cumsum(f) / SR
+    roar = sum(np.sin(ph * h) / h ** .8 for h in range(1, 18)).astype(np.float32) * (1 + .5 * np.sin(2 * np.pi * 34 * t)).astype(np.float32)
+    put(8.38, np.tanh(roar + 1.6 * noise(d, 200, 2500)) * env(d, .03, .3), .42, 0, .45)
+    boom(8.38, 1.2, 42, 1.8); whoosh(8.34, .5, .6, 200, 5000)
+    for n, pan in ((146.8, -.3), (220, .3), (293.7, 0), (349.2, .1)): brass(9.45, n, 1.3, 1.5, pan)
+    boom(9.45, .9, 45, 1.4)
+    for at, n in ((10.1, 277.2), (10.35, 261.6)): brass(at, n, .24, 1.2)
+    brass(10.6, 146.8, .4, 1.8); brass(10.6, 220, .4, 1.4)
     # --- the defeat: bright ticks climbing as jobs get done
     pad(E, 2.6, [87.3, 130.8, 174.6], .8, .4, .5, 4)
     for i, n in enumerate((523.3, 587.3, 659.3, 698.5, 784, 880, 987.8, 1046.5)):
