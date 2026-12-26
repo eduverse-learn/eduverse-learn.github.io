@@ -4,5 +4,6 @@ fin/
 still_*.png
 sheet*.png
 sound.wav
+!voices/*.wav
 render.log
 __pycache__/
