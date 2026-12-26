@@ -1143,6 +1143,10 @@ body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only sit
 .eduWays b{color:var(--ivory)}
 .eduMore{border-top:1px solid var(--rim);padding-top:12px}
 .eduMore summary{cursor:pointer;font-weight:600;font-size:.9rem;color:var(--gold)}
+/* The menu shows only once navmenu.js has built it, so the old short row is never seen while the page loads.
+   If that file never arrives, the plain row shows after 12 seconds. */
+#nav:not([data-ready]),#tabbar:not([data-ready]){visibility:hidden;animation:evMenuShow 0s linear 12s forwards}
+@keyframes evMenuShow{to{visibility:visible}}
 </style>
 </head>
 <body>

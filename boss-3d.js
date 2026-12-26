@@ -1,7 +1,7 @@
 /* EduVerse · boss-3d.js: the Monthly Boss in 3D. This file is NOT a page script: boss.js starts it as a Web Worker
    (new Worker("boss-3d.js")) and hands it a canvas (OffscreenCanvas). Everything here, three.js included, runs on the
    worker's own thread, so building a boss, compiling shaders and drawing can never make the page wait. A browser that
-   cannot do this simply keeps the 2D pictures of boss-art.js. No pictures or models are downloaded: all is made in code.
+   cannot do this simply keeps the still pictures of boss-art.js. No pictures or models are downloaded: all is made in code.
 
    THE SCENE   this month's study enemy on a floor of graph paper, in the dark, with shafts of light: twelve original
    3D creatures, each built from the things a student studies with (flashcards, past papers, pens, a mock timer, the
