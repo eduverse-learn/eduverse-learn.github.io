@@ -41,7 +41,7 @@
      #boss                       the page: the boss, its health with the two phase marks, what it does and how to beat it,
                                  my numbers, my squad, the two top-10 tables, the badges, last month, the twelve
      the victory screen          #bsShow on <body>: the big finisher, then the squad's part in the win
-     the pictures                boss-art.js draws a 2D picture (loaded only when needed) which is always there first.
+     the pictures                boss-art.js shows a still photo of the 3D model (assets/bosses/) which is there first.
                                  boss-3d.js then draws the 3D one on top, in a worker of its own (three.js runs there,
                                  never on the page). No 3D (old browser, no WebGL, a lost context, a failed load): the
                                  2D picture stays, with no error. One 3D engine is kept and moved between the page and

@@ -2,12 +2,12 @@
    Strategy: ALWAYS try the network first, so students see updates at once; the saved copy is only
    used when they are offline. Pictures and fonts are served from the saved copy and refreshed in the
    background. PDFs and anything on another website (Supabase, fonts, Knovo) are never touched. */
-const CACHE = "eduverse-v240";
+const CACHE = "eduverse-v241";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/favicon-32.png",
                "assets/eduverse-logo.png", "assets/knovo-logo-sm.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).catch(() => {}).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -38,9 +38,13 @@ self.addEventListener("fetch", (e) => {
     }));
     return;
   }
-  /* pages, scripts, styles and data: network first, saved copy when offline */
+  /* pages, scripts, styles and data: network first, saved copy when offline. "no-cache" asks the site each time
+     whether the file changed (a tiny "not changed" answer when it did not), so a new version is never mixed with
+     files the browser kept from before. A page is asked for by its address: a navigation cannot take options. */
+  const page = e.request.mode === "navigate";
   e.respondWith(
-    fetch(e.request).then((res) => save(e.request, res))
+    fetch(page ? e.request.url : e.request, { cache: "no-cache" })
+      .then((res) => (page && res.redirected ? Response.redirect(res.url) : save(e.request, res)))
       .catch(() => caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || (e.request.mode === "navigate" ? caches.match("index.html") : Response.error())))
   );
 });

@@ -196,6 +196,8 @@
       }).join("");
     }
     tabs(list);
+    if (nav) nav.setAttribute("data-ready", "1");
+    if (tabbar) tabbar.setAttribute("data-ready", "1");
     try { if (window.EVNavFit) window.EVNavFit.fit(); } catch (e) { }
     return true;
   }
