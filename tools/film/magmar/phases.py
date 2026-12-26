@@ -453,6 +453,7 @@ def finish():
                 a = P.shockwave(a, t - .36); a = P.shockwave(a, t - 3.14)
             else:
                 a = P.shockwave(a, t - .3); a = P.shockwave(a, t - 1.76); a = P.shockwave(a, t - 4.58)
+            if ph == 2 and 1.5 <= t < 3.0: a = 255 * (np.clip(a / 255, 0, 1) ** 1.35) * .9     # hold back the glare of the burning pages
             a = P.glow(a) * P.VIG
             a = a * (.45 + .55 * smooth(0, .14, t)) * (1 - .9 * smooth(T - .18, T, t))
             cv = Image.new("RGBA", (P.W, P.H), (0, 0, 0, 255))
