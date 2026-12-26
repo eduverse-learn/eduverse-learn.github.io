@@ -184,7 +184,7 @@
   }
   /* the filmed scenes: assets/cutscenes/<key>-in.mp4 (the arrival) and <key>-out.mp4 (the defeat), made by tools/film/.
      A boss listed here plays its film; the 3D scene is only the stand-in when the film cannot load. */
-  var FILMS = { mole: 1, entropy: 1, hydra: 1, kraken: 1, ghost: 1, quadratica: 1 };
+  var FILMS = { mole: 1, entropy: 1, hydra: 1, kraken: 1, ghost: 1, dragon: 1, quadratica: 1, spider: 1 };
   /* plays one film over `host`. done(true) when it has played, done(false) when it could not. stop() ends it silently.
      again: it was already watched today, so only the last few seconds (the name, or "beaten") are shown */
   function playFilm(host, key, kind, again, done) {
