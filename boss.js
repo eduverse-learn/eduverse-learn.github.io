@@ -124,18 +124,18 @@
   /* what each creature says: when it turns Angry or Furious (ph), and as it comes apart (fall). The words always
      show on screen; the voice is the creature's own synthesized one (boss-audio.js, EVBossAudio.talk). */
   var LINES = {
-    glacius: { ph: "Cold… colder…", fall: "Snow… remembers…", intro: ["Your mind will freeze. Only clear thinking saves you.", "Welcome, little student. Let us see what melts first.", "Brrr… blank minds are my favourite weather."] },
-    mole: { ph: "Wha… five more minutes…", fall: "Just… five… more…", intro: ["Shhh… five more minutes won't hurt…", "Yaaawn… you woke me for THIS?", "Come back at midnight… like always…"] },
-    entropy: { ph: "Scatter!", fall: "File… me…", intro: ["Your notes fly with ME now!", "One topic? Ten places! Catch them if you can!", "I am every page you never filed."] },
-    hydra: { ph: "Another one!", fall: "One… was… enough…", intro: ["More papers… always… more…", "Every paper you skipped… I kept it warm.", "Behind every paper… two more."] },
-    chronos: { ph: "How DARE you start early!", fall: "I'll start… tomorrow…", intro: ["Start tomorrow. Start never. Ha!", "Kneel before the land of Later.", "Your deadline is my best friend."] },
-    kraken: { ph: "Ink everywhere!", fall: "Corrected… at last…", intro: ["Every mistake of yours… I keep them ALL.", "I underlined your favourite errors.", "Minus signs? I ate them."] },
-    ghost: { ph: "Forgotten already?", fall: "Remember… me…", intro: ["What did you learn yesterday? …Exactly.", "I am the chapter you knew last week.", "Clear today… empty next week."] },
-    dragon: { ph: "Ping! Ping! Ping!", fall: "Silence… at last…", intro: ["Your focus belongs to me.", "One notification… and you're mine.", "Ping! Was that your phone?"] },
-    quadratica: { ph: "WHERE is your working?!", fall: "Full… marks…", intro: ["Show. Every. Step.", "The answer is nothing without the working.", "I forgive no missing step."] },
-    spider: { ph: "Error: learning detected.", fall: "Rebooting… as a student…", intro: ["Press my buttons. Thinking not required.", "Beep. I already did it for you.", "Download complete. Understanding: 0%."] },
-    magmar: { ph: "Burn the midnight oil!", fall: "Bed… time…", intro: ["Everything… TONIGHT!", "I ate the chapters you saved for later.", "One night. One you. All of it."] },
-    examiner: { ph: "Interesting approach…", fall: "Class… dismissed…", intro: ["Begin. Show me what you truly understand.", "I have heard every excuse. Write.", "The whole year… in one seat. Yours."] }
+    glacius: { ph: "Cold… colder…", ph3: "Now… freeze completely.", fall: "Snow… remembers…", intro: ["Your mind will freeze. Only clear thinking saves you.", "Welcome, little student. Let us see what melts first.", "Brrr… blank minds are my favourite weather."] },
+    mole: { ph: "Wha… five more minutes…", ph3: "It's three in the morning. Sleep!", fall: "Just… five… more…", intro: ["Shhh… five more minutes won't hurt…", "Yaaawn… you woke me for THIS?", "Come back at midnight… like always…"] },
+    entropy: { ph: "Scatter!", ph3: "No page goes home tonight!", fall: "File… me…", intro: ["Your notes fly with ME now!", "One topic? Ten places! Catch them if you can!", "I am every page you never filed."] },
+    hydra: { ph: "Another one!", ph3: "Three heads. Three times the papers.", fall: "One… was… enough…", intro: ["More papers… always… more…", "Every paper you skipped… I kept it warm.", "Behind every paper… two more."] },
+    chronos: { ph: "How DARE you start early!", ph3: "Midnight! Your time is mine!", fall: "I'll start… tomorrow…", intro: ["Start tomorrow. Start never. Ha!", "Kneel before the land of Later.", "Your deadline is my best friend."] },
+    kraken: { ph: "Ink everywhere!", ph3: "Drown in your own mistakes!", fall: "Corrected… at last…", intro: ["Every mistake of yours… I keep them ALL.", "I underlined your favourite errors.", "Minus signs? I ate them."] },
+    ghost: { ph: "Forgotten already?", ph3: "I will erase… everything.", fall: "Remember… me…", intro: ["What did you learn yesterday? …Exactly.", "I am the chapter you knew last week.", "Clear today… empty next week."] },
+    dragon: { ph: "Ping! Ping! Ping!", ph3: "Every screen… is mine!", fall: "Silence… at last…", intro: ["Your focus belongs to me.", "One notification… and you're mine.", "Ping! Was that your phone?"] },
+    quadratica: { ph: "WHERE is your working?!", ph3: "Zero marks! Zero!", fall: "Full… marks…", intro: ["Show. Every. Step.", "The answer is nothing without the working.", "I forgive no missing step."] },
+    spider: { ph: "Error: learning detected.", ph3: "Overclocking. Copy. Copy. Copy.", fall: "Rebooting… as a student…", intro: ["Press my buttons. Thinking not required.", "Beep. I already did it for you.", "Download complete. Understanding: 0%."] },
+    magmar: { ph: "Burn the midnight oil!", ph3: "No sleep until it's ALL in!", fall: "Bed… time…", intro: ["Everything… TONIGHT!", "I ate the chapters you saved for later.", "One night. One you. All of it."] },
+    examiner: { ph: "Interesting approach…", ph3: "Five minutes remaining.", fall: "Class… dismissed…", intro: ["Begin. Show me what you truly understand.", "I have heard every excuse. Write.", "The whole year… in one seat. Yours."] }
   };
   /* one of the boss's own lines, at random */
   function introLine(f) { var L = (LINES[f.key] || {}).intro; return Array.isArray(L) ? L[Math.floor(Math.random() * L.length)] : L; }
@@ -184,13 +184,14 @@
   }
   /* the filmed scenes: assets/cutscenes/<key>-in.mp4 (the arrival) and <key>-out.mp4 (the defeat), made by tools/film/.
      A boss listed here plays its film; the 3D scene is only the stand-in when the film cannot load. */
-  var FILMS = { glacius: 1, mole: 1, entropy: 1, hydra: 1, chronos: 1, kraken: 1, ghost: 1, dragon: 1, quadratica: 1, spider: 1 };
+  var FILMS = { glacius: 1, mole: 1, entropy: 1, hydra: 1, chronos: 1, kraken: 1, ghost: 1, dragon: 1, quadratica: 1, spider: 1, examiner: 1 };
+  var PHASES = { mole: 1, hydra: 1, chronos: 1, kraken: 1, ghost: 1, examiner: 1 };     /* bosses that also have -p2.mp4 and -p3.mp4 (phase 2 "Angry", phase 3 "Furious") */
   /* plays one film over `host`. done(true) when it has played, done(false) when it could not. stop() ends it silently.
      again: it was already watched today, so only the last few seconds (the name, or "beaten") are shown */
   function playFilm(host, key, kind, again, done) {
     var box = document.createElement("div"); box.className = "bsFilm";
-    var L = LINES[key] || {}, line = kind === "in" ? (L.intro && L.intro[0]) : L.fall;
-    box.innerHTML = '<video playsinline preload="auto" aria-label="' + esc(bossOf(key).short + (kind === "in" ? " arrives" : " is beaten")) + '"></video><p class="bsFilmCap"><b>' + esc(bossOf(key).short) + "</b><span>\u201C" + esc(line || "") + "\u201D</span></p>";
+    var L = LINES[key] || {}, line = kind === "in" ? (L.intro && L.intro[0]) : kind === "p2" ? L.ph : kind === "p3" ? L.ph3 : L.fall;
+    box.innerHTML = '<video playsinline preload="auto" aria-label="' + esc(bossOf(key).short + (kind === "in" ? " arrives" : kind === "out" ? " is beaten" : " gets stronger")) + '"></video><p class="bsFilmCap"><b>' + esc(bossOf(key).short) + "</b><span>\u201C" + esc(line || "") + "\u201D</span></p>";
     var v = box.firstChild, over = false, last = -1, stuck = 0, dog = 0;
     function sound() { var a = AU(); if (!a) return; var s = a.settings(); v.muted = v.bsQuiet || s.mute; v.volume = Math.max(0, Math.min(1, s.master * Math.max(s.sfx, s.music) * 1.15)); }
     function stop() { if (over) return false; over = true; clearInterval(dog); v.pause(); v.removeAttribute("src"); try { v.load(); } catch (e) { } box.remove(); return true; }
@@ -216,9 +217,13 @@
   /* ------------------------------------------------------------------ general time ------------------------------------------------------------------ */
   /* the month on the world's standard clock (UTC), worked out on the device: used before the server answers, and when
      its step is missing. The server is the one that decides; this only chooses which picture to show meanwhile. */
+  /* a month where the owner chose another boss than the calendar's (the server holds the same choice): it shows before
+     the server answers, and to visitors who are not signed in */
+  var PICK = { "2026-12": "glacius" };
   function deviceMonth() {
     var now = new Date(), y = now.getUTCFullYear(), m = now.getUTCMonth() + 1, d = now.getUTCDate(), next = Date.UTC(y, m, 1);
-    return { month: y + "-" + ("0" + m).slice(-2), key: KEYS[m - 1], n: m, day: d, ends: Math.max(0, Math.floor((next - now.getTime()) / 1000)) };
+    var month = y + "-" + ("0" + m).slice(-2), seen = store().now, key = seen && seen.m === month && BOSS[seen.k] ? seen.k : PICK[month] || KEYS[m - 1];
+    return { month: month, key: key, n: m, day: d, ends: Math.max(0, Math.floor((next - now.getTime()) / 1000)) };
   }
   function rules() {
     var r = S.st && S.st.rules, o = {}, k; for (k in RULES) o[k] = r && Number(r[k]) > 0 ? Number(r[k]) : RULES[k];
@@ -310,6 +315,7 @@
     S.st = st; S.at = Date.now(); S.err = ""; S.setup = false;
     var b = store(), list = Array.isArray(st.badges) ? st.badges.filter(function (x) { return x && BADGE[x.badge] && /^\d{4}-\d{2}$/.test(x.month || ""); }).slice(0, 120) : [];
     var before = JSON.stringify(b.badges || []), after = JSON.stringify(list);
+    if (!b.now || b.now.m !== st.month || b.now.k !== st.boss.key) { b.now = { m: st.month, k: st.boss.key }; save(); }
     if (before !== after) { b.badges = list; save(); try { if (EV.checkBadges) EV.checkBadges(); } catch (e) { } if (EV.route && EV.route.name === "dashboard" && !document.getElementById("bsRoot")) setTimeout(function () { try { if (EV.route && EV.route.name === "dashboard") EV.render(); } catch (e) { } }, 0); }
   }
   function refresh(force) {
@@ -1152,7 +1158,8 @@
     if (FILMS[f.key] && !f.still && !f.down) {
       f.cine = "film"; f.goAt = f.cineEnd = Date.now() + 60000;
       var aF = AU(); if (aF) aF.stopLoop();
-      f.film = playFilm(f.root, f.key, "in", short, function (ok) {
+      var later = short && f.look > 1 && PHASES[f.key] && !watched("phase:" + f.key + ":" + f.look);
+      f.film = playFilm(f.root, f.key, later ? "p" + f.look : "in", short && !later, function (ok) {
         if (F !== f || f.cine !== "film") return; f.film = null;
         if (ok) { f.cine = "talk"; f.goAt = Date.now() + 3000; } else { f.cine = "wait"; f.goAt = f.cineEnd = Date.now() + 30000; in3d(); }
         frame();
@@ -1172,6 +1179,7 @@
   function cineOff(f) { if (!f || !f.root) return; f.cine = ""; f.root.classList.remove("bsCine", "bsOutro", "bsMovie"); var k = $("#bsSkip", f.root); if (k) { if (document.activeElement === k) try { f.root.focus({ preventScroll: true }); } catch (e) { } k.hidden = true; } var t = $("#bsTitle", f.root); if (t) t.remove(); }
   function skipCine() {
     var f = F; if (!f || !f.cine) return;
+    if (f.phaseDone) { if (f.film) f.film.stop(); f.phaseDone(true); return; }
     if (f.film) { f.film.stop(); f.film = null; if (f.phase === "count") f.cine = "talk"; }
     if (f.phase === "count") { if (f.art) f.art.skip(); f.goAt = Date.now(); frame(); return; }
     if (f.phase === "outro" && f.outroDone) { if (f.art) f.art.skip(); f.outroDone(); }
@@ -1191,9 +1199,25 @@
     /* the boss gets angrier: a new look, a wave of light, and a banner across the arena */
     if (f.art && look !== f.lookShown) {
       var up = look > f.lookShown; f.lookShown = look; f.art.set({ phase: look });
-      if (up && !f.down) { f.art.surge(); cry(PHASE[look].toUpperCase() + "!", (LINES[f.key] || {}).ph || "Phase " + look + " of 3"); bossTalk(f, 1.3); sfx("surge"); return "The boss is now " + PHASE[look].toLowerCase() + "."; }
+      if (up && !f.down) { f.art.surge(); if (PHASES[f.key] && !f.still && hpNow() > 0) f.next = look; else angry(f, look); return "The boss is now " + PHASE[look].toLowerCase() + "."; }
     }
     return "";
+  }
+  function angry(f, look) {
+    var L = LINES[f.key] || {};
+    cry(PHASE[look].toUpperCase() + "!", (look > 2 ? L.ph3 : L.ph) || "Phase " + look + " of 3"); bossTalk(f, 1.3); sfx("surge");
+  }
+  /* the filmed change of phase, between two questions: no clock runs while it plays */
+  function phaseFilm(f, then) {
+    var look = f.next, a = AU(); f.next = 0; if (a) a.stopLoop();
+    f.phase = "phase"; f.cine = "film"; cineOn(f, false);
+    f.phaseDone = function (ok) {
+      if (F !== f || f.phase !== "phase") return; f.film = null; f.phaseDone = null; cineOff(f);
+      var m = AU(); if (m) m.loop(f.key);
+      if (!ok) angry(f, look);
+      then();
+    };
+    f.film = playFilm(f.root, f.key, "p" + look, false, function (ok) { if (f.phaseDone) f.phaseDone(ok); });
   }
   function cry(big, small) {
     var f = F, ar = f && f.root && $("#bsArena", f.root); if (!ar) return;
@@ -1320,6 +1344,7 @@
   /* after an answer: the next question, or the end. While the question about leaving is open the next question waits (it is not shown). */
   function step() {
     var f = F; if (!f) return;
+    if (f.next && !f.ask && hpNow() > 0) { phaseFilm(f, step); return; }
     if (f.i >= f.qs.length) { if (f.ask) askClose(false); finish(); return; }
     if (f.ask) { f.pend = step; askPaint(); return; }
     showQ();
@@ -1373,6 +1398,7 @@
     var f = F; if (!f) return;
     askClose(false);
     f.timers.forEach(function (id) { clearTimeout(id); }); f.timers = [];
+    if (f.phaseDone) { if (f.film) f.film.stop(); f.film = null; f.phaseDone = null; cineOff(f); }
     if (!f.seen) { closeFight(); if (PG) { PG.html = ""; paint(); } return; }          /* still in the 3, 2, 1: nothing has happened yet */
     f.left = f.i < f.qs.length; finish();          /* (all answered already: the run is simply complete) */
   }
