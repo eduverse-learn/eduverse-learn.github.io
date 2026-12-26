@@ -356,6 +356,8 @@ def build(which):
                 q = Euler((R.uniform(.2, .62), R.uniform(-.28, .28), R.uniform(0, 6)), "XYZ").to_quaternion()
                 hh = h * R.uniform(.6, 1.35) * (.75 if abs(x) < 1.2 and row < 5 else 1)
                 WALL.append((o, V((x, y + R.uniform(-.4, .4), 0)), q, R.uniform(.34, .7), hh, when + R.uniform(0, .06)))
+        CREST = [(plain("crest", mesh=tall[i % 3]), (i / 22 - .5) * 8 + R.uniform(-.2, .2), R.uniform(-.6, .6), R.uniform(1.9, 3.0) + (.35 if i % 4 == 0 else 0),
+                  R.uniform(.22, .42), Euler((R.uniform(.12, .45), R.uniform(-.3, .3), R.uniform(0, 6))).to_quaternion()) for i in range(23)]
         M_AURA = F.mat("aura", (.7, .85, 1.0), .4, emit=(.55, .75, 1.0), estr=6)
         motes = [(plain("mote", mesh=tinted(F.shard_me[2], M_AURA)), [R.random() for _ in range(4)]) for i in range(90)]
         ring_move = rings((2.0, 2.45, SLAM, SLAM + .18), (0, -1.6, .14))
@@ -409,6 +411,11 @@ def build(which):
                 g = pop(t, when, .2)
                 o.hide_render = g <= .02
                 o.matrix_world = Matrix.LocRotScale(start + q @ V((0, 0, h * g * .4)), q, V((rad, rad, max(.01, h * g))))
+            for o, x, dy, h, rad, q in CREST:     # the front of the wall breaks loose and rolls into the lens
+                k = smooth(4.9, 5.95, t)
+                o.hide_render = k <= .01
+                hh = h * (.35 + .65 * k)
+                o.matrix_world = Matrix.LocRotScale(V((x * (1 - .45 * k), lerp(-8.0, -14.7, k) + dy, 0)) + q @ V((0, 0, hh * .42)), q, V((rad, rad, hh)))
             ring_move(t); deb_move(t)
 
         def camera(t):
