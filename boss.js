@@ -39,12 +39,12 @@
 
    Pages and parts
      #boss                       the page: the boss, its health with the two phase marks, what it does and how to beat it,
-                                 my numbers, my squad, the two top-10 tables, the badges, last month, the twelve
+                                 my numbers, my squad, the two top-10 tables, the badges, last month
      the victory screen          #bsShow on <body>: the big finisher, then the squad's part in the win
      the pictures                boss-art.js shows a still photo of the 3D model (assets/bosses/) which is there first.
                                  boss-3d.js then draws the 3D one on top, in a worker of its own (three.js runs there,
                                  never on the page). No 3D (old browser, no WebGL, a lost context, a failed load): the
-                                 2D picture stays, with no error. One 3D engine is kept and moved between the page and
+                                 still picture stays, with no error. One 3D engine is kept and moved between the page and
                                  the fight; it is paused when off screen and let go after 10 minutes without use.
      the sound                   boss-audio.js makes every sound and each boss's battle music with WebAudio on the
                                  device: no files, nothing copied. The 🔊 button (fight, victory screen, this page)
@@ -321,7 +321,7 @@
     var n = navigator.connection; return !(n && n.saveData);
   }
   function g3Send(m) { if (G && G.booted) { try { G.worker.postMessage(m); } catch (e) { g3Drop(1); } } }
-  /* let the engine go. bad = it failed: two failures (or one that means "this browser cannot") and the visit stays 2D */
+  /* let the engine go. bad = it failed: two failures (or one that means "this browser cannot") and the visit keeps the still pictures */
   function g3Drop(bad) {
     var g = G; if (!g) return; var h = g.owner; if (h) g3Detach(h);
     clearTimeout(g.away); G = null; G_BAD += bad || 0;
@@ -382,7 +382,7 @@
     if (g.canvas.parentNode) g.canvas.parentNode.removeChild(g.canvas);
     clearTimeout(g.away); g.away = setTimeout(function () { if (G === g && !g.owner) g3Drop(0); }, G_AWAY);
   }
-  /* draws a boss into a canvas. Returns a small handle at once; the 2D picture appears when the art file has arrived,
+  /* draws a boss into a canvas. Returns a small handle at once; the still picture appears when the art file has arrived,
      and with opts.three the 3D picture fades in over it when it is ready. Every call goes to whichever is showing. */
   function art(canvas, key, opts) {
     opts = opts || {};
@@ -396,8 +396,6 @@
         if (h.gone || !canvas.isConnected) { h.stop(); return; }
         if (h.on3) return;
         var o = {}, k; for (k in opts) o[k] = opts[k]; o.phase = h.st.phase; o.dead = h.st.dead; if (h.mounted) o.intro = false;
-        /* while the 3D picture is on its way the 2D one holds still: moving both is what made slow laptops stutter */
-        if (h.hold) o.still = true;
         h.api = A.mount(canvas, key, o); h.mounted = true;
         h.q.forEach(function (c) { if (typeof h.api[c[0]] === "function") h.api[c[0]].apply(h.api, c[1]); }); h.q = [];
       }, function () { h.loading = false; canvas.classList.add("bsNoArt"); });
@@ -424,22 +422,19 @@
     h.skip = function () { if (h.g3) g3Send({ t: "skip" }); };
     h.talk = function (dur) { if (h.g3) g3Send({ t: "talk", dur: dur }); };
     h.party = function (on) { h.partying = on !== false; two("party", [on]); if (h.g3) g3Send({ t: "party", on: h.partying }); };
-    /* the 3D picture has been drawn: fade it in, then let the 2D one rest */
+    /* the 3D picture has been drawn: fade it in, then drop the still one */
     h.shown3d = function (now) {
       if (h.gone || !G || G.owner !== h) return; h.on3 = true; h.q = []; G.canvas.classList.add("bsGLon");
-      clearTimeout(h.holdT); clearTimeout(h.swap); var rest = function () { if (h.gone || !h.on3) return; canvas.style.visibility = "hidden"; if (h.api) { h.api.stop(); h.api = null; } };
+      clearTimeout(h.swap); var rest = function () { if (h.gone || !h.on3) return; canvas.style.visibility = "hidden"; if (h.api) { h.api.stop(); h.api = null; } };
       if (now) rest(); else h.swap = setTimeout(rest, 750);
       if (h.waiting) h.waiting();
     };
-    /* the 3D is not coming (or not soon): let the 2D picture move */
-    function wake2d() { if (!h.hold) return; h.hold = false; if (h.api) { h.api.stop(); h.api = null; h.mounted = true; } start2d(); }
-    h.back2d = function () { clearTimeout(h.swap); h.g3 = false; h.on3 = false; if (h.gone) return; canvas.style.visibility = ""; h.hold = false; if (h.api) { h.api.stop(); h.api = null; } start2d(); };
-    h.stop = function () { h.gone = true; clearTimeout(h.later); clearTimeout(h.swap); clearTimeout(h.holdT); if (h.api) { h.api.stop(); h.api = null; } g3Detach(h); var i = ARTS.indexOf(h); if (i >= 0) ARTS.splice(i, 1); };
+    h.back2d = function () { clearTimeout(h.swap); h.g3 = false; h.on3 = false; if (h.gone) return; canvas.style.visibility = ""; if (h.api) { h.api.stop(); h.api = null; } start2d(); };
+    h.stop = function () { h.gone = true; clearTimeout(h.later); clearTimeout(h.swap); if (h.api) { h.api.stop(); h.api = null; } g3Detach(h); var i = ARTS.indexOf(h); if (i >= 0) ARTS.splice(i, 1); };
     ARTS.push(h);
     if (opts.three && can3d()) {
       if (G && G.booted && G.shown === key && canvas.isConnected) g3Attach(h);        /* the engine has this boss already: at once */
       else {
-        h.hold = !h.still; if (h.hold) h.holdT = setTimeout(function () { if (!h.gone && !h.on3) wake2d(); }, 3500);
         start2d();
         h.later = setTimeout(function () {                                              /* the page first; the 3D in a spare moment */
           var go = function () { if (!h.gone && canvas.isConnected) g3Attach(h); };
@@ -509,7 +504,6 @@
     ".bsStage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}.bsNoArt{opacity:0}.bsStage canvas.bsGL,.bsArena canvas.bsGL{opacity:0;transition:opacity .7s ease}.bsStage canvas.bsGL.bsGLon,.bsArena canvas.bsGL.bsGLon{opacity:1}",
     /* what the enemy does, and how to beat it */
     ".bsKnow{--bsC:#f0b429;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 24px;border-left:3px solid var(--bsC)}.bsKnow p{margin:0;line-height:1.55;overflow-wrap:anywhere}.bsKnow h3{margin:0 0 4px;font-size:.7rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--bsC)}.bsKnow .btn{margin-top:10px}.bsKnow .bsThreat{grid-column:1/-1;border-top:1px solid var(--rim);padding-top:10px;color:#b9c0c8;font-size:.86rem}@media(max-width:620px){.bsKnow{grid-template-columns:minmax(0,1fr)}}",
-    "button.bsMon{font:inherit;color:inherit;cursor:pointer;min-height:40px;align-content:start}button.bsMon:hover{border-color:var(--rim2);background:var(--deck3)}button.bsMon:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button.bsMon[aria-pressed=true]{border-color:var(--ivory)}.bsInfo{--bsC:#f0b429;display:grid;gap:6px;justify-items:start;padding:14px 16px;border-radius:12px;border:1px solid var(--rim2);border-left:3px solid var(--bsC);font-size:.9rem;line-height:1.55}.bsInfo p{margin:0;overflow-wrap:anywhere}.bsInfo h4{margin:0;font-size:1.1rem}.bsTipLine{margin:0;font-size:.9rem;line-height:1.55}.bsTipLine a{color:var(--gold);font-weight:700;text-underline-offset:3px}.bsCount .bsCountTip{font-size:.86rem;color:#d6dbe0;border-top:1px solid var(--rim);padding-top:8px}.bsCount .bsCountTip b{color:var(--bsC)}#bsRoot.bsTight .bsCountTip{display:none}",
     ".bsIn0 canvas:not(.bsGL){animation:bsIn0 .7s cubic-bezier(.2,.8,.2,1) both}@keyframes bsIn0{0%{opacity:0;transform:scale(1.08)}100%{opacity:1;transform:none}}",
     ".bsTags{position:absolute;left:14px;right:14px;top:14px;z-index:2;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;pointer-events:none}.bsTags .pill{background:rgba(3,4,5,.78);color:var(--ivory);border-color:var(--rim2);font-size:.72rem;padding:5px 11px;font-weight:700}",
     ".bsTags .pill.bsP2{border-color:#f0b429;color:#ffd98a}.bsTags .pill.bsP3{position:relative;border-color:#ff6b6b;color:#ffb3b3}.bsTags .pill.bsP3::after,#bsAttack:not([disabled])::after{content:\"\";position:absolute;inset:-2px;border-radius:inherit;border:2px solid #ff6b6b;opacity:0;pointer-events:none;animation:bsRing 1.6s ease-out infinite;will-change:transform,opacity}@keyframes bsRing{0%{opacity:.7;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.14,1.5)}}",
@@ -540,7 +534,6 @@
     ".bsList{display:grid;gap:6px}.bsEmpty{margin:0;color:#a9b0b8;font-size:.88rem;line-height:1.55}",
     ".bsBadges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.bsBadge{display:grid;gap:4px;justify-items:center;text-align:center;padding:16px 10px;border-radius:14px;border:1px dashed var(--rim2);background:var(--deck2);min-width:0}.bsBadge .e{font-size:1.9rem;line-height:1;filter:grayscale(1);opacity:.55}.bsBadge b{font-family:var(--display);font-size:.98rem}.bsBadge span{font-size:.76rem;color:#a9b0b8;line-height:1.4}.bsBadge i{font-style:normal;font-size:.68rem;font-weight:800;letter-spacing:.1em;color:#a9b0b8}",
     ".bsBadge.on{border-style:solid;border-color:var(--goldline);background:var(--goldsoft)}.bsBadge.on .e{filter:none;opacity:1}.bsBadge.on i{color:var(--gold)}.bsBadge.on span{color:#d6dbe0}",
-    ".bsYear{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.bsMon{display:grid;gap:2px;justify-items:center;text-align:center;padding:8px 4px 10px;border-radius:12px;border:1px solid var(--rim);background:var(--deck2);min-width:0}.bsMon canvas{width:100%;max-width:96px;aspect-ratio:1;display:block}.bsMon b{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:#a9b0b8}.bsMon span{font-size:.74rem;line-height:1.25;overflow-wrap:anywhere}.bsMon.on{border-color:var(--goldline);background:var(--goldsoft)}.bsMon.on b{color:var(--gold)}",
     ".bsHow{margin:0;padding-left:1.2em;color:#c9cfd6;font-size:.9rem;line-height:1.7}.bsPage details>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700;list-style:none}.bsPage details>summary::-webkit-details-marker{display:none}.bsPage details>summary::after{content:\"\\25BE\";margin-left:8px;color:#a9b0b8}.bsPage details[open]>summary::after{content:\"\\25B4\"}",
     ".bsRes{border-color:var(--goldline);scroll-margin-top:96px}.bsRes:focus{outline:none}.bsBig{font-family:var(--display);font-weight:800;font-size:clamp(2.4rem,8vw,3.6rem);line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}",
     ".bsRev{display:grid;gap:6px;padding:12px 14px;border-radius:12px;border:1px solid var(--rim);font-size:.9rem;line-height:1.5;overflow-wrap:anywhere;min-width:0}.bsRev p{margin:0}.bsRev .bsMine{color:#a9b0b8}.bsRev .bsPills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.bsRev .pill{font-size:.72rem}",
@@ -552,9 +545,9 @@
     "#bsRoot.bsChoosing .bsArena{flex:0 0 auto;height:clamp(84px,18vh,170px);min-height:0}#bsRoot.bsChoosing .bsOptA{min-height:44px;padding:8px 10px;font-size:.92rem;line-height:1.4}" +
     ".bsOptA{display:flex;gap:10px;align-items:flex-start;text-align:left;min-height:48px;padding:10px 12px;border-radius:12px;border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);font:inherit;cursor:pointer}.bsOptA span{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--rim2);font-size:.8rem}.bsOptA b{font-weight:500;overflow-wrap:anywhere}" +
     ".bsOptA.bsRight{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}.bsOptA.bsWrong{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}" +
-    "@media(max-width:860px){.bsHero{grid-template-columns:minmax(0,1fr)}.bsStage{min-height:340px}.bsSide{padding:18px}.bsGrid{grid-template-columns:minmax(0,1fr)}.bsBadges{grid-template-columns:repeat(2,minmax(0,1fr))}.bsYear{grid-template-columns:repeat(4,minmax(0,1fr))}}",
+    "@media(max-width:860px){.bsHero{grid-template-columns:minmax(0,1fr)}.bsStage{min-height:340px}.bsSide{padding:18px}.bsGrid{grid-template-columns:minmax(0,1fr)}.bsBadges{grid-template-columns:repeat(2,minmax(0,1fr))}}",
     "@media(max-width:520px){.bsOver{grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:start}.bsOverArt,.bsOverArt canvas{width:96px;height:96px}.bsStamp{font-size:.62rem;bottom:6px;padding:2px 6px}}",
-    "@media(max-width:420px){.bsNums{grid-template-columns:repeat(2,minmax(0,1fr))}.bsYear{grid-template-columns:repeat(3,minmax(0,1fr))}}",
+    "@media(max-width:420px){.bsNums{grid-template-columns:repeat(2,minmax(0,1fr))}}",
     /* the compact card for the Arena page, and the Ranks tabs */
     ".bsMiniCard{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;align-items:center}.bsMiniCard canvas{width:112px;height:112px;border-radius:14px;background:#05070a;display:block}.bsMiniCard h3{font-size:1.25rem;line-height:1.15}.bsMiniCard .bsMiniT{display:grid;gap:8px;min-width:0}.bsMiniCard .bsHp{height:12px}.bsMiniCard p{margin:0}",
     "@media(max-width:420px){.bsMiniCard{grid-template-columns:84px minmax(0,1fr);gap:12px}.bsMiniCard canvas{width:84px;height:84px}}",
@@ -679,20 +672,6 @@
     return '<section class="card bsOne bsKnow" id="bsKnow" style="--bsC:' + B.c + '" aria-label="Know your enemy"><div><h3>What it does to you</h3><p id="bsDoes">' + esc(B.does) + '</p></div><div><h3>Beat it</h3><p id="bsTip">' + esc(B.tip) + '</p><a class="btn sm ghost" id="bsGoHelp" href="' + esc(go.href) + '">' + esc(go.label) + ' \u2192</a></div>' +
       '<p class="bsThreat" id="bsThreat">' + (down ? "\uD83C\uDFC6 Beaten together. A new study enemy arrives next month." : "\u26A1 Every right answer sends a flashcard flying at it and pushes it back.") + "</p></section>";
   }
-  function yearInfoHTML(k) {
-    var B = BOSS[k], i = KEYS.indexOf(k); if (!B) return "";
-    var go = goOf(B);
-    return '<div class="bsInfo" style="--bsC:' + B.c + '"><span class="eyebrow"><b>' + MONTHS[i] + "</b> \u00b7 " + esc(B.theme) + "</span><h4>" + esc(B.name) + "</h4><p>" + esc(B.story) + "</p><p><b>What it does to you:</b> " + esc(B.does) + "</p><p><b>Beat it:</b> " + esc(B.tip) + '</p><a class="btn sm ghost" href="' + esc(go.href) + '">' + esc(go.label) + " \u2192</a></div>";
-  }
-  function yearHTML(curKey) {
-    return '<section class="card stack bsOne" aria-label="The twelve bosses of the year"><div class="hd"><h3>The twelve bosses of the year</h3><span class="pill">Tap one to see how to beat it</span></div><div class="bsYear">' +
-      KEYS.map(function (k, i) { return '<button type="button" class="bsMon' + (k === curKey ? " on" : "") + '" data-bs-mon="' + k + '" aria-pressed="false" aria-controls="bsYearInfo"><canvas data-bs-art="' + k + '" width="96" height="96" aria-hidden="true"></canvas><b>' + MONTHS[i].slice(0, 3) + (k === curKey ? " \u00b7 now" : "") + "</b><span>" + esc(BOSS[k].short) + "</span></button>"; }).join("") + '</div><div id="bsYearInfo" aria-live="polite"></div></section>';
-  }
-  function yearShow(el) {
-    var box = $("#bsYearInfo", el); if (!box || !PG) return;
-    box.innerHTML = PG.sel ? yearInfoHTML(PG.sel) : "";
-    [].forEach.call(el.querySelectorAll("[data-bs-mon]"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-bs-mon") === PG.sel ? "true" : "false"); });
-  }
   /* what the questions are, in words */
   function mixHTML() {
     return '<p class="bsMix" id="bsMix"><b>General knowledge questions:</b> science, nature, space, the world, history, maths, words, technology, health and culture. Not from your school subjects.</p>';
@@ -707,6 +686,7 @@
   function lastOk(r) { return !!(r && typeof r === "object" && r.v === 2 && Array.isArray(r.qs) && r.qs.length <= 8); }
   function resultHTML(r) {
     if (!lastOk(r)) return "";
+    if (r.hid) return '<div class="bsOne" id="bsResHidden"><button class="btn sm ghost" type="button" id="bsResShow">\u25B6 Show my last attack</button></div>';          /* hidden, not thrown away */
     var B = bossOf(r.key), R = rules(), of = Number(r.of) || R.q_n, n = r.qs.length, misses = r.qs.filter(function (q) { return q.m === 0; }).length, rights = r.qs.filter(function (q) { return q.m >= 1; }).length;
     var tag = r.practice ? "Practice: nothing was recorded" : r.lost ? "Not counted" : r.left ? "You left after question " + n : "General questions";
     var h = '<section class="card stack bsRes bsOne" id="bsRes" tabindex="-1" aria-label="Your attack"><div class="hd"><h3>' + (r.practice ? "Practice run" : "Your attack") + " on " + esc(B.short) + '</h3><span class="pill' + (r.practice ? " teal" : r.lost ? " bad" : " gold") + '">' + esc(tag) + "</span></div>" +
@@ -821,7 +801,7 @@
     } else if (S.setup) {
       h += '<section class="card stack bsOne" aria-label="Boss badges"><div class="hd"><h3>\uD83C\uDFC5 Boss badges</h3><span class="pill">Coming with the fight</span></div>' + badgeTiles() + "</section>";
     }
-    h += howHTML();   /* only this month's boss is shown: the list of all twelve (yearHTML) is off while the owner prepares new art */
+    h += howHTML();   /* only this month's boss is shown */
     /* the page keeps one outer box for its whole life and only its own two parts are redrawn, so anything another
        part of the site adds around them (the row of sub-pages above the heading, a Back button) stays where it is */
     var root = $(".bsPage", el), hd = root && $("#bsHead", root), body = root && $("#bsBody", root);
@@ -835,7 +815,6 @@
     var hadFocus = document.activeElement && body.contains(document.activeElement) ? document.activeElement.id : "", sy = window.scrollY, howOpen = !!($("#bsHowBox", el) && $("#bsHowBox", el).open);
     if (p.art) { p.art.stop(); p.art = null; }
     p.html = h; body.innerHTML = fillMarks(h, dyn);
-    yearShow(el);
     if (howOpen && $("#bsHowBox", el)) $("#bsHowBox", el).open = true;
     if (hadFocus && document.getElementById(hadFocus)) { try { document.getElementById(hadFocus).focus({ preventScroll: true }); } catch (e) { } }
     if (sy && Math.abs(window.scrollY - sy) > 4) window.scrollTo(0, sy);
@@ -899,13 +878,13 @@
     var root = $(".bsPage", el); if (!root || root.__bs) return; root.__bs = 1;
     root.addEventListener("click", function (e) {
       var t = e.target, b;
-      if ((b = t.closest("[data-bs-mon]"))) { if (PG) { var k = b.getAttribute("data-bs-mon"); PG.sel = PG.sel === k ? "" : k; yearShow(el); } return; }
       if ((b = t.closest("[data-bs-prof]"))) { try { EV.profile.open(b.getAttribute("data-bs-prof")); } catch (x) { } return; }
       if (t.closest("#bsRetry")) { S.err = ""; refresh(true); paint(); return; }
       if (t.closest("#bsSndBtn")) { sfx("click"); sndPanel(document.body); return; }
       if (t.closest("#bsAttack")) { start(false); return; }
       if (t.closest("#bsPractice")) { start(true); return; }
-      if (t.closest("#bsResX")) { LAST = null; delete store().last; save(); if (PG) { PG.html = ""; paint(); } return; }
+      if (t.closest("#bsResX")) { hideLast(true); return; }
+      if (t.closest("#bsResShow")) { hideLast(false); return; }
       if (t.closest("#bsOverOk")) { var st = S.st; if (st && st.last) { store().seenOver = st.last.month; save(); } if (PG) { PG.html = ""; paint(); } try { window.scrollTo(0, 0); } catch (x) { } return; }
       if (t.closest("#bsAdd")) { addMisses(); return; }
       if (t.closest("#bsAgain")) { showVictory(winNow(), { cine: true, replay: true }); return; }
@@ -918,6 +897,14 @@
         EV.askKnovo("Explain the answer to this general knowledge question in simple words, then ask me one quick question to check I understand.\n\nQuestion: " + q.q + "\nAnswer: " + q.a + (q.said ? "\nMy answer: " + q.said : ""));
       }
     });
+  }
+  /* "Hide this" folds the last result away and leaves a button that brings it back */
+  function hideLast(hide) {
+    if (!LAST) return;
+    if (hide) LAST.hid = 1; else delete LAST.hid;
+    store().last = LAST; save();
+    if (PG) { PG.html = ""; paint(); }
+    var f = document.getElementById(hide ? "bsResShow" : "bsRes"); if (f) try { f.focus(); } catch (e) { }
   }
   function addMisses() {
     var r = LAST; if (!r || r.added) return;
@@ -1099,7 +1086,7 @@
     $("#bsMain", root).innerHTML = '<div class="bsIn"><div class="bsCount"><span class="bsK">' + (f.practice ? "Practice run" : f.down ? "Already beaten" : "Phase " + f.look + " \u00b7 " + PHASE[f.look]) + " \u00b7 " + esc(B.theme) + "</span><h2>" + (f.practice ? "Practice run" : "Attack!") + " " + esc(B.short) + '</h2>' + (TAG[f.key] ? '<p class="bsTag">' + esc(TAG[f.key]) + "</p>" : "") + '<div class="bsNumBig" id="bsNum" aria-hidden="true"></div><p class="bsSoft">' + f.R.q_n + " general knowledge questions \u00b7 " + f.R.q_secs + " seconds each</p><p class=\"bsSoft\">" +
       (f.practice ? "This is a practice shadow. Nothing is recorded." : f.down ? "The boss is beaten. Your damage still counts on the tables." : "Right answers in a row hit harder. Stuck? Press Show options.") + '</p><p class="bsCountTip"><b>Beat it:</b> ' + esc(B.tip) + "</p></div></div>";
     live((f.practice ? "Practice run. " : "Attack. ") + f.R.q_n + " general knowledge questions, " + f.R.q_secs + " seconds each. Get ready.");
-    /* the arrival: in 3D when that is ready in time, else the 2D picture with a shorter wait. The question clock starts
+    /* the arrival: in 3D when that is ready in time, else the still picture with a shorter wait. The question clock starts
        only when this is over (or skipped): showQ is what starts it. */
     f.cine = "wait"; f.goAt = f.cineEnd = Date.now() + 30000; cineOn(f);
     var plain = function () { if (F !== f || f.cine !== "wait") return; f.cine = "still"; speakLine(f, introLine(f), short ? 1500 : 2400); f.goAt = f.cineEnd = Date.now() + (short ? 1800 : 3200); };
