@@ -9,7 +9,7 @@ WORK = os.environ.get("FILM_WORK", HERE)
 OUT = os.path.join(WORK, "raw"); TEX = os.path.join(WORK, "tex")
 os.makedirs(OUT, exist_ok=True); os.makedirs(TEX, exist_ok=True)
 FPS = 24
-ENT, DEF = 10.7, 9.0                      # seconds of entrance and of defeat
+ENT, DEF = 10.7 + 7 / 24, 9.0                      # seconds of entrance and of defeat
 TOTAL = int(round((ENT + DEF) * FPS))
 FONT = "/usr/share/fonts/truetype/dejavu/"
 def font(s, name="DejaVuSans-Bold.ttf"): return ImageFont.truetype(FONT + name, s)
@@ -313,6 +313,8 @@ PAGES = [(obj(page_me), [R.random() for _ in range(8)]) for _ in range(110)]
 mote_me = ball(.028, MOTE, 1)
 MOTES = [(obj(mote_me), [R.random() for _ in range(6)]) for _ in range(150)]
 ring = obj(torus(1.0, .025, RING, 80, 6))
+ring2 = obj(torus(1.0, .022, RING, 80, 6), rot=(math.pi / 2, 0, 0))
+tongue = obj(box(.5, .06, .22, mat("tongue", hexc(0xd0486a), .6, emit=hexc(0xd0486a), estr=.5), .08), head, (0, -.13, -.22))
 dust_me = ball(.12, mat("dust", hexc(0x8a70a0), .9, emit=hexc(0x6a4a80), estr=.25), 1)
 DUST = [(obj(dust_me), [R.random() for _ in range(5)]) for _ in range(110)]
 
@@ -382,19 +384,22 @@ def set_scene(f):
     talk = talking(t)
     breathe = math.sin(t * 2.1) * .04
     if not d:
-        rise = smooth(6.0, 7.45, t)
-        king.location = vl((0, 4.3, .35), (0, 1.9, 1.0), rise) + Vector((0, 0, breathe))
-        body.scale = (1, 1, lerp(.82, 1.0, rise)); body.rotation_euler = (0, 0, 0)
+        rise = smooth(6.05, 7.3, t)
+        roar = smooth(8.34, 8.5, t) * (1 - smooth(9.25, 9.4, t))
+        king.location = vl((0, 4.3, -.35), (0, 1.9, 1.0), rise) + Vector((0, 0, breathe))
+        body.scale = (1, 1, lerp(.76, 1.0, rise)); body.rotation_euler = (0, 0, 0)
         eyes = smooth(5.35, 5.6, t)
-        head.rotation_euler = (lerp(.3, 0, smooth(5.0, 5.7, t)) - .12 * smooth(8.0, 8.5, t), 0, 0)
-        lift = smooth(7.25, 7.85, t) * (1 - smooth(7.93, 8.04, t))
+        head.rotation_euler = (lerp(.3, 0, smooth(5.0, 5.7, t)) - .1 * roar, .06 * math.sin(t * 38) * roar, 0)
+        head.location = (0, -.35 - 1.7 * roar * (.75 + .25 * smooth(8.5, 9.2, t)), 6.0 + .15 * roar)
+        lift = smooth(7.35, 7.8, t) * (1 - smooth(7.93, 8.04, t))
         for i, a in enumerate(ARMS):
             s = 1 if i else -1
-            a.location = (s * 2.35, -.4, 3.9 + (lift * 1.3 if i else 0))
-            a.rotation_euler = (-.25 * lift if i else 0, s * (-.1 * math.sin(t * 1.5) - (.25 * smooth(8.3, 8.8, t) if not i else 0)), 0)
+            a.location = (s * 2.35, -.4, 3.9 + (lift * 2.0 if i else 0))
+            a.rotation_euler = (-.25 * lift if i else 0, s * (-.1 * math.sin(t * 1.5) - .5 * roar), 0)
         sceptre.rotation_euler = (0, -.25 * lift + .06, 0); sceptre.location = (1.45, -.75, -2.0 - .25 * smooth(7.93, 8.04, t))
         brow = .3
     else:
+        roar = 0.0; head.location = (0, -.35, 6.0)
         slump = smooth(.9, 2.6, u) * (1 - smooth(6.9, 7.7, u))
         king.location = (0, 1.9 - .5 * smooth(4.6, 6.0, u), 1.0 + breathe)
         body.scale = (1, 1, 1 - .07 * slump); body.rotation_euler = (.07 * slump, 0, 0)
@@ -408,7 +413,8 @@ def set_scene(f):
     blink = 1 if (t % 2.9) > .13 else .15
     for i, e in enumerate(EYES): e.scale = (1, 1, max(.08, eyes * blink))
     for i, b in enumerate(BROWS): b.rotation_euler = (0, (1 if i == 0 else -1) * brow, 0)
-    mouth.scale = (1 - .25 * talk, 1, 1 + 4.5 * talk)
+    mouth.scale = (1 - .25 * talk + .55 * roar, 1, 1 + 4.5 * talk * (1 - roar) + (7.5 + 2.5 * talk) * roar)
+    mouth.location.z = lerp(.17, .05, roar); tongue.hide_render = roar < .5
     sceptre.hide_render = False
     for o in sceptre.children: o.hide_render = d and u > 4.6
     # pencil: waiting on the marble, then picked up, then writing
@@ -432,7 +438,7 @@ def set_scene(f):
             pencil.location = floorp.lerp(wp, smooth(6.2, 6.5, u))
             pencil.rotation_euler = Vector((0, math.pi / 2, .5)).lerp(Vector((0, 2.15, .12)), up)
         if u >= 7.65:
-            k = .62 * (1 + .8 * (1 - smooth(7.65, 7.9, u)))
+            k = .95 * (1 + .8 * (1 - smooth(7.65, 7.9, u)))
             chest_tick.scale = (k, k, k)
             for o in chest_tick.children: o.hide_render = False
     bpy.context.view_layer.update()
@@ -473,35 +479,40 @@ def set_scene(f):
             burst = t > 8.0
             start = 4.3 + r[0] * 1.8
             if t > start:
-                a = r[1] * math.tau + (t - start) * (.9 + r[2])
+                tp = t if t < 7.35 else (7.35 + .12 * (t - 7.35) if t < 8.02 else t - .58)
+                a = r[1] * math.tau + (tp - start) * (.9 + r[2])
                 rad = 5.0 + r[3] * 6 + (3.5 * smooth(8.0, 9.0, t) if burst else 0)
-                z = (r[4] * 11 + (t - start) * (1.2 + r[5])) % 12.5
+                z = (r[4] * 11 + (tp - start) * (1.2 + r[5])) % 12.5
                 pos = Vector((math.cos(a) * rad, 1.0 + math.sin(a) * rad * .55, z))
                 p = clamp((t - start) / .5); pos = Vector((-14 if r[6] < .5 else 14, 0, z)).lerp(pos, p)
-                if pos.y > -6.5: o.location = pos; o.rotation_euler = (math.sin(t * 3 + i) * .8, t * 2 + i, a); o.scale = (1, 1, 1); o.hide_render = False
+                if pos.y > (5.5 if 8.34 <= t < 9.38 else -.5 if t >= 7.35 else -6.5): o.location = pos; o.rotation_euler = (math.sin(t * 3 + i) * .8, t * 2 + i, a); o.scale = (1, 1, 1); o.hide_render = False
         elif d and u > 7.0 and i < 40:
             z = 11 - (u - 7.0) * (1.4 + r[1]) - r[2] * 4
             if z > .1:
                 o.location = ((r[3] - .5) * 18, -1 + r[4] * 6, z); o.rotation_euler = (u * 2 + i, i, u + i); o.scale = (.45, .45, .45); o.hide_render = False
     for i, (o, r) in enumerate(MOTES):
         o.location = ((r[0] - .5) * 24 + math.sin(t * .5 + i) * .4, -9 + r[1] * 17, (r[2] * 12 + t * (.15 + r[3] * .3)) % 12)
-        o.hide_render = o.location.y < -6 or (not d and t < .5 + r[4] * 2)
+        o.hide_render = o.location.y < (4 if not d and 7.35 < t else -6) or (not d and t < .5 + r[4] * 2)
     # the sceptre slam: ring and dust
     s = t - 8.02
     hit = Vector((3.8, .3, 1.05))
     ring.hide_render = d or not 0 <= s < .9
     if not ring.hide_render: ring.location = hit; ring.scale = (1 + s * 16, 1 + s * 16, 1.5)
+    s2 = t - 8.4
+    ring2.hide_render = d or not 0 <= s2 < .8
+    if not ring2.hide_render: ring2.location = (0, 3.6, 7.6); ring2.scale = (1 + s2 * 13, 1 + s2 * 13, 1 + s2 * 13)
     for o, r in DUST:
         o.hide_render = d or not 0 <= s < 1.5
         if not o.hide_render:
             a = r[0] * math.tau; sp = 2 + r[1] * 7
             o.location = hit + Vector((math.cos(a) * sp * (1 - math.exp(-s * 2.2)), math.sin(a) * sp * .6 * (1 - math.exp(-s * 2.2)), r[2] * 1.6 * s - .7 * s * s))
-            o.scale = (max(.05, 1 - s / 1.5),) * 3
+            o.scale = (max(.05, .6 * (1 - s / 1.5)),) * 3
     # ---- light moods
     if not d:
-        fill.data.energy = lerp(50, 420, smooth(.5, 3.0, t)) * (1 - .6 * smooth(5.0, 5.4, t) * (1 - smooth(5.9, 6.4, t)))
+        hush = smooth(7.35, 7.55, t) * (1 - smooth(7.96, 8.04, t))
+        fill.data.energy = lerp(50, 420, smooth(.5, 3.0, t)) * (1 - .6 * smooth(5.0, 5.4, t) * (1 - smooth(5.9, 6.4, t))) * (1 - .65 * hush)
         moon.data.energy = 900
-        key.data.energy = 2600 * smooth(5.9, 7.2, t) + 1500 * smooth(8.0, 8.1, t)
+        key.data.energy = (2600 * smooth(5.9, 7.2, t) + 1500 * smooth(8.0, 8.1, t)) * (1 - .5 * hush)
         rim.data.energy = 1200 + 1500 * smooth(5.2, 6.0, t)
         dawn.data.energy = 0; sparkle.data.energy = 0
         BG.inputs["Color"].default_value = (0.02, 0.008, 0.06, 1)
@@ -523,25 +534,29 @@ def set_scene(f):
             k = smooth(3.0, 4.5, t); look(vl((-2.0, -20, 1.6), (-5.0, -17, 2.6), k), HG + Vector((.6, 0, .4)), 40, 1.6)
         elif t < 6.0:      # pages fly; close on his face as the eyes open
             k = smooth(4.5, 6.0, t); look(vl((5.0, -13, 7.5), (1.2, -5.5, 6.9), k), (0, 3.9, 6.5), lerp(34, 55, k), 1.4)
-        elif t < 7.93:     # seen from the floor: he rises
-            k = smooth(6.0, 7.93, t); look(vl((-4.6, -13.5, .5), (-2.6, -15, .4), k), vl((0, 3, 4.8), (0, 2, 5.9), k), 27)
-        elif t < 8.7:      # the slam
-            look((11.0, -17, 1.3), (1.0, 1, 5.7), 30, None, sh(8.02, .28, .6), t, -.05)
+        elif t < 7.35:     # seen from the floor: he rises
+            k = smooth(6.0, 7.35, t); look(vl((-4.6, -13.0, .5), (-2.8, -13.5, .4), k), (0, 2, 5.7), 29)
+        elif t < 8.0:      # one quiet beat: the sceptre goes up
+            k = smooth(7.35, 8.0, t); look(vl((7.5, -20, 2.2), (6.8, -18.5, 2.0), k), (1.6, 1, 6.8), 36)
+        elif t < 8.36:     # it strikes
+            look((8.5, -10.5, 1.5), (3.5, .3, 2.5), 36, None, sh(8.02, .4, .45), t, -.07)
+        elif t < 9.38:     # the roar, right into the lens
+            k = smooth(8.36, 9.38, t); look(vl((.5, -15.0, 6.2), (.2, -12.2, 6.5), k), (0, 0, 8.05), 42, None, sh(8.4, .22, 1.0), t, lerp(.07, .03, k))
         else:              # the king of Later
-            k = smooth(8.7, ENT, t); look(vl((0, -22, 2.6), (0, -26, 3.2), k), vl((0, 2, 5.5), (0, 2, 5.3), k), 33, None, sh(8.02, .1, 1.0), t)
+            k = smooth(9.38, ENT, t); look(vl((0, -20, 2.4), (0, -24, 3.2), k), vl((0, 2, 5.6), (0, 2, 5.4), k), 33, None, sh(9.38, .12, .5), t)
     else:
         if u < 1.9:        # the notes tick off one by one
             k = smooth(0, 1.9, u); look((11.0 + lerp(-1.3, 1.2, k), -22.5 + 1.0 * k, 3.7), (11.0 + lerp(-.6, .5, k), -9, lerp(3.8, 3.2, k)), 45, 1.4)
         elif u < 3.2:      # the sand runs out
-            k = smooth(1.9, 3.2, u); look(vl((-6.6, -10, 4.4), (-7.6, -7.5, 4.0), k), HG + Vector((0, 0, -.9)), 45, 1.4)
+            k = smooth(1.9, 3.2, u); look(vl((-5.4, -20.5, 5.4), (-6.6, -18.5, 5.0), k), HG + Vector((0, 0, .2)), 37, 1.8)
         elif u < 3.95:     # the crown slips
-            look((-3.4, -12.5, 4.2), (-1.2, -1, 6.2 - 2.6 * smooth(3.4, 3.95, u)), 36)
+            look((-3.8, -17, 4.0), (-1.0, -1, 7.4 - 3.4 * smooth(3.5, 3.95, u)), 35)
         elif u < 5.4:      # close-up: it spins on the marble
             k = smooth(3.95, 5.4, u); look(vl((1.8, -14.5, 4.6), (-.4, -12.6, 3.0), k), (-2.6, -4.4, .8), 55, 1.0)
         elif u < 6.5:      # the pencil
             k = smooth(5.4, 6.5, u); look(vl((5.6, -10.6, 1.0), (5.0, -10.0, 1.5), k), vl((2.2, -4.0, .9), (2.4, -3.5, 1.4), k), 42, 1.4)
         else:              # and he starts
-            k = smooth(6.5, DEF, u); look(vl((2.6, -11.5, 4.0), (.4, -21, 3.8), k), vl((.2, -.6, 4.9), (0, 1, 5.2), k), 38)
+            k = smooth(6.5, DEF, u); look(vl((2.4, -16.5, 4.2), (.4, -22, 4.0), k), vl((.2, -.6, 5.5), (0, 1, 5.4), k), 38)
 
 def render(f, path=None, pct=100, samples=8):
     set_scene(f); C.samples = samples; S.render.resolution_percentage = pct
