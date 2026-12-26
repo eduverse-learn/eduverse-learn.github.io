@@ -140,8 +140,8 @@
   /* one of the boss's own lines, at random */
   function introLine(f) { var L = (LINES[f.key] || {}).intro; return Array.isArray(L) ? L[Math.floor(Math.random() * L.length)] : L; }
   /* the creature talks: the words on screen, its own voice, its mouth moving (when there is a 3D picture) */
-  function bossTalk(f, dur) {
-    var a = AU(); if (a) a.talk(f.key, dur);
+  function bossTalk(f, dur, words) {
+    var a = AU(); if (a) a.talk(f.key, dur, words);
     if (f.art && f.art.talk) f.art.talk(dur);
   }
   var BADGE = {
@@ -565,7 +565,7 @@
     ".bsFloat{position:absolute;left:50%;top:30%;z-index:3;transform:translate(-50%,0);font-family:var(--display);font-weight:800;font-size:clamp(1.9rem,8vw,3.1rem);line-height:1;color:var(--gold);text-shadow:0 2px 0 #000,0 0 8px #000,0 0 22px rgba(240,180,41,.7);pointer-events:none;white-space:nowrap;text-align:center;will-change:transform,opacity;animation:bsRise 1.05s cubic-bezier(.2,.8,.2,1) forwards}.bsFloat small{display:block;font-family:var(--body);font-size:.82rem;font-weight:800;color:#fff;text-align:center;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 0 #000,0 0 6px #000,0 0 10px #000;margin-top:4px}",
     ".bsFloat.bsMiss{color:#ff7b7b;text-shadow:0 2px 0 #000,0 0 8px #000,0 0 22px rgba(255,107,107,.7)}.bsFloat.bsHalf{color:#ffd98a}.bsFloat.bsCrit{color:#fff3c4;font-size:clamp(2.2rem,9.5vw,3.7rem);text-shadow:0 2px 0 #000,0 0 10px #000,0 0 30px rgba(255,200,60,.95)}",
     /* the boss talks: a speech bubble over the arena, bottom left */
-    ".bsSpeak{position:absolute;left:12px;bottom:12px;z-index:5;max-width:min(340px,72%);padding:9px 13px;border-radius:14px 14px 14px 4px;border:1px solid var(--rim2);background:rgba(6,8,12,.88);box-shadow:0 14px 40px -12px #000;animation:bsSpeakIn .28s cubic-bezier(.2,.9,.3,1.3) both;pointer-events:none}.bsSpeak b{display:block;font-size:.68rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--bsC,#f0b429);margin-bottom:3px}.bsSpeak span{display:block;font-size:.86rem;font-weight:600;line-height:1.35;color:var(--ivory)}@keyframes bsSpeakIn{0%{opacity:0;transform:translateY(10px) scale(.9)}100%{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.bsSpeak{animation:none}}",
+    ".bsSpeak{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:5;width:max-content;max-width:min(560px,88%);padding:8px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(3,4,5,.8);box-shadow:0 10px 30px -10px #000;animation:bsSpeakIn .25s ease-out both;pointer-events:none;text-align:center}.bsSpeak b{display:block;font-size:.6rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--bsC,#f0b429);margin-bottom:2px}.bsSpeak span{display:block;font-size:.88rem;font-weight:600;line-height:1.35;color:var(--ivory)}@keyframes bsSpeakIn{0%{opacity:0;transform:translate(-50%,8px)}100%{opacity:1;transform:translate(-50%,0)}}@media(prefers-reduced-motion:reduce){.bsSpeak{animation:none}}",
     "#bsRoot.bsOutro .bsSpeak{bottom:calc(env(safe-area-inset-bottom,0px) + 138px)}",          /* above the ending's big title, which fills the bottom on a phone */
     "@keyframes bsRise{0%{opacity:0;transform:translate(-50%,22px) scale(.5) rotate(var(--bsTilt,0deg))}16%{opacity:1;transform:translate(-50%,0) scale(1.2) rotate(var(--bsTilt,0deg))}30%{transform:translate(-50%,-4px) scale(1) rotate(var(--bsTilt,0deg))}100%{opacity:0;transform:translate(-50%,-60px) scale(1) rotate(var(--bsTilt,0deg))}}",
     ".bsVig{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,rgba(229,72,77,0) 40%,rgba(229,72,77,.78) 100%);opacity:0;will-change:opacity}.bsVig.on{animation:bsVig .75s ease-out}@keyframes bsVig{0%{opacity:1}100%{opacity:0}}",
@@ -1147,7 +1147,7 @@
     d.innerHTML = "<b>" + esc(bossOf(f.key).short) + "</b><span>\u201C" + esc(text) + "\u201D</span>";
     ar.appendChild(d);
     after(f.still ? Math.max(1800, (ms || 2400) - 800) : ms || 2400, function () { if (d.parentNode) d.remove(); });
-    bossTalk(f, f.still ? 1.2 : Math.min(2.4, (ms || 2400) / 1100));
+    bossTalk(f, f.still ? 1.2 : Math.min(2.6, (ms || 2400) / 1000), text.split(/\s+/).length);
   }
   function frame() {
     var f = F; if (!f || !f.root) return;

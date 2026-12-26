@@ -41,9 +41,17 @@
     var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
     try {
       AC = new C();
-      master = AC.createGain(); master.connect(AC.destination);
+      /* a gentle compressor glues everything together, and a small space makes it feel like a real arena */
+      var comp = AC.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 3.2; comp.attack.value = .004; comp.release.value = .22;
+      master = AC.createGain(); master.connect(comp); comp.connect(AC.destination);
       musicG = AC.createGain(); musicG.connect(master);
       sfxG = AC.createGain(); sfxG.connect(master);
+      var dry = AC.createGain(); dry.gain.value = .86; sfxG.connect(dry); dry.connect(master);
+      var dly = AC.createDelay(.5); dly.delayTime.value = .17;
+      var fb = AC.createGain(); fb.gain.value = .26;
+      var wet = AC.createGain(); wet.gain.value = .2;
+      sfxG.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(wet); wet.connect(master);
       applyVol();
       var b = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = b.getChannelData(0);
       for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -170,7 +178,12 @@
   /* ------------------------------------------------------------ per-boss signatures ------------------------------------------------------------ */
   /* the entrance sting: one recognisable gesture per creature */
   var ENTER = {
-    glacius: function (t) { noise({ t: t, dur: 2.6, vol: .3, f0: 300, f1: 1400, q: .6, a: .9 }); thud(70, .5, .5, t + .2); chimes([86, 91, 98], { t: t + .6, gap: .22, dur: 1.6, vol: .14 }); },
+    glacius: function (t) { /* the Frost Warden rises: a dark drone, a slow frozen climb, then the deep boom */
+      [38, 50, 57].forEach(function (m, i) { tone({ f: hz(m), t: t, dur: 3.8, type: i ? "triangle" : "sine", vol: i ? .1 : .22, a: 1.2 + i * .3 }); });
+      noise({ t: t, dur: 3.4, vol: .2, f0: 200, f1: 1100, q: .6, a: 1.4 });
+      [62, 65, 69, 74].forEach(function (m, i) { tone({ f: hz(m), t: t + .8 + i * .5, dur: 1.1, type: "triangle", vol: .09, a: .1 }); });
+      thud(46, .55, .7, t + 3.1); chimes([86, 91, 98], { t: t + 2.4, gap: .3, dur: 2, vol: .13 });
+    },
     mole: function (t) { noise({ t: t, dur: 1.4, vol: .3, f0: 200, f1: 900, q: 1, a: .2 }); for (var i = 0; i < 5; i++) thud(80 + i * 8, .3, .2, t + .3 + i * .18); chimes([65, 72], { t: t + 1.3, gap: .12, dur: .7, vol: .12 }); },
     entropy: function (t) { noise({ t: t, dur: 2.2, vol: .22, f0: 1200, f1: 5000, q: .8, a: .5 }); for (var i = 0; i < 6; i++) noise({ t: t + .2 + i * .22, dur: .16, vol: .12, f0: 2400, q: 3 }); chimes([81, 85, 88, 93], { t: t + .9, gap: .14, dur: 1, vol: .12 }); },
     hydra: function (t) { for (var i = 0; i < 3; i++) { noise({ t: t + i * .5, dur: .5, vol: .2, f0: 700 + i * 300, f1: 300, q: 1.4 }); thud(90, .3, .3, t + i * .5); } chimes([72, 75, 79], { t: t + 1.5, gap: .16, dur: .9, vol: .12 }); },
@@ -185,9 +198,47 @@
   };
   function enter(key) { if (!unlock()) return; var f = ENTER[key]; if (f) f(AC.currentTime + .02); }
 
+  /* ------------------------------------------------------------ per-boss cue sets ------------------------------------------------------------
+     Moments inside a cutscene. A boss with its own set here gets a fully custom sound for each moment;
+     everyone else uses the shared set below. */
+  var CUESPEC = {
+    glacius: {
+      /* the deep rumble of waking ice */
+      rumble: function (t) { tone({ f: 38, t: t, dur: 3.4, type: "sine", vol: .4, a: .8 }); tone({ f: 57, t: t + .2, dur: 3, type: "triangle", vol: .14, a: .9 }); noise({ t: t, dur: 3.2, vol: .1, f0: 120, f1: 320, q: .7, a: 1.1 }); },
+      /* ice crackling, close and sharp */
+      crack: function (t) { for (var i = 0; i < 7; i++) noise({ t: t + i * (.09 + Math.random() * .12), dur: .06 + Math.random() * .07, vol: .16, f0: 1800 + Math.random() * 3200, q: 4 }); },
+      /* one body part slamming into place */
+      slam: function (t) { thud(64, .55, .4, t); noise({ t: t, dur: .3, vol: .2, f0: 600, f1: 160, q: 1 }); chimes([103], { t: t + .03, dur: .7, vol: .08 }); },
+      /* cold wind, slower and lower than usual */
+      wind: function (t) { noise({ t: t, dur: 3.6, vol: .3, f0: 160, f1: 900, q: .55, a: 1.3 }); noise({ t: t + .6, dur: 2.6, vol: .12, f0: 500, f1: 1800, q: 1.2, a: 1 }); },
+      /* crystalline chimes */
+      chime: function (t) { chimes([96, 103, 108], { t: t, gap: .07, dur: 1.4, vol: .11 }); tone({ f: hz(115), t: t + .05, dur: 1.6, type: "sine", vol: .04 }); },
+      /* the eyes snap open */
+      eyes: function (t) { chimes([103, 110], { t: t, gap: .05, dur: .9, vol: .18 }); thud(48, .55, .5, t); tone({ f: hz(79), f1: hz(103), t: t, dur: .5, type: "triangle", vol: .1 }); },
+      /* one heavy frozen step */
+      step: function (t) { thud(46, .75, .7, t); tone({ f: 30, t: t + .05, dur: 1.1, type: "sine", vol: .3 }); noise({ t: t, dur: .55, vol: .26, f0: 420, f1: 90, q: .9 }); chimes([108], { t: t + .08, dur: 1.1, vol: .07 }); },
+      roar: function (t) { tone({ f: 55, f1: 34, t: t, dur: 1.2, type: "sawtooth", vol: .3, slideT: 1 }); noise({ t: t, dur: .9, vol: .2, f0: 300, f1: 1200, q: .8 }); chimes([96, 103], { t: t + .3, gap: .1, dur: .8, vol: .08 }); },
+      flash: function (t) { chimes([108], { t: t, dur: .8, vol: .1 }); noise({ t: t, dur: .3, vol: .1, f0: 5000, q: 1.2 }); },
+      hit1: function (t) { SHARED.hit(t); },
+      hit2: function (t) { SHARED.hit(t); chimes([100], { t: t + .04, dur: .4, vol: .08 }); },
+      hit3: function (t) { SHARED.hit(t); chimes([100, 105], { t: t + .04, gap: .06, dur: .45, vol: .09 }); },
+      /* it breaks into glowing snow: a glassy shatter, then a long soft shimmer */
+      break: function (t) { for (var i = 0; i < 10; i++) tone({ f: hz(96 + (i % 5) * 3 - i), t: t + i * .05, dur: .7, type: "sine", vol: .1 }); thud(52, .6, .6, t); noise({ t: t, dur: 1.6, vol: .22, f0: 3600, f1: 700, q: .9, a: .1 }); },
+      shimmer: function (t) { chimes([103, 108, 112, 115], { t: t, gap: .2, dur: 2.2, vol: .1 }); noise({ t: t, dur: 2.6, vol: .08, f0: 6000, f1: 9000, q: 2, a: .8 }); },
+      /* the one crystal that stays behind */
+      crystal: function (t) { chimes([110], { t: t, dur: 2.4, vol: .2 }); tone({ f: hz(110) * 1.005, t: t, dur: 2.4, type: "sine", vol: .06, a: .3 }); thud(60, .3, .5, t); },
+      cup: function (t) { SHARED.reward(t); },
+      land: function (t) { thud(65, .5, .4, t); },
+      strike: function (t) { SHARED.miss(t); },
+      stagger: function (t) { SHARED.hit(t); SHARED.combo(t + .1); },
+      clash: function (t) { SHARED.hit(t); }
+    }
+  };
   /* moments inside a cutscene, called when the 3D picture reaches them */
   function cue(key, name) {
     if (!unlock()) return; var t = AC.currentTime + .01;
+    var spec = CUESPEC[key];
+    if (spec && spec[name]) { spec[name](t); return; }
     switch (name) {
       case "wind": noise({ t: t, dur: 2.8, vol: .26, f0: 250, f1: 1600, q: .6, a: 1 }); break;
       case "chime": chimes([91, 95, 98], { t: t, gap: .09, dur: 1.2, vol: .1 }); break;
@@ -210,7 +261,12 @@
 
   /* the defeat: the creature comes apart, each in its own way */
   var DEFEAT = {
-    glacius: function (t) { chimes([98, 91, 86, 79], { t: t, gap: .3, dur: 2.2, vol: .12 }); noise({ t: t + .4, dur: 3, vol: .14, f0: 6000, f1: 2000, q: 1.4, a: .8 }); },
+    glacius: function (t) { /* it melts into glowing snow: a long glassy fall, soft wind, one crystal stays */
+      for (var i = 0; i < 9; i++) tone({ f: hz(103 - i * 3), t: t + i * .22, dur: 1.6, type: "sine", vol: .1 });
+      noise({ t: t + .3, dur: 3.2, vol: .12, f0: 5500, f1: 1600, q: 1.2, a: .9 });
+      chimes([110], { t: t + 2.4, dur: 2.8, vol: .16 });
+      tone({ f: hz(62), t: t + 2.2, dur: 2.6, type: "triangle", vol: .05, a: .7 });
+    },
     mole: function (t) { for (var i = 0; i < 6; i++) thud(90 - i * 6, .24, .25, t + i * .16); chimes([72, 65, 60], { t: t + 1, gap: .25, dur: 1.4, vol: .1 }); },
     entropy: function (t) { for (var i = 0; i < 10; i++) noise({ t: t + i * .16, dur: .2, vol: .1, f0: 2000 + (i % 4) * 800, q: 3 }); chimes([93, 88, 85, 81], { t: t + .8, gap: .2, dur: 1.6, vol: .1 }); },
     hydra: function (t) { for (var i = 0; i < 4; i++) noise({ t: t + i * .35, dur: .45, vol: .16, f0: 900 - i * 150, f1: 250, q: 1.2 }); chimes([79, 75, 72], { t: t + 1.2, gap: .2, dur: 1.3, vol: .1 }); },
@@ -259,15 +315,30 @@
     magmar:     { f: 110, type: "sawtooth", rate: .15, harm: .5,  drop: .7,  vol: .32 },
     examiner:   { f: 170, type: "triangle", rate: .2,  harm: .45, drop: .85, vol: .28 }
   };
-  /* a short burst of "speech" in the boss's own voice: little syllables that fall (or rise) like talking */
-  function talk(key, dur) {
+  /* a single spoken syllable: a voiced pitch through vowel filters, so it sounds like real talking */
+  var VOW = [[700, 1220], [300, 2300], [430, 820], [520, 1750], [500, 1000], [350, 600]];
+  function formant(f0, f1, t, dur, type, vow, vol) {
+    var os = AC.createOscillator(); os.type = type;
+    os.frequency.setValueAtTime(Math.max(30, f0), t);
+    os.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+    var vib = AC.createOscillator(), vibG = AC.createGain(); vib.frequency.value = 5.5; vibG.gain.value = f0 * .05;
+    vib.connect(vibG); vibG.connect(os.frequency);
+    var b1 = AC.createBiquadFilter(); b1.type = "bandpass"; b1.frequency.value = vow[0]; b1.Q.value = 5;
+    var b2 = AC.createBiquadFilter(); b2.type = "bandpass"; b2.frequency.value = vow[1]; b2.Q.value = 8;
+    var g = AC.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + .025); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    os.connect(b1); b1.connect(g); os.connect(b2); b2.connect(g); g.connect(sfxG);
+    os.start(t); os.stop(t + dur + .06); vib.start(t); vib.stop(t + dur + .06);
+  }
+  /* a short "sentence" in the boss's own voice: syllables shaped like speech, matched to the words on screen */
+  function talk(key, dur, words) {
     if (!unlock()) return;
-    var v = VOICE[key] || VOICE.examiner, t = AC.currentTime + .02, end = t + (dur || 1.4), g = .9;
-    while (t < end) {
-      var dt2 = v.rate * (.75 + Math.random() * .5), f = v.f * (.9 + Math.random() * .25);
-      tone({ f: f, f1: f * v.drop, t: t, dur: dt2 * .95, type: v.type, vol: v.vol * g * (.7 + Math.random() * .5), slideT: dt2 * .9 });
-      if (v.harm) tone({ f: f * 2.02, f1: f * 2.02 * v.drop, t: t, dur: dt2 * .9, type: "sine", vol: v.vol * v.harm * .36 * g });
-      t += dt2;
+    var v = VOICE[key] || VOICE.examiner, t = AC.currentTime + .03, end = t + (dur || 1.4);
+    var n = Math.max(3, Math.min(16, Math.round((words || 6) * 1.4))), step = (end - t) / n;
+    for (var i = 0; i < n; i++) {
+      var t0 = t + i * step + Math.random() * step * .18, d = Math.min(step * 1.1, step * (.65 + Math.random() * .5));
+      var f = v.f * (.88 + Math.random() * .3) * (1 + Math.sin(i / n * Math.PI) * .12);
+      formant(f, f * v.drop, t0, d, v.type, VOW[(i * 7 + String(key).length) % VOW.length], v.vol * 1.35 * (.85 + Math.random() * .35));
+      if (Math.random() < .5) noise({ t: t0 - .012, dur: .045, vol: .1, f0: 1100 + Math.random() * 2200, q: 2 });
     }
   }
 
