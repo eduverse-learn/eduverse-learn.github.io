@@ -1,0 +1,8 @@
+raw/
+tex/
+fin/
+still_*.png
+sheet*.png
+sound.wav
+render.log
+__pycache__/
