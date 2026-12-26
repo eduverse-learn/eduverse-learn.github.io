@@ -46,7 +46,7 @@
       comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 3.2; comp.attack.value = .004; comp.release.value = .22;
       master = AC.createGain(); master.connect(comp); comp.connect(AC.destination);
       musicG = AC.createGain(); musicG.connect(master);
-      sfxG = AC.createGain(); sfxG.connect(master);
+      sfxG = AC.createGain();
       var dry = AC.createGain(); dry.gain.value = .86; sfxG.connect(dry); dry.connect(master);
       var dly = AC.createDelay(.5); dly.delayTime.value = .17;
       var fb = AC.createGain(); fb.gain.value = .26;

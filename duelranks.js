@@ -110,7 +110,7 @@
   }
   function chip(r) {
     var nm = String(r.name || "Student"), h = String(r.handle || "");
-    var inner = '<span class="d" aria-hidden="true">' + esc(nm.charAt(0).toUpperCase()) + '</span><span class="n">' + esc(nm) + "</span>" + statusHTML(r);
+    var inner = '<span class="d" aria-hidden="true"' + (h ? ' data-fh="' + esc(h) + '"' : "") + ">" + esc(nm.charAt(0).toUpperCase()) + '</span><span class="n">' + esc(nm) + "</span>" + statusHTML(r);
     return h && EV.profile ? '<button type="button" class="drChip" data-profile="' + esc(h) + '" title="Open profile">' + inner + "</button>" : '<span class="drChip">' + inner + "</span>";
   }
   function playHTML(sc) {

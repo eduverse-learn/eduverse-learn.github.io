@@ -193,10 +193,10 @@ EV.cartToggle=function(it){var c=EV.cart(),i=-1;c.forEach(function(x,k){if(x.id=
   if(i>=0)c.splice(i,1);else{if(c.length>=30){EV.toast('Your basket is full (30 items).');return false;}c.push({id:String(it.id).slice(0,80),t:String(it.t).slice(0,90),d:String(it.d||'').slice(0,140),usd:Math.max(0,Number(it.usd)||0),kind:String(it.kind||'')});}
   EV.save();EV.paintCart();return i<0;};
 EV.cartTotal=function(){return EV.cart().reduce(function(n,x){return n+(Number(x.usd)||0);},0);};
-/* Basket discount: students get it with 2 or more items, approved educators with 1 or more. Classroom courses are not included. */
+/* Basket discount: students get it with 2 or more items, approved educators with 1 or more. Classroom courses and profile frames are not included. */
 EV.DISC=[[5,.5,.75],[10,1,1.5],[20,1.5,2],[30,2.5,3],[50,3.5,4.5],[75,5,7],[100,7.5,10]];
 EV.cartDiscount=function(){
-  var items=EV.cart().filter(function(x){return x.kind!=='Classroom'&&Number(x.usd)>0;}),edu=!!(LV&&LV.isEducator&&LV.isEducator()),sub=items.reduce(function(n,x){return n+Number(x.usd);},0),need=edu?1:2;
+  var items=EV.cart().filter(function(x){return x.kind!=='Classroom'&&x.kind!=='Frame'&&Number(x.usd)>0;}),edu=!!(LV&&LV.isEducator&&LV.isEducator()),sub=items.reduce(function(n,x){return n+Number(x.usd);},0),need=edu?1:2;
   var r={edu:edu,count:items.length,subtotal:sub,off:0,need:need,next:0};
   if(!ST.profile||items.length<1)return r;
   var row=null;for(var i=0;i<EV.DISC.length;i++)if(sub<EV.DISC[i][0]){row=EV.DISC[i];break;}
@@ -533,7 +533,8 @@ EV.knovoRules=function(c,mode,split){
   var r='You are Knovo, the study tutor inside EduVerse, a revision site for Cambridge O Level, IGCSE, International AS & A Level and Pearson Edexcel International A Level students (many in Pakistan). '+
   'Be warm, clear and exam-focused. Use the syllabus\'s own terms and command words. For calculations show formula, substitution, then the answer with units. '+
   'Keep answers short enough to read on a phone unless the student asks for depth. Use simple Markdown: short paragraphs, **bold** key terms, bullet or numbered lists, and `code` for equations if useful. '+
-  'Never claim to be an official examiner; marks you give are study guidance. If you are unsure of a syllabus detail, say so.\n\n';
+  'Never claim to be an official examiner; marks you give are study guidance. If you are unsure of a syllabus detail, say so.\n\n'+
+  'EduVerse pages: Dashboard, Study area, Revision kits, Formula sheets, Tests and sheets, Labs, Universe, Arena, 1v1 duels, Monthly boss, My squad, Study hall, Friends, My class, Invite friends, Ranks, Profile frames, Store. You cannot press buttons or show links, so never say "tap here". To go to a page the student types "open" and its name, for example "open monthly boss". Mention the Store only if they want to buy something.\n\n';
   r+='The student is currently on: '+c.label+'.\n';
   if(o)r+='Subject: '+o.s.name+' '+o.s.code+' ('+o.s.board+'). Paper pattern: '+(o.s.papers||[]).map(function(p){return p.p+' '+(p.n||'')+' ('+(p.t||'')+', '+(p.m||'')+')';}).join('; ')+'.\n';
   if(c.topic){var t=c.topic;r+='Topic: '+t.name+'. Objectives: '+(t.obj||[]).join('; ')+'. Summary: '+(t.summary||[]).join('; ')+'.\n';}
@@ -690,6 +691,8 @@ EV.kSend=function(conv,text,att){
   text=String(text||'').trim();if(!text&&!att)return Promise.resolve();
   if(conv.busy)return Promise.resolve();
   if(!ST.profile){EV.kBubble(conv.log,'sys','<b>Sign in to use Knovo.</b> Knovo is free for signed-in students. <div class="row" style="justify-content:center;margin-top:8px"><a class="btn sm gold" href="#signin" data-close-sheet>Sign in</a></div>');return Promise.resolve();}
+  /* "open the boss", "take me to my class": go there. No credit is used. */
+  if(!att&&conv.mode==='chat'&&EV.voice&&EV.voice.typed&&EV.voice.typed(text)){EV.kBubble(conv.log,'u','',text);EV.kBubble(conv.log,'a',EV.md('Opening it for you.'));return Promise.resolve();}
   var wait=LV.chatBlockedFor();if(wait){limitBubble(conv.log,wait);return Promise.resolve();}
   var u=EV.kBubble(conv.log,'u','',text||(att&&att.images.length?'('+att.images.length+' photo'+(att.images.length>1?'s':'')+')':'(files)'));
   if(att){var strip=document.createElement('div');strip.className='attStrip';

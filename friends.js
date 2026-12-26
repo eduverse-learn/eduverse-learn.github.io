@@ -356,7 +356,7 @@
   function stat(label, big, small, gold) { return '<div class="pfStat' + (gold ? " pfGold" : "") + '"><span>' + label + "</span><b>" + big + "</b><small>" + (small || "&nbsp;") + "</small></div>"; }
   function pfActsHTML(c) {
     var nm = esc(nameOf(c)), st = c.is_me ? "me" : (c.friend || "none");
-    if (st === "me") return '<span class="pill gold">This is you</span><button class="btn sm" type="button" data-pf="copy">Copy my friend link</button><a class="btn sm" href="#friends" data-pf="go">My friends</a>';
+    if (st === "me") return '<span class="pill gold">This is you</span><button class="btn sm" type="button" data-pf="copy">Copy my friend link</button><a class="btn sm gold" href="#frames" data-pf="go">My frames</a><a class="btn sm" href="#friends" data-pf="go">My friends</a>';
     if (st === "friend") return '<span class="pill ok" id="pfState">Friends ✓</span><button class="btn gold" type="button" data-pf="challenge">⚔️ Challenge to a duel</button><button class="btn ghost sm" type="button" data-pf="remove">Remove friend</button>';
     if (st === "sent") return '<button class="btn" type="button" id="pfState" disabled>Request sent</button><button class="btn ghost sm" type="button" data-pf="cancel">Cancel request</button>';
     if (st === "received") return '<span class="pill gold" id="pfState">' + nm + ' wants to be your friend</span><button class="btn gold" type="button" data-pf="accept">Accept</button><button class="btn ghost sm" type="button" data-pf="decline">Decline</button>';
@@ -407,7 +407,7 @@
     } else {
       var lp = EV.levelProgress(Number(c.xp) || 0), g = Number(c.games) || 0, j = joinedText(c.joined);
       var pos = c.rank ? "#" + num(c.rank) + (p.total ? " of " + num(p.total) : "") : (g ? "Not on the ladder yet" : "No ranked duels yet");
-      h = '<div class="pfTop"><div class="pfAv" aria-hidden="true">' + esc(nameOf(c).charAt(0).toUpperCase()) + '</div><div><h2 id="pfName">' + esc(nameOf(c)) + '</h2><p>Level ' + lp.l + " · " + num(c.xp) + " XP" + (j ? " · Member since " + esc(j) : "") + "</p>" + pfPresHTML(c) + "</div></div>" +
+      h = '<div class="pfTop"><div class="pfAv" aria-hidden="true"' + (c.is_me ? ' data-fm="1"' : ' data-fh="' + esc(c.handle) + '"') + ">" + esc(nameOf(c).charAt(0).toUpperCase()) + '</div><div><h2 id="pfName">' + esc(nameOf(c)) + '</h2><p>Level ' + lp.l + " · " + num(c.xp) + " XP" + (j ? " · Member since " + esc(j) : "") + "</p>" + pfPresHTML(c) + "</div></div>" +
         '<div class="pfStats">' + stat("Duel rating", num(c.elo || 1000), '<span id="pfPos">' + pos + "</span>", true) +
         stat("Ranked duels", num(g), '<span id="pfWLD">' + num(c.wins) + " won · " + num(c.losses) + " lost · " + num(c.draws) + " drawn</span>") +
         stat("Win streak", num(c.streak), Number(c.streak) === 1 ? "win in a row" : "wins in a row") +
