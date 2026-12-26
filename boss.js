@@ -185,7 +185,7 @@
   /* how long each takes, in milliseconds: the full one, and the one after the first view that day (boss-3d.js plays these) */
   var CINE = { intro: [6200, 2000], fall: [9600, 2800], stagger: [3400, 1700], strike: [3200, 1600], clash: [3200, 1600] };
   /* bosses with their own longer, film-length scenes */
-  var CINEK = { glacius: { intro: [8200, 2200], fall: [11500, 3000] } };
+  var CINEK = { glacius: { intro: [8200, 2200], fall: [11500, 3000] }, examiner: { intro: [8000, 2200], fall: [11000, 3000] } };
   function cineMs(key, kind, short) { var d = CINEK[key] && CINEK[key][kind] || CINE[kind]; return d[short ? 1 : 0]; }
 
   /* ------------------------------------------------------------------ general time ------------------------------------------------------------------ */
