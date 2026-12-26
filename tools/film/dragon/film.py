@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "raw"); TEX = os.path.join(HERE, "tex")
 os.makedirs(OUT, exist_ok=True); os.makedirs(TEX, exist_ok=True)
 FPS = 24
-ENTF, DEFF = 252, 204
+ENTF, DEFF = 270, 204
 ENT = ENTF / FPS
 TOTAL = ENTF + DEFF
 W, H = 1024, 428
@@ -280,7 +280,7 @@ def build_head():
     for s in (-1, 1):
         for i in range(2): cone(bm, .07, .32, (s * (.4 - i * .08), .2, 1.2 + i * .5), (0, 1, 0), 6, 2)
     me = done(bm, "jaw")
-    for m in (DARKG, TONGUE, TOOTH): me.materials.append(m)
+    for m in (HEADS, TONGUE, TOOTH): me.materials.append(m)
     JAW.append(dr(obj("jaw", me)))
 
 EYES, PUPILS, LIDS = [], [], []
@@ -587,6 +587,9 @@ NECK_UP = [V(0, -.9, .1), V(-1.1, .4, .7), V(-.7, 1.8, .7), V(.35, 2.45, 1.1), V
 NECK_ROAR = [V(0, -.9, .1), V(-.6, .5, .2), V(-.5, 1.7, .8), V(.1, 1.9, 2.0), V(.3, 1.75, 2.9)]
 NECK_HURT = [V(0, -.9, .1), V(-.4, .7, -.3), V(.3, 2.0, -.7), V(.9, 3.0, -.3), V(1.1, 3.6, .2)]
 NECK_CURL = [V(0, -.9, .1), V(1.9, -.6, .6), V(3.4, -2.3, 1.2), V(3.3, -3.5, 2.5), V(2.1, -3.55, 3.5)]
+NECK_INHALE = [V(0, -.9, .1), V(-.6, .8, -.5), V(-.35, 2.2, -1.0), V(.25, 3.25, -.55), V(.5, 3.8, .25)]
+NECK_LUNGE = [V(0, -.9, .1), V(-.6, .6, .5), V(-.35, 1.8, 1.4), V(.3, 2.35, 2.8), V(.55, 2.55, 3.85)]
+NECK_BELLOW = [V(0, -.9, .1), V(-1.0, .5, .4), V(-.65, 2.0, .7), V(.3, 2.5, 1.5), V(.55, 2.6, 2.6)]
 TAIL_UP = [V(0, -3.3, -.9), V(-2.8, -4.4, -.6), V(-5.0, -3.6, .2), V(-5.6, -1.6, .5), V(-4.7, -.4, .7)]
 TAIL_CURL = [V(0, -3.9, -1.6), V(-3.6, -4.4, -.6), V(-3.8, -4.5, 2.6), V(-1.6, -4.55, 4.2), V(.6, -4.45, 4.5)]
 ST = {}
@@ -649,7 +652,7 @@ def set_timer(o_show, M):
         o.hide_render = o is not o_show
     if o_show: o_show.matrix_world = M
 
-def screens(on_of, t, coil=None, burst=0.0, settle=0.0):
+def screens(on_of, t, coil=None, burst=0.0, shock=None):
     for i, p in enumerate(PHONES):
         o, x, y, yaw, tx, ty, lift, col, rnd, sc = p
         z = mound_h(x, y) + lift
@@ -667,6 +670,14 @@ def screens(on_of, t, coil=None, burst=0.0, settle=0.0):
             if dmin < 2.2:
                 k = (1 - dmin / 2.2) ** 1.5; z += k * 1.25; tx += k * (rnd - .5) * 2.0; ty += k * ((rnd * 5 % 1) - .5) * 2.0
         lit = on_of(i, x, y, rnd)
+        if shock is not None and i:
+            rr = math.hypot(x, y + 1.5); d = shock - max(0.0, rr - 2.5) / 11.0
+            if d > 0:
+                hop = math.sin(math.pi * clamp(d / .8)) * (.35 + rnd * rnd * rnd * 3.2) * (1 - smooth(9, 14, rr) * .6) * (.3 if y < -3.5 and abs(x) < 9 else 1.0)
+                push = smooth(0, 1.0, d) * 1.1 / max(rr, 1.0)
+                x += x * push; y += (y + 1.5) * push; z += hop
+                tx += hop * (rnd - .5) * 2.4; ty += hop * ((rnd * 7 % 1) - .5) * 2.4
+                lit *= 1 + 1.4 * math.exp(-d * 3.5)
         jx = 0.0
         if i == 0:
             buzzing = (0.55 < t < 1.05) or (1.45 < t < 1.8)
@@ -717,56 +728,92 @@ def entrance(t):
         o.hide_render = not (a + (k % 2) * .07 < t < b)
         o.scale = (1 + .12 * smooth(a, b, t),) * 3
     burst = smooth(5.9, 6.8, t) * .3 + smooth(7.0, 8.0, t) * .7
-    screens(on, t, coil, burst)
-    # the dragon climbs out
+    screens(on, t, coil, burst, t - SHOCK if t >= SHOCK else None)
+    # the dragon climbs out, draws breath, and roars
     z = -7.6 + 2.6 * smooth(5.9, 6.6, t) + 6.0 * smooth(7.05, 7.95, t) + .25 * math.sin(math.pi * smooth(7.6, 8.3, t))
-    fold = 1 - smooth(7.65, 8.4, t)
-    roar = smooth(8.55, 9.0, t)
-    pre = math.sin(math.pi * clamp((t - 8.3) / .55))
-    flap = math.sin((t - 8.4) * 3.6) * .17 * smooth(8.4, 8.8, t)
+    fold = 1 - smooth(9.9, 10.14, t) - .12 * math.sin(math.pi * smooth(10.1, 10.45, t))
+    flap = math.sin((t - 10.2) * 6.0) * .16 * smooth(10.15, 10.35, t)
     eye = smooth(6.62, 6.74, t)
-    nk = [NECK_UP, NECK_ROAR, NECK_HURT]; w = [1 - roar - pre * .35 * (1 - roar), roar, pre * .35 * (1 - roar)]
-    jaw = .1 + .72 * smooth(8.75, 9.0, t) + .05 * math.sin(t * 26) * smooth(8.9, 9.1, t)
-    hr = (.1 - .12 * roar + .16 * (1 - smooth(6.3, 6.8, t)), -.06 + math.sin(t * .9) * .05 - .1 * (1 - roar) * smooth(6.6, 7.2, t), -.04)
+    inhale = smooth(7.85, 8.55, t)
+    lunge = smooth(8.8, 9.12, t)
+    ST["curl"] = 0.0
+    nk = [NECK_UP, NECK_INHALE, NECK_LUNGE, NECK_BELLOW]
+    if t < 8.75: w = [1 - inhale, inhale, 0, 0]
+    elif t < 9.85:
+        more = .26 * smooth(9.1, 9.85, t) + .09 * math.sin(math.pi * smooth(9.12, 9.6, t))
+        w = [0, 1 - lunge - more, lunge + more, 0]
+    else: w = [0, 0, 0, 1]
+    tot = sum(w); w = [a / tot for a in w]
+    hr = (.1 + .16 * (1 - smooth(6.3, 6.8, t)) - .28 * inhale, -.06 + math.sin(t * .9) * .05 * (1 - inhale) - .1 * smooth(6.6, 7.2, t), -.04)
+    gape = smooth(8.79, 8.99, t)
+    jaw = .1 + .12 * inhale
+    up = 0.0
+    if t >= 8.75:
+        shk = math.sin(t * 41) * .035 * gape
+        hr = (lerp(-.2, -.02, lunge), -.03 + shk, -.04 + math.sin(t * 29) * .03)
+        jaw = .14 + 1.0 * gape + .06 * math.sin(t * 38) * gape
+        up = .5 * gape + .03 * math.sin(t * 33) * gape
+    if t >= 9.85:
+        hr = (-.12 + .03 * math.sin(t * 30), -.05 + math.sin(t * 24) * .03, -.04)
+        jaw = .98 - .2 * smooth(10.5, 11.2, t) + .05 * math.sin(t * 34); up = .34 - .1 * smooth(10.5, 11.2, t)
     pose((0, 0, z), 1.0, t, nk, w, hr, jaw, eye, fold, flap, 0.0, t >= 5.9)
+    swell = 1 + .075 * inhale * (1 - gape)
+    if swell > 1.001:
+        for o, L in BODY: o.matrix_world = o.matrix_world @ T(0, -3.0, 0) @ Matrix.Diagonal((swell, swell, swell, 1)) @ T(0, 3.0, 0)
+    maw(t >= 8.75, t, jaw, up)
     set_timer(TIMER_A if t >= 5.9 else None, ST["R"] @ T(0, -1.75, 2.8) @ RZ(math.sin(t * 1.4) * .04))
     # lights
     wave = smooth(2.4, 4.6, t); quiet = smooth(5.8, 6.1, t) * (1 - smooth(6.7, 7.4, t))
+    hush = smooth(7.85, 8.5, t) * (1 - smooth(8.76, 8.86, t))
+    roar = smooth(8.8, 8.95, t)
+    pulse = (math.exp(-(t - 8.95) * 2.6) if t >= 8.95 else 0) + (1.2 * math.exp(-(t - SHOCK) * 2.0) if t >= SHOCK else 0)
     BUZZL.data.energy = 14 * smooth(.62, .72, t) * (1 - smooth(2.4, 3.2, t)) * (1 + .8 * math.exp(-max(0, t - .7) * 4))
-    for l, e in zip(HOARD, (650, 650, 420, 650)): l.data.energy = e * wave * (1 - .7 * quiet) + 1
-    KEY.data.energy = 1500 * smooth(7.0, 8.2, t) + 120 * smooth(4.0, 5.0, t) * (1 - quiet)
-    RIMG.data.energy = 3200 * smooth(4.2, 5.2, t) * (1 - .5 * quiet)
-    RIMV.data.energy = 2600 * smooth(3.4, 4.6, t) * (1 - .4 * quiet)
-    for l, e in zip(CAVEL, (900, 1100, 1800)): l.data.energy = e * (.04 + .96 * smooth(2.8, 4.8, t)) * (1 - .5 * quiet)
-    for mt, k in XM: mt.default_value = k * (.06 + .94 * smooth(2.6, 4.8, t)) * (1 - .45 * quiet)
-    EYEL.location = ST["eyes"]; EYEL.data.energy = 35 * eye * (1 - smooth(7.2, 7.8, t))
-    EYE.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 1.7 + 6 * math.exp(-((t - 6.78) * 6) ** 2)
-    MOUTHL.location = ST["mouth"] + Vector((0, -.4, 0)); MOUTHL.data.energy = 700 * smooth(8.75, 9.0, t) * (1 - .6 * smooth(9.7, 10.4, t))
+    for l, e in zip(HOARD, (650, 650, 420, 650)): l.data.energy = e * wave * (1 - .7 * quiet) * (1 - .65 * hush) * (1 + .7 * pulse) + 1
+    KEY.data.energy = 1500 * smooth(7.0, 8.2, t) * (1 - .65 * hush) * (1 - .25 * roar) + 120 * smooth(4.0, 5.0, t) * (1 - quiet)
+    RIMG.data.energy = 3200 * smooth(4.2, 5.2, t) * (1 - .5 * quiet) * (1 - .45 * hush) * (1 + .35 * pulse)
+    RIMV.data.energy = 2600 * smooth(3.4, 4.6, t) * (1 - .4 * quiet) * (1 - .45 * hush) * (1 + .5 * pulse)
+    for l, e in zip(CAVEL, (900, 1100, 1800)): l.data.energy = e * (.04 + .96 * smooth(2.8, 4.8, t)) * (1 - .5 * quiet) * (1 - .6 * hush) * (1 + 2.2 * pulse)
+    for mt, k in XM: mt.default_value = k * (.06 + .94 * smooth(2.6, 4.8, t)) * (1 - .45 * quiet) * (1 - .6 * hush) * (1 + 2.0 * pulse)
+    flare = smooth(8.25, 8.6, t)
+    EYEL.location = ST["eyes"]; EYEL.data.energy = 35 * eye * (1 - smooth(7.2, 7.8, t)) + 45 * flare * (1 - roar)
+    EYE.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 1.7 + 6 * math.exp(-((t - 6.78) * 6) ** 2) + 5.5 * flare * (1 - .65 * roar)
+    MOUTHL.location = ST["HM"] @ Vector((0, -.42, 1.25)); MOUTHL.data.color = (1.0, 0.36, 0.08)
+    MOUTHL.data.energy = 34 * gape * (1 + .25 * math.sin(t * 47))
+    RING.hide_render = not (SHOCK <= t < SHOCK + 1.3)
+    if not RING.hide_render:
+        rad = 3.0 + (t - SHOCK) * 11.0
+        RING.location = (0, -1.5, 1.75 - .8 * clamp((t - SHOCK) / 1.0)); RING.scale = (rad, rad, 3.0)
+        RINGM.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 7 * (1 - smooth(SHOCK + .5, SHOCK + 1.3, t))
     HIT.data.energy = 0; CANDLEL.data.energy = 0; WARM.data.energy = 0; TIMERL.data.energy = 25 if t >= 5.9 else 0
     TIMERL.location = ST["claws"] + Vector((0, -.8, 0))
     for o in CANDLE: o.hide_render = True
     for o, r in WARMS: o.hide_render = True
     camera_in(t)
-    # the breath of notification bubbles, straight at the lens
+    # the notification bubbles stream out of its mouth to both sides, placed on screen so that they never cross the face
     bpy.context.view_layer.update()
     camM = cam.rotation_euler.to_matrix().to_4x4(); camM.translation = cam.location
-    mouth = ST["mouth"]
+    half = 18.0 / cam_d.lens                                        # half width of the view per unit of distance
+    mc = camM.inverted() @ (ST["HM"] @ Vector((0, -.75, 1.7)))
+    md = max(1.0, -mc.z); mx = mc.x / (md * half); my = mc.y / (md * half / 2.39)
     for i, (o, r) in enumerate(BUBBLES):
-        born = 8.86 + (i / len(BUBBLES)) ** 1.15 * 1.15
+        born = 10.12 + (i / 52) * 1.05
         age = t - born
-        o.hide_render = age < 0
+        o.hide_render = not (i < 52 and t >= 10.12 and age >= 0)
         if o.hide_render: continue
-        k = 1 - (1 - clamp(age / (1.0 + r[0] * .5))) ** 2.2
-        depth = 5.0 + r[1] * 10.0
-        hw = depth * .5 / cam_d.lens * 36; hh = hw / 2.39
-        sx = (r[2] * 2 - 1); sy = (r[3] * 2 - 1)
-        sx = math.copysign(.34 + .66 * abs(sx), sx)                 # leave the middle, where its face is
-        if sy < -.35: sx = math.copysign(max(abs(sx), .74), sx)     # and the foot of the frame, for the title
-        end = camM @ Vector((sx * hw * .98, sy * hh * .9 + max(0, age - 1.0) * .25, -depth))
-        p = mouth.lerp(end, k) + Vector((0, 0, math.sin(math.pi * k) * (r[4] - .3) * 1.5 + math.sin(t * 3 + i) * .06))
-        s = (.14 + .5 * smooth(0, .8, k)) * (.55 + r[5] * .65) * min(1, age * 7)
+        k = 1 - (1 - clamp(age / (.75 + r[0] * .45))) ** 2
+        side = -1 if i % 2 else 1
+        endx = side * (.52 + .46 * r[1])
+        lo = -.42 if abs(endx) < .74 else -.85
+        endy = lerp(lo, .85 if abs(endx) > .68 else -.05, r[2])
+        sx = mx + side * .025; sy = my - .06
+        nx = lerp(sx, endx, k ** .7) + side * max(0, age - 1.0) * .06
+        ny = lerp(sy, endy, k ** 2.2) + math.sin(t * 3 + i) * .015 * k
+        d = md * lerp(1.0, .72 + .3 * r[3], k)
+        size = (.012 + (.022 + .03 * r[5]) * smooth(.1, .9, k)) * min(1, age * 9)
+        p = camM @ Vector((nx * d * half, ny * d * half / 2.39, -d))
         q = (cam.location - p).to_track_quat("Z", "Y") @ Euler((0, 0, (r[6] - .5) * .7 + math.sin(t * 2 + i) * .08)).to_quaternion()
-        o.matrix_world = Matrix.LocRotScale(p, q, Vector((s, s, s)))
+        s_ = size * 2 * d * half / 1.25
+        o.matrix_world = Matrix.LocRotScale(p, q, Vector((s_, s_, s_)))
     dust(t)
 
 def camera_in(t):
@@ -786,16 +833,25 @@ def camera_in(t):
         h = ST["head"]; zz = -7.6 + 2.6 * smooth(5.9, 6.6, t)
         tgt = Vector((.55, -2.0, zz + 8.55))
         look(tgt + vl((3.4, -11.5, .1), (2.2, -9.6, .15), k), tgt, 55, 1.0, sh(6.7, .03), t, lerp(.05, 0, k))
-    elif t < 8.55:                                                      # up and out, low angle
+    elif t < 7.75:                                                      # up and out, low angle
         k = smooth(7.05, 8.55, t)
         look(vl((-7.0, -16.0, 1.6), (-3.0, -22.0, 2.4), k), vl((0, 0, 4.2), (0, 0, 6.3), k), lerp(32, 29, k), None, .14 * (1 - smooth(7.7, 8.2, t)) + sh(7.1, .2, .6), t, lerp(-.07, -.02, k))
-    else:                                                               # the breath
-        k = smooth(8.55, 10.5, t)
-        look(vl((-2.2, -23.5, 3.4), (.6, -21.5, 4.0), k), vl((0, 0, 5.8), (0, -.5, 5.75), k), 30, None, sh(8.88, .3, .9) + .03 * smooth(8.9, 9.1, t) * (1 - smooth(9.8, 10.3, t)), t, lerp(-.02, .015, k))
+    elif t < 8.75:                                                      # it draws breath
+        k = smooth(7.75, 8.75, t)
+        tgt = ST["HM"] @ Vector((0, -.1, .7))
+        look(vl((-3.2, -13.4, 7.6), (-2.0, -11.0, 8.2), k), tgt, lerp(42, 50, k), None, 0, t, lerp(-.06, -.02, k))
+    elif t < 9.85:                                                      # THE ROAR: right under the jaws
+        k = smooth(8.75, 9.85, t)
+        sk = (.2 * math.exp(-max(0, t - 8.95) * 2.2) + .05) * smooth(8.8, 8.95, t)
+        tgt = (ST["HM"] @ Vector((0, -.4, 1.1))) * .6 + Vector((.62, -5.2, 8.35)) * .4
+        look(vl((2.9, -13.4, 6.1), (2.3, -12.9, 5.9), k), tgt + Vector((0, 0, -.12)), lerp(31, 30, k), None, sk, t, .24 + .02 * math.sin(t * 9))
+    else:                                                               # pull back: the wings snap open
+        k = smooth(9.85, 10.75, t)
+        look(vl((-2.0, -22.5, 3.2), (.5, -26.0, 3.8), k), vl((0, -1.0, 6.8), (0, -.5, 6.2), k), lerp(30, 29, k), None, sh(9.85, .45, .9) + sh(10.1, .16, .5) + .03, t, lerp(-.05, .012, k))
 
 # ---------------------------------------------------------------- the defeat
 def defeat(u):
-    t = ENT + u
+    t = 10.5 + u                                                       # a clock of its own for flicker and dust
     def on(i, x, y, rnd):
         r = math.hypot(x, y)
         t0 = 1.45 + clamp((12.5 - r) / 12.5) * 2.2 + rnd * .12          # off in a ring closing in on it
@@ -808,6 +864,7 @@ def defeat(u):
     screens(on, t, None, 1.0)
     for o in CSPIKES + ARCS: o.hide_render = True
     COIL.o.hide_render = True
+    RING.hide_render = True
     shrink = smooth(1.55, 3.85, u)
     scale = lerp(1.0, .34, shrink)
     hit = smooth(.5, .68, u) * (1 - smooth(1.2, 1.8, u))
@@ -825,6 +882,7 @@ def defeat(u):
     hr = (.1 - .35 * hit + .15 * droop + .12 * curl, -.06 - .85 * curl + .2 * math.sin(u * 9) * hit, -.04 + .2 * curl)
     jaw = .12 + .5 * hit + .03 * math.sin(u * 2.4) - .1 * curl
     pose((0, 0, z), scale, t, nk, w, hr, jaw, eye, fold, flap, curl, True)
+    maw(False, t, jaw, 0.0); MOUTHL.data.color = (1.0, 0.5, 0.2)
     # it gives the timer back: up out of its claws, towards you, to rest in the warm light
     in_claws = ST["R"] @ T(0, -1.75, 2.8)
     s0 = in_claws.to_scale().x
@@ -872,20 +930,83 @@ def defeat(u):
     camera_out(u)
 
 def camera_out(u):
-    t = ENT + u
+    t = 10.5 + u
     def sh(when, amt, dur=.45): return amt * math.exp(-max(0, u - when) / (dur / 3)) if u >= when else 0
     if u < 1.3:                                                         # the last blow
         k = smooth(0, 1.3, u)
-        look(vl((6.8, -22.0, 2.4), (5.6, -20.5, 2.8), k), vl((0, 0, 6.3), (0, 0, 6.4), k), 30, None, sh(.62, .4, .7), t, .05)
+        look(vl((6.8, -22.0, 2.4), (5.6, -20.5, 2.8), k), vl((0, 0, 7.0), (0, 0, 7.05), k), 28, None, sh(.62, .4, .7), t, .05)
     elif u < 3.95:                                                      # the screens go out; it shrinks
         k = smooth(1.3, 3.95, u)
-        look(vl((-4.0, -28.0, 13.0), (-1.0, -16.5, 6.5), k), vl((0, 0, 4.0), (0, -.5, 2.7), k), lerp(27, 34, k), None, 0, t, lerp(-.02, 0, k))
+        look(vl((-3.0, -21.0, 10.0), (-1.0, -16.5, 6.5), k), vl((0, 0, 4.0), (0, -.5, 2.7), k), lerp(24, 34, k), None, 0, t, lerp(-.02, 0, k))
     elif u < 5.6:                                                       # here is your timer
         k = smooth(3.95, 5.6, u)
-        look(vl((1.0, -11.8, 4.2), (-.1, -11.0, 3.9), k), vl((-.2, -1.4, 3.2), (-.55, -2.2, 3.0), k), 48, 1.3, 0, t, 0, focus=(-.5, -2.6, 2.6))
+        look(vl((1.0, -11.8, 4.2), (-.1, -11.0, 3.9), k), vl((-.2, -1.4, 3.4), (-.55, -2.2, 3.2), k), 40, 1.3, 0, t, 0, focus=(-.5, -2.6, 2.6))
     else:                                                               # curled up, candle-warm
         k = smooth(5.6, 8.5, u)
         look(vl((.5, -10.8, 4.5), (.9, -13.4, 5.3), k), vl((-.05, -1.6, 1.9), (0, -1.0, 2.0), k), 42, 1.8, 0, t, 0, focus=(-.2, -2.4, 2.0))
+
+# ---- the roar: the upper snout hinges up, and the inside of the mouth gets teeth, tongue and a burning throat
+MAW = mat("maw", (0.05, 0.002, 0.012), 0.55, coat=0.15, emit=(0.5, 0.03, 0.02), estr=0.3)
+TONG = mat("tong", (0.6, 0.03, 0.09), 0.3, coat=0.8, emit=(1.0, 0.12, 0.08), estr=0.3)
+THROAT = mat("throat", (0.2, 0.03, 0.0), 0.5, emit=(1.0, 0.2, 0.015), estr=2.5)
+MAW.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.08
+def soft_glow(m, col, k):                           # a glow with no hard edge: clear at the rim, bright in the middle
+    t = m.node_tree; t.nodes.clear()
+    lw = t.nodes.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.5
+    fac = math_node(t, "POWER", math_node(t, "SUBTRACT", 1.0, lw.outputs["Facing"]), 2.0)
+    em = t.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (*col, 1); em.inputs["Strength"].default_value = k
+    tr = t.nodes.new("ShaderNodeBsdfTransparent"); mx = t.nodes.new("ShaderNodeMixShader"); out = t.nodes.new("ShaderNodeOutputMaterial")
+    t.links.new(fac, mx.inputs["Fac"]); t.links.new(tr.outputs[0], mx.inputs[1]); t.links.new(em.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], out.inputs[0])
+soft_glow(THROAT, (1.0, 0.24, 0.02), 5.0)
+def build_maw():
+    bm = bmesh.new(); ball(bm, 1.0, (0, -.6, 1.38), (.6, .13, .68), 3)
+    up = [dr(obj("palate", done(bm, "pal"), MAW))]
+    bm = bmesh.new()
+    for i in range(13):
+        a = math.radians(-105 + 210 * i / 12); big = i in (4, 8); h = .66 if big else .3 + .05 * (i % 2)
+        cone(bm, .125 if big else .08, h, (.66 * math.sin(a), -.62 - h * .4, 1.1 + .93 * math.cos(a)), (0, -1, .08), 8)
+    up.append(dr(obj("ufangs", done(bm, "uf", False), TOOTH)))
+    bm = bmesh.new()
+    for i in range(11):
+        a = math.radians(-100 + 200 * i / 10); big = i in (3, 7); h = .56 if big else .25 + .05 * (i % 2)
+        cone(bm, .11 if big else .075, h, (.57 * math.sin(a), .04 + h * .45, .95 + .98 * math.cos(a)), (0, 1, .05), 8)
+    low = [dr(obj("lfangs", done(bm, "lf", False), TOOTH))]
+    bm = bmesh.new(); ball(bm, 1.0, (0, .1, .95), (.52, .12, .98), 3)
+    low.append(dr(obj("floor", done(bm, "fl2"), MAW)))
+    tongue = Tube("tongue", lambda t: .3 * (1 - t * .55), TONG, 20, 12); dr(tongue.o)
+    bm = bmesh.new(); ball(bm, .5, (0, -.7, .72), (1.15, .6, 1.0), 4)
+    throat = dr(obj("throatglow", done(bm, "thr"), THROAT))
+    return up, low, tongue, throat
+MAW_UP, MAW_LOW, TONGUE_T, THROAT_O = build_maw()
+UPPER_REST = [(o, [v.co.copy() for v in o.data.vertices]) for o in [h for h, _ in HEAD] + MAW_UP]
+def hinge_upper(a, force=False):
+    """Lift the front of the head (snout, nostrils, upper teeth) by angle a."""
+    if not force and abs(a - ST.get("up", 0.0)) < 1e-4: return
+    ST["up"] = a
+    for o, rest in UPPER_REST:
+        flat = []
+        for co in rest:
+            w = smooth(.45, 1.35, co.z) if co.y < .75 else 0.0
+            c, sn = math.cos(a * w), math.sin(a * w); dy, dz = co.y, co.z - .5
+            flat.extend((co.x, dy * c + dz * sn, .5 - dy * sn + dz * c))
+        o.data.vertices.foreach_set("co", flat); o.data.update()
+def maw(show, t, jaw, up):
+    hinge_upper(up if show else 0.0)
+    HM = ST["HM"]; J = HM @ T(0, -.5, .1) @ RX(jaw)
+    for o in MAW_UP: o.matrix_world = HM; o.hide_render = not show
+    for o in MAW_LOW: o.matrix_world = J; o.hide_render = not show
+    w = math.sin(t * 23) * .07
+    TONGUE_T.shape([(0, .05, .25), (0, .3, .85), (w, .2, 1.5), (w * 2, .5 + w, 2.05)]); TONGUE_T.o.matrix_world = J; TONGUE_T.o.hide_render = not show
+    THROAT_O.matrix_world = HM; THROAT_O.hide_render = not show
+def ring_mesh():
+    bm = bmesh.new(); n, m = 96, 6
+    vs = [[bm.verts.new(((1 + .025 * math.cos(j / m * 6.283)) * math.cos(i / n * 6.283), (1 + .025 * math.cos(j / m * 6.283)) * math.sin(i / n * 6.283), .02 * math.sin(j / m * 6.283))) for j in range(m)] for i in range(n)]
+    for i in range(n):
+        for j in range(m): bm.faces.new((vs[i][j], vs[(i + 1) % n][j], vs[(i + 1) % n][(j + 1) % m], vs[i][(j + 1) % m]))
+    return done(bm, "ring")
+RINGM = mat("ringm", (0.1, 0.8, 0.5), 0.5, emit=(0.35, 1.0, 0.7), estr=6)
+RING = obj("shockring", ring_mesh(), RINGM); RING.hide_render = True
+SHOCK = 9.82
 
 # the coil for the third shot, and the crystals' brightness knobs
 COIL = Tube("coil", lambda t: .7 * math.sin(math.pi * (.08 + .84 * t)) + .12, SKIN_T, 56, 16)

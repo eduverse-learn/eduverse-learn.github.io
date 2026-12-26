@@ -508,6 +508,55 @@ def swap(material, path):
     node.image = bpy.data.images.load(path, check_existing=False)
     material.node_tree.update_tag(); material.update_tag()
 
+M_MAW = mat("maw", (0.003, 0.012, 0.04), 0.6, emit=(0.02, 0.18, 0.5), estr=0.16)
+M_TOOTH = mat("tooth", (0.85, 0.95, 1.0), 0.18, coat=1.0, emit=(0.5, 0.8, 1.0), estr=0.5)
+M_THROAT = mat("throat", (0.3, 0.8, 1.0), 0.4, emit=(0.3, 0.75, 1.0), estr=9)
+MOUTH_Z = 5.52
+maw = obj("maw", card_mesh(1.24, 1.0, 0.12, 0.05), (M_MAW, M_MAW))
+throat = obj("throat", rock_mesh(0.2, 0.2, 8, 2), (M_THROAT,)); throat.scale = (1, 1, 1)
+jaw = obj("jaw", card_mesh(1.56, 0.3, 0.34, 0.08), (M_DEEP, M_DEEP))
+lip = obj("lip", card_mesh(1.4, 0.13, 0.22, 0.04), (M_DEEP, M_DEEP))
+TEETH = []
+for row in (1, -1):                                    # 1: hanging from the top, -1: standing on the jaw
+    for i in range(7 if row == 1 else 6):
+        u = (i - 3) / 3.0 if row == 1 else (i - 2.5) / 2.9
+        big = 0.36 if abs(u) > .55 else 0.24
+        TEETH.append((obj("fang", spike_mesh(0.085, big, 5), (M_TOOTH,)), row, u * .55, big))
+ring_me = bpy.data.meshes.new("ring")
+bm = bmesh.new()
+for i in range(96):
+    a0, a1 = i / 96 * 6.2832, (i + 1) / 96 * 6.2832
+    bm.faces.new([bm.verts.new((math.cos(a) * r_, math.sin(a) * r_, 0)) for a, r_ in ((a0, .93), (a1, .93), (a1, 1.0), (a0, 1.0))])
+bm.to_mesh(ring_me); bm.free()
+RINGS = []
+for when in (10.75, 10.98):
+    o = obj("ring", ring_me.copy(), (mat("ringm%d" % len(RINGS), (0.5, 0.85, 1.0), 0.4, emit=(0.45, 0.82, 1.0), estr=6),)); RINGS.append((o, when))
+
+def roar_amount(t): return smooth(10.88, 11.05, t) * (1 - smooth(12.2, 12.5, t))
+def set_maw(t):
+    ent = t < ENT
+    k = roar_amount(t) if ent else 0.0
+    hm = pose("head", t)
+    show = ent and k > 0.03
+    h = max(0.03, 0.92 * k)
+    for o in (maw, throat, jaw, lip): o.hide_render = not show
+    maw.matrix_world = hm @ tr(0, -0.47, MOUTH_Z - h / 2) @ Matrix.Diagonal((1, 1, h, 1))
+    throat.matrix_world = hm @ tr(0, -0.49, MOUTH_Z - h * .6) @ Matrix.Diagonal((1.25, .22, .15 + .45 * k, 1))
+    jaw.matrix_world = hm @ tr(0, -0.55, MOUTH_Z - h - 0.14)
+    lip.matrix_world = hm @ tr(0, -0.55, MOUTH_Z + 0.05)
+    for o, row, x, big in TEETH:
+        o.hide_render = not show
+        z = MOUTH_Z - big / 2 * min(1, k * 2) if row == 1 else MOUTH_Z - h + big / 2 * min(1, k * 2)
+        o.matrix_world = hm @ tr(x, -0.6, z) @ (rx(math.pi) if row == 1 else Matrix.Identity(4)) @ Matrix.Diagonal((1, 1, min(1, k * 2), 1))
+    M_THROAT.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 1.2 + 3 * k
+    for o, when in RINGS:
+        d = t - when
+        o.hide_render = not (ent and 0 <= d < 0.9)
+        if not o.hide_render:
+            r_ = 1.0 + d * 17
+            o.matrix_world = tr(0, -1.8, 0.08 + d * .15) @ Matrix.Diagonal((r_, r_, 1, 1))
+            o.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 7 * (1 - d / .9) ** 2
+
 # ---------------------------------------------------------------- lights and camera
 def light(name, kind, color, energy, loc, size=1.0, aim=(0, 0, 3.5)):
     l = bpy.data.lights.new(name, kind); l.color = color; l.energy = energy
@@ -581,7 +630,12 @@ def pose(part, t):
         if part in UPPER: m = m @ about(PIVOT["torso"], rx(-0.2 * hit + 0.3 * kneel))
         if part == "head": m = m @ about(PIVOT["head"], rx(-0.18 * hit + 0.3 * kneel - 0.22 * smooth(3.7, 4.3, u) * (1 - kneel)) @ ry(0.1 * math.sin(u * 7) * smooth(2.2, 3, u) * (1 - smooth(3.6, 4.0, u))))
         if part[:-1] in ("arm", "fore", "hand"): m = m @ about((side * 2.0, 0, 4.7), ry(-side * (0.45 * hit - 0.1 * kneel)) @ rx(-0.5 * kneel))
-    if part == "head": m = m @ tr(0, 0, 0.28)
+    if part == "head":
+        m = m @ tr(0, 0, 0.28)
+        if t < ENT:                                    # draws back, then lunges out over its chest and shakes
+            back = smooth(10.45, 10.8, t) * (1 - smooth(10.82, 10.98, t))
+            lunge = smooth(10.84, 11.06, t) * (1 - smooth(12.15, 12.5, t))
+            m = tr(noise.noise(Vector((t * 34, 3, 0))) * .07 * lunge, .45 * back - 1.45 * lunge, .3 * lunge) @ m
     return m
 
 BURST = ENT + 6.15
@@ -640,8 +694,7 @@ def set_scene(f):
     bsdf.inputs["Emission Strength"].default_value = eye_s
     bsdf.inputs["Emission Color"].default_value = (lerp(0.55, 1.0, warmth), lerp(0.88, 0.72, warmth), lerp(1.0, 0.3, warmth), 1)
     for o, part, rest, r in PARTS:
-        if o is mouth and not o.hide_render:
-            o.matrix_world = o.matrix_world @ Matrix.Diagonal((1 - 0.15 * roar, 1, 1 + 5.5 * roar, 1))
+        if o is mouth: o.hide_render = o.hide_render or (ent and roar_amount(t) > .03)
         if o in eyes and not o.hide_render:
             o.matrix_world = o.matrix_world @ Matrix.Diagonal((1, 1, 0.12 + 0.88 * (smooth(9.28, 9.4, t) if ent else 1), 1))
     core_on = smooth(8.2, 8.9, t) if ent else 1 - smooth(1.0, 2.5, u)
@@ -655,7 +708,7 @@ def set_scene(f):
         o.matrix_world = pose(part, t) @ rest @ Matrix.Diagonal((0.5 + g * 1.1, 0.5 + g * 1.1, g, 1))
     M_GOLD.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 3 + 14 * gold
     page = smooth(1.9, 2.2, u) * (1 - smooth(4.15, 4.5, u)) if not ent else 0.0
-    GOLD_L.data.energy = 0 if ent else 1100 * gold * (1 - .85 * page) * (1 - smooth(6.6, 8.6, u)) + 2600 * math.exp(-((u - BURST + ENT - .05) * 6) ** 2) + 1500 * math.exp(-((u - .68) * 9) ** 2)
+    GOLD_L.data.energy = 0 if ent else 1100 * gold * (1 - .85 * page) * (1 - smooth(6.6, 8.6, u)) + 650 * math.exp(-((u - BURST + ENT - .05) * 6) ** 2) + 350 * math.exp(-((u - .68) * 9) ** 2)
     WARM.data.energy = 0 if ent else 2200 * smooth(6.2, 8.4, u)
     # ---- flashcards in the air
     for i, (o, r) in enumerate(STORM):
@@ -728,9 +781,9 @@ def set_scene(f):
             p = tip + v * k + Vector((0, 0, -4 * d_ * d_))
             o.matrix_world = Matrix.LocRotScale(p, v.to_track_quat("Z", "Y"), Vector((1, 1, 1)) * max(.05, 1 - d_))
     # ---- snow from its roar
-    mouth_at = Vector((0, -1.9, 5.35))
+    mouth_at = pose("head", t) @ Vector((0, -0.7, 5.15))
     for i, (o, r) in enumerate(BREATH):
-        born = 10.85 + i / len(BREATH) * 1.2
+        born = 10.95 + i / len(BREATH) * 1.15
         age = t - born
         o.hide_render = not (ent and 0 <= age < 0.9)
         if not o.hide_render:
@@ -754,7 +807,14 @@ def set_scene(f):
     TOP.data.energy = 2500 if not ent else 2500 * smooth(8.2, 9.6, t) + 500
     KEY.data.energy = 900 if not ent else lerp(260, 900, smooth(8.6, 10.2, t))
     snowfall(t)
+    set_maw(t)
     camera(t)
+    if ent and t >= 10.0:
+        for o, r in STORM:
+            if (o.location - cam.location).length < 7.5: o.hide_render = True
+        for o, r in BREATH:
+            if (o.location - cam.location).length < 5.5: o.hide_render = True
+            o.scale = (.4, .4, .7)
     if not tick.hide_render:
         fwd = cam.matrix_world.to_quaternion() if False else cam.rotation_euler.to_quaternion()
         near = cam.location + fwd @ Vector((lerp(1.6, 0.0, k), lerp(-1.4, -0.12, k), -lerp(9.0, 5.2, k)))
@@ -780,7 +840,11 @@ def camera(t):
         elif t < 10.0:                                                 # the face; the eyes open
             k = smooth(8.6, 10.0, t)
             look(vl((.85, -5.6, 5.7), (.25, -4.2, 6.02), k), (0, -.3, 6.14), 60, 1.1, sh(9.3, .07), t, lerp(.05, 0, k))
-        else:                                                          # one step, and the roar
+        elif 10.86 <= t < 12.02:                                       # the roar, right in its face
+            k = smooth(10.86, 12.02, t)
+            boom = .3 * math.exp(-(t - 10.86) * 5) + .085
+            look(vl((-2.3, -11.0, 4.3), (-1.3, -9.7, 4.55), k), vl((0, -3.2, 5.93), (0, -3.3, 5.95), k), lerp(42, 47, k), None, boom, t, lerp(-.11, -.06, k))
+        else:                                                          # one step, then back out for the name
             k = smooth(10.0, 12.5, t)
             look(vl((-4.2, -15.4, .8), (-2.0, -17.6, 1.7), k), vl((0, -.8, 3.95), (0, -.8, 4.2), k), 33, None, slam, t, lerp(-.045, -.015, k))
     else:
