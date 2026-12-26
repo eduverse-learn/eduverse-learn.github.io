@@ -263,7 +263,7 @@ def encode():
     for name, first, n in (("glacius-in", 0, ENTF + STAYF), ("glacius-out", ENTF + STAYF, TOTALF - ENTF - STAYF)):
         subprocess.check_call(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-start_number", str(first), "-i", os.path.join(FIN, "%04d.jpg"),
                                "-ss", str(first / FPS), "-t", str(n / FPS), "-i", os.path.join(WORK, "sound.wav"), "-frames:v", str(n),
-                               "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", os.path.join(OUT, name + ".mp4")])
+                               "-c:v", "libx264", "-preset", "slow", "-crf", "27", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", os.path.join(OUT, name + ".mp4")])
 
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "both"

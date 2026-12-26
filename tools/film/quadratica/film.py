@@ -333,9 +333,14 @@ for x, y in ((-10.3, 18.2), (10.3, 18.2), (-16.5, 18.2), (16.5, 18.2), (-17.6, 1
     at(link("capg", ico(.45, 2, M_ARCH)), (x, y, 10.6))
 # the great mirror at the head of the stairs, and the parabolas that span the hall
 big = arch_pts(4.4, 9.0, 5.0)
-M_BIGM = mat("bigmirror", (0.62, 0.34, 0.48), 0.2, metal=1.0, emit=(0.5, 0.12, 0.24), estr=.3)
+M_BIGM = mat("bigmirror", (0.62, 0.34, 0.48), 0.2, metal=1.0, emit=(0.5, 0.12, 0.24), estr=.16)
 link("bigmir", mesh("bm", [(x, 19.1, z + 3.6) for x, z in big], [tuple(range(len(big)))], (M_BIGM,)))
 tube([(x, 18.95, z + 3.6) for x, z in big], .24, M_ARCH); tube([(x * 1.13, 19.0, z * 1.06 + 3.6) for x, z in big], .08, M_CROSE)
+M_DADO = mat("dado", (0.42, 0.14, 0.27), 0.25, coat=.5, emit=(0.3, 0.06, 0.16), estr=.22)
+link("dado", mesh("dado", [(-4.6, 19.02, 0), (4.6, 19.02, 0), (4.6, 19.02, 3.6), (-4.6, 19.02, 3.6)], [(0, 1, 2, 3)], (M_DADO,)))
+for z in (.25, 3.45): tube([(-4.6, 18.95, z), (4.6, 18.95, z)], .08, M_ARCH)
+for x in (-4.5, -1.5, 1.5, 4.5): tube([(x, 18.95, .25), (x, 18.95, 3.45)], .06, M_ARCH)
+for cx in (-3.0, 0.0, 3.0): tube([(cx - 1.2 + 2.4 * i / 24, 18.94, .6 + 2.4 * (1 - (i / 12 - 1) ** 2)) for i in range(25)], .05, M_ARCH)
 for y, w, h in ((15.5, 9.5, 14.5), (7.5, 14.5, 15.5)):
     tube([(x, y, h * (1 - (x / w) ** 2)) for x in (-w + 2 * w * i / 48 for i in range(49))], .2, M_ARCH)
 for s in (-1, 1):                                            # drapes
@@ -422,8 +427,8 @@ for i in range(150):
     o = link("burst", bm_star[i % 3]); BURSTS.append((o, [rnd.random() for _ in range(5)]))
 
 # the worked answer, in gold
-ANSWER = [("Solve  x² − 5x + 6 = 0", -7.0, 8.0), ("(x − 2)(x − 3) = 0", 7.0, 7.1), ("x − 2 = 0  or  x − 3 = 0", -7.2, 6.0),
-          ("x = 2  or  x = 3", 6.8, 5.1), ("check:  4 − 10 + 6 = 0  ✓", -7.2, 4.0), ("9 − 15 + 6 = 0  ✓", 6.9, 3.1)]
+ANSWER = [("Solve  x² − 5x + 6 = 0", -8.2, 6.75), ("(x − 2)(x − 3) = 0", 7.6, 6.1), ("x − 2 = 0  or  x − 3 = 0", -8.35, 5.45),
+          ("x = 2  or  x = 3", 7.4, 4.8), ("check:  4 − 10 + 6 = 0  ✓", -8.35, 4.15), ("9 − 15 + 6 = 0  ✓", 7.5, 3.5)]
 def gold_tex(i, s):
     f = ImageFont.truetype(FONT + "DejaVuSans-Bold.ttf", 72)
     w, h = int(f.getlength(s)) + 90, 150
@@ -444,7 +449,7 @@ def text_mat(name, path, strength):
 LINES = []
 for i, (s, x, z) in enumerate(ANSWER):
     path, asp = gold_tex(i, s)
-    h = 1.05; w = h * asp
+    h = .98; w = h * asp
     me = mesh("line", [(0, 0, 0), (w, 0, 0), (w, 0, h), (0, 0, h)], [(0, 1, 2, 3)], (text_mat("a%d" % i, path, 1.7),), False, [(0, 0), (1, 0), (1, 1), (0, 1)])
     o = link("line", me); o.visible_glossy = False; o.visible_diffuse = False; o.visible_shadow = False; o.location = (x - w / 2, -1.0, z - h / 2)
     nib = link("nib", ico(.11, 2, M_SPARK))
@@ -594,13 +599,13 @@ def entrance(t):
     elif t < 3.85:
         k = smooth(2.15, 3.85, t); look(vl((-14, -6, 7.5), (-10, -9, 4.6), k), vl((0, 8, 2.0), (0, 8.5, 3.0), k), 32)
     elif t < 5.15:
-        k = smooth(3.85, 5.15, t); look(vl((0, -10, .9), (0, -9, 1.2), k), (0, y, zq + 4.2), lerp(52, 42, k))
+        k = smooth(3.85, 5.15, t); look(vl((0, -10, .9), (0, -9, 1.2), k), (0, y, zq + 4.1), lerp(35, 27, k))
     elif t < 6.3:
-        k = smooth(5.15, 6.3, t); look((lerp(-7.0, -3.0, k), y - 13.0, zq + lerp(1.6, 2.8, k)), (0, y, zq + 4.0), 36, 2.0)
+        k = smooth(5.15, 6.3, t); look((lerp(-7.0, -3.0, k), y - 13.0, zq + lerp(1.6, 2.8, k)), (0, y, zq + 4.1), 25, 2.0)
     elif t < 7.85:
         k = smooth(6.3, 7.85, t); look(vl((2.6, -11, 5.4), (.9, -9.4, 6.2), k), (0, -.2, 6.85), lerp(40, 46, k), 1.4)
     elif t < 8.62:
-        k = smooth(7.85, 8.62, t); look(vl((.4, -8.2, 6.3), (.15, -6.8, 6.3), k), (0, -.4, 6.4), 58, 1.0)
+        k = smooth(7.85, 8.62, t); look(vl((.4, -10.2, 6.4), (.15, -9.2, 6.5), k), (0, -.4, 6.98), lerp(48, 51, k), 1.0)
     else:
         k = smooth(8.62, 10.5, t); look(vl((0, -19.5, 1.0), (0, -21.5, 1.4), k), (0, 0, lerp(4.5, 4.35, k)), 29)
 
@@ -623,7 +628,7 @@ def defeat(u):
     for i, (o, w, h, x, z, nib) in enumerate(LINES):
         s = .3 + i * .46
         k = clamp((u - s) / .42)
-        gone = smooth(5.95, 6.35, u)
+        gone = smooth(5.8, 6.1, u)
         o.data.materials[0].node_tree.nodes["fade"].inputs[1].default_value = 1 - gone
         show(o, k > 0 and gone < 1); reveal(o, w, h, max(.001, k))
         o.location = (x - w / 2, -1.0, z - h / 2 + math.sin(u * 1.6 + i * 1.9) * .06)
@@ -651,13 +656,13 @@ def defeat(u):
     lift = smooth(6.15, 6.6, u); fly = smooth(6.55, 7.55, u)
     loc, rot, sc = H.decompose()
     a = loc + Vector((0, -.2, 1.0 * lift)); b = goal.translation
-    mid = (a + b) / 2 + Vector((0, -1.0, 3.2))
+    mid = (a + b) / 2 + Vector((0, -1.0, 1.4))
     p = bez(a, mid, b, fly)
     rot = rot.slerp(goal.to_quaternion(), fly) @ Matrix.Rotation(fly * TAU, 3, "Z").to_quaternion()
     crown_pose(Matrix.LocRotScale(p, rot, sc), 99)
     estr(M_TOP, lerp(3, .6, lower)); estr(M_EYE, lerp(2, 1.1, curtsy)); estr(M_GEM, 2.6)
     motes(u + 3, .8 + .8 * smooth(7.6, 7.9, u))
-    burst(7.55, u, (DESKP.x, DESKP.y - .3, DTOP + 1.0), 6, .055)
+    burst(7.55, 7.55 + (u - 7.55) * 2.3, (DESKP.x, DESKP.y - .3, DTOP + 1.0), 6, .032)
     if u < 3.2:
         k = smooth(0, 3.2, u); look(vl((0, -23.0, 3.4), (0, -21.5, 3.9), k), (0, 0, 4.5), 30)
     elif u < 4.4:
@@ -665,7 +670,7 @@ def defeat(u):
     elif u < 6.1:
         k = smooth(4.4, 6.1, u); look(vl((-.6, -22.0, 3.2), (.3, -20.5, 3.6), k), vl((0, 0, 4.3), (0, 0, 3.9), k), 30)
     else:
-        k = smooth(6.1, 7.6, u); look(vl((1.0, -19.0, 4.4), (4.2, -14.0, 4.4), k), vl((.8, -1, 4.6), (2.4, -2.4, 3.3), k), lerp(34, 40, k), 2.2)
+        k = smooth(6.1, 7.6, u); look(vl((1.0, -19.0, 4.4), (4.2, -14.0, 4.4), k), vl((.8, -1, 4.6), (2.4, -2.4, 3.9), k), lerp(32, 34, k), 2.2)
 
 def set_scene(f):
     if f < NIN: entrance(f / FPS)
@@ -679,19 +684,27 @@ def render(f, path=None, samples=8):
 if __name__ == "__main__":
     mode = sys.argv[1]
     if mode == "overlay":
-        # where the first line of working sits in each defeat frame: post.py lays it on again, so the
-        # chandelier behind it cannot wash out the x squared
+        # where each line of working sits in each defeat frame: post.py lays them on again, so a passing
+        # mote of light cannot look like a decimal point and the chandeliers cannot wash them out
         import json
         from bpy_extras.object_utils import world_to_camera_view
         out = {}
-        o, w, h = LINES[0][:3]
         for i in range(NOUT):
             set_scene(NIN + i); bpy.context.view_layer.update()
-            if o.hide_render or cam_d.dof.use_dof: continue
-            k = o.data.vertices[1].co.x / w
-            pts = [world_to_camera_view(S, cam, o.matrix_world @ Vector(c)) for c in ((0, 0, h), (0, 0, 0), (w * k, 0, 0), (w * k, 0, h))]
-            out[i] = {"quad": [[v.x, 1 - v.y] for v in pts], "k": k, "a": o.data.materials[0].node_tree.nodes["fade"].inputs[1].default_value}
+            if cam_d.dof.use_dof: continue
+            for n, (o, w, h, *_) in enumerate(LINES):
+                if o.hide_render: continue
+                k = o.data.vertices[1].co.x / w
+                pts = [world_to_camera_view(S, cam, o.matrix_world @ Vector(c)) for c in ((0, 0, h), (0, 0, 0), (w * k, 0, 0), (w * k, 0, h))]
+                out.setdefault(i, []).append({"line": n, "quad": [[v.x, 1 - v.y] for v in pts], "k": k,
+                                              "a": o.data.materials[0].node_tree.nodes["fade"].inputs[1].default_value})
         json.dump(out, open(os.path.join(HERE, "tex", "overlay.json"), "w"))
+    elif mode == "list":      # python film.py list <out dir> <frames...>: render these, in this order
+        os.makedirs(sys.argv[2], exist_ok=True)
+        for f in map(int, sys.argv[3:]):
+            out = os.path.join(sys.argv[2], "%04d.png" % f)
+            if not os.path.exists(out):
+                render(f, out + ".tmp.png"); os.replace(out + ".tmp.png", out)
     elif mode == "stills":
         import time
         for f in map(int, sys.argv[2:]):

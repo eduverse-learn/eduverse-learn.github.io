@@ -79,7 +79,7 @@ def dissolvable(m):
     f = math_(t, "ADD", f, 0.5)                                   # spread the noise to 0..1
     d = math_(t, "SUBTRACT", f, gone)
     edge = math_(t, "MULTIPLY", math_(t, "LESS_THAN", d, 0.09), math_(t, "GREATER_THAN", gone, 0.01))
-    em = t.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (1.0, 0.62, 0.2, 1); em.inputs["Strength"].default_value = 7
+    em = t.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (1.0, 0.5, 0.1, 1); em.inputs["Strength"].default_value = 2.2
     mx = t.nodes.new("ShaderNodeMixShader"); t.links.new(edge, mx.inputs["Fac"]); t.links.new(src, mx.inputs[1]); t.links.new(em.outputs[0], mx.inputs[2])
     tr = t.nodes.new("ShaderNodeBsdfTransparent")
     cut = math_(t, "GREATER_THAN", d, 0.0)
@@ -597,7 +597,7 @@ def ribbon(k, text):
     mx = t.nodes.new("ShaderNodeMixShader"); L(a, mx.inputs["Fac"]); L(tr.outputs[0], mx.inputs[1]); L(em.outputs[0], mx.inputs[2])
     L(mx.outputs[0], o.inputs["Surface"])
     bm = bmesh.new(); uv = bm.loops.layers.uv.new(); n = 130; turns = 1.35
-    z0 = .55 + k * .66; rad = 2.25 - .16 * abs(k - 2.5); ph = k * 2.2; wdt = .34
+    z0 = .4 + k * .52; rad = 2.25 - .16 * abs(k - 2.5); ph = k * 2.2; wdt = .34
     rows = []
     for i in range(n + 1):
         u = i / n; a_ = ph + u * turns * math.tau; z = z0 + u * .75
@@ -639,6 +639,26 @@ def shaft_mat():
     tr = t.nodes.new("ShaderNodeBsdfTransparent")
     mx = t.nodes.new("ShaderNodeMixShader"); L(a, mx.inputs["Fac"]); L(tr.outputs[0], mx.inputs[1]); L(em.outputs[0], mx.inputs[2]); L(mx.outputs[0], o.inputs["Surface"]); return m
 SHAFT = obj("shaft", plane_xz(5.4, 11), (shaft_mat(),), (0, 1.5, 5.4)); SHAFT.visible_shadow = False
+
+def ring_mat(key, col):
+    m = bpy.data.materials.new(key); m.use_nodes = True
+    t = m.node_tree; t.nodes.clear(); L = t.links.new
+    o = t.nodes.new("ShaderNodeOutputMaterial"); em = t.nodes.new("ShaderNodeEmission"); tr = t.nodes.new("ShaderNodeBsdfTransparent")
+    em.inputs["Color"].default_value = (*col, 1); em.inputs["Strength"].default_value = 4.5
+    mx = t.nodes.new("ShaderNodeMixShader"); L(value(t.nodes, key, 0.0), mx.inputs["Fac"]); L(tr.outputs[0], mx.inputs[1]); L(em.outputs[0], mx.inputs[2]); L(mx.outputs[0], o.inputs["Surface"]); return m
+RINGS = []                                   # (object, key, delay, biggest radius, upright)
+for k, (delay, big, upright, col) in enumerate(((0.0, 13, False, (.3, 1.0, .75)), (.11, 10, False, (.3, 1.0, .75)), (0.0, 9, True, (.35, 1.0, .8)), (.13, 6.5, True, (.2, .6, 1.0)))):
+    for side, c2 in (("in", col), ("out", (1.0, .66, .2))):
+        key = "ring%s%d" % (side, k)
+        o = obj(key, torus(1.0, .016, 96, 6), (ring_mat(key, c2),), rot=(math.pi / 2, 0, 0) if upright else (0, 0, 0))
+        o.visible_shadow = False; o.hide_render = True; RINGS.append((o, side, key, delay, big, upright))
+burst_me = [box(.3, .03, .42, .0) for _ in range(3)]
+for me, m in zip(burst_me, (CARD_TEX[0], CARD_TEX[3], PAGE)): me.materials.append(m); me.materials.append(m)
+BURST = []
+for n in range(90):
+    o = obj("burst", burst_me[n % 3], ()); o.visible_shadow = False; o.hide_render = True
+    BURST.append((o, [R.random() for _ in range(6)]))
+STRIKE, SOLID_AT = 9.15, 3.75
 
 cam = bpy.data.cameras.new("cam"); CAM = coll(bpy.data.objects.new("cam", cam)); S.camera = CAM
 def look(pos, target, lens, fstop=None, shake=0.0, t=0.0, roll=0.0):
@@ -732,16 +752,26 @@ def set_scene(f):
         HEAD.rotation_euler.x += .2 * (1 - smooth(7.05, 7.5, t))            # head bowed until the visor lights
         spirit = smooth(5.0, 6.8, t)
         eye = 0.0 if t < 7.1 else 34 + 90 * math.exp(-(t - 7.1) * 5)
-        # the draw: from low behind him, up over his head, and down to the ready
+        # the draw: from low behind him, up over his head, a held breath, then the blow at the lens
         if t >= 6.35:
             low = (Vector((3.0, -.9, -1.6)), Vector((0, 2.55, 0)))
             high = (Vector((3.9, -1.9, 1.0)), Vector((0, .05, 0)))
-            k0 = smooth(6.35, 7.2, t); k1 = smooth(7.75, 8.3, t); k2 = smooth(8.55, 9.2, t)
+            wind = (Vector((3.6, -.2, 1.9)), Vector((-.75, .28, 0)))
+            blow = (Vector((3.5, -2.6, .1)), Vector((1.3, .8, 0)))
+            k0 = smooth(6.35, 7.2, t); k1 = smooth(7.75, 8.35, t); k2 = smooth(8.45, 9.05, t); k3 = smooth(STRIKE - .04, STRIKE + .14, t); k4 = smooth(9.65, 9.8, t)
             loc, rot = SWORD.location.copy(), Vector(SWORD.rotation_euler)
-            loc = loc.lerp(low[0], k0); rot = rot.lerp(low[1], k0)
-            loc = loc.lerp(high[0], k1); rot = rot.lerp(high[1], k1)
-            loc = loc.lerp(SW_REST[0], k2); rot = rot.lerp(SW_REST[1], k2)
+            for (pl, pr), k in ((low, k0), (high, k1), (wind, k2), (blow, k3), (SW_REST, k4)):
+                loc = loc.lerp(pl, k); rot = rot.lerp(pr, k)
             sword_pose(loc, rot)
+        back = smooth(8.45, 9.05, t) * (1 - smooth(STRIKE - .03, STRIKE + .1, t))
+        lunge = smooth(STRIKE - .03, STRIKE + .17, t) * (1 - smooth(9.7, 9.8, t))
+        KNIGHT.location.y += .9 * back - 3.0 * lunge; KNIGHT.location.z -= .15 * back
+        KNIGHT.rotation_euler.x = -.14 * back + .1 * lunge
+        KNIGHT.scale = (KSC * (1 + .12 * lunge),) * 3
+        HEAD.location.y -= .45 * lunge; HEAD.rotation_euler.x += -.1 * back + .1 * lunge
+        SHIELD.location = SHIELD.location.lerp(Vector((-5.6, -.2, .4)), lunge)
+        SHIELD.rotation_euler = (0, -.08 - .35 * lunge, .35 + .35 * lunge)
+        eye = eye + 26 * lunge
     else:
         hit = math.exp(-max(0, u - .35) * 3.5) * (u > .35) + math.exp(-max(0, u - 1.0) * 4) * (u > 1.0)
         KNIGHT.location.x += .14 * hit * math.sin(u * 38); KNIGHT.location.y += .5 * hit
@@ -788,7 +818,15 @@ def set_scene(f):
         fill.data.energy = lerp(150, 80, smooth(2.4, 4.2, t)) + 70 * smooth(7.1, 7.6, t)
         setv("shaft", 0.0); SHAFT.hide_render = True
         desk_l.data.energy = 46 * (1 - smooth(2.3, 2.6, t))
+        hush = smooth(8.4, 9.0, t) * (1 - smooth(STRIKE - .02, STRIKE + .02, t))
+        punch = math.exp(-(t - STRIKE) * 3.0) if t >= STRIKE else 0.0
+        fill.data.energy *= 1 - .6 * hush; keyk.data.energy *= 1 - .45 * hush
+        rimL.data.energy *= 1 + 2.2 * punch; rimR.data.energy *= 1 + 2.2 * punch; inner.data.energy *= 1 + 1.6 * punch
+        inner.data.color = (.15, 1.0, .7)
+        inner.location = (0, -.2 + KNIGHT.location.y, 2.6)          # stays inside him when he moves
+        keyk.location = (2.6, -6.5 - 2.6 * smooth(STRIKE, STRIKE + .15, t) * (1 - smooth(9.7, 9.8, t)), 6.4)
     else:
+        inner.location = (0, -.2, 2.6)
         inner.data.energy = 150 * (1 - smooth(6.2, 7.4, u)); inner.data.color = tuple(vl((.15, 1, .7), (1.0, .6, .2), smooth(3.6, 4.2, u)))
         rimL.data.energy = 300 * (1 - .5 * warm); rimR.data.energy = 280
         keyk.data.energy = 170 + 100 * solid
@@ -822,18 +860,39 @@ def set_scene(f):
         z = .2 + r[5] * 4.6 + max(0, age) * (.25 + r[1] * .5) + smooth(5.6, 8, u) * 2.2 * r[2]
         o.location = (rad * math.cos(a), rad * math.sin(a), z)
         o.scale = (smooth(0, .3, age) * (.4 + r[3]),) * 3
+        if not entrance and 3.4 < u < 5.9 and o.location.y < -.4 and abs(o.location.x) < 1.6 and 3.2 < o.location.z < 6.2:
+            o.hide_render = True
+
+    # shockwaves
+    for o, side, key, delay, big, upright in RINGS:
+        a = (t - STRIKE - delay) if side == "in" else (u - SOLID_AT - delay)
+        on = (side == "in") == entrance and 0 <= a < .85
+        o.hide_render = not on
+        if on:
+            r_ = .8 + big * (1 - math.exp(-a * 3.6)) * (1 if side == "in" else .75)
+            o.scale = (r_, r_, r_)
+            o.location = (0, 1.0, 3.5) if upright else (0, -2.4 if side == "in" else -.6, .22)
+            setv(key, max(0.0, 1 - a / .85) ** 1.3)
+    for o, r in BURST:
+        a = t - STRIKE - r[5] * .08
+        o.hide_render = not (entrance and 0 <= a < 1.3)
+        if not o.hide_render:
+            ang = r[0] * math.tau; d_ = 2.0 + (4 + 7 * r[1]) * (1 - math.exp(-a * 2.6))
+            o.location = (d_ * math.cos(ang), .6 + r[2] * 2.6, 3.4 + d_ * .62 * math.sin(ang) - a * a * .8)
+            o.rotation_euler = (a * 7 * r[3], a * 5 * r[4], ang)
+            o.scale = (1 - smooth(.8, 1.3, a),) * 3
 
     # the lines of writing that bring it all back
-    fade = 1 - smooth(3.7, 4.55, u)
+    fade = 1 - smooth(3.4, 3.85, u)
     setv("ribfade", max(0.0, fade))
     for k, ob in enumerate(RIBBONS):
         a = 1.45 + k * .22
         setv("rib%d" % k, 0.0 if entrance else smooth(a, a + 1.25, u) * 1.1)
         ob.hide_render = entrance or u < a or fade <= 0
-        tight = 1 - .42 * smooth(3.4, 4.5, u)
+        tight = 1 - .42 * smooth(3.15, 3.8, u)
         ob.scale = (tight, tight, 1)
         ob.rotation_euler = (0, 0, -(u - a) * (.75 + k * .05))
-        ob.location = (0, 0, .5 * smooth(3.6, 4.5, u))
+        ob.location = (0, 0, .2 * smooth(3.3, 3.85, u))
 
     # ---- camera
     sh = lambda at_, amt=.1, fall=6: amt * math.exp(-(t - at_) * fall) if t >= at_ else 0
@@ -841,34 +900,40 @@ def set_scene(f):
         if t < 2.3:                                   # the book forgets
             k = smooth(0, 2.3, t)
             front = LEC.matrix_basis.to_3x3() @ Vector((0, -1, 0))
-            tgt = BOOK_AT + Vector((0, 0, .02))
-            look(tgt + front * lerp(3.9, 2.95, k) + Vector((lerp(.55, .15, k), 0, lerp(.1, .0, k))), tgt, 50, 0.7, roll=lerp(-.05, .0, k), t=t)
+            tgt = BOOK_AT + Vector((0, 0, .05))
+            look(tgt + front * lerp(4.5, 3.85, k) + Vector((lerp(.55, .15, k), 0, lerp(.1, .0, k))), tgt, 50, 0.7, roll=lerp(-.05, .0, k), t=t)
         elif t < 4.15:                                # wide: the candles die
             k = smooth(2.3, 4.15, t)
             look(vl((3.0, -16.5, 5.2), (1.2, -14.5, 3.9), k), vl((0, 0, 3.4), (0, 0, 3.0), k), 29, t=t)
         elif t < 6.6:                                 # low: armour rising out of the mist
             k = smooth(4.15, 6.6, t)
-            look(vl((4.8, -9.4, .65), (2.4, -10.4, 1.15), k), vl((0, 0, 2.2), (0, 0, 3.4), k), 34, 1.6, t=t)
-        elif t < 7.7:                                 # the quiet beat: the empty visor, then light
-            k = smooth(6.6, 7.7, t)
-            look(vl((1.0, -6.9, 4.25), (.55, -5.6, 4.35), k), (0, -.3, 4.62), 62, 0.9, sh(7.1, .06), t, roll=lerp(.04, 0, k))
-        elif t < 9.05:                                # he draws the faded blade
-            k = smooth(7.7, 9.05, t)
-            look(vl((3.4, -9.0, 1.2), (2.6, -10.0, 1.6), k), vl((.7, 0, 4.0), (.4, 0, 3.6), k), 32, None, sh(8.3, .12), t, roll=-.04)
+            look(vl((4.8, -9.4, .65), (2.4, -10.4, 1.15), k), vl((0, 0, 2.2), (0, 0, 3.4), k) + Vector((0, 0, .75 * smooth(5.4, 6.1, t))), 34, 1.6, t=t)
+        elif t < 7.75:                                # the quiet beat: the empty visor, then light
+            k = smooth(6.6, 7.75, t)
+            look(vl((1.1, -7.6, 4.3), (.5, -6.0, 4.4), k), (0, -.3, 4.72), 58, 0.9, sh(7.1, .08), t, roll=lerp(.04, 0, k))
+        elif t < STRIKE - .05:                        # he raises the faded blade and holds it
+            k = smooth(7.75, 9.1, t)
+            look(vl((3.4, -9.6, 1.3), (2.0, -11.0, .9), k), vl((.7, 0, 4.0), (.3, .3, 4.3), k), 31, None, 0, t, roll=-.04)
+        elif t < 9.75:                                # the blow: he fills the lens
+            k = smooth(STRIKE - .05, STRIKE + .3, t)
+            a = t - STRIKE
+            look(vl((.9, -12.6, 2.5), (.25, -9.7, 2.7), k), vl((.2, -1.4, 4.35), (.25, -3.1, 4.75), k), 27, None,
+                 .5 * math.exp(-max(0, a) * 4.5), t, roll=.07 * math.exp(-max(0, a) * 3) * math.sin(a * 26))
         else:                                         # hero shot under the title
-            k = smooth(9.05, 10.6, t)
-            look(vl((-.6, -11.6, 1.7), (0, -13.6, 2.3), k), vl((0, 0, 3.0), (0, 0, 2.8), k), 32, t=t)
+            k = smooth(9.75, 11.0, t)
+            look(vl((-.6, -12.2, 1.9), (0, -13.6, 2.4), k), vl((0, 0, 3.4), (0, 0, 3.3), k), 30, t=t)
     else:
         if u < 1.5:                                   # he falters
             k = smooth(0, 1.5, u)
-            look(vl((2.8, -11.8, 3.2), (1.8, -10.6, 2.9), k), (0, 0, 3.2), 36, 2.0, sh(ENT + .35, .2) + sh(ENT + 1.0, .16), t, roll=.03)
+            look(vl((2.8, -12.4, 3.2), (1.8, -11.4, 2.9), k), (0, 0, 3.55), 31, 2.0, sh(ENT + .35, .2) + sh(ENT + 1.0, .16), t, roll=.03)
         elif u < 3.6:                                 # the memories circle in: the camera circles the other way
             k = smooth(1.5, 3.6, u)
             a = lerp(-.55, .3, k); d = lerp(13.2, 11.4, k)
-            look((d * math.sin(a), -d * math.cos(a), lerp(2.0, 3.8, k)), (0, 0, 3.0), 33, t=t)
+            look((d * math.sin(a), -d * math.cos(a), lerp(2.0, 3.8, k)), (0, 0, lerp(3.1, 3.7, k)), 31, t=t)
         elif u < 5.5:                                 # solid for a moment: the salute
             k = smooth(3.6, 5.5, u)
-            look(vl((-2.4, -10.6, 2.6), (-1.0, -9.6, 3.1), k), vl((.1, 0, 3.75), (.15, 0, 3.9), k), 37, 1.4, sh(ENT + 3.75, .1), t)
+            push = smooth(3.7, 4.0, u)                  # in at him as he turns solid
+            look(vl((-2.6, -12.6, 2.4), (-1.5, -9.9, 2.8), push).lerp(Vector((-.9, -9.4, 3.3)), smooth(4.3, 5.5, u)), vl((.15, 0, 4.4), (.15, 0, 4.55), k), 34, 1.4, sh(ENT + 3.75, .3, 5), t)
         else:                                         # into the warm light
             k = smooth(5.5, 7.75, u)
             look(vl((0, -12.5, 2.2), (0, -17.0, 4.0), k), vl((0, 0, 4.0), (0, 0, 4.3), k), 30, t=t)

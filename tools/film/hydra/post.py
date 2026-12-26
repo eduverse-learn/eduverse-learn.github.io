@@ -29,9 +29,9 @@ def voice(name):
     x = np.frombuffer(raw, np.float32).copy()
     return x / (np.abs(x).max() + 1e-9)
 # (from, to) seconds in the voice file, and when in the film it is heard: one word per beat of the entrance
-SPEECH = {"in": ("hydra_intro1.wav", [(0, 1.85, 7.12), (2.2, 3.38, 8.92), (3.84, 4.8, 9.98)]),
+SPEECH = {"in": ("hydra_intro1.wav", [(0, 1.85, 5.15), (2.2, 3.38, 6.95), (3.84, 4.8, 9.92)]),
           "out": ("hydra_fall.wav", [(0, 4.14, .7)])}
-INTRO_AT, FALL_AT = 7.12, .7
+INTRO_AT, FALL_AT = 5.15, .7
 
 # ---------------------------------------------------------------- picture
 yy, xx = np.mgrid[0:PH, 0:W]
@@ -74,12 +74,16 @@ def picture(job):
     a = glow(im) * VIG
     if part == "in":
         white = 0.0
-        for when, amt, fall, col in ((8.12, .16, 8, (255, 120, 90)), (9.15, .14, 9, (255, 220, 170))):
+        for when, amt, fall, col in ((7.76, .10, 8, (255, 120, 90)),):
             if t >= when: a = a + (np.array(col, np.float32) - a) * amt * math.exp(-(t - when) * fall)
         a = a * smooth(0, .8, t)
     else:
-        if t >= .4: a = a + (np.array((215, 255, 205), np.float32) - a) * .7 * math.exp(-(t - .4) * 6.5)
+        if t >= .4: a = a + (np.array((215, 255, 205), np.float32) - a) * .18 * math.exp(-(t - .4) * 9)
         a = a * (.25 + .75 * smooth(0, .18, t))
+    if part == "out" and t > 6.6:                           # keep the lit paper on the desk readable
+        k = smooth(6.6, 7.1, t)
+        grey = a.mean(axis=2, keepdims=True); a = grey + (a - grey) * (1 + .18 * k)
+        a = np.where(a > 150, 150 + (a - 150) * (1 - .42 * k), a)
     cv = Image.new("RGBA", (W, H), (0, 0, 0, 255))
     cv.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), (0, TOPY))
     it = "DejaVuSerif.ttf"; cap = H - TOPY + 30
@@ -87,12 +91,13 @@ def picture(job):
     if part == "in":
         text(cv, "ENTRANCE", None, 34, 19, .6 * window(t, .3, end + 1), track=9, fill=(255, 206, 140))
         text(cv, "Every past paper you left for later is out here somewhere…", None, cap, 27, window(t, .6, 3.6), it, (244, 226, 196))
-        text(cv, "…and it has been waiting.", None, cap, 27, window(t, 4.0, 6.6), it, (244, 226, 196))
-        text(cv, "“More papers… always… more…”", None, cap, 29, smooth(INTRO_AT, INTRO_AT + .25, t), it, (255, 222, 140))
-        k = smooth(9.2, 9.55, t); s = 1 + .14 * (1 - k)
+        text(cv, "…and it has been waiting.", None, cap, 27, window(t, 3.85, 5.1), it, (244, 226, 196))
+        said = "“More papers…" + (" always…" if t >= 6.95 else "") + (" more…”" if t >= 9.92 else "")
+        text(cv, said, None, cap, 29, smooth(INTRO_AT, INTRO_AT + .25, t), it, (255, 222, 140))
+        k = smooth(9.62, 9.9, t); s = 1 + .14 * (1 - k)
         for j, word in enumerate(("THE SCROLL", "SERPENT")):
             text(cv, word, 66, TOPY + 176 + j * 66, int(54 * s), k, track=6, fill=(255, 244, 214), halo=(176, 60, 10))
-        text(cv, "THE BOSS OF PAST PAPERS PILING UP", 70, TOPY + 322, 17, smooth(9.5, 9.9, t), track=2, fill=(255, 232, 190), halo=(60, 14, 40))
+        text(cv, "THE BOSS OF PAST PAPERS PILING UP", 70, TOPY + 322, 17, smooth(9.85, 10.15, t), track=2, fill=(255, 232, 190), halo=(60, 14, 40))
     else:
         text(cv, "DEFEAT", None, 34, 19, .6 * window(t, .2, end + 1), track=9, fill=(150, 240, 170))
         text(cv, "“One… was… enough…”", None, cap, 29, window(t, FALL_AT, 5.0), it, (255, 222, 140))
@@ -177,7 +182,7 @@ def wind(m, pts, gains):
 
 def entrance(m):
     wind(m, [0, 1, 4, 7, 7.3, 8.6, 9.2, m.dur], [.02, .13, .2, .2, .05, .04, .14, .08])
-    drone(m, 0, 7.4, -12, 1.0, 1.2, .4)
+    drone(m, 0, 7.2, -12, 1.0, 1.2, .4)
     for at, d, n, sl in ((.3, .75, 7, 2), (1.05, .3, 8, 0), (1.35, .3, 7, 0), (1.65, .95, 4, 1)): reed(m, at, d, n, .6, -.25, sl)
     rumble(m, .9, 3.1, .9, 1.6, .1); rustle(m, 1.2, 2.6, .9, 50, .5, .3)
     for i in range(10): dum(m, 1.9 + i * .42 * (1 - i * .025), .25 + i * .065)
@@ -190,16 +195,28 @@ def entrance(m):
     for i, n in enumerate((0, 1, 4, 5, 7, 8, 7, 8, 11, 12, 13, 12, 13, 16, 17, 19)):
         reed(m, 4.05 + i * .2, .22, n, .8 + i * .02, .2 * math.sin(i), 1.0 if i % 4 == 0 else 0)
     rustle(m, 4.2, 2.9, 1.0, 45); drone(m, 4.0, 3.2, -5, 1.0, .5, .3)
-    # hush
-    drone(m, 7.2, 1.7, -23, 1.6, .5, .3)
-    for at in (7.35, 7.6): dum(m, at, .35)
-    hiss(m, 7.55, .5, .5, -.3)
     # the eyes
-    bell(m, 8.12, hz(25), 1.5, 2.0, -.2); bell(m, 8.12, hz(26), 1.1, 2.0, .2); dum(m, 8.12, .9)
-    # it rears over the desk
-    dum(m, 9.15, 1.7); rumble(m, 9.1, 1.6, 1.0, .05, .8); hiss(m, 9.1, 1.2, 1.3); rustle(m, 9.15, .9, 1.6, 90)
-    drone(m, 9.1, m.dur - 9.1, -12, 2.2, .05, .7); drone(m, 9.1, m.dur - 9.1, -11, 1.0, .1, .7)
-    reed(m, 9.2, .28, 13, 1.1, 0, 3); reed(m, 9.48, m.dur - 9.6, 12, 1.0, 0, 1)
+    drone(m, 7.0, 1.1, -23, 1.5, .4, .25)
+    bell(m, 7.76, hz(25), 1.4, .7, -.2); bell(m, 7.76, hz(26), 1.0, .7, .2); dum(m, 7.76, .7)
+    # the quiet beat: one breath in
+    m.put(8.08, m.noise(.4, 500, 3000, .4) * (np.linspace(0, 1, int(.4 * SR)) ** 3).astype(np.float32), .22, 0, .1)
+    # THE ROAR
+    m.roar_at = 8.5
+    rumble(m, 8.5, 1.3, .9, .02, .8); rustle(m, 8.52, .9, 1.8, 110); whoosh(m, 8.52, .7, .6, 300, 5000)
+    drone(m, 9.55, m.dur - 9.55, -12, 1.9, .35, .5); drone(m, 9.55, m.dur - 9.55, -5, 1.0, .35, .5)
+    dum(m, 9.62, 1.3); reed(m, 9.66, m.dur - 9.75, 12, .7, 0, 1)
+def roar(m, at, out):
+    """Laid on after everything else, over a music bed that has dropped away before it."""
+    d = 1.45; t = tt(d)
+    f0 = 92 + 70 * np.exp(-t * 2.2) * np.minimum(1, t * 14) + 5 * np.sin(2 * np.pi * 19 * t)
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    saw = sum(np.sin(ph * h) / h * (1 + 2.4 * math.exp(-((h * 110 - 700) / 230) ** 2) + 1.5 * math.exp(-((h * 110 - 1350) / 300) ** 2)) for h in range(1, 28))
+    x = np.tanh(saw * (1 + .55 * np.sin(2 * np.pi * 34 * t) + .4 * m.noise(d, 20, 90)) * 1.1).astype(np.float32)
+    y = x * env(d, .03, .6) * .55 + m.noise(d, 1800, 9000, .3) * env(d, .03, .7) * .3
+    sub = np.tanh(np.sin(2 * np.pi * np.cumsum(38 * (1 + 2 * np.exp(-t * 12))) / SR) * 2).astype(np.float32) * env(d, .004, .4, 2.2) * .8
+    y = (y + sub + m.noise(d, 40, 800) * env(d, .003, .3, 6) * .5).astype(np.float32)
+    i = int(at * SR); y = y[: len(out) - i]
+    out[i:i + len(y)] += y[:, None]
 
 def defeat(m):
     wind(m, [0, 1, 5, 6, m.dur], [.14, .09, .07, .05, .03])
@@ -232,6 +249,12 @@ def sound(part):
         out[:, ch] += tail.astype(np.float32) * .5
     out = out[: int(dur * SR)]
     out = np.tanh(out * 1.1); out /= np.abs(out).max() / .9
+    if part == "in":
+        tl = np.arange(len(out)) / SR
+        out *= np.interp(tl, [0, 8.0, 8.12, 8.47, 8.5, m.dur], [1, 1, .14, .14, 1, 1]).astype(np.float32)[:, None]
+        out *= np.interp(tl, [0, 8.49, 8.5, 9.6, 10.0, m.dur], [1, 1, .45, .5, 1, 1]).astype(np.float32)[:, None]
+        roar(m, m.roar_at, out)
+        out = np.tanh(out * 1.05)
     name, cuts = SPEECH[part]; v = voice(name)
     if v is not None:                                       # music and effects step back while it speaks
         duck = np.ones(len(out), np.float32); r = int(.16 * SR); words = []

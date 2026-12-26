@@ -16,8 +16,9 @@ W, H, PH = 1280, 720, 536
 TOPY = (H - PH) // 2
 INTRO = "Every mistake of yours… I keep them ALL."
 FALL = "Corrected… at last…"
-AT_INTRO, AT_FALL = 4.75, 4.85
-TRIM = {"kraken_intro1.wav": (.35, 4.3), "kraken_fall.wav": (.35, 3.0)}      # the spoken part of each file
+AT_INTRO, AT_FALL = 4.5, 4.85
+ROAR = 8.58
+TRIM = {"kraken_intro1.wav": (.35, 4.0), "kraken_fall.wav": (.35, 3.0)}      # the spoken part of each file
 
 def font(n, s): return ImageFont.truetype(FONT + n, s)
 def clamp(x, a=0.0, b=1.0): return max(a, min(b, x))
@@ -73,6 +74,24 @@ def raw_frame(n):
     while n > 0 and not os.path.exists(os.path.join(RAW, "%04d.png" % n)): n -= 1
     return Image.open(os.path.join(RAW, "%04d.png" % n)).convert("RGB")
 
+def shockwave(a, age, cx, cy, strength):
+    """a ring that bends the water as it spreads, and speed lines of blur round the edges; the face stays sharp"""
+    dx, dy = xx - cx, yy - cy; r = np.sqrt(dx * dx + dy * dy) + 1e-3
+    R = 270 + age * 1500
+    ring = np.exp(-((r - R) / (26 + age * 70)) ** 2) * strength * math.exp(-age * 2.6)
+    d = ring * 22
+    sx = np.clip(xx - dx / r * d, 0, W - 1).astype(np.int32); sy = np.clip(yy - dy / r * d, 0, PH - 1).astype(np.int32)
+    a = a[sy, sx]
+    push = strength * math.exp(-age * 3.2)
+    if push > .03:
+        base = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)); acc = a.copy()
+        for k in range(1, 5):
+            z = 1 + .018 * k * push
+            acc += np.asarray(base.transform((W, PH), Image.AFFINE, (1 / z, 0, cx - cx / z, 0, 1 / z, cy - cy / z), Image.BILINEAR), np.float32)
+        m = np.clip((r - 290) / 320, 0, 1)[..., None]
+        a = a * (1 - m) + (acc / 5) * m
+    return a + (255 - a) * (np.clip(ring, 0, 1) * .3)[..., None] * (np.array((150, 215, 255), np.float32) / 255)
+
 def picture(job):
     part, i = job
     first, count, hold = PARTS[part]
@@ -85,20 +104,22 @@ def picture(job):
     im = im.resize((W, PH), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.2, 60, 2))
     a = glow(im)
     if part == "in":
-        amt = .16 * (1 - window(t, 6.8, 8.3, .15, .25))
+        amt = .16 * (1 - window(t, 6.8, 9.8, .15, .25))
         a = rays(a, t, amt, (90, 200, 255))
-        flashes = ((7.62, .22, 8), (9.05, .3, 8))
-        dark = smooth(0, .6, t)
+        for delay, st in ((0.0, 1.0), (.2, .6)):
+            if 0 <= t - ROAR - delay < .9: a = shockwave(a, t - ROAR - delay, W * .5, PH * .55, st)
+        flashes = ((7.47, .06, 9),)
+        dark = smooth(-.3, .35, t)
     else:
         clear = smooth(4.7, 6.3, t)
         if t < 7.0: a = rays(a, t, .16 + .34 * clear, (int(90 + 165 * clear), int(200 + 30 * clear), int(255 - 85 * clear)))
-        flashes = ((1.96, .16, 12), (2.48, .16, 12), (3.0, .2, 12), (7.0, .95, 4.2))
+        flashes = ((1.96, .04, 12), (2.48, .04, 12), (3.0, .05, 12), (7.0, .28, 7.0))
         dark = smooth(0, .25, t)
     a = a * VIG
     white = 0.0
     for when, amt, fall in flashes:
         if t >= when: white = max(white, amt * math.exp(-(t - when) * fall))
-    if part == "out" and 6.75 < t < 7.0: white = max(white, smooth(6.75, 7.0, t) * .95)
+    if part == "out" and 6.75 < t < 7.0: white = max(white, smooth(6.8, 7.0, t) * .3)
     a = (a + (255 - a) * white) * dark
     cv = Image.new("RGBA", (W, H), (0, 0, 0, 255))
     cv.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), (0, TOPY))
@@ -109,7 +130,7 @@ def picture(job):
         text(cv, "…and the ink swallows it.", cap, 28, window(t, 3.1, 4.6), it, (206, 230, 248))
         end = AT_INTRO + voice_len("kraken_intro1.wav", 3.9) + .4
         text(cv, "“" + INTRO + "”", cap, 28, window(t, AT_INTRO - .05, end), it, (150, 215, 255))
-        k = smooth(9.0, 9.3, t); s = 1 + .25 * (1 - smooth(9.0, 9.35, t))
+        k = smooth(9.68, 9.95, t); s = 1 + .25 * (1 - smooth(9.68, 10.0, t))
         if k > 0:                                                    # a soft dark band so the title reads
             band = np.zeros((PH, W), np.float32); band[PH - 190:] = np.linspace(0, 1, 190)[:, None] ** .7 * 175 * k
             sh = Image.new("RGBA", (W, PH), (2, 4, 20, 0)); sh.putalpha(Image.fromarray(band.astype(np.uint8))); cv.alpha_composite(sh, (0, TOPY))
@@ -240,29 +261,36 @@ def sound_in():
     m.whoosh(3.4, 1.5, .9, 60, 700); m.bubbles(3.4, 1.2, 45, .11)
     m.pad(3.3, 2.0, [D2, Bb2, D3 * 1.06], 1.5, .7, .5, 5, 2.4)
     # the tentacles rise, one at a time, over a creeping bass
-    for k, at in enumerate(np.arange(4.55, 6.8, .25)):
+    for k, at in enumerate(np.arange(4.3, 6.8, .25)):
         m.marimba(at, [D3, D3, F2 * 2, D3, A2, D3, Bb2, D3, A2 * .944, D3][k % 10] / 1.0, 1.2 + k * .07, -.2 + .4 * (k % 2))
-    for i, t0 in enumerate((4.65, 5.0, 5.35, 5.65, 5.95, 6.2)):
+    for i, t0 in enumerate((4.35, 4.65, 5.35, 5.65, 5.95, 6.2)):
         pan = (-.7, .7, -.9, .1, .9, -.3)[i]
         m.thump(t0, .55 + i * .07, 52 - i * 2, .9, pan)
         m.slide(t0 + .03, .55, 110 + 18 * i, 300 + 35 * i, .9, pan, 14)
         m.whoosh(t0 - .1, .7, .35, 120, 1300, pan); m.bubbles(t0, .5, 14, .1)
     # quiet... two heartbeats... the eye
-    for at in (7.05, 7.27): m.thump(at, .42, 42, .45)
-    m.slide(7.0, .65, 180, 720, .25)
-    m.bell(7.62, 293.7, 2.6, 2.8); m.bell(7.62, 440 * .944, 1.4, 2.2, .3); m.thump(7.62, .9, 38, 1.8)
-    # the Kraken comes up: a great watery bellow and the whole band
-    m.thump(8.35, 1.2, 36, 2.2); m.whoosh(8.25, 1.2, .9, 60, 1600); m.bubbles(8.35, 1.4, 60, .12)
-    d = 1.25; t = tt(d)
-    f0 = 92 + 38 * np.sin(np.pi * np.clip(t / d, 0, 1)) + 7 * np.sin(2 * np.pi * 13 * t)
+    for at in (7.02, 7.22): m.thump(at, .42, 42, .45)
+    m.slide(6.95, .55, 180, 720, .25)
+    m.bell(7.47, 293.7, 2.6, 2.0); m.bell(7.47, 440 * .944, 1.4, 1.6, .3); m.thump(7.47, .8, 38, 1.2)
+    m.whoosh(8.12, .46, .35, 500, 3500)                                    # one breath in
+    # silence the hall for the quiet beat, then the roar
+    g = np.interp(np.arange(m.n) / SR, [0, 7.95, 8.12, 8.52, 8.56, m.dur + 1], [1, 1, .07, .07, 1, 1]).astype(np.float32)[:, None]
+    m.dry *= g; m.wet *= g
+    R = ROAR
+    m.thump(R, 1.9, 34, 2.4); m.thump(R + .03, 1.3, 62, 1.0); m.whoosh(R - .04, .8, 1.3, 80, 5000)
+    m.put(R, noise(.9, 200, 7000) * env(.9, .004, .2, 4.0), .6, 0, .45); m.bubbles(R, 1.0, 70, .13)
+    d = 1.3; t = tt(d)
+    f0 = 118 + 55 * np.sin(np.pi * np.clip(t / d, 0, 1) ** .6) + 9 * np.sin(2 * np.pi * 14 * t)
     ph = 2 * np.pi * np.cumsum(f0) / SR
-    saw = sum(np.sin(ph * h) / h * (1 + 2.4 * math.exp(-((h * 100 - 430) / 170) ** 2) + math.exp(-((h * 100 - 900) / 230) ** 2)) for h in range(1, 22)).astype(np.float32)
-    gurgle = (1 + .7 * np.sin(2 * np.pi * 19 * t + 3 * np.sin(2 * np.pi * 7 * t))).astype(np.float32)
-    m.put(8.6, np.tanh(saw * gurgle * .7) * env(d, .1, .45), .42, 0, .4)
-    for at, notes, dur in ((8.35, [D3, D3 * 1.189, A2 * 2], .42), (8.8, [Bb2, D3, F2 * 2], .42), (9.05, [D2, D3, D3 * 1.189, A2 * 2, 293.7], 1.9)):
-        m.brass(at, dur, notes, 1.25 if dur > 1 else .9, .04, .5)
-    for k, at in enumerate(np.arange(8.35, 10.5, .2)): m.marimba(at, (D3, A2, D3 * 1.189, A2)[k % 4], 1.3, (-1) ** k * .3)
-    m.thump(9.05, 1.1, 40, 2.0); m.bell(9.05, 587.3, 1.2, 2.0, -.3); m.bell(9.09, 880, .9, 1.8, .3)
+    for det, pan in ((1.0, -.4), (1.012, .4), (.5, 0)):
+        saw = sum(np.sin(ph * det * h) / h * (1 + 2.8 * math.exp(-((h * 140 * det - 620) / 230) ** 2) + 1.4 * math.exp(-((h * 140 * det - 1250) / 320) ** 2)) for h in range(1, 26)).astype(np.float32)
+        gurgle = (1 + .6 * np.sin(2 * np.pi * 27 * t + 3 * np.sin(2 * np.pi * 7 * t))).astype(np.float32)
+        m.put(R, np.tanh(saw * gurgle * 1.2) * env(d, .035, .5), .46, pan, .35)
+    m.brass(R, 1.0, [73.4, 146.8, 174.6, 220], 1.5, .02, .4)
+    # the title
+    m.thump(9.68, 1.1, 40, 1.6); m.brass(9.68, 1.3, [73.4, 146.8, 220, 293.7, 349.2], 1.2, .03, .6)
+    m.bell(9.68, 587.3, 1.2, 1.3, -.3); m.bell(9.72, 880, .9, 1.2, .3)
+    for k, at in enumerate(np.arange(9.68, 10.9, .2)): m.marimba(at, (146.8, 110, 174.6, 110)[k % 4], 1.3, (-1) ** k * .3)
     m.finish(os.path.join(HERE, "sound_in.wav"), voice("kraken_intro1.wav"), AT_INTRO)
 
 def sound_out():
