@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, "raw"); FIN = os.path.join(HERE, "fin")
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 VOICES = os.path.join(ROOT, "tools", "film", "voices"); DEST = os.path.join(ROOT, "assets", "cutscenes")
-FPS, ENTF, DEFF = 24, 252, 204
+FPS, ENTF, DEFF = 24, 270, 204
 FONT = "/usr/share/fonts/truetype/dejavu/"
 W, H = 1280, 720
 PH = 536; TOPY = (H - PH) // 2
@@ -32,10 +32,10 @@ def voice(name):
     return x / (np.abs(x).max() + 1e-9)
 
 PARTS = {
-    "in": dict(first=0, n=ENTF, label="ENTRANCE", labelc=(140, 240, 200), voice="dragon_intro1", at=6.0,
+    "in": dict(first=0, n=ENTF, hold=14, label="ENTRANCE", labelc=(140, 240, 200), voice="dragon_intro1", at=5.6,
                line="“Your focus belongs to me.”", linec=(170, 255, 210),
-               title="THE DISTRACTION DRAGON", sub="IT GROWS EVERY TIME YOUR PHONE BUZZES", titleat=9.45, tsize=54, glowc=(30, 210, 130), titlec=(255, 255, 255)),
-    "out": dict(first=ENTF, n=DEFF, label="DEFEAT", labelc=(255, 214, 130), voice="dragon_fall", at=1.35,
+               title="THE DISTRACTION DRAGON", sub="IT GROWS EVERY TIME YOUR PHONE BUZZES", titleat=10.1, tsize=54, glowc=(30, 210, 130), titlec=(255, 255, 255)),
+    "out": dict(first=ENTF, n=DEFF, hold=0, label="DEFEAT", labelc=(255, 214, 130), voice="dragon_fall", at=1.35,
                 line="“Silence… at last…”", linec=(255, 232, 185),
                 title="BOSS DEFEATED", sub="YOUR FOCUS TIMER IS BACK", titleat=6.9, tsize=58, glowc=(255, 150, 20), titlec=(255, 236, 190)),
 }
@@ -80,23 +80,26 @@ def text(layer, s, y, size, alpha, name="DejaVuSans-Bold.ttf", fill=(255, 255, 2
 
 def picture(job):
     key, i, span = job
-    P = PARTS[key]; t = i / FPS; dur = P["n"] / FPS
-    im = Image.open(os.path.join(RAW, "%04d.png" % (P["first"] + i))).convert("RGB")
+    P = PARTS[key]; t = i / FPS; dur = (P["n"] + P["hold"]) / FPS
+    im = Image.open(os.path.join(RAW, "%04d.png" % (P["first"] + min(i, P["n"] - 1)))).convert("RGB")
+    if i >= P["n"]:                                   # the title card lingers on a slow push in
+        w, h = im.size; z = 1 + .03 * (i - P["n"] + 1) / P["hold"]; dw, dh = w * (1 - 1 / z) / 2, h * (1 - 1 / z) / 2
+        im = im.crop((dw, dh, w - dw, h - dh))
     im = im.resize((W, PH), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.2, 55, 2))
     a = glow(im) * VIG
     k = smooth(P["titleat"] - .15, P["titleat"] + .35, t)
     a = a * (1 - SHADE * .62 * k)
-    white = 0.0
-    for when, amt, fall in (((6.7, .16, 8), (8.85, .34, 6)) if key == "in" else ((.62, .7, 6), (4.2, .14, 6))):
-        if t >= when: white = max(white, amt * math.exp(-(t - when) * fall))
-    a = a + (255 - a) * white
+    if key == "out":
+        for when, amt, fall in ((.62, .45, 7), (4.2, .1, 6)):
+            if t >= when: a = a * (1 + amt * math.exp(-(t - when) * fall))
+        a = np.minimum(a, 255)
     a = a * (smooth(0, .35, t) * (1 - smooth(dur - (.22 if key == "in" else .55), dur + .02, t)))
     cv = Image.new("RGBA", (W, H), (0, 0, 0, 255))
     cv.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), (0, TOPY))
     text(cv, P["label"], 32, 19, .6 * window(t, .3, dur - .15), track=9, fill=P["labelc"])
     text(cv, P["line"], H - TOPY + 28, 30, window(t, *span), "DejaVuSerif.ttf", P["linec"])
-    k = smooth(P["titleat"], P["titleat"] + .4, t) * (1 - smooth(dur - .18, dur, t))
-    s = 1 + .22 * (1 - smooth(P["titleat"], P["titleat"] + .4, t))
+    k = smooth(P["titleat"], P["titleat"] + .3, t) * (1 - smooth(dur - .18, dur, t))
+    s = 1 + .22 * (1 - smooth(P["titleat"], P["titleat"] + .3, t))
     text(cv, P["title"], TOPY + PH - 118, int(P["tsize"] * s), k, track=7, glowc=P["glowc"], fill=P["titlec"])
     text(cv, P["sub"], TOPY + PH - 40, 17, k, track=5, fill=(235, 250, 245))
     cv.convert("RGB").save(os.path.join(FIN, key, "%04d.jpg" % i), quality=94)
@@ -188,23 +191,41 @@ def sound_in(m):
     boom(m, 7.1, 1.0, 38, 2.2); rattle(m, 7.05, 1.0, 90, 1.5); whoosh(m, 7.0, .9, .35, 150, 2200)
     for k, a in enumerate((7.75, 8.05, 8.35)): whoosh(m, a, .42, .34 + .05 * k, 180, 1700, (-1) ** k * .5)
     pad(m, 7.0, 1.9, [73.4, 87.3, 110, 146.8], 1.7, .6, .35, 6)
-    # the breath: a roar made of pings
-    d3 = 1.35; t3 = tt(d3)
-    f0 = 92 + 30 * np.sin(np.pi * np.clip(t3 / d3, 0, 1)) + 5 * np.sin(2 * np.pi * 19 * t3)
-    ph = 2 * np.pi * np.cumsum(f0) / SR
-    saw = sum(np.sin(ph * h) / h * (1.0 + 2.0 * math.exp(-((h * 100 - 700) / 240) ** 2) + 1.2 * math.exp(-((h * 100 - 1300) / 300) ** 2)) for h in range(1, 26)).astype(np.float32)
-    rough = (1 + .45 * np.sin(2 * np.pi * 29 * t3) + .3 * m.noise(d3, 20, 90)).astype(np.float32)
-    m.put(8.82, np.tanh(saw * rough * .7) * env(d3, .1, .5), .45, 0, .35)
-    m.put(8.82, m.noise(d3, 500, 6000, .4) * env(d3, .08, .6), .26, 0, .3)
-    boom(m, 8.85, 1.1, 36, 2.0)
-    for k in range(52):
-        u = (k / 52) ** 1.15
-        ping(m, 8.88 + u * 1.15, scale[m.rng.integers(len(scale))] * (2 if k % 5 == 0 else 1), .7 - .3 * u, m.rng.uniform(-1, 1))
-    for k in range(3): buzz(m, 9.0 + k * .28, .16, .8)
+    # it draws breath: the cave goes quiet and air is pulled in
+    d3 = .8; t3 = tt(d3)
+    m.put(7.8, m.noise(d3, 250, 3200, .5) * ((t3 / d3) ** 2.2 * np.clip((d3 - t3) / .05, 0, 1)).astype(np.float32), .34, 0, .1)
+    m.put(7.8, sine(60 + 150 * (t3 / d3) ** 2, d3) * ((t3 / d3) ** 2 * np.clip((d3 - t3) / .05, 0, 1)).astype(np.float32), .14, 0, .1)
+    bell(m, 8.3, 2093, .8, .5)
+    after_roar(m)
+
+def roar(m):
+    """The roar itself, laid on after the cave mix so that the silence before it stays silent."""
+    d = 2.2; t = tt(d); n = len(t)
+    shape = np.interp(t, [0, .05, .25, .9, 1.25, 1.6, d], [0, 1, .95, .85, 1.0, .55, 0]).astype(np.float32)
+    out = np.zeros(n, np.float32)
+    for f_base, bend, wob, gain in ((58, 24, 17, 1.0), (87.5, 34, 23, .7), (131, 55, 31, .45)):      # three throats at once
+        f = f_base + bend * np.interp(t, [0, .18, .8, d], [0, 1, .55, -.2]) + 4 * np.sin(2 * np.pi * wob * t) + 2.5 * m.noise(d, 5, 40)
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        v = sum(np.sin(ph * h) / h ** .8 * (1.0 + 2.4 * math.exp(-((h * f_base - 560) / 200) ** 2) + 1.6 * math.exp(-((h * f_base - 1150) / 300) ** 2)) for h in range(1, int(3600 / f_base)))
+        out += (v / np.abs(v).max() * gain).astype(np.float32)
+    rough = (1 + .55 * np.sin(2 * np.pi * 27 * t) + .45 * m.noise(d, 15, 80)).astype(np.float32)
+    growl = np.tanh(out * rough * 2.6) * shape
+    rasp = m.noise(d, 600, 5200, .4) * (shape * (.7 + .3 * np.abs(np.sin(2 * np.pi * 37 * t)))).astype(np.float32)
+    sub = np.tanh(sine(31 + 26 * np.exp(-t * 3.5), d) * 2.4) * np.interp(t, [0, .02, 1.2, d], [0, 1, .6, 0]).astype(np.float32)
+    return growl * .62 + rasp * .26 + sub * .5
+
+def after_roar(m):
+    scale = (523.3, 587.3, 698.5, 784, 880, 1046.5, 1174.7, 1396.9, 1568)
+    # the shockwave: phones leaving the floor, then the wings
+    boom(m, 9.82, 1.25, 30, 1.4); whoosh(m, 9.7, .7, .55, 100, 2400); rattle(m, 9.85, 1.2, 130, 1.8)
+    for a in (9.9, 10.0): whoosh(m, a, .3, .6, 150, 2600, (a - 9.95) * 10)
+    for k in range(46):
+        u = k / 46
+        ping(m, 10.12 + u * 1.0, scale[m.rng.integers(len(scale))] * (2 if k % 5 == 0 else 1), .55 - .25 * u, m.rng.uniform(-1, 1))
     # its name
-    boom(m, 9.45, 1.0, 44, 1.2)
-    pad(m, 9.45, 1.3, [73.4, 110, 146.8, 174.6, 220], 1.8, .03, .35, 6)
-    for i, n in enumerate((587.3, 698.5, 880, 1174.7)): bell(m, 9.45 + i * .09, n, 1.0, 1.4, -.5 + i * .33)
+    boom(m, 10.2, .9, 44, 1.0)
+    pad(m, 10.15, 1.6, [73.4, 110, 146.8, 174.6, 220], 1.7, .03, .4, 6)
+    for i, n in enumerate((587.3, 698.5, 880, 1174.7)): bell(m, 10.2 + i * .09, n, 1.0, 1.5, -.5 + i * .33)
 
 def sound_out(m):
     d = m.dur; t = tt(d)
@@ -240,7 +261,7 @@ def sound_out(m):
         m.put(a, m.noise(.8, 200, 900, .5) * (np.sin(np.pi * tt(.8) / .8) ** 2).astype(np.float32), .07, -.1, .3)
 
 def make_sound(key, path):
-    P = PARTS[key]; dur = P["n"] / FPS
+    P = PARTS[key]; dur = (P["n"] + P["hold"]) / FPS
     m = Mix(dur, 11 if key == "in" else 23)
     (sound_in if key == "in" else sound_out)(m)
     ir_n = int(2.6 * SR); out = m.dry.copy()                  # a stone cave around everything
@@ -251,6 +272,17 @@ def make_sound(key, path):
         out[:, ch] += np.fft.irfft(np.fft.rfft(m.wet[:, ch], size) * np.fft.rfft(ir, size), size)[:m.N].astype(np.float32) * .6
     out = out[: int(dur * SR)]
     out = np.tanh(out * 1.1); out /= np.abs(out).max() / .9
+    if key == "in":
+        tm = np.arange(len(out)) / SR
+        hush = np.clip((tm - 8.55) / .08, 0, 1) * np.clip((8.79 - tm) / .02, 0, 1)      # a short silence
+        under = np.clip((tm - 8.75) / .05, 0, 1) * np.clip((10.1 - tm) / .3, 0, 1)      # everything else stands back
+        out *= ((1 - .93 * hush) * (1 - .5 * under) * .62).astype(np.float32)[:, None]
+        big = roar(m); i = int(8.79 * SR); big = big[: len(out) - i]
+        room = np.zeros(len(out), np.float32); room[i:i + len(big)] = big
+        out += room[:, None] * .9
+        for delay, g, side in ((.11, .22, 0), (.19, .16, 1), (.31, .1, 0)):              # off the cave walls
+            k = int(delay * SR); out[k:, side] += room[:-k] * g
+        out = np.tanh(out * 1.25); out /= np.abs(out).max() / .97
     v = voice(P["voice"])
     if v is not None:
         i = int(P["at"] * SR); v = v[: len(out) - i]
@@ -262,6 +294,7 @@ def make_sound(key, path):
         out /= max(1.0, np.abs(out).max() / .95)
     fade = int(SR * (.25 if key == "in" else .7))
     out[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)[:, None]
+    out *= .68                                              # headroom, so the encoder never clips
     with wave.open(path, "wb") as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((out * 32767).astype(np.int16).tobytes())
     print(key, "sound ok, voice:", "yes" if v is not None else "NO", flush=True)
@@ -271,7 +304,7 @@ def make(key):
     wav = os.path.join(HERE, "sound_%s.wav" % key); make_sound(key, wav)
     span = caption_span(P)
     from multiprocessing import Pool
-    with Pool(4) as pool: pool.map(picture, [(key, i, span) for i in range(P["n"])])
+    with Pool(4) as pool: pool.map(picture, [(key, i, span) for i in range(P["n"] + P["hold"])])
     out = os.path.join(DEST, "dragon-%s.mp4" % key)
     for crf in (24, 26, 28):
         subprocess.check_call(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", os.path.join(FIN, key, "%04d.jpg"), "-i", wav,
