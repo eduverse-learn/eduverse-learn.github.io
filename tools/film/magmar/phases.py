@@ -208,7 +208,7 @@ def scene():
                 F.look(vl((-6.0, -28, 1.4), (-4.2, -24, 1.2), k), vl((.2, 4, 10.6), (.2, 3, 11.0), k), 27, None, .05 + sh(.35, .55, .9), t, lerp(-.07, -.03, k))
             elif u < 3.0:                                # its back plates catch fire one by one
                 k = smooth(1.5, 3.0, u); c = F.world_of("plate1")
-                pos = c + side * lerp(20.0, 17.0, k) - front * lerp(11.0, 7.0, k) + Vector((0, 0, lerp(.5, 2.0, k)))
+                pos = c + side * lerp(15.5, 14.0, k) - front * lerp(8.5, 6.5, k) + Vector((0, 0, lerp(.5, 2.0, k)))
                 F.look(pos, c + Vector((0, 0, 1.0)), 36, 1.8, .07 + sum(sh(1.8 + j * .24, .12, .25) for j in range(4)), t, lerp(.06, .02, k))
             elif u < 4.5:                                # the face, filling the frame
                 closeup = True; k = smooth(3.0, 4.5, u)
@@ -267,7 +267,7 @@ def scene():
         F.estr(F.M_EYE, 7 + 5 * pulse(u, 3.1, .08, .3) if p2 else 1.7 + 2.0 * pulse(u, 3.5, .2, .5))
         catch = smooth(1.65, 2.6, u) if p2 else 1.0                      # the exam pages on its back catch fire
         sb = F.bsdf(F.M_SHEET)
-        F.estr(F.M_SHEET, .22 + .65 * catch * flick)
+        F.estr(F.M_SHEET, .22 + (.2 if p2 else .65) * catch * flick)
         tint = F.M_SHEET.node_tree.nodes.get("tint")
         if tint is None:
             nt = F.M_SHEET.node_tree; tint = F.N(nt, "ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY"); tint.name = "tint"
@@ -357,10 +357,11 @@ def scene():
                 sg = -1 if k % 2 else 1
                 base = F.world_of(name, (sg * (.5 + (k % 4) * .28), .6 + (k % 3) * .35, -.25))
                 pos = base + Vector((math.sin(u * 8 + k) * .15, 0, age * 2.3))
+                if p2: pos += side * .9 - front * .3 + Vector((0, 0, .5))
                 if closeup and (pos - cam.location).length < (face - cam.location).length + 1.0: continue
                 o = BACK.items[bi][0]; bi += 1
-                F.put(o, pos, (1.0 - age * .6) * (1 + .7 * pulse(u, 1.8 + j * .24, .08, .3) * p2), F.fire_colour(.42 + age * .55) if p2 else mix3((2.4, .7, 3.0), (.25, .02, .9), age),
-                      lit * math.sin(min(1, age * 1.15 + .08) * math.pi) * .55, q, math.sin(u * 6 + k) * .25, 1.9)
+                F.put(o, pos, (1.0 - age * .6) * (1 + .7 * pulse(u, 1.8 + j * .24, .08, .3) * p2), mix3((3.0, .7, .01), (.5, .03, .0), age) if p2 else mix3((2.4, .7, 3.0), (.25, .02, .9), age),
+                      lit * math.sin(min(1, age * 1.15 + .08) * math.pi) * (.8 if p2 else .55), q, math.sin(u * 6 + k) * .25, 1.9)
         # ---- the eruption
         for i, (o, r) in enumerate(PILLAR.items):
             age = ((u - .35) / 1.25 - i / len(PILLAR.items) * 1.0) if u < 1.6 else ((u * .75 + i / len(PILLAR.items)) % 1.0)

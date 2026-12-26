@@ -1,5 +1,5 @@
 """The Final Examiner: entrance and defeat films. Original art built by code, rendered with Cycles.
-   FILM_WORK=<scratch folder> python film.py stills 40 200 ...   |   FILM_WORK=... python film.py render 0 432"""
+   FILM_WORK=<scratch folder> python film.py stills 40 200 ...   |   FILM_WORK=... python film.py render [stop-time]"""
 import bpy, bmesh, json, math, os, random, sys, time
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector, Matrix, Euler, Quaternion, noise
@@ -812,9 +812,6 @@ def set_scene(f):
         STAMP.location = (x, pos.y, z); STAMP.rotation_euler = (0, .25 * smooth(STAMP_AT + .2, STAMP_AT + .7, u), 0)
         aim_arm(1, (Vector((x, pos.y - BY, z + 2.9)) / K))
         GRADE.scale = (1 + .16 * math.exp(-(u - STAMP_AT) * 7),) * 3 if u >= STAMP_AT else (1, 1, 1)
-        for o in LEG_HIDE: o.hide_render = True
-    else:
-        for o in LEG_HIDE: o.hide_render = False
     STAMPL.data.energy = 420 if stamping else 0
     BURSTL.data.energy = (900 * math.exp(-((u - STAMP_AT - .03) * 6) ** 2) + 60 * smooth(STAMP_AT, STAMP_AT + .2, u)) if stamping else 0
     # ---------- shockwaves and ink where the blow lands
@@ -903,8 +900,6 @@ def set_scene(f):
             if abs(v.x - .5) < wide and .12 < v.y < 1.1 and v.z < (Vector((0, BY, 18)) - cam.location).length + 2: o.hide_render = True
             if t >= HUSH and v.z < 9: o.hide_render = True
 
-LEG_HIDE = []
-
 def camera(t):
     if t < ENT:
         def sh(when, amt, dur=.6): return amt * math.exp(-(t - when) / (dur / 3)) if t >= when else 0
@@ -929,7 +924,7 @@ def camera(t):
             look(vl((-1.8, BY - 25, 16.2), (-1.0, BY - 22, 16.8), k), (.5, BY - 3, 18.4), 44, 2.0, 0, t, lerp(-.02, 0, k))
         elif t < DESKCUT:                                              # the pen comes straight at the lens
             k = smooth(STRIKE, DESKCUT, t); punch = math.exp(-((t - STRIKE - .03) * 9) ** 2)
-            look(vl((0, 31.0, 8.0), (.4, 33.0, 8.3), k), (1.2, 56, 13.4), 25 + 4 * punch, None, sh(STRIKE, 1.25, .7), t, -.04 + .06 * sh(STRIKE, 1, .5) * math.sin(t * 40))
+            look(vl((0, 31.0, 8.0), (.4, 33.0, 8.3), k), (1.2, 56, 14.5), 25 + 3 * punch, None, sh(STRIKE, 1.0, .7), t, -.04 + .06 * sh(STRIKE, 1, .5) * math.sin(t * 40))
         else:                                                          # your desk, alone in the light
             k = smooth(DESKCUT, ENT + .8, t)
             look(vl((1.8, 1.2, 4.7), (2.5, -1.0, 5.2), k), vl((-9.0, 40, 2.5), (-10.0, 40, 2.8), k), 19.5, None, sh(STRIKE, .3, 1.0), t)
