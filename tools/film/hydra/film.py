@@ -385,13 +385,13 @@ def part(me, mats, loc, rot=(0, 0, 0), scale=(1, 1, 1), parent=HEAD):
 part(box_mesh(2.5, .62, 1.72, .14), (M_TAN,), (0, .14, .1))
 part(box_mesh(2.28, .07, 1.55, .0, (0, -1, 0)), (M_FACE, M_CREAM), (0, -.2, .12))
 part(box_mesh(1.9, .55, .5, .2), (M_SHADE,), (0, .42, -.2))
-EYES = []
+EYES = []; BROWS = []
 for s in (-1, 1):
     part(ball_mesh(.34, 3), (M_SHADE,), (s * .56, -.23, .32), scale=(1.12, .28, .95))
     part(box_mesh(.58, .06, .05, .015), (M_DARK,), (s * .56, -.34, .31))
     EYES.append(part(ball_mesh(.27, 3), (M_EYE,), (s * .56, -.3, .31), scale=(1.1, .36, .92)))
     EYES.append(part(ball_mesh(.2, 2), (M_DARK,), (s * .53, -.41, .31), scale=(.25, .16, .98)))
-    part(box_mesh(.86, .2, .17, .05), (M_SHADE,), (s * .6, -.34, .66), (0, s * -.36, 0))
+    BROWS.append((part(box_mesh(.86, .2, .17, .05), (M_SHADE,), (s * .6, -.34, .66), (0, s * -.36, 0)), s))
     part(cyl_mesh(.24, 0, .85, 4), (M_GOLD,), (s * .93, .1, 1.3), (0, s * .5, 0))
     part(cyl_mesh(.13, 0, .48, 4), (M_GOLD,), (s * .45, .2, 1.17), (0, s * .2, 0))
     part(cyl_mesh(0, .09, .42, 8), (M_CREAM,), (s * .66, -.27, -.82), scale=(1, .6, 1))      # little paper fangs
@@ -399,6 +399,9 @@ JAW = link(bpy.data.objects.new("jaw", None)); JAW.parent = HEAD; JAW.location =
 part(box_mesh(2.1, .72, .3, .12), (M_CREAM,), (0, -.26, -.2), parent=JAW)
 part(box_mesh(1.85, .6, .05), (M_DARK,), (0, -.28, -.035), parent=JAW)
 for s in (-1, 1): part(cyl_mesh(.075, 0, .28, 8), (M_CREAM,), (s * .78, -.53, .1), (math.pi, 0, 0), parent=JAW)
+MAW = part(box_mesh(1.86, .3, 1.0, .1), (M_DARK,), (0, .12, -.9))
+M_THROAT = mat("throat", (0.16, 0.004, 0.012), 0.6, emit=(0.35, 0.0, 0.02), estr=.5)
+THROAT = part(box_mesh(1.15, .1, .62, .2), (M_THROAT,), (0, -.06, -.9))
 TONGUE = link(bpy.data.objects.new("tongue", None)); TONGUE.parent = HEAD
 for s in (-1, 1): part(box_mesh(.13, .09, .72, .03), (M_RED,), (0, -.34, -.34), (0, s * .72, 0), parent=TONGUE)
 part(box_mesh(.14, .5, .08, .02), (M_RED,), (0, 0, 0), parent=TONGUE)
@@ -429,6 +432,22 @@ FLY = [(inst(fly_me[i % 3]), [rg.random() for _ in range(8)]) for i in range(130
 mote_me = ball_mesh(1.0, 1, False); mote_me.materials.append(M_MOTE)
 MOTES = [(inst(mote_me), [rg.random() for _ in range(5)]) for i in range(420)]
 SPRAY = [(inst(fly_me[i % 3]), [rg.random() for _ in range(8)]) for i in range(150)]
+
+M_WAVE = mat("wave", (1.0, 0.8, 0.45), 0.5, emit=(1.0, 0.6, 0.2), estr=2.6)
+def ring_mesh(minor):
+    n, m = 96, 8; vs = []; fs = []
+    for i in range(n):
+        a = i / n * 2 * math.pi
+        for j in range(m):
+            b = j / m * 2 * math.pi; r = 1 + minor * math.cos(b)
+            vs.append((r * math.cos(a), r * math.sin(a), minor * math.sin(b)))
+    for i in range(n):
+        for j in range(m):
+            fs.append((i * m + j, ((i + 1) % n) * m + j, ((i + 1) % n) * m + (j + 1) % m, i * m + (j + 1) % m))
+    me = bpy.data.meshes.new("ring"); me.from_pydata(vs, [], fs); me.materials.append(M_WAVE); return me
+WAVES = [(inst(ring_mesh(m_)), d_) for m_, d_ in ((.022, 0.0), (.012, .14))]
+for o, _ in WAVES: o.rotation_mode = "QUATERNION"
+BLAST = [(inst(fly_me[i % 3]), [rg.random() for _ in range(6)]) for i in range(110)]
 
 # ---------------------------------------------------------------- lights and camera
 def light(name, kind, color, energy, loc, size=1.0, aim=(0, 0, 4)):
@@ -464,7 +483,7 @@ def head_s(t):
     if t < 3.9: return S_BASE - 27 + 27 * clamp((t - .9) / 3.0)
     if t < 7.1:
         k = (t - 3.9) / 3.2; return S_BASE + (S_HELIX - S_BASE) * (k * .7 + smooth(0, 1, k) * .3)
-    k = clamp((t - 7.1) / 1.9); return S_HELIX + (S_END - S_HELIX) * (1 - (1 - k) ** 2)
+    k = clamp((t - 7.1) / 1.05); return S_HELIX + (S_END - S_HELIX) * (1 - (1 - k) ** 2)
 
 def head_state(t):
     ent = t < ENT
@@ -480,12 +499,17 @@ def head_state(t):
 def set_scene(f_):
     t = f_ / FPS; ent = t < ENT; u = None if ent else t - ENT
     hs, hp, fwd = head_state(t)
-    roar = smooth(9.05, 9.35, t) * (1 - smooth(10.1, 10.45, t)) if ent else 0.0
+    roar = smooth(8.48, 8.62, t) * (1 - .35 * smooth(9.7, 10.4, t)) if ent else 0.0
+    inhale = smooth(8.02, 8.42, t) * (1 - smooth(8.46, 8.56, t)) if ent else 0.0
+    lunge = smooth(8.47, 8.66, t) * (1 - .7 * smooth(9.55, 9.6, t)) if ent else 0.0
+    reach = fwd * (2.1 * lunge - 1.0 * inhale)
+    hp = hp + reach
     hit = 0.0 if ent else smooth(.3, .42, u) * (1 - smooth(.8, 1.35, u))
     if not ent:
         hp = hp + Vector((0, 1.5 * hit, .6 * hit)) + Vector((0, .4, -1.0)) * smooth(1.3, 3.5, u)
     # ---- body
     C, T, Bv, Sv, V = body_points(hs, t, u)
+    if ent: V = V + np.exp(-D / 4.0)[:, None, None] * np.array(reach)
     if not ent and hit > 0:
         push = np.exp(-D / 5.0)[:, None, None] * np.array([0, 1.5 * hit, .6 * hit])
         V = V + push
@@ -524,24 +548,29 @@ def set_scene(f_):
         sc *= max(.001, 1 - smooth(5.3, 5.85, u))
         q = q @ Euler((-.35 * hit, .25 * math.sin(u * 17) * hit, 0)).to_quaternion()
     else:
-        q = q @ Euler((0, 0.0, 0)).to_quaternion() @ Euler((-.18 * roar, 0, 0)).to_quaternion()
+        q = q @ Euler((-.12 * roar + .12 * inhale, math.sin(t * 31) * .035 * roar, 0)).to_quaternion()
+        sc = Vector((1, 1, 1)) * (1 + .08 * lunge)
     HEAD.location = pos; HEAD.rotation_quaternion = q; HEAD.scale = sc
     hidden = (not ent and u > 5.85)
     for o in HEAD.children_recursive: o.hide_render = hidden
     if ent:
-        opened = smooth(7.95, 8.12, t); glow = opened * (3.6 + 9 * math.exp(-max(0, t - 8.12) * 4))
-        lid = .1 + .9 * opened
-        jaw = .05 + .75 * roar + .12 * smooth(8.5, 8.8, t) * max(0, math.sin((t - 8.5) * 9)) * (1 - smooth(8.9, 9.05, t))
+        opened = smooth(7.6, 7.76, t); glow = opened * (3.0 + 5 * math.exp(-max(0, t - 7.76) * 4) + 1.2 * roar)
+        lid = (.1 + .9 * opened) * (1 - .45 * inhale)
+        jaw = .05 + 1.05 * roar
     else:
         glow = 3.6 * (1 - smooth(1.6, 3.6, u)) * (1 if u < .4 else .4 + .9 * abs(noise.noise(Vector((u * 13, 0, 0)))) * 2)
         lid = 1 - .85 * smooth(1.6, 3.8, u)
         jaw = .06 + .55 * smooth(.35, .55, u) * (1 - smooth(1.0, 1.4, u)) + .2 * smooth(1.5, 1.8, u) * (1 - smooth(3.3, 3.8, u)) * abs(math.sin(u * 5))
     M_EYE.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = glow
     for i, o in enumerate(EYES): o.scale = Vector(((1.1, .36, .92), (.25, .16, .98))[i % 2]) * 1.0; o.scale.z *= lid
-    JAW.rotation_euler = (jaw * .9, 0, 0)
-    fl = max(0.0, math.sin(t * 7.0)) if (ent and t > 8.2) else 0.0
+    JAW.rotation_euler = (jaw * .9, 0, 0); JAW.location = (0, .3, -.72 - .48 * roar)
+    for o in (MAW, THROAT):
+        o.location.z = -.76 - .36 * roar; o.scale = (1, 1, max(.02, roar * 1.05)); o.hide_render = hidden or roar < .03
+    for o, side in BROWS:
+        o.location.z = .66 - .07 * max(roar, inhale); o.rotation_euler = (0, side * -(.36 + .2 * max(roar, inhale)), 0)
+    fl = max(0.0, math.sin(t * 7.0)) if (ent and 7.75 < t < 8.0) else 0.0
     fl = max(fl, roar)
-    TONGUE.location = (0, -.1 - .6 * fl, -.78 - .32 * jaw); s = .55 + .5 * fl
+    TONGUE.location = (math.sin(t * 34) * .12 * roar, -.1 - .85 * fl, -.78 - .32 * jaw - .42 * roar); s = .55 + .55 * fl
     if not ent: s *= 1 - smooth(1.0, 2.0, u)
     TONGUE.scale = (max(.001, s),) * 3
     # ---- the ground moves where it swims under the paper
@@ -620,25 +649,44 @@ def set_scene(f_):
                 o.location = p + v * du + Vector((0, 0, -5 * du * du)) + Vector((math.cos(a) * 1.2, math.sin(a) * .7, 0))
                 o.rotation_quaternion = v.to_track_quat("Z", "Y"); o.scale = (max(.05, 1 - du * 1.8),) * 3
     # ---- the one finished paper
-    show = (not ent) and u >= 5.45
+    show = (not ent) and u >= 5.8
     last.hide_render = not show
     if show:
-        k = clamp((u - 5.45) / 1.9); e = 1 - (1 - k) ** 1.6; sw = (1 - k) ** 1.1
-        last.location = (DX - .05 + math.sin(k * 9.5) * 1.3 * sw, DY + .03 + math.cos(k * 7) * .5 * sw, lerp(6.6, .815, e))
-        last.rotation_euler = (math.sin(k * 9.5 + 1.5) * .7 * sw, math.cos(k * 8) * .6 * sw, lerp(2.2, .12, e))
-        last.scale = (1, 1, 1)
+        k = clamp((u - 5.8) / 1.55); e = 1 - (1 - k) ** 1.5; sw = (1 - k) ** 1.1
+        last.location = (DX - .05 + math.sin(k * 8) * .8 * sw, DY + .03 + math.cos(k * 7) * .3 * sw, lerp(3.7, .815, e))
+        last.rotation_euler = (1.05 * sw + math.sin(k * 9) * .18 * sw, math.sin(k * 8) * .35 * sw, lerp(.7, .12, e))
+        last.scale = (1 + .5 * sw,) * 3
     # ---- light
     if ent:
-        SUN.data.energy = 4.2; KEY.data.energy = lerp(1.1, 1.9, smooth(7.9, 9.2, t)); COOL.data.energy = 2200
-        FACE_L.data.energy = 900 * smooth(8.0, 8.5, t); HIT.data.energy = 0; LAMP.data.energy = 55
+        SUN.data.energy = 4.2; KEY.data.energy = lerp(1.1, 1.9, smooth(7.5, 8.6, t)); COOL.data.energy = 2200
+        FACE_L.data.energy = 900 * smooth(7.6, 8.0, t); HIT.data.energy = 0; LAMP.data.energy = 55
     else:
         SUN.data.energy = 4.2 - 1.6 * smooth(5.4, 7.0, u); KEY.data.energy = 1.9 - 1.0 * smooth(5.4, 7.0, u)
         COOL.data.energy = 2200
         FACE_L.data.energy = 900 * (1 - smooth(2, 3.5, u))
-        HIT.data.energy = 9000 * math.exp(-((u - .4) * 7) ** 2)
+        HIT.data.energy = 2600 * math.exp(-((u - .4) * 7) ** 2)
         LAMP.data.energy = 55 + 70 * smooth(5.4, 7.3, u)
-    top_sheet.hide_render = False
     camera(t, hs, hp, fwd)
+    centre = Vector(pts_at(S_END))
+    side = fwd.cross(Vector((0, 0, 1))).normalized(); upv = side.cross(fwd).normalized()
+    for o, delay in WAVES:
+        k = (t - 8.52 - delay) / .85 if ent else -1
+        o.hide_render = not (0 <= k < 1)
+        if not o.hide_render:
+            r = 1.8 + 12.5 * (1 - (1 - k) ** 2)
+            o.location = centre + fwd * .2; o.rotation_quaternion = fwd.to_track_quat("Z", "Y"); o.scale = (r, r, r * (1 - k))
+    for o, r in BLAST:
+        age = t - 8.52 - r[0] * .12 if ent else -1
+        o.hide_render = not (0 <= age < 1.5)
+        if not o.hide_render:
+            a = r[1] * 6.283; rad = 2.3 + (6 + 11 * r[2]) * (1 - math.exp(-age * 2.2)) / 1.3
+            o.location = centre - fwd * (.8 + 2.5 * r[3] * age) + (side * math.cos(a) + upv * math.sin(a)) * rad
+            o.rotation_euler = (age * 9 * r[4], age * 7 * r[5], a); o.scale = (max(.001, 1 - age / 1.5) * (.6 + .6 * r[3]),) * 3
+    if ent and 3.9 <= t < 9.55:
+        eye_ = cam.location.copy(); line = hp - eye_; reach_ = line.length; line.normalize()
+        for o, _ in FLY + SPRAY + BLAST:
+            v = o.location - eye_; along = v.dot(line)
+            if 0 < along < reach_ + .3 and (v - line * along).length < .5 + along * .34: o.hide_render = True
 
 def camera(t, hs, hp, fwd):
     def sh(x, when, amt, dur=.45): return amt * math.exp(-max(0, x - when) / (dur / 3)) if x >= when else 0
@@ -652,22 +700,29 @@ def camera(t, hs, hp, fwd):
             look(vl((11.5, -13.0, 1.5), (5.6, -10.4, 1.15), k), Vector((p.x * .7 + .8, p.y * .7 - 1.4, lerp(.4, 1.5, k))), 28, None, .05 + .08 * smooth(3.3, 3.9, t), t, lerp(.07, .02, k))
         elif t < 7.1:                                                 # up the tower, the camera circling with it
             k = (t - 3.9) / 3.2
-            a = lerp(.42, 3.8, k * .5 + smooth(0, 1, k) * .5)                 # round the tower with it
+            p_ = (-1.95, -.66, .48, 1.64, 2.91)                               # round the tower with it, head mostly in sight
+            i = min(int(k * 4), 3); w = k * 4 - i
+            a0, a1, a2, a3 = p_[max(i - 1, 0)], p_[i], p_[i + 1], p_[min(i + 2, 4)]
+            a = .5 * (2 * a1 + (a2 - a0) * w + (2 * a0 - 5 * a1 + 4 * a2 - a3) * w * w + (3 * a1 - a0 - 3 * a2 + a3) * w ** 3)
             r = lerp(16.0, 13.5, k)
             x_, y_ = math.sin(a) * r, -math.cos(a) * r
             z = max(float(dune(x_, y_)) + 1.2, lerp(1.6, 13.0, smooth(0, 1, k) * .5 + k * .5))
             tz = lerp(2.8, 12.8, smooth(0, 1, k) * .4 + k * .6)
             look((x_, y_, z), (0, 0, tz), 28, None, sh(t, 3.9, .25, .8), t, lerp(-.05, .03, k))
-        elif t < 8.75:                                                # hush, then the eyes open
-            k = smooth(7.1, 8.75, t)
+        elif t < 9.55:
             end = Vector(pts_at(S_END))
             front = Vector((.12, -1, -.05)).normalized()
-            off = vl((2.4, -1.0, .2), (.7, 0, -.5), k)
-            aim = hp.lerp(end, .25) + Vector((0, 0, .05))
-            look(end + front * lerp(9.0, 6.4, k) + off, aim, 46, 1.2, sh(t, 8.12, .04), t, lerp(.05, 0, k), focus=tuple(hp + fwd * .8))
+            if t < 8.48:                                              # hush, then the eyes open
+                k = smooth(7.1, 8.0, t)
+                off = vl((2.4, -1.0, .2), (.7, 0, -.5), k)
+                look(end + front * lerp(11.0, 9.4, k) + off, hp + fwd * .45 + Vector((0, 0, -.1)), 30, 1.4, sh(t, 7.76, .03), t, lerp(.05, 0, k), focus=tuple(hp + fwd * .8))
+            else:                                                     # THE ROAR, straight at the lens
+                k = smooth(8.48, 9.55, t)
+                look(end + front * lerp(10.7, 10.0, k) + Vector((-.4, 0, -1.25)), (hp + fwd * .45).lerp(end + fwd * 1.8 + Vector((0, 0, -.57)), smooth(8.48, 8.7, t)), 33, 2.0,
+                     sh(t, 8.6, .42, .9) + .07, t, lerp(-.09, -.02, k) + math.sin(t * 29) * .012, focus=tuple(hp + fwd * .8))
         else:                                                         # it rears over the tiny desk
-            k = smooth(8.75, 10.5, t)
-            look(vl((3.6, -25.0, max(1.3, float(dune(3.6, -25.0)) + 1.0)), (2.2, -23.6, max(1.5, float(dune(2.2, -23.6)) + 1.0)), k), vl((-3.4, -6, 5.2), (-3.2, -6, 5.4), k), 24, None, sh(t, 9.15, .2, .9), t, lerp(-.04, -.015, k))
+            k = smooth(9.55, 10.5, t)
+            look(vl((3.6, -25.0, max(1.3, float(dune(3.6, -25.0)) + 1.0)), (2.4, -23.9, max(1.45, float(dune(2.4, -23.9)) + 1.0)), k), vl((-3.9, -6, 6.9), (-3.7, -6, 6.9), k), 20, None, sh(t, 9.55, .12, .9), t, lerp(-.04, -.015, k))
     else:
         u = t - ENT
         if u < 1.25:                                                  # the blow lands
@@ -675,13 +730,14 @@ def camera(t, hs, hp, fwd):
             look(vl((-7.0, -13.5, 9.0), (-6.0, -13.0, 9.6), k), (0, -3.5, 9.5), 33, None, sh(u, .4, .35, .7), t, -.04)
         elif u < 3.15:                                                # it unrolls, coil by coil
             k = smooth(1.25, 3.15, u)
-            look(vl((-17, -21, 9.5), (-12.5, -19, 9.0), k), vl((-.5, -3, 5.2), (-2.5, -4, 2.6), k), 31, None, sh(u, 2.38, .18) + sh(u, 2.91, .18), t)
-        elif u < 5.3:                                                 # DONE, DONE, DONE
-            k = smooth(3.15, 5.3, u)
-            x = lerp(-2.6, 5.8, k)
-            look((x - 2.0, -13.6, lerp(8.6, 7.6, k)), (x, -4.5, .5), 34, None, sum(sh(u, w, .2) for w in (3.43, 3.96, 4.49, 5.02)), t)
+            look(vl((-17, -21, 9.5), (-13.5, -20, 9.0), k), vl((-.5, -3, 6.4), (-1.8, -4, 4.4), k), 24, None, sh(u, 2.38, .18) + sh(u, 2.91, .18), t)
+        elif u < 5.85:                                                # DONE, DONE, DONE
+            k = smooth(3.15, 5.15, u)
+            b = smooth(5.2, 5.85, u)
+            x = lerp(-2.6, 5.8, k) - 3.5 * b
+            look((x - 2.0, -13.6 - 4.5 * b, lerp(8.6, 7.6, k) + 2.5 * b), (x, -4.5, .5 + 1.2 * b), lerp(34, 29, b), None, sum(sh(u, w, .2) for w in (3.43, 3.96, 4.49, 5.02)), t)
         else:                                                         # one finished paper comes home
-            k = smooth(5.3, 8.1, u)
+            k = smooth(5.85, 8.1, u)
             p = last.location if not last.hide_render else Vector((DX, DY, 6))
             tg = Vector(p).lerp(Vector((DX, DY, .9)), smooth(6.4, 7.4, u))
             aside = Vector((-.85 * smooth(6.2, 7.6, u), 0, 0))                    # room for the last words
