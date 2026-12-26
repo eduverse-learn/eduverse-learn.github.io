@@ -49,7 +49,7 @@ def text(layer, s, y, size, alpha, name="DejaVuSans-Bold.ttf", fill=(255, 255, 2
     return layer
 
 # where he speaks, film seconds -> (voice file, from, to): the same table film.py uses to move his mouth
-VOICE = [(6.25, "chronos_intro1", 1.1, 2.45), (8.35, "chronos_intro1", 2.75, 4.1), (9.8, "chronos_intro1", 4.45, 5.35),
+VOICE = [(6.25, "chronos_intro1", 1.1, 2.45), (8.15, "chronos_intro1", 2.75, 4.1), (9.4, "chronos_intro1", 4.45, 5.35),
          (ENT + 2.55, "chronos_fall", 1.0, 3.55), (ENT + 5.2, "chronos_fall", 5.2, 6.75)]
 
 def picture(i):
@@ -68,11 +68,11 @@ def picture(i):
     cap = H - TOPY + 30; it = "DejaVuSerif.ttf"; gold = (255, 220, 140)
     text(cv, "Far away, in the land of Later…", cap, 28, window(t, .7, 2.9), it, (220, 208, 245))
     text(cv, "“Start tomorrow.”", cap, 28, window(t, 6.25, 7.9), it, gold)
-    text(cv, "“Start never. Ha!”", cap, 28, window(t, 8.35, 10.9), it, gold)
+    text(cv, "“Start never. Ha!”", cap, 28, window(t, 8.2, 10.9), it, gold)
     text(cv, "One small job… done. Then another.", cap, 28, window(u, .3, 2.2), it, (200, 240, 205))
     text(cv, "“I’ll start… tomorrow…”", cap, 28, window(u, 2.55, 6.6), it, gold)
     text(cv, "…or right now.", cap, 28, window(u, 6.9, 8.8), it, (255, 240, 210))
-    k = window(t, 9.45, ENT, .15, .2); s = 1 + .25 * (1 - smooth(9.45, 9.75, t))
+    k = window(t, 10.1, ENT, .1, .15); s = 1 + .25 * (1 - smooth(10.1, 10.35, t))
     text(cv, "THE DEADLINE KING", TOPY + PH - 122, int(60 * s), k, track=8, fill=(255, 238, 196), glowc=(190, 100, 20))
     text(cv, "THE BOSS OF PUTTING IT OFF", TOPY + PH - 44, 17, k, track=6, fill=(255, 232, 196), glowc=(20, 0, 40))
     k = smooth(7.65, 8.1, u)
@@ -177,10 +177,8 @@ def sound():
     roar = sum(np.sin(ph * h) / h ** .8 for h in range(1, 18)).astype(np.float32) * (1 + .5 * np.sin(2 * np.pi * 34 * t)).astype(np.float32)
     put(8.38, np.tanh(roar + 1.6 * noise(d, 200, 2500)) * env(d, .03, .3), .42, 0, .45)
     boom(8.38, 1.2, 42, 1.8); whoosh(8.34, .5, .6, 200, 5000)
-    for n, pan in ((146.8, -.3), (220, .3), (293.7, 0), (349.2, .1)): brass(9.45, n, 1.3, 1.5, pan)
-    boom(9.45, .9, 45, 1.4)
-    for at, n in ((10.1, 277.2), (10.35, 261.6)): brass(at, n, .24, 1.2)
-    brass(10.6, 146.8, .4, 1.8); brass(10.6, 220, .4, 1.4)
+    for n, pan in ((146.8, -.3), (220, .3), (293.7, 0), (349.2, .1)): brass(10.1, n, .85, 1.5, pan)
+    boom(9.5, 1.5, 34, 1.8); clank(9.5, 1.4, 520); whoosh(9.42, .3, .7, 300, 6000); boom(10.1, .9, 45, 1.2)
     # --- the defeat: bright ticks climbing as jobs get done
     pad(E, 2.6, [87.3, 130.8, 174.6], .8, .4, .5, 4)
     for i, n in enumerate((523.3, 587.3, 659.3, 698.5, 784, 880, 987.8, 1046.5)):
