@@ -71,8 +71,8 @@ def overlay_data():
     return {int(k): v for k, v in json.load(open(os.path.join(HERE, "tex", "overlay.json"))).items()}
 
 def lay_line(im, o):
-    """The first line of working, pasted again exactly where the render has it."""
-    tex = Image.open(os.path.join(HERE, "tex", "a0.png")).convert("RGBA")
+    """A line of working, pasted again exactly where the render has it."""
+    tex = Image.open(os.path.join(HERE, "tex", "a%d.png" % o["line"])).convert("RGBA")
     w, h = max(2, int(tex.width * o["k"])), tex.height
     tex = tex.crop((0, 0, w, h))
     a = tex.getchannel("A").point(lambda v: int(v * o["a"]))
@@ -99,10 +99,11 @@ def picture(job):
         z = 1 + (i - NOUT + 1) / HOLD * .02; w, h = im.size; dw, dh = w * (1 - 1 / z) / 2, h * (1 - 1 / z) / 2
         im = im.crop((dw, dh, w - dw, h - dh))
     im = im.resize((W, PH), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.2, 60, 2))
-    if kind == "out" and i < NOUT and i in OVER: im = lay_line(im, OVER[i])
+    if kind == "out" and i < NOUT:
+        for line in OVER.get(i, ()): im = lay_line(im, line)
     a = glow(im) * VIG
     white = 0.0
-    for when, amt, fall in (((3.9, .3, 7), (9.12, .7, 6)) if kind == "in" else ((7.56, .35, 6),)):
+    for when, amt, fall in (((3.9, .14, 7), (9.12, .42, 7)) if kind == "in" else ((7.56, .35, 6),)):
         if t >= when: white = max(white, amt * math.exp(-(t - when) * fall))
     a = a + (np.array([255, 232, 236], np.float32) - a) * white
     if kind == "in": a *= smooth(0, .6, t)
