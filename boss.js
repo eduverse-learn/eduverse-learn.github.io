@@ -124,19 +124,21 @@
   /* what each creature says: when it turns Angry or Furious (ph), and as it comes apart (fall). The words always
      show on screen; the voice is the creature's own synthesized one (boss-audio.js, EVBossAudio.talk). */
   var LINES = {
-    glacius: { ph: "Cold… colder…", fall: "Snow… remembers…" },
-    mole: { ph: "Wha… five more minutes…", fall: "Just… five… more…" },
-    entropy: { ph: "Scatter!", fall: "File… me…" },
-    hydra: { ph: "Another one!", fall: "One… was… enough…" },
-    chronos: { ph: "How DARE you start early!", fall: "I'll start… tomorrow…" },
-    kraken: { ph: "Ink everywhere!", fall: "Corrected… at last…" },
-    ghost: { ph: "Forgotten already?", fall: "Remember… me…" },
-    dragon: { ph: "Ping! Ping! Ping!", fall: "Silence… at last…" },
-    quadratica: { ph: "WHERE is your working?!", fall: "Full… marks…" },
-    spider: { ph: "Error: learning detected.", fall: "Rebooting… as a student…" },
-    magmar: { ph: "Burn the midnight oil!", fall: "Bed… time…" },
-    examiner: { ph: "Interesting approach…", fall: "Class… dismissed…" }
+    glacius: { ph: "Cold… colder…", fall: "Snow… remembers…", intro: ["Your mind will freeze. Only clear thinking saves you.", "Welcome, little student. Let us see what melts first.", "Brrr… blank minds are my favourite weather."] },
+    mole: { ph: "Wha… five more minutes…", fall: "Just… five… more…", intro: ["Shhh… five more minutes won't hurt…", "Yaaawn… you woke me for THIS?", "Come back at midnight… like always…"] },
+    entropy: { ph: "Scatter!", fall: "File… me…", intro: ["Your notes fly with ME now!", "One topic? Ten places! Catch them if you can!", "I am every page you never filed."] },
+    hydra: { ph: "Another one!", fall: "One… was… enough…", intro: ["More papers… always… more…", "Every paper you skipped… I kept it warm.", "Behind every paper… two more."] },
+    chronos: { ph: "How DARE you start early!", fall: "I'll start… tomorrow…", intro: ["Start tomorrow. Start never. Ha!", "Kneel before the land of Later.", "Your deadline is my best friend."] },
+    kraken: { ph: "Ink everywhere!", fall: "Corrected… at last…", intro: ["Every mistake of yours… I keep them ALL.", "I underlined your favourite errors.", "Minus signs? I ate them."] },
+    ghost: { ph: "Forgotten already?", fall: "Remember… me…", intro: ["What did you learn yesterday? …Exactly.", "I am the chapter you knew last week.", "Clear today… empty next week."] },
+    dragon: { ph: "Ping! Ping! Ping!", fall: "Silence… at last…", intro: ["Your focus belongs to me.", "One notification… and you're mine.", "Ping! Was that your phone?"] },
+    quadratica: { ph: "WHERE is your working?!", fall: "Full… marks…", intro: ["Show. Every. Step.", "The answer is nothing without the working.", "I forgive no missing step."] },
+    spider: { ph: "Error: learning detected.", fall: "Rebooting… as a student…", intro: ["Press my buttons. Thinking not required.", "Beep. I already did it for you.", "Download complete. Understanding: 0%."] },
+    magmar: { ph: "Burn the midnight oil!", fall: "Bed… time…", intro: ["Everything… TONIGHT!", "I ate the chapters you saved for later.", "One night. One you. All of it."] },
+    examiner: { ph: "Interesting approach…", fall: "Class… dismissed…", intro: ["Begin. Show me what you truly understand.", "I have heard every excuse. Write.", "The whole year… in one seat. Yours."] }
   };
+  /* one of the boss's own lines, at random */
+  function introLine(f) { var L = (LINES[f.key] || {}).intro; return Array.isArray(L) ? L[Math.floor(Math.random() * L.length)] : L; }
   /* the creature talks: the words on screen, its own voice, its mouth moving (when there is a 3D picture) */
   function bossTalk(f, dur) {
     var a = AU(); if (a) a.talk(f.key, dur);
@@ -569,6 +571,8 @@
     ".bsChip{position:absolute;bottom:10px;z-index:3;padding:6px 12px;border-radius:999px;background:rgba(3,4,5,.8);border:1px solid var(--rim2);font-size:.8rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.bsChip b{color:var(--gold)}.bsChip.bsL{left:10px}.bsChip.bsR{right:10px}.bsChip.bsHot{border-color:var(--gold);background:rgba(46,30,0,.9);box-shadow:0 0 18px rgba(240,180,41,.45)}.bsChip.bsPop{animation:bsPop .34s cubic-bezier(.2,.9,.3,1.4)}@keyframes bsPop{0%{transform:scale(1)}45%{transform:scale(1.22)}100%{transform:scale(1)}}",
     ".bsFloat{position:absolute;left:50%;top:30%;z-index:3;transform:translate(-50%,0);font-family:var(--display);font-weight:800;font-size:clamp(1.9rem,8vw,3.1rem);line-height:1;color:var(--gold);text-shadow:0 2px 0 #000,0 0 8px #000,0 0 22px rgba(240,180,41,.7);pointer-events:none;white-space:nowrap;text-align:center;will-change:transform,opacity;animation:bsRise 1.05s cubic-bezier(.2,.8,.2,1) forwards}.bsFloat small{display:block;font-family:var(--body);font-size:.82rem;font-weight:800;color:#fff;text-align:center;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 0 #000,0 0 6px #000,0 0 10px #000;margin-top:4px}",
     ".bsFloat.bsMiss{color:#ff7b7b;text-shadow:0 2px 0 #000,0 0 8px #000,0 0 22px rgba(255,107,107,.7)}.bsFloat.bsHalf{color:#ffd98a}.bsFloat.bsCrit{color:#fff3c4;font-size:clamp(2.2rem,9.5vw,3.7rem);text-shadow:0 2px 0 #000,0 0 10px #000,0 0 30px rgba(255,200,60,.95)}",
+    /* the boss talks: a speech bubble over the arena, bottom left */
+    ".bsSpeak{position:absolute;left:12px;bottom:12px;z-index:5;max-width:min(340px,72%);padding:9px 13px;border-radius:14px 14px 14px 4px;border:1px solid var(--rim2);background:rgba(6,8,12,.88);box-shadow:0 14px 40px -12px #000;animation:bsSpeakIn .28s cubic-bezier(.2,.9,.3,1.3) both;pointer-events:none}.bsSpeak b{display:block;font-size:.68rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--bsC,#f0b429);margin-bottom:3px}.bsSpeak span{display:block;font-size:.86rem;font-weight:600;line-height:1.35;color:var(--ivory)}@keyframes bsSpeakIn{0%{opacity:0;transform:translateY(10px) scale(.9)}100%{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.bsSpeak{animation:none}}",
     "@keyframes bsRise{0%{opacity:0;transform:translate(-50%,22px) scale(.5) rotate(var(--bsTilt,0deg))}16%{opacity:1;transform:translate(-50%,0) scale(1.2) rotate(var(--bsTilt,0deg))}30%{transform:translate(-50%,-4px) scale(1) rotate(var(--bsTilt,0deg))}100%{opacity:0;transform:translate(-50%,-60px) scale(1) rotate(var(--bsTilt,0deg))}}",
     ".bsVig{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,rgba(229,72,77,0) 40%,rgba(229,72,77,.78) 100%);opacity:0;will-change:opacity}.bsVig.on{animation:bsVig .75s ease-out}@keyframes bsVig{0%{opacity:1}100%{opacity:0}}",
     ".bsGlow{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,rgba(255,236,170,.5),rgba(255,236,170,0) 62%);opacity:0;will-change:opacity}.bsGlow.on{animation:bsVig .42s ease-out}",
@@ -1097,10 +1101,10 @@
     /* the arrival: in 3D when that is ready in time, else the 2D picture with a shorter wait. The question clock starts
        only when this is over (or skipped): showQ is what starts it. */
     f.cine = "wait"; f.goAt = f.cineEnd = Date.now() + 30000; cineOn(f);
-    var plain = function () { if (F !== f || f.cine !== "wait") return; f.cine = "still"; f.goAt = f.cineEnd = Date.now() + (short ? 1800 : 3200); };
+    var plain = function () { if (F !== f || f.cine !== "wait") return; f.cine = "still"; speakLine(f, introLine(f), short ? 1500 : 2400); f.goAt = f.cineEnd = Date.now() + (short ? 1800 : 3200); };
     f.art.when3d(1600, function () {
       if (F !== f || f.cine !== "wait" || f.phase !== "count") return;
-      if (f.down || !f.art.cine("intro", short, function () { if (F === f && f.cine === "intro") { f.goAt = Date.now(); frame(); } })) { plain(); return; }
+      if (f.down || !f.art.cine("intro", short, function () { if (F === f && f.cine === "intro") arrive(f, short); })) { plain(); return; }
       f.cine = "intro"; f.cineEnd = Date.now() + dur; f.goAt = f.cineEnd + 5000;          /* the picture says when it has finished; this is only in case it cannot */
       var aIn = AU(); if (aIn) aIn.enter(f.key);
       bossTalk(f, 1.7);                                                            /* it introduces itself, in its own voice */
@@ -1108,6 +1112,13 @@
     f.loop = setInterval(frame, 100); frame();
   }
   /* the arena takes the whole screen for a cutscene, with a Skip button */
+  /* the entrance has played: the boss introduces itself in its own voice, then the countdown */
+  function arrive(f, short) {
+    f.cine = "talk";
+    speakLine(f, introLine(f), short ? 1900 : 2900);
+    f.goAt = Date.now() + (short ? 1900 : 2900);
+    frame();
+  }
   function cineOn(f) { f.root.classList.remove("bsShake"); f.root.classList.add("bsCine"); var k = $("#bsSkip", f.root); if (k) k.hidden = false; }
   function cineOff(f) { if (!f || !f.root) return; f.cine = ""; f.root.classList.remove("bsCine", "bsOutro"); var k = $("#bsSkip", f.root); if (k) { if (document.activeElement === k) try { f.root.focus({ preventScroll: true }); } catch (e) { } k.hidden = true; } var t = $("#bsTitle", f.root); if (t) t.remove(); }
   function skipCine() {
@@ -1139,6 +1150,16 @@
     [].forEach.call(ar.querySelectorAll(".bsCry"), function (x) { x.remove(); });
     var d = document.createElement("div"); d.className = "bsCry"; d.id = "bsCry"; d.setAttribute("aria-hidden", "true"); d.innerHTML = "<b>" + esc(big) + "</b><span>" + esc(small) + "</span>"; ar.appendChild(d);
     after(f.still ? 1200 : 1750, function () { if (d.parentNode) d.remove(); });
+  }
+  /* the boss says a line: a speech bubble over the arena, its creature voice, its mouth moving */
+  function speakLine(f, text, ms) {
+    var ar = f && f.root && $("#bsArena", f.root); if (!ar || !text) return;
+    [].forEach.call(ar.querySelectorAll(".bsSpeak"), function (x) { x.remove(); });
+    var d = document.createElement("div"); d.className = "bsSpeak"; d.setAttribute("role", "status");
+    d.innerHTML = "<b>" + esc(bossOf(f.key).short) + "</b><span>\u201C" + esc(text) + "\u201D</span>";
+    ar.appendChild(d);
+    after(f.still ? Math.max(1800, (ms || 2400) - 800) : ms || 2400, function () { if (d.parentNode) d.remove(); });
+    bossTalk(f, f.still ? 1.2 : Math.min(2.4, (ms || 2400) / 1100));
   }
   function frame() {
     var f = F; if (!f || !f.root) return;
@@ -1351,7 +1372,7 @@
     if (!played) { if (fall) { f.art.defeat(); f.art.party(true); if (aOut) aOut.defeat(f.key); } f.phase = "send"; endShow(r, end); return; }          /* no 3D: the still picture and the result */
     f.cine = "outro"; f.outroDone = over; cineOn(f); f.root.classList.add("bsOutro");
     var say = fall ? (f.practice ? ["Practice finisher \u00b7 nothing is recorded", "It comes apart!"] : ["The final blow", (LINES[f.key] || {}).fall || (bossOf(f.key).short + " is beaten!")]) : kind === "stagger" ? ["Great run", "It staggers!"] : kind === "strike" ? ["Next time", "It strikes back!"] : ["Good fight", "Still standing"];
-    if (fall) bossTalk(f, 2.2);                                                  /* its last words, in its own voice */
+    if (fall) { speakLine(f, (LINES[f.key] || {}).fall, 2600); }                 /* its last words, in its own voice */
     var t = document.createElement("div"); t.id = "bsTitle"; t.className = "bsTitle"; t.innerHTML = "<span>" + esc(say[0]) + "</span><b>" + esc(say[1]) + "</b>"; $("#bsArena", f.root).appendChild(t);
     $("#bsMain", f.root).innerHTML = "";
     live(say[0] + ". " + say[1]);

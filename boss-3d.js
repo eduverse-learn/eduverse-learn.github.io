@@ -1554,6 +1554,42 @@
       } else if (c.kind === "fall") {
         S.expo = 1;
         var h2 = C.hero;
+        var spk = B.key;
+        if (spk === "kraken" && !c.short) {
+          /* The Careless Kraken: the red crosses turn green — every mistake corrected */
+          if (once(c, "fkFix", u, 2.15)) { burst(bossPoint(v3(0, 0, 1.2)), 0x2aff80, 110, 6, .42, 2.0, [0, -1, 0]); cue("chime"); }
+        } else if (spk === "dragon" && !c.short) {
+          /* The Distraction Dragon: the cards align into one calm green flash */
+          if (once(c, "fdFocus", u, 2.15)) { burst(bossPoint(v3(0, 0, 1.2)), 0x7fe3a8, 110, 6, .42, 2.0, [0, -1, 0]); cue("chime"); }
+        } else if (spk === "examiner" && !c.short) {
+          /* The Final Examiner: his ring becomes a golden crown above the arena */
+          if (once(c, "fxCrown", u, 2.15)) { ringAt(0xffd45a, 13, 1.1, .8); burst(bossPoint(v3(0, 2, 1)), 0xffd45a, 130, 6, .42, 2.2, [0, -1, 0]); cue("chime"); }
+        } else if (spk === "chronos" && !c.short) {
+          /* The Deadline King: the crown tumbles off */
+          if (once(c, "fkTumble", u, 2.1)) { flashAt(bossPoint(v3(0, 3, .6)), 0xffd45a, 4, .7); cue("chime"); }
+        } else if (spk === "spider" && !c.short) {
+          /* The Shortcut Bot: its screen flickers and powers down */
+          if (once(c, "fsOff", u, 2.1)) { S.expo = .6; flashAt(bossPoint(v3(0, .4, 1.6)), 0xff4040, 3.5, .6); }
+          if (once(c, "fsOff2", u, 2.7)) { S.expo = 1; cue("chime"); }
+        } else if (spk === "hydra" && !c.short) {
+          /* The Scroll Serpent: it uncoils into the papers it was made of */
+          if (once(c, "fhUncoil", u, 2.1)) { burst(bossPoint(v3(0, -2, 1)), 0xf4e6b0, 120, 7, .4, 2.2, [0, 1, 0]); cue("chime"); }
+        } else if (spk === "entropy" && !c.short) {
+          /* The Scatterstorm: its feathers settle into a neat floating book */
+          if (once(c, "feBook", u, 2.15)) { burst(bossPoint(v3(0, 0, 1.2)), 0xffffff, 120, 6, .42, 2.0, [0, -1, 0]); cue("chime"); }
+        } else if (spk === "ghost" && !c.short) {
+          /* Sir Forget-a-Lot: he fades politely away */
+          if (once(c, "fgFade", u, 2.1)) { burst(bossPoint(v3(0, 0, 1)), 0xbdfff0, 90, 4, .5, 2.4, [0, 1, 0]); cue("chime"); }
+        } else if (spk === "quadratica" && !c.short) {
+          /* Queen Quadratica: her gown opens into pink arcs */
+          if (once(c, "fqArcs", u, 2.1)) { ringAt(0xff8ed4, 12, 1.0, .7); cue("chime"); }
+        } else if (spk === "magmar" && !c.short) {
+          /* The Cramosaurus: its study-fire burns out to embers */
+          if (once(c, "fmEmber", u, 2.1)) { burst(bossPoint(v3(0, -2, 1)), 0xff8228, 90, 4, .5, 2.4, [0, 1.5, 0]); cue("chime"); }
+        } else if (spk === "mole" && !c.short) {
+          /* The Snooze Sloth: it simply falls asleep, at last */
+          if (once(c, "fmSleep", u, 2.1)) { burst(bossPoint(v3(0, 1, 1)), 0xc9a2ff, 70, 3, .5, 2.6, [0, 1, 0]); cue("chime"); }
+        }
         if (u < 1.9) {
           if (once(c, "h1", u, .12)) { S.hit = 1; S.kv += 7; S.shake = .7; burst(bossPoint(v3(1.5, 1, 1)), 0xffd25a, 50, 6, .34, 1.0); cue("hit1"); }
           if (once(c, "h2", u, .62)) { S.hit = 1; S.kv += 8; S.shake = .8; burst(bossPoint(v3(-1.8, -.5, 1)), 0x6ae8ff, 60, 6, .34, 1.0); cue("hit2"); }
