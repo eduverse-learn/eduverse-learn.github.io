@@ -32,18 +32,23 @@ def voice(name):
     return x / (np.abs(x).max() + 1e-9)
 
 PARTS = {
-    "in": dict(first=0, n=ENTF, label="ENTRANCE", labelc=(140, 240, 200), voice="dragon_intro1", at=6.85,
+    "in": dict(first=0, n=ENTF, label="ENTRANCE", labelc=(140, 240, 200), voice="dragon_intro1", at=6.0,
                line="“Your focus belongs to me.”", linec=(170, 255, 210),
                title="THE DISTRACTION DRAGON", sub="IT GROWS EVERY TIME YOUR PHONE BUZZES", titleat=9.45, tsize=54, glowc=(30, 210, 130), titlec=(255, 255, 255)),
-    "out": dict(first=ENTF, n=DEFF, label="DEFEAT", labelc=(255, 214, 130), voice="dragon_fall", at=2.05,
+    "out": dict(first=ENTF, n=DEFF, label="DEFEAT", labelc=(255, 214, 130), voice="dragon_fall", at=1.35,
                 line="“Silence… at last…”", linec=(255, 232, 185),
                 title="BOSS DEFEATED", sub="YOUR FOCUS TIMER IS BACK", titleat=6.9, tsize=58, glowc=(255, 150, 20), titlec=(255, 236, 190)),
 }
 
+def spoken(v):
+    """Seconds until the words end (the echo after them does not count)."""
+    k = SR // 20; loud = [i for i in range(0, len(v), k) if np.abs(v[i:i + k]).max() > .2]
+    return (loud[-1] + k) / SR
+
 def caption_span(P):
     v = voice(P["voice"])
-    d = len(v) / SR if v is not None else 1.8
-    return P["at"] - .1, P["at"] + max(d + .45, 2.0)
+    d = spoken(v) if v is not None else 1.8
+    return P["at"] - .05, P["at"] + max(d + .5, 2.0)
 
 # ---------------------------------------------------------------- picture
 yy, xx = np.mgrid[0:PH, 0:W]
@@ -250,7 +255,7 @@ def make_sound(key, path):
     if v is not None:
         i = int(P["at"] * SR); v = v[: len(out) - i]
         duck = np.ones(len(out), np.float32)
-        t = np.arange(len(out)) / SR; a, b = P["at"], P["at"] + len(v) / SR
+        t = np.arange(len(out)) / SR; a, b = P["at"], P["at"] + spoken(v)
         duck -= .68 * (np.clip((t - a + .18) / .18, 0, 1) * np.clip((b + .3 - t) / .3, 0, 1)).astype(np.float32)
         out *= duck[:, None]
         out[i:i + len(v)] += (v * .86)[:, None]
