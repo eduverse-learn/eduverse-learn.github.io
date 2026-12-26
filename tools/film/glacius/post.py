@@ -67,7 +67,7 @@ def picture(i):
     a = glow(im) * VIG
     # flashes and fades
     white = 0.0
-    for when, amt, fall in ((9.3, .35, 9), (10.75, .22, 8), (ENT + .66, .75, 6), (ENT + 6.15, .9, 4.5)):
+    for when, amt, fall in ((9.3, .35, 9), (10.75, .22, 8), (ENT + .66, .28, 8), (ENT + 6.15, .34, 6)):
         if t >= when: white = max(white, amt * math.exp(-(t - when) * fall))
     a = a + (255 - a) * white
     if i < ENTF + STAYF: dark = smooth(0, .7, vt) * (1 - smooth(ENT + STAY - .45, ENT + STAY - .04, vt))
@@ -84,8 +84,8 @@ def picture(i):
     text(cv, "The answer comes back.", cap, 28, window(u, 2.5, 4.3), it, (255, 228, 170))
     text(cv, "“Snow… remembers…”", cap, 28, window(u, 4.5, 6.1), it, (160, 232, 255))
     # titles over the picture
-    k = window(vt, 11.25, ENT + STAY, .2, .25)
-    s = 1 + .25 * (1 - smooth(11.25, 11.55, vt))
+    k = window(vt, 12.05, ENT + STAY, .2, .25)
+    s = 1 + .25 * (1 - smooth(12.05, 12.35, vt))
     text(cv, "THE BLANK-OUT", TOPY + PH - 122, int(62 * s), k, track=10, glowc=(30, 140, 255))
     text(cv, "THE BOSS OF EXAM BLANK-OUTS", TOPY + PH - 44, 17, k, track=6, fill=(200, 232, 255))
     k = smooth(8.85, 9.35, u)
@@ -190,7 +190,8 @@ def sound():
     ph = 2 * np.pi * np.cumsum(f0) / SR
     saw = sum(np.sin(ph * h) / h * (1.0 + 2.2 * math.exp(-((h * 85 - 620) / 220) ** 2) + 1.3 * math.exp(-((h * 85 - 1150) / 260) ** 2)) for h in range(1, 30)).astype(np.float32)
     rough = (1 + .5 * np.sin(2 * np.pi * 31 * t) + .35 * noise(d, 20, 90)).astype(np.float32)
-    put(10.85, np.tanh(saw * rough * .75) * env(d, .12, .55), .6, 0, .35)
+    put(10.9, np.tanh(saw * rough * 1.1) * env(d, .05, .55), .82, 0, .35)
+    boom(10.9, 1.2, 31, 2.2)
     put(10.85, noise(d, 400, 6500, .4) * env(d, .1, .6), .42, 0, .3)
     pad(10.75, 1.9, [55, 58.3, 82.4, 164.8], 2.0, .05, .6, 7)
     # --- the linger on the title: a low chord and drifting frost
@@ -262,7 +263,7 @@ def encode():
     for name, first, n in (("glacius-in", 0, ENTF + STAYF), ("glacius-out", ENTF + STAYF, TOTALF - ENTF - STAYF)):
         subprocess.check_call(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-start_number", str(first), "-i", os.path.join(FIN, "%04d.jpg"),
                                "-ss", str(first / FPS), "-t", str(n / FPS), "-i", os.path.join(WORK, "sound.wav"), "-frames:v", str(n),
-                               "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", os.path.join(OUT, name + ".mp4")])
+                               "-c:v", "libx264", "-preset", "slow", "-crf", "27", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", os.path.join(OUT, name + ".mp4")])
 
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "both"

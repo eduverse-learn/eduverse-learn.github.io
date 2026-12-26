@@ -2,6 +2,7 @@
    python film.py stills in:40 out:100 ...   |   python film.py render in 0 240 [step offset]"""
 import bpy, bmesh, math, os, random, sys
 import numpy as np
+import subprocess
 from mathutils import Vector, Matrix, Euler, Quaternion, noise
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -9,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "raw"); TEX = os.path.join(HERE, "tex")
 os.makedirs(OUT, exist_ok=True); os.makedirs(TEX, exist_ok=True)
 FPS = 24
-LEN = {"in": 240, "out": 192}
+LEN = {"in": 264, "out": 216}
 W, H = 1280, 536
 FONT = "/usr/share/fonts/truetype/dejavu/"
 def font(name, size): return ImageFont.truetype(FONT + name, size)
@@ -20,6 +21,21 @@ def lerp(a, b, u): return a + (b - a) * u
 def vl(a, b, u): return Vector(a).lerp(Vector(b), u)
 def lin(c):                                             # "#rrggbb" to linear light
     c = c.lstrip("#"); return tuple(((int(c[i:i+2], 16) / 255) ** 2.2) for i in (0, 2, 4))
+
+VOICE_AT = 4.75                                      # when the entrance line starts
+def voice_env():
+    """How loud the spoken line is in each film frame, to move the mouth with it."""
+    p = os.path.join(HERE, "..", "voices", "mole_intro1.wav")
+    if not os.path.exists(p): return np.zeros(1)
+    x = np.frombuffer(subprocess.check_output(["ffmpeg", "-loglevel", "error", "-i", p, "-f", "f32le", "-ac", "1", "-ar", "24000", "-"]), np.float32)
+    loud = np.where(np.abs(x) > .02 * np.abs(x).max())[0]; x = x[max(0, loud[0] - 435): loud[-1]]
+    e = np.array([np.sqrt((x[i:i + 1000] ** 2).mean()) for i in range(0, len(x), 1000)])
+    return e / (np.percentile(e, 95) + 1e-9)
+VENV = voice_env()
+def talk(t):
+    i = (t - VOICE_AT) * 24
+    if i < 0 or i >= len(VENV) - 1: return 0.0
+    return clamp((float(VENV[int(i)]) - .12) * 1.3) * .5
 
 # ---------------------------------------------------------------- scene
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -238,13 +254,13 @@ for s in (-1, 1):
 for i in range(7):                                      # a sleepy mop on top
     mesh_obj("lock", cone_mesh(.09, 0.0, .55 + .25 * (i % 3), 6), (F_DARK,), HEAD, ((i - 3) * .12, -.45 + .03 * abs(i - 3), 1.27), (math.radians(28), math.radians((i - 3) * 17), 0))
 
-EYES, LIDS, SHUT = [], [], []
+EYES, LIDS, SHUT, EYEG = [], [], [], []
 def cap_mesh(r, z0):
     """The top of a ball above z0 (unit height): an eyelid."""
     a0 = math.asin(z0); prof = [(r * math.cos(a0 + (math.pi / 2 - a0) * i / 8), r * math.sin(a0 + (math.pi / 2 - a0) * i / 8)) for i in range(9)]
     return lathe_mesh(prof, 28)
 for s in (-1, 1):
-    g = empty("eye", HEAD, (s * .5, -1.3, .02)); g.rotation_euler = (0, 0, s * .12)
+    g = empty("eye", HEAD, (s * .5, -1.3, .02)); g.rotation_euler = (0, 0, s * .12); EYEG.append((s, g))
     mesh_obj("ball", blob_mesh(.29, .21, .29, sub=4), (M_EYEW,), g)
     iris = empty("irisg", g)
     mesh_obj("iris", blob_mesh(.19, .06, .19, sub=4), (M_IRIS,), iris, (0, -.185, 0))
@@ -262,7 +278,7 @@ for s in (-1, 1):
 # muzzle, nose, mouth
 MUZ = empty("muzzle", HEAD, (0, -1.3, -.5))
 MUZM = part("muz", blob_mesh(.56, .3, .38, sub=4), M_SKINF, F_FACE, MUZ, count=2200, length=.06, width=.008, droop=.2)
-mesh_obj("nose", blob_mesh(.23, .16, .15, sub=4), (M_NOSE,), MUZ, (0, -.3, .2))
+NOSE = mesh_obj("nose", blob_mesh(.23, .16, .15, sub=4), (M_NOSE,), MUZ, (0, -.3, .2))
 mesh_obj("noseg", blob_mesh(.05, .025, .03, sub=2), (M_GLINT,), MUZ, (-.08, -.455, .25))
 MOUTH = empty("mouth", MUZ, (0, -.3, -.13))
 mesh_obj("hole", blob_mesh(1.0, .05, 1.0, sub=4), (emitter("mouthin", lin("#32102e"), 1.0),), MOUTH)
@@ -270,6 +286,20 @@ mesh_obj("lips", torus_mesh(1.0, .05, 48, 8), (mat("lip", lin("#6a3a78"), .6),),
 TONGUE = mesh_obj("tongue", blob_mesh(.62, .07, .32, sub=3), (M_TONGUE,), MOUTH, (0, -.07, -.56))
 SMILE = empty("smile", MUZ, (0, -.31, -.02))
 mesh_obj("sm", torus_mesh(.2, .026, 24, 6, math.pi * .7), (M_NOSE,), SMILE, rot=(0, math.radians(153), 0))
+# the enormous yawn: jaw, throat, teeth and tongue, only for the big moment
+BIG = empty("bigmouth", HEAD, (0, -1.6, -.74))
+jaw_me = lathe_mesh([(.6, -.62), (.9, -.42), (1.12, -.16), (1.13, 0.02)], 48)
+jaw = mesh_obj("jaw", jaw_me, (M_SKINF,), BIG, rot=(math.radians(90), 0, 0))
+fur(jaw, F_FACE, 5000, .13, .012, .2)
+mesh_obj("throat", blob_mesh(1.02, .05, 1.02, sub=4), (emitter("throat", lin("#4a1236"), 1.0),), BIG, (0, .01, 0))
+mesh_obj("deep", blob_mesh(.56, .03, .5, sub=4), (emitter("deep", lin("#1e0618"), 1.0),), BIG, (0, -.045, .1))
+mesh_obj("biglips", torus_mesh(1.03, .1, 64, 12), (mat("biglip", lin("#b0629c"), .45, emit=lin("#b0629c"), estr=.08),), BIG, (0, -.05, 0))
+mesh_obj("bigtongue", blob_mesh(.7, .13, .36, sub=4), (M_TONGUE,), BIG, (0, -.05, -.56))
+mesh_obj("crease", box_mesh(.04, .03, .4, .012), (M_MOUTH,), BIG, (0, -.19, -.46))
+mesh_obj("uvula", blob_mesh(.11, .05, .2, sub=3), (M_TONGUE,), BIG, (0, -.1, .34))
+M_TOOTH = mat("tooth", lin("#fdfaf0"), .2, coat=.6, emit=lin("#fdfaf0"), estr=.18)
+for s in (-1, 1): mesh_obj("tooth", box_mesh(.3, .12, .3, .1), (M_TOOTH,), BIG, (s * .17, -.13, .8))
+
 # a rosy blush
 M_BLUSH = mat("blush", lin("#c884c4"), 0.9, emit=lin("#c884c4"), estr=0.06)
 for s in (-1, 1):
@@ -610,6 +640,21 @@ def face(lid=0.55, yawn=0.0, gaze=(0, 0), smile=1.0, brow=0.0):
     for c in SMILE.children: c.hide_render = o > .12
     MUZ.location = (0, -1.3, -.5 + .12 * o)
 
+def big_yawn(k):
+    """After face(): k 0..1 drops the jaw as far as it will go."""
+    def show(o, h):
+        o.hide_render = h
+        for c in o.children: show(c, h)
+    show(BIG, k < .03)
+    BIG.scale = (.8 * k + .02, .8, .78 * k + .02)
+    NOSE.location = (0, -.3 - .12 * k, .2)
+    for s, g in EYEG: g.location = (s * (.5 + .1 * k), -1.3, .02 + .44 * k); g.scale = (1, 1, 1)
+    if k < .03: return
+    MOUTH.hide_render = True
+    for c in MOUTH.children: c.hide_render = True
+    for c in SMILE.children: c.hide_render = True
+    MUZ.location = (0, -1.3, -.5 + .66 * k); MUZM.scale = (1, 1, 1 - .32 * k)
+
 def zeds(t, at, on=1.0, spread=1.0):
     for j, z in enumerate(ZEDS):
         u = (t * .32 + j * .2) % 1
@@ -656,7 +701,7 @@ def hide_tree(o, h):
 
 def scene_in(f):
     t = f / FPS
-    rest_sloth(); night(t)
+    rest_sloth(); night(t); big_yawn(0); HEAD.scale = (1, 1, 1)
     TTL.hide_render = True
     hide_tree(ALARM, True)
     for r in RINGS: r.hide_render = True
@@ -682,8 +727,8 @@ def scene_in(f):
         set_time(HERO, min(m, 167))
         hit = math.exp(-max(0, t - 3.7) * 7) if t >= 3.7 else 0
         HERO[0].rotation_euler = (0, math.sin(t * 2.2) * .05, 0)
-        MOON.location = (lerp(75, 66, k), 70, 16); HALO.location = MOON.location + Vector((0, 1, 0))
-        look(vl((57.2, -13.5, 2.6), (59.3, -9.2, 3.7), k), vl((60.6, 0, 4.2), (60, 0, 4.0), k), 42, 1.2, hit * .12, t, lerp(.1, -.03, k))
+        MOON.location = (lerp(33, 28, k), 70, 15); HALO.location = MOON.location + Vector((0, 1, 0))
+        look(vl((56.0, -21.0, 2.0), (59.2, -18.6, 3.4), k) + Vector((0, 2.0 * hit, 0)), vl((60.4, 0, 4.3), (60, 0, 4.1), k), 42, 1.2, hit * .2, t, lerp(.1, -.03, k))
         hide = True
         zeds(t, (0, 0, 0), 0)
     elif t < 6.85:                                           # it swings down, upside down
@@ -695,29 +740,48 @@ def scene_in(f):
         swing((0, -.45, z_pivot), (0, -.45, .15), math.pi + ang, 0, 0)
         pose_arms([(-2.0 - ang * .5, -1.0, 5.3), (2.0 - ang * .5, -1.0, 5.3)], .8, -.3)
         for s, leg in LEGS: leg.location = (s * 1.2, -.45, .55)
-        face(lerp(1.0, .6, smooth(1.2, 1.8, u)), 0, (0, 0))
+        face(lerp(1.0, .6, smooth(.9, 1.5, u)), talk(t), (0, 0))
         k = smooth(4.7, 6.85, t)
         MOON.location = (-13, 70, 6); HALO.location = (-13, 71, 6)
-        look(vl((-5.5, -18, -3.0), (-2.2, -15.5, -.6), k), vl((0, -.5, 3.6), (0, -.8, 2.4), k), 33, None, .12 * math.exp(-max(0, u - .55) * 6) if u > .55 else 0, t, lerp(.13, .02, k))
+        look(vl((-5.5, -21, -3.0), (-2.4, -19.5, -.6), k), vl((0, -.5, 3.9), (0, -.8, 3.4), k), 33, None, .12 * math.exp(-max(0, u - .55) * 6) if u > .55 else 0, t, lerp(.13, .02, k))
         zeds(t, (.6, -1.5, 1.5), 0)
-    elif t < 8.85:                                           # and yawns into the lens
+    elif t < 9.85:                                           # close: it whispers, turns its head, and YAWNS
         u = t - 6.85
-        ang = .16 * math.sin(u * 2.4 + .4) * math.exp(-u * .6)
-        near = smooth(.2, 1.7, u)
-        swing((0, -.45 - .5 * near, 6.0), (0, -.45, .15), math.pi + ang, 0, 0)
-        yawn = smooth(.35, 1.0, u) * (1 - smooth(1.55, 1.98, u))
-        pose_arms([(-2.2 - .5 * yawn, -1.2, 5.2 + .5 * yawn), (2.2 + .5 * yawn, -1.2, 5.2 + .5 * yawn)], .9, -.3)
-        for s, leg in LEGS: leg.location = (s * 1.2, -.45, .55)
-        HEAD.rotation_euler = (-.22 * yawn, .09 * math.sin(u * 2), 0)
-        face(.55 + .45 * smooth(.3, .7, yawn) - .0, yawn, (0, 0))
-        HEADW = SL.location + SL.rotation_euler.to_quaternion() @ HEAD.location
-        k = smooth(0, 2.0, u)
-        MOON.location = (9, 70, -3); HALO.location = (9, 71, -3)
-        dist = lerp(10.5, 7.2, k) - 1.0 * yawn
-        look(HEADW + Vector((lerp(1.6, .1, k), -dist, lerp(-.7, -.1, k))), HEADW + Vector((0, -1.0, .1)), 52, 1.6, .025 * yawn, t, lerp(.09, -.02, k))
-        zeds(t, HEADW + Vector((1.3, -1.0, .4)), 0)
+        ang = .12 * math.sin(u * 2.4 + .4) * math.exp(-u * .8)
+        swing((0, -.95, 6.0), (0, -.45, .15), math.pi + ang, 0, 0)
+        still = smooth(8.45, 8.7, t)                         # the quiet beat
+        inhale = smooth(8.5, 8.92, t) * (1 - smooth(8.95, 9.05, t))
+        turn = smooth(8.5, 8.93, t)                          # sloths can turn their heads right round
+        big = smooth(8.95, 9.14, t) * (1 - .12 * smooth(9.6, 9.85, t))
+        lunge = smooth(8.95, 9.2, t)
+        pop = math.sin(clamp((t - 8.95) / .4) * math.pi)
+        spread = lunge
+        pose_arms([(-2.2 - 1.3 * spread, -1.2, 5.2 - .4 * spread), (2.2 + 1.3 * spread, -1.2, 5.2 - .4 * spread)], .9, -.3)
+        for s_, leg in LEGS: leg.location = (s_ * 1.2, -.45, .55)
+        HEAD.location = (0, -1.2 + .55 * inhale - 1.2 * lunge, 4.05)
+        HEAD.rotation_euler = (.12 * inhale - .1 * lunge, math.pi * turn, 0)
+        k_ = 1 + .1 * pop + .05 * big
+        HEAD.scale = (k_, k_, k_)
+        face(lerp(.5, .97, smooth(8.45, 8.7, t)), talk(t) * (1 - still), (0, 0))
+        big_yawn(big)
+        HEADW = SL.location + SL.rotation_euler.to_quaternion() @ Vector((0, -1.2, 4.05))
+        k = smooth(6.85, 8.5, t)
+        MOON.location = (13, 70, -5); HALO.location = (13, 71, -5)
+        dist = lerp(15.5, 13.4, k) + 2.4 * inhale + .2 * lunge - .5 * smooth(9.15, 9.85, t)
+        jolt = .34 * math.exp(-max(0, t - 9.08) * 3.2) if t >= 9.08 else 0
+        look(HEADW + Vector((lerp(1.8, .2, k) * (1 - turn), -dist, lerp(-.9, -.2, k))), HEADW + Vector((0, -1.0, -.28 * big)), 46, 1.8, jolt, t,
+             lerp(.09, -.02, k) * (1 - lunge) - .04 * lunge)
+        zeds(t, (0, 0, 0), 0)
+        if t >= 9.05:                                        # sleepy letters blown out past the lens, clear of the face
+            p = smooth(9.05, 9.85, t)
+            for j, (z, (dx, dz)) in enumerate(zip(ZEDS, ((-1, .55), (1, .65), (-1.15, -.35), (1.2, -.3), (.75, 1.0)))):
+                z.hide_render = False
+                r_ = 2.3 + p * 2.6 + .15 * j
+                z.location = HEADW + Vector((dx * r_, -2.0 - 2.2 * p, dz * r_ * .55))
+                sc = (.45 + 1.1 * p) * (1 - .6 * smooth(.75, 1, p)); z.scale = (sc, sc, sc)
+                z.rotation_euler = (math.radians(90), dx * p * .9, 0)
     else:                                                    # title: hanging by its arms under the timetable
-        u = t - 8.85
+        u = t - 9.85
         k = smooth(0, 1.15, u)
         sway = .05 * math.sin(u * 2.6)
         swing((0, -.15, 6.0), (0, -.15, 6.0), sway)
@@ -736,12 +800,12 @@ def scene_out(f):
     rest_sloth()
     set_time(ac, 360)                                      # the alarm goes at six in the morning
     sun = smooth(2.75, 4.3, t)
-    night(t, sun)
+    night(t, sun); big_yawn(0); HEAD.scale = (1, 1, 1)
     MOON.location = (lerp(12, 30, sun), 70, lerp(10, -6, sun)); HALO.location = MOON.location + Vector((0, 1, 0))
     for k, c in enumerate(HANGING):
         set_time(c, 175 + t * 5 + k * 9); c[0].rotation_euler = (0, math.sin(t * 1.3 + k * 2) * .1, 0)
     set_time(HERO, 180)
-    lit = smooth(6.0, 6.7, t)
+    lit = smooth(6.98, 7.45, t)
     TTL.hide_render = lit <= .01; M_TTL.node_tree.nodes["alpha"].inputs[1].default_value = lit
     breath = math.sin(t * 2.0) * .035
     for r in RINGS: r.hide_render = True
@@ -752,7 +816,10 @@ def scene_out(f):
         rise = smooth(1.3, 1.55, t)
         over = math.sin(clamp((t - 1.3) / .5) * math.pi) * .8
         away = smooth(3.7, 4.4, t)
-        alarm_at = Vector((-6.3 - 5 * away, -3.0, lerp(-10, .6, rise) + over - 6 * away))
+        punch = smooth(1.5, 1.68, t) * (1 - smooth(2.0, 2.1, t))
+        alarm_at = Vector((-6.3 - 5 * away, -3.0 - 3.0 * punch, lerp(-10, .6, rise) + over - 6 * away + 1.7 * punch))
+    startled = 2.02 <= t < 2.75
+    if startled: alarm_at = None
     hide_tree(ALARM, alarm_at is None)
     if alarm_at is not None:
         jit = math.sin(t * 2 * math.pi * 9.3) if ringing else 0
@@ -760,7 +827,7 @@ def scene_out(f):
         ALARM.rotation_euler = (0, .12 + jit * .07, 0)
         HAMMER.rotation_euler = (0, math.sin(t * 2 * math.pi * 8.2) * .62 if ringing else 0, 0)
         for s, g in BELLS: g.rotation_euler = (0, s * .7 + jit * .06 * s, 0)
-        if ringing and t >= 1.55:
+        if ringing and t >= 1.55 and not startled:
             for i, r in enumerate(RINGS):
                 s = i % 2 * 2 - 1; ph = ((t - 1.55) * 2.2 + (i // 2) / 6) % 1
                 c = alarm_at + Vector((s * 1.6, .1, 2.0))
@@ -775,21 +842,35 @@ def scene_out(f):
         pose_arms(HANG, 1.0)
         HEAD.location = (0, -1.25, 3.95); HEAD.rotation_euler = (.16, -.16, 0)
         face(1.0, 0)
-        look(vl((3.6, -13.5, 2.4), (2.2, -11.5, 3.0), k), vl((0, -.6, 3.5), (0, -.8, 3.8), k), 46, 2.0, 0, t, lerp(.05, .02, k))
-        zeds(t, (1.35, -2.0, 3.85), 1.25, .5)
-    elif t < 2.75:                                           # RING
-        k = smooth(1.35, 2.75, t)
+        look(vl((4.4, -17.0, 2.0), (2.8, -14.5, 2.9), k), vl((0, -.6, 3.45), (0, -.8, 3.7), k), 46, 2.0, 0, t, lerp(.05, .02, k))
+        zeds(t, (1.25, -2.0, 3.55), 1.0, .36)
+    elif t < 2.02:                                           # RING: the clock leaps at the lens
+        k = smooth(1.35, 2.02, t)
         jolt = smooth(1.55, 1.68, t)
-        shk = math.sin(t * 55) * .06 * jolt
-        swing((0, -.15, 6.0), (0, -.15, 6.0), shk + .14 * jolt * math.exp(-(t - 1.6) * 1.5) if t > 1.6 else shk)
+        swing((0, -.15, 6.0), (0, -.15, 6.0), math.sin(t * 55) * .06 * jolt + .1 * jolt)
         pose_arms(HANG, 1.0)
-        SL.location.z += 0
-        HEAD.location = (0, -1.25, 3.95 + .25 * jolt); HEAD.rotation_euler = (.16 - .2 * jolt, -.16 + .16 * jolt, 0)
-        face(1.0 - 1.0 * smooth(1.85, 1.98, t), .22 * smooth(1.9, 2.1, t), (-1 * smooth(2.1, 2.3, t), -.4))
-        BODY.scale = (1 + .05 * jolt, 1 + .05 * jolt, 1 + .03 * jolt)
-        look(vl((-4.2, -17.5, .9), (-3.0, -15.5, 1.6), k), vl((-3.0, -1.5, 1.9), (-2.7, -1.5, 2.3), k), 38, None,
-             .13 * smooth(1.5, 1.6, t), t, -.07 + .02 * math.sin(t * 9))
-        zeds(t, (1.35, -2.0, 3.85), 1 - smooth(1.45, 1.65, t), .5)
+        HEAD.location = (0, -1.25, 3.95); HEAD.rotation_euler = (.16, -.16, 0)
+        face(1.0 - .75 * smooth(1.8, 1.95, t), 0)
+        a_ = Vector((-6.3, -3.0 - 3.0 * smooth(1.5, 1.68, t), 2.3))     # the frame holds still; the clock slams up into it
+        look(a_ + Vector((2.6 - 1.2 * k, -lerp(20.0, 15.5, k), .5)), a_ + Vector((.5, 0, .2)), 42, 1.6,
+             .3 * math.exp(-max(0, t - 1.62) * 3) if t >= 1.55 else .02, t, -.09 + .03 * math.sin(t * 30) * jolt)
+        zeds(t, (1.25, -2.0, 3.55), 1 - smooth(1.45, 1.6, t), .36)
+    elif t < 2.75:                                           # it wakes with a jump
+        k = smooth(2.02, 2.75, t)
+        snap = smooth(2.06, 2.16, t)
+        hop = math.sin(clamp((t - 2.06) / .35) * math.pi)
+        swing((0, -.15, 6.0), (0, -.15, 6.0), math.sin(t * 50) * .025 * (1 - .6 * k))
+        pose_arms(HANG, 1.0)
+        SL.location.z += .25 * hop
+        HEAD.location = (0, -1.25 - .5 * snap, 3.95 + .2 * snap); HEAD.rotation_euler = (-.06 * snap, -.16 * (1 - snap), 0)
+        face(.3 * (1 - snap), .75 * snap, (-.3 * smooth(2.45, 2.65, t), -.2), 0 if snap > .5 else 1)
+        e_ = 1 + .32 * snap + .12 * hop
+        for s_, g in EYEG: g.scale = (e_, e_, e_); g.location = (s_ * .53, -1.33, .05)
+        BODY.scale = (1 + .06 * hop, 1 + .06 * hop, 1 + .05 * hop)
+        punch = smooth(2.02, 2.2, t)
+        look(vl((1.2, -15.0, 3.3), (.4, -12.0, 3.9), punch), (0, -1.4, 4.05), lerp(46, 50, k), 2.0,
+             .24 * math.exp(-max(0, t - 2.1) * 5), t, lerp(-.08, -.02, punch))
+        zeds(t, (0, 0, 0), 0)
     elif t < 4.35:                                           # sunrise floods the sky
         k = smooth(2.75, 4.35, t)
         wob = math.sin(t * 30) * .05 * (1 - smooth(3.3, 3.9, t))
@@ -830,19 +911,22 @@ def scene_out(f):
         face(lerp(.7, 1.0, max(smooth(4.4, 4.8, t), curl)) if not 5.6 <= t < 6.0 else lerp(1.0, .78, math.sin((t - 5.6) / .4 * math.pi)), yawn, (0, 0))
         if t < 5.85:                                         # close on the yawn
             k = smooth(4.35, 5.85, t)
-            look(vl((-2.6, -13.5, 2.0), (-1.4, -11.0, 2.9), k), vl((0, -.8, 3.6), (0, -1.0, lerp(3.7, 2.6, smooth(5.5, 5.85, t))), k), 44, 2.0, 0, t, lerp(-.04, -.01, k))
+            look(vl((-2.6, -13.5, 2.0), (-1.4, -11.0, 2.9), k), vl((0, -.8, 3.6), (0, -1.0, lerp(3.7, at.z + .9, smooth(5.5, 5.7, t))), k), 44, 2.0, 0, t, lerp(-.04, -.01, k))
         elif t < 6.85:                                       # fast asleep on the flashcard pillow
             k = smooth(5.85, 6.85, t)
             look(vl((-3.0, -18.0, .8), (-1.4, -16.5, .2), k), vl((.2, -.5, -1.4), (.2, -.5, -1.9), k), 40, 2.4, 0, t, lerp(-.03, -.01, k))
-        else:                                                # the timetable says it: time to sleep
-            k = smooth(6.85, 8.6, t)
-            look(vl((0, -43.0, 3.4), (0, -47.0, 4.6), k), vl((0, 0, 3.8), (0, 0, 4.3), k), 38, None, 0, t)
-        zeds(t, (1.0, -2.4, .6), smooth(6.0, 6.5, t), .9 if t < 6.85 else 1.3)
+        elif t < 7.75:                                       # the timetable changes its mind: time to sleep
+            k = smooth(6.85, 7.75, t)
+            look(vl((-1.4, -22.5, 8.9), (-.5, -21.0, 9.3), k), vl((0, .9, 9.75), (0, .9, 9.85), k), 40, None, 0, t)
+        else:                                                # and it sleeps
+            k = smooth(7.75, 9.0, t)
+            look(vl((-2.2, -23.0, -.4), (-.6, -24.8, -.8), k), vl((.2, -.5, -2.05), (.2, -.5, -2.0), k), 38, 2.8, 0, t, lerp(-.015, 0, k))
+        zeds(t, (1.0, -2.4, .6), smooth(6.0, 6.5, t), .9 if t < 7.75 else .8)
     hide_tree(SL, False)
     FACEL.location = cam.location.lerp(Vector((0, -2, 2)), .4) + Vector((-1.5, 0, 1.0))
     FACEL.data.energy = lerp(40, 70, sun)
 
-def render(part_, f, path=None, scale=80, samples=8):
+def render(part_, f, path=None, scale=80, samples=6):
     (scene_in if part_ == "in" else scene_out)(f)
     S.render.resolution_percentage = scale; S.cycles.samples = samples
     S.render.filepath = path or os.path.join(OUT, "%s_%04d.png" % (part_, f))

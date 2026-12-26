@@ -68,11 +68,11 @@ def picture(i):
     im = im.resize((W, PH), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.2, 60, 2))
     a = glow(im) * VIG
     white = 0.0
-    for when, amt, fall in ((7.2, .45, 9), (ENT + .62, .6, 7)):
+    for when, amt, fall in ((7.2, .18, 10), (ENT + .62, .2, 9)):
         tw = t if ent else u + ENT
         if tw >= when and (ent == (when < ENT)): white = max(white, amt * math.exp(-(tw - when) * fall))
     a = a + (np.array([235, 240, 255] if ent else [255, 236, 190], np.float32) - a) * white
-    dark = smooth(0, .5, t) * (1 - .85 * smooth(EL - .2, EL, t)) if ent else smooth(0, .3, u)
+    dark = smooth(-.12, .4, t) * (1 - .8 * smooth(EL - .2, EL, t)) if ent else smooth(-.1, .2, u)
     a = a * dark
     cv = Image.new("RGBA", (W, H), (0, 0, 0, 255))
     cv.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), (0, TOPY))

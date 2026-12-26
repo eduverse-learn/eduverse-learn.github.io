@@ -880,7 +880,7 @@
       var gp = [{ g: lathe(prof, 72), c: VI, c2: DV, y0: -4.9, y1: -.2 }, { g: torus(gownR(1), .14, 10, 96), c: GD, p: [0, -4.9, 0], r: [PI / 2, 0, 0], e: .2 }];
       for (i = 0; i < 12; i++) { var a = i / 12 * TAU + .13, pts = []; for (k = 0; k <= 10; k++) { var u = k / 10, rr = gownR(u * u) + .05; pts.push([sin(a) * rr, -u * u * 4.9, cos(a) * rr]); } gp.push({ g: tube(pts, .05, 40, 6), c: GD, e: .3 }); }
       var gown = group(body); solid(gown, gp);
-      var FS = [["x = \u2212b \u00b1 \u221a\u0394", "\u0394 = b\u00b2 \u2212 4ac"], ["(a+b)\u00b2", "a\u00b2 + 2ab + b\u00b2"], ["dy/dx = nx\u207f\u207b\u00b9", "show each step"], ["sin\u00b2\u03b8 + cos\u00b2\u03b8", "= 1"], ["y = mx + c", "gradient m"], ["A = \u03c0r\u00b2", "C = 2\u03c0r"]];
+      var FS = [["x = (\u2212b\u00b1\u221a\u0394)/2a", "\u0394 = b\u00b2 \u2212 4ac"], ["(a+b)\u00b2", "a\u00b2 + 2ab + b\u00b2"], ["dy/dx = nx\u207f\u207b\u00b9", "show each step"], ["sin\u00b2\u03b8 + cos\u00b2\u03b8", "= 1"], ["y = mx + c", "gradient m"], ["A = \u03c0r\u00b2", "C = 2\u03c0r"]];
       var ft = FS.map(function (q) { return picture(200, 168, formula(q[0], q[1])); });
       [[.42, 8, 1.35, 1.2], [.8, 11, 1.7, 1.45]].forEach(function (row, ri) {
         var u = row[0], n = row[1], rr = gownR(u) + .13, slope = Math.atan2(3.15 * .5 / Math.sqrt(u), 4.9);
