@@ -148,9 +148,10 @@
     slayer: { ic: "\uD83D\uDC09", t: "Boss Slayer", how: function () { return "Do " + num(rules().slayer_min) + " damage in a month when the boss is beaten"; }, got: "Helped to beat" },
     hero:   { ic: "\u2694\uFE0F", t: "Raid Hero", how: function () { return "Finish a month in the top " + rules().hero_top + " for boss damage"; }, got: "Top " + 10 + " against" },
     squad:  { ic: "\uD83D\uDC51", t: "Squad of the Month", how: function () { return "Be in the squad that does the most boss damage in a month"; }, got: "Top squad against" },
-    final:  { ic: "\uD83D\uDCA5", t: "Final Blow", how: function () { return "Land the hit that beats the monthly boss"; }, got: "Struck the final blow on" }
+    final:  { ic: "\uD83D\uDCA5", t: "Final Blow", how: function () { return "Land the hit that beats the monthly boss"; }, got: "Struck the final blow on" },
+    first:  { ic: "\uD83C\uDFF9", t: "First Blow", how: function () { return "Land the first hit of a month on the boss"; }, got: "Struck first at" }
   };
-  var BADGE_ORDER = ["slayer", "hero", "squad", "final"];
+  var BADGE_ORDER = ["slayer", "hero", "squad", "final", "first"];
 
   function $(s, r) { return (r || document).querySelector(s); }
   function num(x) { return Math.round(Number(x) || 0).toLocaleString("en-US"); }
@@ -535,7 +536,7 @@
     ".bsLine .bsNm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.bsLine .bsNm small{font-weight:500;color:#a9b0b8;font-size:.78rem;margin-left:6px}.bsLine .bsD{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}.bsLine .bsD small{font-weight:500;color:#a9b0b8;font-size:.72rem;margin-left:4px}",
     ".bsWho{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left;min-height:40px;min-width:40px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;text-decoration:underline;text-decoration-color:var(--rim2);text-underline-offset:3px}",
     ".bsList{display:grid;gap:6px}.bsEmpty{margin:0;color:#a9b0b8;font-size:.88rem;line-height:1.55}",
-    ".bsBadges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.bsBadge{display:grid;gap:4px;justify-items:center;text-align:center;padding:16px 10px;border-radius:14px;border:1px dashed var(--rim2);background:var(--deck2);min-width:0}.bsBadge .e{font-size:1.9rem;line-height:1;filter:grayscale(1);opacity:.55}.bsBadge b{font-family:var(--display);font-size:.98rem}.bsBadge span{font-size:.76rem;color:#a9b0b8;line-height:1.4}.bsBadge i{font-style:normal;font-size:.68rem;font-weight:800;letter-spacing:.1em;color:#a9b0b8}",
+    ".bsBadges{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.bsBadge{display:grid;gap:4px;justify-items:center;text-align:center;padding:16px 10px;border-radius:14px;border:1px dashed var(--rim2);background:var(--deck2);min-width:0}.bsBadge .e{font-size:1.9rem;line-height:1;filter:grayscale(1);opacity:.55}.bsBadge b{font-family:var(--display);font-size:.98rem}.bsBadge span{font-size:.76rem;color:#a9b0b8;line-height:1.4}.bsBadge i{font-style:normal;font-size:.68rem;font-weight:800;letter-spacing:.1em;color:#a9b0b8}",
     ".bsBadge.on{border-style:solid;border-color:var(--goldline);background:var(--goldsoft)}.bsBadge.on .e{filter:none;opacity:1}.bsBadge.on i{color:var(--gold)}.bsBadge.on span{color:#d6dbe0}",
     ".bsHow{margin:0;padding-left:1.2em;color:#c9cfd6;font-size:.9rem;line-height:1.7}.bsPage details>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700;list-style:none}.bsPage details>summary::-webkit-details-marker{display:none}.bsPage details>summary::after{content:\"\\25BE\";margin-left:8px;color:#a9b0b8}.bsPage details[open]>summary::after{content:\"\\25B4\"}",
     ".bsRes{border-color:var(--goldline);scroll-margin-top:96px}.bsRes:focus{outline:none}.bsBig{font-family:var(--display);font-weight:800;font-size:clamp(2.4rem,8vw,3.6rem);line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}",
@@ -636,12 +637,24 @@
     return nm;
   }
   function playerLines(list) {
-    return (list || []).map(function (p) { var me = !!p.is_me; return '<div class="bsLine' + (me ? " bsMe" : "") + '"><span class="bsPos">' + (Number(p.pos) || "") + '</span><span class="bsNm">' + who(p) + (me ? "<small>you</small>" : "") + '</span><span class="bsD">' + num(p.damage) + "<small>damage</small></span></div>"; }).join("");
+    return (list || []).map(function (p) { var me = !!p.is_me; return '<div class="bsLine' + (me ? " bsMe" : "") + '" style="grid-template-columns:auto auto minmax(0,1fr) auto"><span class="bsPos">' + (Number(p.pos) || "") + '</span><span class="efAv" style="margin:0 4px" aria-hidden="true"' + (p.handle ? ' data-fh="' + esc(p.handle) + '"' : "") + ">" + esc(String(p.name || "S").charAt(0).toUpperCase()) + '</span><span class="bsNm">' + who(p) + (me ? "<small>you</small>" : "") + '</span><span class="bsD">' + num(p.damage) + "<small>damage</small></span></div>"; }).join("");
   }
   function squadLines(list) {
     return (list || []).map(function (q) { var me = !!q.is_mine; return '<div class="bsLine' + (me ? " bsMe" : "") + '"><span class="bsPos">' + (Number(q.pos) || "") + '</span><span class="bsNm">' + esc(q.name || "A squad") + (me ? "<small>your squad</small>" : "") + '</span><span class="bsD">' + num(q.damage) + "<small>damage</small></span></div>"; }).join("");
   }
   function myBadges() { var b = store().badges; return Array.isArray(b) ? b.filter(function (x) { return x && BADGE[x.badge]; }) : []; }
+  /* what each month pays out (server-changes/awards.sql gives these; shown once the server has them) */
+  function rewardsHTML() {
+    var F = window.EVFrames; if (!F || F.state() !== "ok") return "";
+    var year = Math.max(new Date().getUTCFullYear(), 2027), need = num(rules().slayer_min);
+    var rows = [["Boss beaten, " + need + "+ damage", "Boss Slayer badge and 20 Knovo credits that never expire"],
+      ["Boss beaten, less damage", "50 XP"], ["First hit of the month", "First Blow badge and 100 XP"], ["The hit that beats the boss", "Final Blow badge and 300 XP"],
+      ["1st, 2nd and 3rd for damage", "1,000, 600 and 400 XP, each with a " + year + " frame"], ["4th to 10th, " + need + "+ damage", "200 XP"],
+      ["Top squad, members with 300+ damage", "200 XP each and the Squad Crown frame for a month"]];
+    return '<section class="card stack bsOne" aria-label="Rewards"><div class="hd"><h3>\uD83C\uDF81 What you can win</h3><a class="btn sm ghost" href="#frames">See the frames</a></div><div class="bsList">' +
+      rows.map(function (r) { return '<div class="bsLine" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><b>' + esc(r[0]) + "</b><span>" + esc(r[1]) + "</span></div>"; }).join("") +
+      '</div><p class="small muted" style="margin:0">Places and squad rewards are given when the month ends.</p></section>';
+  }
   function badgeTiles() {
     var mine = myBadges();
     return '<div class="bsBadges">' + BADGE_ORDER.map(function (k) {
@@ -802,6 +815,7 @@
       h += "</section></div>";
       h += '<div class="bsGrid"><section class="card stack" aria-label="Top players"><div class="hd"><h3>\uD83C\uDFC6 Top players</h3>' + (V.ranks ? '<a class="btn sm ghost" href="#ranks">All ranks</a>' : "") + '</div><div class="bsList" id="bsTopP">' + (playerLines(st.top_players) || '<p class="bsEmpty">Nobody has attacked yet this month. Be the first.</p>') + "</div></section>" +
         '<section class="card stack" aria-label="Top squads"><div class="hd"><h3>\uD83D\uDC51 Top squads</h3></div><div class="bsList" id="bsTopS">' + (squadLines(st.top_squads) || '<p class="bsEmpty">No squad has done damage yet this month.</p>') + "</div></section></div>";
+      h += rewardsHTML();
       h += '<section class="card stack bsOne" aria-label="Boss badges"><div class="hd"><h3>\uD83C\uDFC5 Boss badges</h3><span class="pill">They show in your Achievements</span></div>' + badgeTiles() + "</section>";
       if (over && !overNew) h += lastHTML(over, false, B);
     } else if (S.setup) {

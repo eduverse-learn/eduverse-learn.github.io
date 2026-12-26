@@ -1068,6 +1068,55 @@
   var CARDW = /flash ?cards?|\bcards\b|revision cards?|memory cards?|quiz cards?/;
   var NOTEW = /\bnotes?\b|\bsummary\b|\bsummaries\b|study material|reading material|\btheory\b|\bcontent\b/;
   var PRACW = /practi[cs]e|worksheets?|questions?|exercises?|problems?|drills?|question bank|\blibrary\b/;
+  var PLACES = [
+    [/\binvite\b|\brefer(ral)?\b/, '#invite', 'Invite friends'],
+    [/\b(profile|avatar) (frames?|decorations?|borders?)\b|\bframes?\b|\bdecorations?\b/, '#frames', 'Profile frames'],
+    [/^(?!.*mistake boss).*\bboss(es)?( fight| battle| raid)?\b/, '#boss', 'the Monthly boss'],
+    [/\bduels?\b|\b1 ?(v|vs|versus) ?1\b|\bone (on|v|versus) one\b/, '#duel', '1v1 duels'],
+    [/\barena\b/, '#arena', 'the Arena'],
+    [/\buniverse\b|\bmy (worlds|planets)\b/, '#universe', 'the Universe'],
+    [/study hall|\bhall\b/, '#hall', 'the Study hall'],
+    [/^(?!.*(buy|store|course|paid)).*(\bmy class(es)?\b|\bclass (page|area|room|rooms|messages?)\b|\bclassrooms?\b)/, '#classes', 'your class'],
+    [/\bfriends?\b(?! (group|squad))/, '#friends', 'Friends'],
+    [/\bexaminer\b|mark (a )?sample answer/, '#examiner', 'You are the examiner'],
+    [/formulae?s? (sheets?|page|area)|\bformulas\b|\bformulae\b/, '#formulas', 'Formula sheets'],
+    [/revision kits?|recall cards|\bkits?\b/, '#kit', 'Revision kits'],
+    [/tests? (and |n )?(work)?sheets?\b|\bmy tests\b|(community|student) tests/, '#community', 'Tests and sheets'],
+    [/\bmy week\b|week(ly)? report/, '#week', 'My week'],
+    [/weak(est)? (topics?|areas?|spots?|points?)/, '#insights', 'your weak topics'],
+    [/\breminders?\b/, '#remind', 'Reminders'],
+    [/\bmy recordings?\b|recording notes|notes from (a |my |the )?(recording|lecture|lesson|audio)|record (my|the|this|a) (lesson|lecture|class|teacher|professor|sir|miss)|upload (a |an |my )?(recording|audio|lecture)|lecture notes|audio notes|voice notes|\brecordings?\b|\brecorder\b/, '#study-recordings', 'Recordings in your Study area'],
+    [/\bmy (own )?notes\b|(write|make|create|start|type) (my |some |new |own )*notes|new notes|my note ?book|notes i (wrote|made)|own notes/, '#study-notes', 'the Workspace in your Study area'],
+    [/\bmy experiments?\b|(create|make|design|build|new) (an |my own |my |a )?(experiment|practical)|own experiments?|experiment (maker|builder|creator)/, '#study-experiments', 'Experiments in your Study area'],
+    [/study (area|space|room|zone|corner|section|place)|my (space|area|stuff|things|work)/, '#study', 'the Study area'],
+    [/basket|\bcart\b|\bbag\b|trolley|my orders?|what i (am buying|picked|added)/, '#store-basket', 'your basket'],
+    [/revision (books?|packs?|guides?)|study notes|paid notes|study books?|guide ?books?/, '#store-notes', 'Revision books'],
+    [/knovo plans?|credits?|subscription|subscribe|upgrade|premium|knovo (pro|plus)|go (pro|premium)|top ?up|pricing|prices?|membership|buy (more )?credits/, '#store-knovo', 'Knovo plans'],
+    [/classrooms?|\bclasses\b|teachers?|tutors? (list|page)|live class/, '#store-classrooms', 'Classrooms'],
+    [/\b(store|shop|market|marketplace|shopping)\b|things to buy|buy (something|stuff)/, '#store', 'the Store'],
+    [PAPERW, '#papers', 'Past papers'],
+    [/dashboard|my progress|progress|my stats|statistics|\bstats\b|performance|my (streak|xp|level|points|score|scores|results|achievements|badges)|how am i doing|achievements?|badges?/, '#dashboard', 'your dashboard'],
+    [/\b(plan|planner|schedule|timetable|calendar|routine)\b|exam dates?|study plan|revision plan|countdown/, '#plan', 'your study plan'],
+    [/technique|exam (tips|skills|advice|strategy)|command words|how to answer|answering (questions|technique)/, '#technique', 'Exam technique'],
+    [/mistakes?|errors?|wrong answers?|what i got wrong|error (log|book)/, '#mistakes', 'your Mistakes notebook'],
+    [/leader ?board|\branks?\b|rankings?|score ?board|top students|\bleague\b|standings|positions?|who is (first|top|winning)/, '#ranks', 'the leaderboard'],
+    [/\bsquads?\b|\bteams?\b|study groups?|my (group|friend group|team)/, '#squad', 'your squad'],
+    [/\babout\b|about (us|eduverse|this site)|who (made|built|runs) (this|eduverse)|contact/, '#about', 'About EduVerse'],
+    [/subjects?|qualifications?|courses?|\bboards?\b|\blevels?\b|all subjects|choose (a |my )?subject|change (my )?subject/, '#qualifications', 'the subjects'],
+    [/\bhome\b|home ?page|start page|main page|front page|landing page|first page|main screen|the beginning/, '#home', 'the home page'],
+    [/knovo( chat| workspace| page)?$|\bchat\b|\bai\b|\btutor\b|assistant|chat ?bot|\bbot\b|talk to knovo|ask knovo$|message knovo/, '#knovo', 'Knovo']
+  ];
+  /* A typed message that only asks to be taken somewhere ("open the boss", "take me to my class") is carried out like the
+     spoken command; anything else is left for Knovo to answer. */
+  function typed(raw) {
+    var t = canon(polish(norm(String(raw || ''))));
+    var m = /^(?:(?:hey )?(?:knovo|novo) )?(?:please )?(?:(?:can|could|will) you )?(?:please )?(?:take me|lead me|send me|bring me|go|open|show me|show|navigate me|navigate|head|jump|switch|where is|where are|where s)(?: back)?(?: to| into)?(?: (?:the|my|a|an))? (.+?)(?: (?:page|area|section|screen|tab))?(?: please)?$/.exec(t);
+    if (!m || !ST.profile) return false;
+    var what = m[1], words = what.split(' ').length;
+    if (words > 6 || /^(how|why|what|that|if|example|examples|answer|working)\b/.test(what)) return false;
+    var known = PLACES.some(function (p) { return p[0].test(t); }) || /\b(labs?|mocks?|experiments?|revision (books?|notes|guide))\b/.test(what) || (words <= 5 && findSubject(t));
+    return known ? run(raw) !== false : false;
+  }
   function run(raw, viaWake, conv) {
     var heard = String(raw || '').trim(), tq = norm(heard), t = canon(polish(tq));
     if (!t) return false;
@@ -1191,7 +1240,7 @@
     if (/\b(top|bottom)( of (the |this )?(page|screen|list))?$|\b(start|beginning|end) of (the |this )?(page|screen|list)$|^(all the way|right|scroll all the way) (up|down)$|^(to the |go to the |scroll to the |jump to the |back to the )(very )?(top|bottom|start|beginning|end)$/.test(t) && /top|bottom|start|beginning|end|all the way|right (up|down)/.test(t) && t.split(' ').length <= 7 && !/\b(writing|typing|notes|dictation|recording|mock|test|exam|lesson|bullets?|bold)\b/.test(t)) { window.scrollTo({ top: /bottom|\bend\b|down/.test(t) ? document.documentElement.scrollHeight : 0, behavior: 'smooth' }); done(heard, '<b>Moved</b>', ''); return true; }
     if (CLOSEW.test(t)) { if (!closeTop()) closeThings(); done(heard, '<b>Closed</b>', ''); return true; }
     if (!longQ && /\bcalculator\b|\bcalc\b|\bcalculating machine\b/.test(t)) { var f = document.getElementById('calcFab'); if (/close|hide/.test(t)) window.postMessage({ type: 'ev-calc-close' }, '*'); else if (f) f.click(); done(heard, '<b>' + (/close|hide/.test(t) ? 'Closing' : 'Opening') + ' the calculator</b>', ''); return true; }
-    if (!longQ && /\b(settings?|menu|my profile|profile|preferences|options|my account|account settings|configuration|side ?bar|drawer|control panel)\b/.test(t) && !/store|plan|bullet|note|write/.test(t)) { EV.openDrawer && EV.openDrawer(); setTimeout(function () { var h = Array.prototype.filter.call(document.querySelectorAll('#drawer h4'), function (x) { return /Settings/.test(x.textContent); })[0]; if (h) h.scrollIntoView({ block: 'center' }); }, 350); done(heard, '<b>Opening settings</b> in the menu', 'Here are your settings.'); return true; }
+    if (!longQ && /\b(settings?|menu|my profile|profile|preferences|options|my account|account settings|configuration|side ?bar|drawer|control panel)\b/.test(t) && !/store|plan|bullet|note|write|frame|decorat/.test(t)) { EV.openDrawer && EV.openDrawer(); setTimeout(function () { var h = Array.prototype.filter.call(document.querySelectorAll('#drawer h4'), function (x) { return /Settings/.test(x.textContent); })[0]; if (h) h.scrollIntoView({ block: 'center' }); }, 350); done(heard, '<b>Opening settings</b> in the menu', 'Here are your settings.'); return true; }
 
     if (/where am i|which page|what page|where are we|what is this page|what am i (looking at|on)|which (screen|section|place) (is this|am i)|current (page|location|screen)|where is this|tell me where i am/.test(t)) { var w0 = where(); done(heard, 'You are on <b>' + esc(w0) + '</b>', 'You are on ' + w0.replace(/[“”]/g, '') + '.'); return true; }
     if (EV.wsIsOpen && EV.wsIsOpen() && /\b(box|highlighter|highlight tool|normal view)\b/.test(t) && /\b(use|draw|open|give|switch|want|show|start|the|a)\b/.test(t)) { var mk = /normal/.test(t) ? 'view' : /box/.test(t) ? 'box' : 'hl'; EV.wsMark(mk); done(heard, mk === 'view' ? '<b>Back to the normal view</b>' : '<b>' + (mk === 'box' ? 'Box' : 'Highlighter') + ' is ready.</b> Mark the part, then say “what does this mean”.', mk === 'view' ? '' : 'Mark the part you mean.'); return true; }
@@ -1248,28 +1297,6 @@
       done(heard, '<b>Opening</b> ' + esc(name) + (lbl ? ' · ' + lbl : ''), 'Opening ' + o.s.name + (lbl ? ' ' + lbl : '') + '.'); return true;
     }
     /* places */
-    var PLACES = [
-      [/\bmy recordings?\b|recording notes|notes from (a |my |the )?(recording|lecture|lesson|audio)|record (my|the|this|a) (lesson|lecture|class|teacher|professor|sir|miss)|upload (a |an |my )?(recording|audio|lecture)|lecture notes|audio notes|voice notes|\brecordings?\b|\brecorder\b/, '#study-recordings', 'Recordings in your Study area'],
-      [/\bmy (own )?notes\b|(write|make|create|start|type) (my |some |new |own )*notes|new notes|my note ?book|notes i (wrote|made)|own notes/, '#study-notes', 'the Workspace in your Study area'],
-      [/\bmy experiments?\b|(create|make|design|build|new) (an |my own |my |a )?(experiment|practical)|own experiments?|experiment (maker|builder|creator)/, '#study-experiments', 'Experiments in your Study area'],
-      [/study (area|space|room|zone|corner|section|place)|my (space|area|stuff|things|work)/, '#study', 'the Study area'],
-      [/basket|\bcart\b|\bbag\b|trolley|my orders?|what i (am buying|picked|added)/, '#store-basket', 'your basket'],
-      [/revision (books?|packs?|guides?)|study notes|paid notes|study books?|guide ?books?/, '#store-notes', 'Revision books'],
-      [/knovo plans?|credits?|subscription|subscribe|upgrade|premium|knovo (pro|plus)|go (pro|premium)|top ?up|pricing|prices?|membership|buy (more )?credits/, '#store-knovo', 'Knovo plans'],
-      [/classrooms?|\bclasses\b|teachers?|tutors? (list|page)|live class/, '#store-classrooms', 'Classrooms'],
-      [/\b(store|shop|market|marketplace|shopping)\b|things to buy|buy (something|stuff)/, '#store', 'the Store'],
-      [PAPERW, '#papers', 'Past papers'],
-      [/dashboard|my progress|progress|my stats|statistics|\bstats\b|performance|my (streak|xp|level|points|score|scores|results|achievements|badges)|how am i doing|achievements?|badges?/, '#dashboard', 'your dashboard'],
-      [/\b(plan|planner|schedule|timetable|calendar|routine)\b|exam dates?|study plan|revision plan|countdown/, '#plan', 'your study plan'],
-      [/technique|exam (tips|skills|advice|strategy)|command words|how to answer|answering (questions|technique)/, '#technique', 'Exam technique'],
-      [/mistakes?|errors?|wrong answers?|what i got wrong|error (log|book)/, '#mistakes', 'your Mistakes notebook'],
-      [/leader ?board|\branks?\b|rankings?|score ?board|top students|\bleague\b|standings|positions?|who is (first|top|winning)/, '#ranks', 'the leaderboard'],
-      [/\bsquads?\b|\bteams?\b|study groups?|my (group|friends|team)|\bfriends\b/, '#squad', 'your squad'],
-      [/\babout\b|about (us|eduverse|this site)|who (made|built|runs) (this|eduverse)|contact/, '#about', 'About EduVerse'],
-      [/subjects?|qualifications?|courses?|\bboards?\b|\blevels?\b|all subjects|choose (a |my )?subject|change (my )?subject/, '#qualifications', 'the subjects'],
-      [/\bhome\b|home ?page|start page|main page|front page|landing page|first page|main screen|the beginning/, '#home', 'the home page'],
-      [/knovo( chat| workspace| page)?$|\bchat\b|\bai\b|\btutor\b|assistant|chat ?bot|\bbot\b|talk to knovo|ask knovo$|message knovo/, '#knovo', 'Knovo']
-    ];
     var nav = /\b(take me|go|going|open|show|bring|navigate|get me|switch|move|jump|head|visit|view|see|look at|check|access|enter|display|load|launch|pull up|find|where is|where are|lead me|send me|i want|i need|give me|let me see)\b|^(what|where|which|how) (is|are|about) (my|the)\b|^how am i doing|^who is (first|top|winning|leading|ahead)/.test(t) || t.split(' ').length <= 3;
     if (nav && !longQ) for (var i = 0; i < PLACES.length; i++) if (PLACES[i][0].test(t)) {
       if (PLACES[i][1] === '#papers' && !papersOpen()) return offerBuy(heard, EV.STORE_PLANS.filter(function (x) { return x.id === 'plan:papers1'; })[0], '#store-knovo', '<b>Past papers are a paid area.</b> The One-Subject Papers plan (' + EV.money(8) + ') opens every paid paper of one subject. I have opened the Store.', 'Past papers are a paid area. I have opened the Store. Shall I add the one subject papers plan to your basket?');
@@ -1929,7 +1956,7 @@
   }
   function setVoice(name) { P.voice = String(name || ''); keep(); say('Hi, I am Knovo. This is how I sound.', true); }
   if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', function () { var d = document.getElementById('drawer'); if (d && d.classList.contains('open') && EV.renderDrawer && !d.querySelector('[data-voicepick]:focus')) EV.renderDrawer(); });
-  EV.voice = { _gap: function (ms) { uttStart = lastDict.at ? lastDict.at + ms : 0; }, longAnswer: function () { return longMode; }, coach: openCoach, wakeIn: function (x) { return !!wakeIn(' ' + norm(x) + ' '); }, spoken: spoken, understands: function (x) { var q = norm(x); return { polished: canon(polish(q)), yes: isYes(q), no: isNo(q), style: styleCommand(canon(polish(q))) }; }, refresh: function () { if (shouldRun()) start(); else stop(); paintBtn(); }, localAnswer: localAnswer, dictating: function () { return dict; }, run: run, set: set, toggle: function (k) { set(k, !P[k]); }, settingsHTML: settingsHTML, setVoice: setVoice, test: function () { say('Hi, I am Knovo. Say, Hey Knovo, take me to the Store.', true); }, voices: voices, supported: !!SR, prefs: function () { return P; }, listen: function () { beginCommand(false); } };
+  EV.voice = { typed: typed, _gap: function (ms) { uttStart = lastDict.at ? lastDict.at + ms : 0; }, longAnswer: function () { return longMode; }, coach: openCoach, wakeIn: function (x) { return !!wakeIn(' ' + norm(x) + ' '); }, spoken: spoken, understands: function (x) { var q = norm(x); return { polished: canon(polish(q)), yes: isYes(q), no: isNo(q), style: styleCommand(canon(polish(q))) }; }, refresh: function () { if (shouldRun()) start(); else stop(); paintBtn(); }, localAnswer: localAnswer, dictating: function () { return dict; }, run: run, set: set, toggle: function (k) { set(k, !P[k]); }, settingsHTML: settingsHTML, setVoice: setVoice, test: function () { say('Hi, I am Knovo. Say, Hey Knovo, take me to the Store.', true); }, voices: voices, supported: !!SR, prefs: function () { return P; }, listen: function () { beginCommand(false); } };
   /* For the Talk quiz (talkquiz.js): listen for answers, and speak a line and be told when it has finished. */
   EV.voice.capture = function (fn, partial) { if (coach.on) { coach.on = false; coach.ok = 0; var cc = document.getElementById('voiceCoach'); if (cc) cc.remove(); } if (wantCommand) endCommand(); capture = { fn: fn, partial: partial }; syncLang(); if (shouldRun()) start(); };
   EV.voice.release = function () { capture = null; syncLang(); if (shouldRun()) start(); else stop(); };

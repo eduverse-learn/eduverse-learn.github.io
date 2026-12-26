@@ -151,13 +151,22 @@
     if (k === "setup") return '<p class="muted">Your database does not have the owner tools installed, so this part cannot be used from here.</p>';
     return "";
   }
+  /* give a paid frame after someone has paid for it, or take one away */
+  function frameForm() {
+    var F = window.EVFrames; if (!F) return "";
+    var year = Math.max(new Date().getUTCFullYear(), 2027);
+    var ids = ["aurora", "circuit", "comet", "atom", "ember", "frost", "blossom", "pixel", "gold-" + year, "silver-" + year, "bronze-" + year];
+    return '<form class="ownForm" data-form="frame">' + field("ownMail2", "Student\u2019s email", 'type="email" required autocomplete="off"') +
+      '<label class="ownF" for="ownFrame">Profile frame<select id="ownFrame">' + ids.map(function (i) { return '<option value="' + i + '">' + F.info(i).name + "</option>"; }).join("") + "</select></label>" +
+      '<label class="ownF" for="ownFrameDo">Do<select id="ownFrameDo"><option value="give">Give it</option><option value="take">Take it away</option></select></label><button class="btn gold" type="submit">Frame</button></form>';
+  }
   function body() {
     if (S.tab === "bosses") return '<p class="small muted">Test fights record nothing and use none of your daily attacks. \u201cNearly beaten\u201d starts the boss with a tenth of its health, so one or two right answers show how it falls.</p><div class="ownGrid">' + EV.boss.KEYS.map(bossCard).join("") + "</div>";
     if (S.tab === "settings") return settingsHTML();
     if (S.lock !== "open") return lockHTML();
     if (S.tab === "gifts") return '<form class="ownForm" data-form="gift">' + field("ownMail", "Student\u2019s email", 'type="email" required autocomplete="off"') +
         '<label class="ownF" for="ownPlan">Give<select id="ownPlan"><option value="monthly">Monthly plan</option><option value="season">Exam Season Pass</option><option value="annual">Annual plan</option><option value="pro">Pro (papers)</option><option value="topup">300 top-up credits</option></select></label>' +
-        field("ownDays", "Days (0 = usual length)", 'type="number" min="0" max="3650" value="0"') + '<button class="btn gold" type="submit">Give it</button></form>' + formAsk() +
+        field("ownDays", "Days (0 = usual length)", 'type="number" min="0" max="3650" value="0"') + '<button class="btn gold" type="submit">Give it</button></form>' + frameForm() + formAsk() +
         '<p class="small muted">To see who has what, or to take it away, use your private site.</p>';
     return '<form class="ownForm" data-form="streak">' + field("ownMail", "Student\u2019s email", 'type="email" required autocomplete="off"') + field("ownDays", "Streak days", 'type="number" min="1" max="100000" value="7"') + '<button class="btn gold" type="submit">Give this streak</button></form>' +
         '<form class="ownForm" data-form="unstreak">' + field("ownMail2", "Student\u2019s email", 'type="email" required autocomplete="off"') + '<label class="ownChk"><input type="checkbox" id="ownBest"> Also reset their best streak</label><button class="btn" type="submit">Remove streak</button></form>' + formAsk() +
@@ -241,7 +250,11 @@
       p.then(function () { busy = false; msg = ""; gate(); }, function (e) { busy = false; msg = why(e); paint(); });
       return;
     }
-    var mail = v(kind === "unstreak" ? "ownMail2" : "ownMail"); if (!mail) return;
+    var mail = v(kind === "unstreak" || kind === "frame" ? "ownMail2" : "ownMail"); if (!mail) return;
+    if (kind === "frame") {
+      var fr = v("ownFrame"), give = v("ownFrameDo") === "give", name = window.EVFrames.info(fr).name;
+      return confirm((give ? "Give the " + name + " frame to " : "Take the " + name + " frame from ") + mail + "?", function () { run(function () { return rpc("eduverse_console_frame", { p_email: mail, p_frame: fr, p_give: give }); }, give ? "Done. " + mail + " has the frame." : "Done. The frame is removed."); });
+    }
     if (kind === "gift") {
       var plan = v("ownPlan"), days = Math.max(0, parseInt(v("ownDays"), 10) || 0), what = root.querySelector("#ownPlan").selectedOptions[0].textContent;
       return confirm("Give " + what + " to " + mail + "?", function () { run(function () { return plan === "topup" ? LV.adminGiftTopup(mail) : plan === "pro" ? LV.adminGiftPro(mail, days) : LV.adminGiftPlan(mail, plan, days); }, "Done. " + mail + " has " + what + "."); });
