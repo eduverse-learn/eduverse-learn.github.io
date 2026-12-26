@@ -475,7 +475,7 @@ def bolt(seed, x, y, top, bot):
     return make("bolt%d" % seed, parts, convert=False)
 BOLTS = [bolt(1, -30, 62, 38, -10), bolt(2, 25, 55, 36, -12), bolt(3, 6, 80, 45, -8), bolt(4, -52, 40, 34, -14)]
 # the golden beam of the last blow, and sparks
-m_gold = mat("beam", (1, .75, .25), .4, emit=(1.0, .62, .14), estr=14)
+m_gold = mat("beam", (1, .75, .25), .4, emit=(1.0, .62, .14), estr=8)
 beam = make("beam", [(g_cyl(.09, .26, 1.0, 10), m_gold)], convert=False)
 ob = make("sparkm", [(g_cone(.07, .5, 4), m_gold)], convert=False); spark_me = ob.data; bpy.data.objects.remove(ob)
 SPARKS = [(inst(spark_me), [rv.random() for _ in range(6)]) for i in range(90)]
@@ -523,7 +523,7 @@ def look(pos, tgt, lens, fstop=None, shake=0.0, t=0.0, roll=0.0):
     return pos, tgt
 
 # ---------------------------------------------------------------- story
-FLASHES = [(.45, .35), (1.75, .3), (2.55, 1.0), (3.55, .8), (4.85, 1.7), (5.55, 2.1), (7.2, 1.5), (8.95, .9), (10.1, .5),
+FLASHES = [(.45, .35), (1.75, .3), (2.55, 1.0), (3.55, .8), (4.85, 1.7), (5.55, 2.1), (7.2, .5), (8.95, .9), (10.1, .5),
            (ENT + .12, .5), (ENT + 1.35, .45)]
 def flash(t):
     v = 0.0
@@ -545,17 +545,18 @@ def bird_state(t):
             pos = Vector((0, 0, 7.0 + math.sin(t * 2) * .2))
             beat = math.sin(t * 3.0) * .12
             if t >= 6.2: beat, spread = 0.0, .0
-        elif t < 8.75:                                              # it bursts out and barrel-rolls past
+        elif t < 8.75:                                              # it bursts out, barrel-rolls, and rushes past
             spread = smooth(7.2, 7.5, t)
             a = smooth(7.2, 7.55, t)
-            k = clamp((t - 7.65) / 1.05); k = k * k
-            pos = Vector((0, 0, 7.0 + .8 * a)).lerp(Vector((5.2, -20.5, 5.6)), k)
-            sc = .72 + .28 * a
-            rot = Euler((.45 * smooth(7.6, 8.1, t), TAU * smooth(7.75, 8.6, t), -.2 * k), "XZY")
-            beat = math.sin((t - 7.2) * 11) * .35
+            r_ = smooth(7.65, 8.4, t)
+            k = clamp((t - 8.36) / .39); k = k * k
+            pos = Vector((0, 0, 7.0 + .5 * a)).lerp(Vector((.6, -2.4, 7.2)), r_).lerp(Vector((17, -13, 5.6)), k)
+            sc = .72 + .2 * a
+            rot = Euler((.2 * math.sin(r_ * PI), TAU * smooth(7.68, 8.45, t), -.35 * k), "XZY")
+            beat = math.sin((t - 7.2) * 11) * .3
         else:                                                       # swoops back down and holds over the city
             k = 1 - (1 - clamp((t - 8.75) / .9)) ** 3
-            pos = vl((-9, 7, 17), (0, 0, 7.2), k) + Vector((0, 0, math.sin(t * 2.6) * .25))
+            pos = vl((-11, 26, 11), (0, 0, 7.2), k) + Vector((0, 0, math.sin(t * 2.6) * .25))
             rot = Euler((.35 * (1 - k), -.5 * (1 - k), 0))
             beat = math.sin((t - 8.75) * 6.4 + .5) * (.3 - .08 * k)
     else:
@@ -564,9 +565,9 @@ def bird_state(t):
         pos = Vector((0, 0, 7.0 + math.sin(t * 2.4) * .2)) + Vector((-.5, 2.6, .5)) * hit
         rot = Euler((-.38 * hit, .3 * hit * math.sin(u * 9) + .14 * math.sin(u * 5) * smooth(1.4, 1.9, u) * (1 - smooth(2.9, 3.4, u)), 0))
         beat = math.sin(t * 5) * .2 * (1 - smooth(.55, .8, u)) - .25 * smooth(1.6, 2.4, u) + math.sin(u * 13) * .1 * smooth(.8, 1.0, u) * (1 - smooth(1.5, 2, u))
-        k = smooth(2.2, 4.6, u)
+        k = smooth(1.55, 4.45, u)
         if u >= 3.0:                                                # it shrinks as its pages go home, and settles
-            pos = pos.lerp(PERCH, k) + Vector((math.sin(k * TAU) * .6, -math.sin(k * PI) * .4, math.sin(k * PI) * 1.2))
+            pos = pos.lerp(PERCH, k) + Vector((math.sin(k * TAU) * .6, -math.sin(k * PI) * .4, math.sin(k * PI) * .35))
             sc = lerp(1.0, .24, k)
             spread = 1 - .8 * smooth(4.6, 5.2, u)
             beat = math.sin(u * 9) * .25 * (1 - smooth(4.8, 5.2, u))
@@ -681,16 +682,16 @@ def flying(t):
                     above = Vector((slot.x, .25, DTOP + 3.9))
                     start = ring + Vector((ring.x, -1.0, ring.z - 7)).normalized() * 2.2
                     if r[4] < .55:                                  # many of them come off the bird itself
-                        bpos = bird_state(ENT + t0)[0]; start = bpos + Vector(((r[6] - .5) * 7, -.5 - r[7], (r[5] - .5) * 4)) * bird_state(ENT + t0)[2]
+                        bpos = bird_state(ENT + t0)[0]; start = bpos + Vector(((r[6] - .5) * 8, .8 + r[7], (r[5] - .5) * 4)) * bird_state(ENT + t0)[2]
                     j = clamp((u - t0) / (t1 - t0))
                     if j < .72:
-                        e = smooth(0, .72, j); ctrl = above + Vector(((r[3] - .5) * 1.5, -2.2, 2.0))
+                        e = smooth(0, .72, j); ctrl = above + Vector(((r[3] - .5) * 3.0, -.3, 1.6))
                         loc = start * (1 - e) ** 2 + ctrl * 2 * e * (1 - e) + above * e * e
                     else:
                         e = smooth(.72, 1.0, j); loc = above.lerp(slot, e)
                     q = Euler(tumble).to_quaternion().slerp(Euler((0, 0, PI / 2)).to_quaternion(), smooth(0, .65, j))
                     rot = q.to_euler(); show = True
-                    sc = 1.0 + .5 * math.sin(clamp(j / .72) * PI) * (r[5] < .4) if j < .72 else 1.0
+                    sc = 1.0
             elif i < 260:                                           # the rest of the storm blows away as the sky clears
                 loc = ring + Vector((0, 8, 3)) * smooth(3.4, 5.6, u) * (1 + r[4])
                 rot = tumble; sc = 1 - smooth(3.6, 5.4, u); show = sc > .02 and i % 2 == 0
@@ -740,27 +741,27 @@ def camera(t):
             return look(vl((-20, -31, 12), (-9, -35, 4), k), vl((0, 0, 4.0), (0, 0, 7.0), k), 30, None, shake_at(t, 2.55, .25, .7) + shake_at(t, 3.55, .15), t, lerp(-.06, .02, k))
         if t < 6.2:                                                    # low angle: a wing inside the lightning
             k = smooth(4.6, 6.2, t)
-            return look(vl((5.5, -19, 1.7), (2.5, -16.5, 1.5), k), vl((0, 0, 7.8), (0, 0, 8.2), k), 30, None, shake_at(t, 4.85, .12) + shake_at(t, 5.55, .16), t, lerp(.09, .02, k))
+            return look(vl((6.0, -23.5, 1.7), (3.0, -21.5, 1.5), k), vl((0, 0, 7.3), (0, 0, 7.7), k), 28, None, shake_at(t, 4.85, .12) + shake_at(t, 5.55, .16), t, lerp(.09, .02, k))
         if t < 7.2:                                                    # the quiet beat: eyes open
             k = smooth(6.2, 7.2, t)
-            return look(vl((1.3, -10.6, 9.1), (.5, -8.4, 9.45), k), (0, -1.4, 9.55), 70, 1.6, 0, t, lerp(.04, 0, k))
+            return look(vl((1.3, -10.6, 9.1), (.5, -8.4, 9.45), k), (0, -1.4, 10.0), 37, 1.6, 0, t, lerp(.04, 0, k))
         if t < 8.75:                                                   # out it comes
-            yaw = smooth(8.0, 8.65, t)
-            return look((0, -17.5, 6.2), vl((0, 0, 7.6), (2.0, -6, 6.8), yaw), 30, None, shake_at(t, 7.2, .45, .8) + shake_at(t, 8.35, .3), t, -.12 * math.sin(yaw * PI))
+            yaw = smooth(8.3, 8.75, t)
+            return look((0, -18.5, 6.2), vl((0, 0, 7.4), (2.0, -4, 7.0), yaw), 27, None, shake_at(t, 7.2, .45, .8) + shake_at(t, 8.35, .3), t, -.12 * math.sin(yaw * PI))
         k = smooth(8.75, ENT, t)
-        return look(vl((-7.0, -23.5, 2.6), (-2.8, -25.0, 4.4), k), vl((0, 0, 7.2), (0, 0, 6.9), k), 33, None, shake_at(t, 9.45, .22, .6), t, lerp(-.05, 0, k))
+        return look(vl((-7.0, -23.5, 2.6), (-2.8, -25.0, 4.4), k), vl((0, 0, 6.3), (0, 0, 6.0), k), 29, None, shake_at(t, 9.45, .22, .6), t, lerp(-.05, 0, k))
     u = t - ENT
     if u < 1.55:                                                       # the last blow
         k = smooth(0, 1.55, u)
         return look(vl((8.5, -18, 5.0), (6.0, -17, 5.6), k), (0, 0, 7.4), 38, None, shake_at(u, .58, .5, .7), t, .04)
     if u < 3.0:                                                        # dizzy
         k = smooth(1.55, 3.0, u)
-        return look(vl((-2.6, -10.8, 9.2), (-1.0, -9.4, 9.7), k), (0, -.9, 9.75), 47, 1.8, 0, t, lerp(-.08, .03, k))
+        return look(vl((-2.6, -10.8, 9.2), (-1.0, -9.4, 9.7), k), (0, -.9, 9.85), 29, 1.8, 0, t, lerp(-.08, .03, k))
     if u < 5.35:                                                       # everything files itself
         k = smooth(3.0, 5.35, u)
-        return look(vl((-5.6, -10.6, 6.4), (1.3, -9.2, 4.6), k), vl((0, .2, 4.4), (0, .2, 2.85), k), 34, None, 0, t, lerp(.04, -.01, k))
+        return look(vl((-5.4, -13.4, 6.4), (1.2, -11.0, 4.9), k), vl((0, .2, 5.0), (0, .2, 3.45), k), lerp(29, 34, k), None, 0, t, lerp(.04, -.01, k))
     k = smooth(5.45, 7.2, u)                                           # the storm has gone
-    return look(vl((1.1, -7.6, 4.3), (-3.2, -23, 6.2), k), vl((0, .2, 3.25), (0, 6, 1.7), k), lerp(46, 32, k), 2.2 if u < 5.9 else None, 0, t, 0)
+    return look(vl((1.2, -10.4, 4.8), (-3.2, -23, 6.2), k), vl((0, .2, 3.45), (0, 6, 1.7), k), lerp(36, 32, k), 2.8 if u < 5.9 else None, 0, t, 0)
 
 def set_scene(f):
     t = f / FPS; u = t - ENT; ent = t < ENT
@@ -783,6 +784,9 @@ def set_scene(f):
     if ent and 6.2 <= t < 7.2:                              # nothing may cross its face while the eyes open
         for o, r in VORT + PENS:
             if o.location.y < 0 and Vector((o.location.x, o.location.z - 9.4)).length < 4.2: o.hide_render = True
+    if not ent and 3.0 <= u < 5.6:
+        for o, r in VORT + PENS:
+            if o.location.y < -3.5: o.hide_render = True
     if not ent and 1.55 <= u < 3.0:
         for o, r in VORT + PENS:
             if o.location.y < -2 and Vector((o.location.x, o.location.z - 9.6)).length < 4.5: o.hide_render = True
@@ -804,7 +808,8 @@ def set_scene(f):
         for k, (w, a) in enumerate(FLASHES):
             if 0 <= t - w < .22 and not .09 < t - w < .14 and a > .4: which = k % len(BOLTS)
         o.hide_render = which != i or calm_ > .1
-    SUN_DISC.hide_render = calm_ <= 0
+    SUN_DISC.hide_render = calm_ <= .1
+    SUN_DISC.scale = (max(.01, smooth(.1, .7, calm_)),) * 3
     SUN_DISC.location = (38, 190, lerp(14, 3, calm_))
     # binders, filling and snapping shut
     for b, (root, covers, fill, spine, lab) in enumerate(BIND):
@@ -845,7 +850,7 @@ def set_scene(f):
             o.location = tip + v * k + Vector((0, 0, -4 * d_ * d_))
             o.rotation_euler = v.to_track_quat("Y", "Z").to_euler(); o.scale = (max(.05, 1 - d_),) * 3
     GOLD_L.location = tip + Vector((0, -1.5, 0))
-    GOLD_L.data.energy = 0 if ent else 3000 * math.exp(-((u - .66) * 6) ** 2) + 350 * smooth(3.0, 3.6, u) * (1 - smooth(5.2, 5.8, u))
+    GOLD_L.data.energy = 0 if ent else 1100 * math.exp(-((u - .66) * 6) ** 2) + 350 * smooth(3.0, 3.6, u) * (1 - smooth(5.2, 5.8, u))
     if not ent and u > 2.9: GOLD_L.location = (0, -2.2, 4.6)
 
 def render(f, path=None, pct=100, samples=8):

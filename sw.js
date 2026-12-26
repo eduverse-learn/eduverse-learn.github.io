@@ -2,7 +2,7 @@
    Strategy: ALWAYS try the network first, so students see updates at once; the saved copy is only
    used when they are offline. Pictures and fonts are served from the saved copy and refreshed in the
    background. PDFs and anything on another website (Supabase, fonts, Knovo) are never touched. */
-const CACHE = "eduverse-v245";
+const CACHE = "eduverse-v246";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/favicon-32.png",
                "assets/eduverse-logo.png", "assets/knovo-logo-sm.png"];
 
@@ -30,6 +30,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (/\.pdf$/i.test(url.pathname)) return;                       // PDFs: always straight from the network
+  if (/\.mp4$/i.test(url.pathname)) return;                       // boss films: streamed, the browser keeps them itself
   if (/\.(png|jpe?g|webp|svg|gif|ico|woff2?)$/i.test(url.pathname)) {
     /* pictures and fonts: saved copy first, refreshed in the background */
     e.respondWith(caches.match(e.request).then((hit) => {
