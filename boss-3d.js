@@ -1405,7 +1405,7 @@
     /* ------------------------------------------------------------ cutscenes */
     var LEN = { intro: [6.2, 2.0], fall: [9.6, 2.8], stagger: [3.4, 1.7], strike: [3.2, 1.6], clash: [3.2, 1.6] };
     /* bosses with their own longer, film-length scenes */
-    var LENK = { glacius: { intro: [8.2, 2.2], fall: [11.5, 3.0] } };
+    var LENK = { glacius: { intro: [8.2, 2.2], fall: [11.5, 3.0] }, examiner: { intro: [8.0, 2.2], fall: [11.0, 3.0] } };
     function lenFull(kind) { var d = LENK[B.key] && LENK[B.key][kind] || LEN[kind]; return d[0]; }
     function once(c, name, u, at) { if (!c.ev[name] && u >= at) { c.ev[name] = 1; return true; } return false; }
     /* tell the page a sound moment has arrived (boss.js plays it with boss-audio.js) */
@@ -1461,7 +1461,14 @@
         if (once(c, "roar", u, 4.0)) { S.atk = 1; S.shake = .8; S.kv -= 4; ringAt(th.crack, 14, .9, .55); cue("roar"); }
         /* The Blank-Out's own arrival: frost spreads, the body locks together from the legs up, a chime for each
            part, the eyes light last, then one heavy frozen step and a wave of mist */
-        if (B.key === "glacius" && !c.short) {
+        if (B.key === "examiner" && !c.short) {
+          /* the Final Examiner, in four shots: the symbols rise from the floor in violet dark · the golden
+             ring forms behind him · his staff rises, close · the constellation, wide */
+          if (u < 2.0) camTo(-.4, -.3, 2.7, -3.4 + u * .3, u < .12 ? 1 : .1);
+          else if (u < 4.2) { if (once(c, "xm2", u, 2.0)) { CV.yaw = .9; CV.pitch = .15; CV.mul = 1.55; CV.ty = .9; } camTo(.9 - (u - 2) * .08, .15, 1.55 - (u - 2) * .1, .9 - (u - 2) * .12, .12); }
+          else if (u < 5.6) { if (once(c, "xm3", u, 4.2)) { CV.yaw = -.1; CV.pitch = .03; CV.mul = .62; CV.ty = 1.7; } camTo(-.1, .03, .62, 1.7, .14); }
+          else { if (once(c, "xm4", u, 5.6)) { CV.yaw = .55; CV.pitch = .09; CV.mul = 1.4; CV.ty = .9; } camTo(.55 - (u - 5.6) * .06, .09, 1.4 - (u - 5.6) * .1, .9, .1); }
+        } else if (B.key === "glacius" && !c.short) {
           /* The Frost Warden, like a film: the arena dims and rumbles, frost spreads and crackles, the body
              slams together piece by piece (legs, body, arms, head), one beat of silence, the eyes snap open,
              and a single heavy step rolls a wave of mist at the camera */
@@ -1548,13 +1555,13 @@
           if (once(c, "mFire", u, 3.85)) { cue("eyes"); burst(bossPoint(v3(0, -2, 1)), 0xff8228, 90, 5, .4, 1.6, [0, 1.5, 0]); }
           S.eyeK = ease(seg(u, 3.75, 4.0));
         } else if (B.key === "examiner" && !c.short) {
-          /* The Final Examiner: the lights dim to violet, the symbols rise from the floor, the golden ring
-             forms, and the staff rises into a constellation */
-          if (once(c, "xDim", u, .05)) { cue("wind"); S.expo = .55; }
-          if (once(c, "xSym", u, 1.2)) { cue("chime"); }
+          if (once(c, "xRumble", u, .05)) { cue("wind"); S.expo = .5; shockwave(v3(0, -5.4, 0), 0xa08cff, .5, 15, 2.4, .5, 0, true); }
+          if (once(c, "xSym1", u, .8)) { cue("chime"); burst(v3(0, -4.8, 1), 0xa08cff, 60, 4, .4, 1.8, [0, 1.5, 0]); }
+          if (once(c, "xSym2", u, 1.6)) { cue("chime"); burst(v3(0, -3.5, 1), 0xffd45a, 50, 4, .35, 1.6, [0, 1.5, 0]); }
           if (once(c, "xRing", u, 2.6)) { cue("chime"); ringAt(0xffd45a, 12, 1.1, .7); }
-          if (once(c, "xStaff", u, 3.9)) { cue("eyes"); flashAt(bossPoint(v3(1.4, 2.6, 1)), 0xffd45a, 4, .7); S.expo = 1; }
-          S.eyeK = ease(seg(u, 3.8, 4.05));
+          if (once(c, "xStaff", u, 4.6)) { cue("eyes"); flashAt(bossPoint(v3(1.4, 2.6, 1)), 0xffd45a, 4, .7); S.expo = 1; }
+          if (once(c, "xConst", u, 6.2)) { cue("roar"); ringAt(0xa08cff, 14, 1.0, .6); burst(bossPoint(v3(0, 1, 1)), 0xf0eaff, 100, 5, .35, 1.8, [0, -1, 0]); }
+          S.eyeK = ease(seg(u, 4.5, 4.75));
         } else S.eyeK = 1;
         var h = C.hero;
         CV.yaw = CV.pitch = CV.ty = 0; CV.mul = 1;
@@ -1585,8 +1592,10 @@
           /* The Distraction Dragon: the cards align into one calm green flash */
           if (once(c, "fdFocus", u, 2.15)) { burst(bossPoint(v3(0, 0, 1.2)), 0x7fe3a8, 110, 6, .42, 2.0, [0, -1, 0]); cue("chime"); }
         } else if (spk === "examiner" && !c.short) {
-          /* The Final Examiner: his ring becomes a golden crown above the arena */
-          if (once(c, "fxCrown", u, 2.15)) { ringAt(0xffd45a, 13, 1.1, .8); burst(bossPoint(v3(0, 2, 1)), 0xffd45a, 130, 6, .42, 2.2, [0, -1, 0]); cue("chime"); }
+          /* The Final Examiner: he bows with respect, and his ring separates into arcs that form a crown */
+          if (once(c, "fxBow", u, 2.9)) IN.y -= .8;
+          if (once(c, "fxArcs", u, 3.6)) { ringAt(0xffd45a, 13, 1.1, .8); burst(bossPoint(v3(0, 2, 1)), 0xffd45a, 130, 6, .42, 2.2, [0, -1, 0]); cue("chime"); }
+          if (once(c, "fxCrown2", u, 7.2)) { cue("crystal"); flashAt(bossPoint(v3(0, 2.4, 1)), 0xffd45a, 4, 1.0); }
         } else if (spk === "chronos" && !c.short) {
           /* The Deadline King: the crown tumbles off */
           if (once(c, "fkTumble", u, 2.1)) { flashAt(bossPoint(v3(0, 3, .6)), 0xffd45a, 4, .7); cue("chime"); }
@@ -1613,15 +1622,15 @@
           /* The Snooze Sloth: it simply falls asleep, at last */
           if (once(c, "fmSleep", u, 2.1)) { burst(bossPoint(v3(0, 1, 1)), 0xc9a2ff, 70, 3, .5, 2.6, [0, 1, 0]); cue("chime"); }
         }
-        var hEnd = spk === "glacius" ? 3.4 : 1.9, movie = spk === "glacius" && !c.short;
-        var h1t = spk === "glacius" ? .3 : .12, h2t = spk === "glacius" ? 1.3 : .62, h3t = spk === "glacius" ? 2.3 : 1.12;
+        var hEnd = spk === "glacius" || spk === "examiner" ? 3.4 : 1.9, movie = (spk === "glacius" || spk === "examiner") && !c.short;
+        var mov = spk === "glacius" || spk === "examiner", h1t = mov ? .3 : .12, h2t = mov ? 1.3 : .62, h3t = mov ? 2.3 : 1.12;
         if (u < hEnd) {
           if (once(c, "h1", u, h1t)) { S.hit = 1; S.kv += 7; S.shake = .7; burst(bossPoint(v3(1.5, 1, 1)), 0xffd25a, 50, 6, .34, 1.0); cue("hit1"); }
           if (once(c, "h2", u, h2t)) { S.hit = 1; S.kv += 8; S.shake = .8; burst(bossPoint(v3(-1.8, -.5, 1)), 0x6ae8ff, 60, 6, .34, 1.0); cue("hit2"); }
           if (once(c, "h3", u, h3t)) { S.hit = 1; S.kv += 9; S.shake = 1; burst(bossPoint(v3(0, .5, 1.5)), 0xffffff, 80, 7, .36, 1.1); cue("hit3"); }
           U.uCrack.value = 1 + u * .9 * (spk === "glacius" ? .45 : 1); U.uCrackCol.value.set(1, .92, .66);
           IN.x = sin(u * 57) * .22 * seg(u, .1, hEnd);
-          IN.y = -sin(seg(u, .2, spk === "glacius" ? 2.7 : 1.7) * PI) * .5;
+          IN.y = -sin(seg(u, .2, mov ? 2.7 : 1.7) * PI) * .5;
           if (!movie) { CV.yaw = CV.pitch = CV.ty = 0; CV.mul = 1; camTo(h2 * .8, -.05, .76, .3, ease(seg(u, 0, 1.6))); }
           else camTo(h2 * .7, .04, .68, .6, ease(seg(u, 0, 2.4)));
           if (u > hEnd - .35) S.flash = max(S.flash, seg(u, hEnd - .35, hEnd) * .45);
@@ -1631,10 +1640,10 @@
         if (u >= hEnd) {
           U.uCrack.value = 1.6; U.uCrackCol.value.set(1, .92, .66);
           var d = seg(u, hEnd, hEnd + .45); U.uDissolve.value = d * 1.05; hideExtras(true); B.holder.visible = d < 1;
-          var k = seg(u, spk === "glacius" ? 6.8 : 5.2, spk === "glacius" ? 8.8 : 7.3);
+          var k = seg(u, mov ? 6.8 : 5.2, mov ? 8.8 : 7.3);
           if (k <= 0) { for (i = 0; i < SW.n; i++) { outbound(C.fall, i, (u - hEnd), P1); put(i, P1.x, P1.y, P1.z, P1.rx, P1.ry, P1.rz, seg(u, hEnd, hEnd + .2)); } SW.m.instanceMatrix.needsUpdate = true; SW.m.visible = true; }
           else swarmSign(T, k);
-          if (once(c, "shimmer", u, spk === "glacius" ? 3.7 : 2.3)) cue("shimmer");
+          if (once(c, "shimmer", u, mov ? 3.7 : 2.3)) cue("shimmer");
           if (!movie) {
             CV.yaw = h2 * .8; CV.pitch = -.05; CV.mul = .76; CV.ty = .3;
             camTo(-h2, .2, 1.16, -.5, ease(seg(u, 2.0, 4.6)));
@@ -1646,7 +1655,7 @@
             camTo(h2 * .2, -.02, .72, .45, ease(seg(u, 6.6, 8.4)));
             camTo(0, 0, 1, .2, ease(seg(u, 9.8, 11.4)));
           }
-          if (once(c, "cup", u, spk === "glacius" ? 8.5 : 6.7)) { S.flash = .22; S.party = 1; ringAt(0xffd25a, 15, 1.2, .8); burst(v3(0, 0, 1), 0xffd25a, 170, 8, .34, 2.4, [0, -2.2, 0]); cue("cup"); }
+          if (once(c, "cup", u, mov ? 8.5 : 6.7)) { S.flash = .22; S.party = 1; ringAt(0xffd25a, 15, 1.2, .8); burst(v3(0, 0, 1), 0xffd25a, 170, 8, .34, 2.4, [0, -2.2, 0]); cue("cup"); }
         }
       } else {
         /* the short ones at the end of an attack */

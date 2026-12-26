@@ -194,7 +194,11 @@
     quadratica: function (t) { chimes([79, 83, 86, 91], { t: t, gap: .13, dur: .9, vol: .12 }); tone({ f: 392, t: t + .7, dur: 1.2, type: "triangle", vol: .1 }); noise({ t: t, dur: 1, vol: .1, f0: 3000, f1: 6000, q: 2 }); },
     spider: function (t) { for (var i = 0; i < 7; i++) tone({ f: 1200 + (i % 3) * 500, t: t + i * .11, dur: .08, type: "sine", vol: .07 }); tone({ f: 70, f1: 50, t: t + .8, dur: 1, type: "square", vol: .18 }); noise({ t: t + .8, dur: .8, vol: .12, f0: 4000, f1: 900, q: 2 }); },
     magmar: function (t) { for (var i = 0; i < 4; i++) thud(70 + i * 10, .42, .35, t + i * .3); noise({ t: t, dur: 2.2, vol: .2, f0: 150, f1: 800, q: .8, a: .4 }); tone({ f: 110, f1: 82, t: t + 1.2, dur: 1.4, type: "sawtooth", vol: .22 }); },
-    examiner: function (t) { [50, 57, 62, 66].forEach(function (m) { tone({ f: hz(m), t: t, dur: 3, type: "sawtooth", vol: .05, a: 1.2 }); tone({ f: hz(m) * 1.003, t: t, dur: 3, type: "sawtooth", vol: .05, a: 1.2 }); }); chimes([78, 81, 86], { t: t + 1.2, gap: .24, dur: 1.8, vol: .12 }); }
+    examiner: function (t) { /* the Grand Examiner descends: a violet choir, a golden ring, the staff's resonance */
+      [50, 57, 62, 66].forEach(function (m) { tone({ f: hz(m), t: t, dur: 3.6, type: "sawtooth", vol: .05, a: 1.5 }); tone({ f: hz(m) * 1.003, t: t, dur: 3.6, type: "sawtooth", vol: .05, a: 1.5 }); });
+      [62, 66, 69, 74, 78].forEach(function (m, i) { tone({ f: hz(m), t: t + .9 + i * .4, dur: 1.2, type: "triangle", vol: .08, a: .08 }); });
+      thud(48, .55, .8, t + 3.0); chimes([86, 93], { t: t + 2.6, gap: .3, dur: 2.2, vol: .12 });
+    }
   };
   function enter(key) { if (!unlock()) return; var f = ENTER[key]; if (f) f(AC.currentTime + .02); }
 
@@ -229,6 +233,20 @@
       crystal: function (t) { chimes([110], { t: t, dur: 2.4, vol: .2 }); tone({ f: hz(110) * 1.005, t: t, dur: 2.4, type: "sine", vol: .06, a: .3 }); thud(60, .3, .5, t); },
       cup: function (t) { SHARED.reward(t); },
       land: function (t) { thud(65, .5, .4, t); },
+      strike: function (t) { SHARED.miss(t); },
+      stagger: function (t) { SHARED.hit(t); SHARED.combo(t + .1); },
+      clash: function (t) { SHARED.hit(t); }
+    },
+    examiner: {
+      wind: function (t) { [50, 57, 62].forEach(function (m, i) { tone({ f: hz(m), t: t, dur: 3.6, type: "sawtooth", vol: .05, a: 1.4 }); tone({ f: hz(m) * 1.004, t: t, dur: 3.6, type: "sawtooth", vol: .05, a: 1.4 }); }); noise({ t: t, dur: 3, vol: .08, f0: 300, f1: 900, q: .7, a: 1.2 }); },
+      chime: function (t) { chimes([86, 90, 93], { t: t, gap: .1, dur: 1.5, vol: .1 }); },
+      eyes: function (t) { tone({ f: hz(74), t: t, dur: 2.2, type: "sine", vol: .14, a: .02 }); tone({ f: hz(148), t: t, dur: 2.2, type: "sine", vol: .07, a: .02 }); thud(52, .5, .6, t); chimes([98], { t: t + .05, dur: 1.6, vol: .1 }); },
+      roar: function (t) { [62, 66, 69, 74].forEach(function (m, i) { tone({ f: hz(m), t: t + i * .18, dur: 1.2, type: "triangle", vol: .1, a: .06 }); }); thud(50, .5, .7, t + .7); },
+      break: function (t) { chimes([93, 86, 81, 74], { t: t, gap: .2, dur: 1.8, vol: .12 }); [50, 57].forEach(function (m) { tone({ f: hz(m), f1: hz(m - 12), t: t + .3, dur: 2.6, type: "sawtooth", vol: .05, slideT: 2.2 }); }); },
+      shimmer: function (t) { chimes([90, 93, 98], { t: t, gap: .18, dur: 2, vol: .1 }); },
+      crystal: function (t) { chimes([98, 105], { t: t, gap: .2, dur: 2.4, vol: .15 }); thud(58, .35, .6, t); },
+      cup: function (t) { SHARED.reward(t); },
+      land: function (t) { thud(60, .5, .5, t); },
       strike: function (t) { SHARED.miss(t); },
       stagger: function (t) { SHARED.hit(t); SHARED.combo(t + .1); },
       clash: function (t) { SHARED.hit(t); }
@@ -277,7 +295,12 @@
     quadratica: function (t) { chimes([91, 86, 83, 79, 74], { t: t, gap: .18, dur: 1.5, vol: .1 }); tone({ f: 392, f1: 196, t: t + .8, dur: 1.8, type: "triangle", vol: .1 }); },
     spider: function (t) { for (var i = 0; i < 9; i++) tone({ f: 1400 - i * 130, t: t + i * .1, dur: .1, type: "sine", vol: .06 }); tone({ f: 60, f1: 40, t: t + .9, dur: 1.4, type: "square", vol: .14 }); },
     magmar: function (t) { for (var i = 0; i < 5; i++) thud(75 - i * 7, .3, .4, t + i * .25); noise({ t: t + .5, dur: 2, vol: .14, f0: 600, f1: 120, q: 1 }); chimes([63, 58, 51], { t: t + 1.2, gap: .25, dur: 1.5, vol: .1 }); },
-    examiner: function (t) { chimes([86, 81, 78, 74, 69], { t: t, gap: .28, dur: 2.4, vol: .11 }); tone({ f: hz(50), f1: hz(38), t: t + .8, dur: 3, type: "sawtooth", vol: .06, slideT: 2.6 }); }
+    examiner: function (t) { /* the ring arcs into a crown, he bows, and fades into purple-gold */
+      chimes([93, 86, 81, 74], { t: t, gap: .3, dur: 2.4, vol: .12 });
+      [62, 57, 50].forEach(function (m, i) { tone({ f: hz(m), t: t + .4 + i * .5, dur: 2.4, type: "sawtooth", vol: .05, a: .5 }); });
+      chimes([98, 105], { t: t + 2.6, gap: .25, dur: 2.6, vol: .14 });
+      tone({ f: hz(50), f1: hz(38), t: t + .8, dur: 3, type: "triangle", vol: .05, slideT: 2.6 });
+    }
   };
   function defeat(key) { if (!unlock()) return; var f = DEFEAT[key]; if (f) f(AC.currentTime + .02); }
 
