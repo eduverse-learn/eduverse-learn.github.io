@@ -686,6 +686,7 @@
   function lastOk(r) { return !!(r && typeof r === "object" && r.v === 2 && Array.isArray(r.qs) && r.qs.length <= 8); }
   function resultHTML(r) {
     if (!lastOk(r)) return "";
+    if (r.hid) return '<div class="bsOne" id="bsResHidden"><button class="btn sm ghost" type="button" id="bsResShow">\u25B6 Show my last attack</button></div>';          /* hidden, not thrown away */
     var B = bossOf(r.key), R = rules(), of = Number(r.of) || R.q_n, n = r.qs.length, misses = r.qs.filter(function (q) { return q.m === 0; }).length, rights = r.qs.filter(function (q) { return q.m >= 1; }).length;
     var tag = r.practice ? "Practice: nothing was recorded" : r.lost ? "Not counted" : r.left ? "You left after question " + n : "General questions";
     var h = '<section class="card stack bsRes bsOne" id="bsRes" tabindex="-1" aria-label="Your attack"><div class="hd"><h3>' + (r.practice ? "Practice run" : "Your attack") + " on " + esc(B.short) + '</h3><span class="pill' + (r.practice ? " teal" : r.lost ? " bad" : " gold") + '">' + esc(tag) + "</span></div>" +
@@ -882,7 +883,8 @@
       if (t.closest("#bsSndBtn")) { sfx("click"); sndPanel(document.body); return; }
       if (t.closest("#bsAttack")) { start(false); return; }
       if (t.closest("#bsPractice")) { start(true); return; }
-      if (t.closest("#bsResX")) { LAST = null; delete store().last; save(); if (PG) { PG.html = ""; paint(); } return; }
+      if (t.closest("#bsResX")) { hideLast(true); return; }
+      if (t.closest("#bsResShow")) { hideLast(false); return; }
       if (t.closest("#bsOverOk")) { var st = S.st; if (st && st.last) { store().seenOver = st.last.month; save(); } if (PG) { PG.html = ""; paint(); } try { window.scrollTo(0, 0); } catch (x) { } return; }
       if (t.closest("#bsAdd")) { addMisses(); return; }
       if (t.closest("#bsAgain")) { showVictory(winNow(), { cine: true, replay: true }); return; }
@@ -895,6 +897,14 @@
         EV.askKnovo("Explain the answer to this general knowledge question in simple words, then ask me one quick question to check I understand.\n\nQuestion: " + q.q + "\nAnswer: " + q.a + (q.said ? "\nMy answer: " + q.said : ""));
       }
     });
+  }
+  /* "Hide this" folds the last result away and leaves a button that brings it back */
+  function hideLast(hide) {
+    if (!LAST) return;
+    if (hide) LAST.hid = 1; else delete LAST.hid;
+    store().last = LAST; save();
+    if (PG) { PG.html = ""; paint(); }
+    var f = document.getElementById(hide ? "bsResShow" : "bsRes"); if (f) try { f.focus(); } catch (e) { }
   }
   function addMisses() {
     var r = LAST; if (!r || r.added) return;
