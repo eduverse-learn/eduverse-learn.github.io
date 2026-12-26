@@ -1,11 +1,18 @@
-"""Finishing: glow, movie bars, captions, titles, and a soundtrack made from scratch. python post.py [picture|sound|both]"""
+"""Finishing: glow, movie bars, captions, titles, the boss's voice and a soundtrack made from scratch.
+   FILM_WORK=<folder holding raw/> python post.py [picture|sound|both]   writes assets/cutscenes/glacius-in.mp4 and -out.mp4"""
 import os, sys, math, wave, subprocess
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RAW = os.path.join(HERE, "raw"); FIN = os.path.join(HERE, "fin"); os.makedirs(FIN, exist_ok=True)
+WORK = os.environ.get("FILM_WORK", HERE)
+RAW = os.path.join(WORK, "raw"); FIN = os.path.join(WORK, "fin"); os.makedirs(FIN, exist_ok=True)
+OUT = os.path.join(HERE, "..", "..", "..", "assets", "cutscenes"); VOICES = os.path.join(HERE, "..", "voices")
 FPS, ENT, LAST, HOLD = 24, 12.5, 528, 36
+STAY = 2.5                                         # the entrance lingers on the title while the golem finishes speaking
+ENTF, STAYF = int(ENT * FPS), int(STAY * FPS)
+TOTALF = LAST + STAYF + HOLD
+def V(t): return t if t < ENT else t + STAY        # film time to video time (the defeat starts after the linger)
 FONT = "/usr/share/fonts/truetype/dejavu/"
 W, H = 1280, 720
 PH = 536                                           # picture height between the bars
@@ -45,10 +52,14 @@ def text(layer, s, y, size, alpha, name="DejaVuSans-Bold.ttf", fill=(255, 255, 2
     return layer
 
 def picture(i):
-    t = i / FPS; u = t - ENT
-    f = min(i, LAST - 1)
+    lingering = ENTF <= i < ENTF + STAYF
+    f = i if i < ENTF else (ENTF - 1 if lingering else min(i - STAYF, LAST - 1))
+    vt = i / FPS                                   # video time
+    t = vt if vt < ENT else (ENT - .01 if lingering else vt - STAY)     # film time
+    u = t - ENT
     im = Image.open(os.path.join(RAW, "%04d.png" % f)).convert("RGB")
-    zoom = 1 + max(0, i - LAST) / HOLD * .025
+    zoom = 1 + max(0, i - LAST - STAYF) / HOLD * .025
+    if lingering: zoom = 1 + (i - ENTF) / STAYF * .05
     if zoom > 1:
         w, h = im.size; dw, dh = w * (1 - 1 / zoom) / 2, h * (1 - 1 / zoom) / 2
         im = im.crop((dw, dh, w - dw, h - dh))
@@ -59,22 +70,22 @@ def picture(i):
     for when, amt, fall in ((9.3, .35, 9), (10.75, .22, 8), (ENT + .66, .75, 6), (ENT + 6.15, .9, 4.5)):
         if t >= when: white = max(white, amt * math.exp(-(t - when) * fall))
     a = a + (255 - a) * white
-    dark = smooth(0, .7, t) * (1 - window(t, ENT - .35, ENT + .35, .3, .3)) * (1 - .0)
+    if i < ENTF + STAYF: dark = smooth(0, .7, vt) * (1 - smooth(ENT + STAY - .45, ENT + STAY - .04, vt))
+    else: dark = smooth(ENT + STAY, ENT + STAY + .4, vt)
     a = a * dark
     cv = Image.new("RGBA", (W, H), (0, 0, 0, 255))
     cv.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), (0, TOPY))
     # which part is playing (top bar)
-    text(cv, "ENTRANCE", 32, 19, .6 * window(t, .3, ENT - .2), track=9, fill=(150, 205, 255))
-    text(cv, "DEFEAT", 32, 19, .6 * window(t, ENT + .2, 40), track=9, fill=(255, 214, 130))
     cap = H - TOPY + 30
     it = "DejaVuSerif.ttf"
     text(cv, "You knew this a minute ago…", cap, 28, window(t, .7, 2.55), it, (206, 226, 245))
-    text(cv, "“Your mind will freeze. Only clear thinking saves you.”", cap, 28, window(t, 10.8, 12.3), it, (160, 232, 255))
+    text(cv, "“Your mind will freeze.”", cap, 28, window(vt, 8.75, 10.8), it, (160, 232, 255))
+    text(cv, "“Only clear thinking saves you.”", cap, 28, window(vt, 12.3, 14.8), it, (160, 232, 255))
     text(cv, "The answer comes back.", cap, 28, window(u, 2.5, 4.3), it, (255, 228, 170))
     text(cv, "“Snow… remembers…”", cap, 28, window(u, 4.5, 6.1), it, (160, 232, 255))
     # titles over the picture
-    k = window(t, 11.25, ENT - .1, .2, .25)
-    s = 1 + .25 * (1 - smooth(11.25, 11.55, t))
+    k = window(vt, 11.25, ENT + STAY, .2, .25)
+    s = 1 + .25 * (1 - smooth(11.25, 11.55, vt))
     text(cv, "THE BLANK-OUT", TOPY + PH - 122, int(62 * s), k, track=10, glowc=(30, 140, 255))
     text(cv, "THE BOSS OF EXAM BLANK-OUTS", TOPY + PH - 44, 17, k, track=6, fill=(200, 232, 255))
     k = smooth(8.85, 9.35, u)
@@ -84,13 +95,15 @@ def picture(i):
 
 # ---------------------------------------------------------------- sound
 SR = 44100
-DUR = (LAST + HOLD) / FPS
+DUR = TOTALF / FPS
 N = int(SR * (DUR + .5))
 rng = np.random.default_rng(4)
 dry = np.zeros((N, 2), np.float32); wet = np.zeros((N, 2), np.float32)
 
-def put(at, x, gain=1.0, pan=0.0, rev=0.25):
-    i = int(at * SR)
+vox = np.zeros((N, 2), np.float32)
+
+def put(at, x, gain=1.0, pan=0.0, rev=0.25, raw=False):
+    i = int((at if raw else V(at)) * SR)
     if i >= N: return
     x = x[: N - i]
     st = np.stack([x * math.cos((pan + 1) * math.pi / 4), x * math.sin((pan + 1) * math.pi / 4)], 1) * gain * 1.41
@@ -138,7 +151,7 @@ def pad(at, d, notes, g=1.0, a=.8, r=1.0, bright=4):
 def sound():
     # wind all the way through, louder in the storm
     d = DUR; t = tt(d)
-    level = np.interp(t, [0, 2.4, 2.6, 4.8, 8.4, 8.8, 9.4, 10.8, 11.2, 12.2, 12.5, 14, 18.6, 18.8, 20, d], [.03, .05, .22, .34, .2, .05, .07, .12, .5, .25, .08, .1, .1, .22, .08, .05]).astype(np.float32)
+    level = np.interp(t, [V(x) for x in (0, 2.4, 2.6, 4.8, 8.4, 8.8, 9.4, 10.8, 11.2, 12.2, 12.5, 14, 18.6, 18.8, 20)] + [d], [.03, .05, .22, .34, .2, .05, .07, .12, .5, .25, .08, .1, .1, .22, .08, .05]).astype(np.float32)
     for pan, ph in ((-.7, 0), (.7, 2)):
         gust = (1 + .45 * np.sin(2 * np.pi * .31 * t + ph) * np.sin(2 * np.pi * .13 * t)).astype(np.float32)
         put(0, noise(d, 140, 1100, .6) * level * gust, .55, pan, .15)
@@ -180,6 +193,9 @@ def sound():
     put(10.85, np.tanh(saw * rough * .75) * env(d, .12, .55), .6, 0, .35)
     put(10.85, noise(d, 400, 6500, .4) * env(d, .1, .6), .42, 0, .3)
     pad(10.75, 1.9, [55, 58.3, 82.4, 164.8], 2.0, .05, .6, 7)
+    # --- the linger on the title: a low chord and drifting frost
+    put(12.3, sum(sine(f, 2.9) * a for f, a in ((55, 1), (82.4, .6), (116.5, .35))) * env(2.9, .4, .8), .2, 0, .4, raw=True)
+    crackle(12.3, .8, .6, 30)
     # --- the defeat
     pad(12.55, 2.6, [73.4, 87.3, 110], 1.3, .3, .5, 5)
     whoosh(ENT + .2, .5, .7, 800, 9000, .6); bell(ENT + .2, 880, .7, 1.0, .6)
@@ -223,18 +239,35 @@ def sound():
     out = out[: int(DUR * SR)]
     out = np.tanh(out * 1.15)
     out /= np.abs(out).max() / .93
-    out[-int(SR * 1.2):] *= np.linspace(1, 0, int(SR * 1.2), dtype=np.float32)[:, None]
-    with wave.open(os.path.join(HERE, "sound.wav"), "wb") as w:
+    # the golem speaks: two halves of its first line round the roar, and its last words; the rest ducks under it
+    def line(name):
+        with wave.open(os.path.join(VOICES, name + ".wav")) as w:
+            x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768; rate = w.getframerate()
+        return np.interp(np.arange(int(len(x) * SR / rate)) * rate / SR, np.arange(len(x)), x).astype(np.float32)
+    intro = line("glacius_intro1"); cut = int(2.3 * SR)
+    for at, x in ((8.8, intro[:cut]), (12.35, intro[cut + int(.3 * SR):]), (V(ENT + 4.55), line("glacius_fall"))):
+        i = int(at * SR); x = x[: len(out) - i] * .95
+        vox[i:i + len(x)] += x[:, None]
+    loud = (np.abs(vox[: len(out), 0]) > .015).astype(np.float32)
+    k = int(.22 * SR); duck = np.minimum(1, np.convolve(loud, np.ones(k, np.float32) / k, "same") * 4)
+    out = out * (1 - .62 * duck)[:, None] + vox[: len(out)]
+    out = np.clip(out, -.97, .97)
+    for a, b in ((ENT + STAY - .5, ENT + STAY), (DUR - 1.2, DUR)):
+        i, j = int(a * SR), min(int(b * SR), len(out)); out[i:j] *= np.linspace(1, 0, j - i, dtype=np.float32)[:, None]
+    with wave.open(os.path.join(WORK, "sound.wav"), "wb") as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((out * 32767).astype(np.int16).tobytes())
 
-def encode(name="golem-cutscene.mp4"):
-    subprocess.check_call(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", os.path.join(FIN, "%04d.jpg"), "-i", os.path.join(HERE, "sound.wav"),
-                           "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", os.path.join(HERE, name)])
+def encode():
+    os.makedirs(OUT, exist_ok=True)
+    for name, first, n in (("glacius-in", 0, ENTF + STAYF), ("glacius-out", ENTF + STAYF, TOTALF - ENTF - STAYF)):
+        subprocess.check_call(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-start_number", str(first), "-i", os.path.join(FIN, "%04d.jpg"),
+                               "-ss", str(first / FPS), "-t", str(n / FPS), "-i", os.path.join(WORK, "sound.wav"), "-frames:v", str(n),
+                               "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", os.path.join(OUT, name + ".mp4")])
 
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "both"
     if what in ("sound", "both"): sound(); print("sound ok")
     if what in ("picture", "both"):
         from multiprocessing import Pool
-        with Pool(4) as p: p.map(picture, range(LAST + HOLD))
+        with Pool(4) as p: p.map(picture, range(TOTALF))
         print("picture ok"); encode(); print("video ok")
