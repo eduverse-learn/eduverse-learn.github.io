@@ -11,8 +11,8 @@ WORK = os.environ.get("FILM_WORK", HERE)
 RAW = os.path.join(WORK, "raw")
 OUT = os.path.join(HERE, "..", "..", "..", "assets", "cutscenes")
 VOICES = os.environ.get("FILM_VOICES", os.path.join(HERE, "..", "voices"))
-FPS, ENT, DEF = 24, 9.75, 7.75
-HOLD = {"in": 30, "out": 18}                        # still frames on the title card (entrance 11 s, defeat 8.5 s)
+FPS, ENT, DEF = 24, 10.25, 7.75
+HOLD = {"in": 18, "out": 18}                        # still frames on the title card (entrance 11 s, defeat 8.5 s)
 N_ENT, N_ALL = int(ENT * FPS), int((ENT + DEF) * FPS)
 PARTS = {"in": (0, N_ENT), "out": (N_ENT, N_ALL)}
 FONT = "/usr/share/fonts/truetype/dejavu/"
@@ -36,7 +36,7 @@ def voice(name):
     if len(loud): x = x[max(0, loud[0] - 400): loud[-1] + 2000]
     return x / (np.abs(x).max() + 1e-9)
 VOICE = {"in": voice("intro1"), "out": voice("fall")}
-SAY = {"in": 6.95, "out": 4.2}
+SAY = {"in": 3.85, "out": 4.2}                   # the entrance line is over before the quiet beat
 def voice_span(part):
     """when the voice starts and ends; a long line starts a little earlier so it finishes in the film"""
     v = VOICE[part]; at = SAY[part]
@@ -77,6 +77,18 @@ def shift(a, px):
     if px < 1: return a
     b = a.copy(); b[..., 0] = np.roll(a[..., 0], px, 1); b[..., 2] = np.roll(a[..., 2], -px, 1); return b
 
+def ripple(a, k):
+    """a ring that starts at the floor in front of the boss and rushes out past the lens"""
+    dx, dy = xx - W / 2, (yy - PH * .92) * 1.7
+    r = np.sqrt(dx * dx + dy * dy) + 1e-3
+    d = (r - (60 + 1350 * k)) / 46
+    ring = np.exp(-d * d) * (1 - k) ** .7
+    push = 20 * ring * -d * 2.3
+    sx = np.clip(xx + dx / r * push, 0, W - 1).astype(np.int32)
+    sy = np.clip(yy + dy / r * push / 1.7, 0, PH - 1).astype(np.int32)
+    b = a[sy, sx]
+    return b + (255 - b) * (ring * .3)[..., None] * np.array((1.0, .75, .95), np.float32)
+
 def picture(job):
     part, i = job
     a0, a1 = PARTS[part]; n = a1 - a0
@@ -90,12 +102,14 @@ def picture(job):
     im = im.resize((W, PH), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.2, 55, 2))
     a = glow(im) * VIG
     rng = np.random.default_rng(f)
-    flashes = ((2.12, .18, 11, (180, 220, 255)), (7.85, .3, 9, (255, 90, 80)), (8.62, .7, 7, (190, 255, 225)), (8.8, .25, 8, (255, 255, 255))) if part == "in" else \
-              ((1.75, .2, 10, (255, 190, 120)), (2.65, .18, 10, (150, 220, 255)), (3.45, .5, 8, (255, 200, 150)), (5.12, .8, 5, (255, 238, 210)))
+    flashes = ((2.12, .18, 11, (180, 220, 255)), (7.85, .14, 9, (255, 90, 80)), (9.16, .05, 9, (255, 170, 200))) if part == "in" else \
+              ((1.75, .14, 10, (255, 190, 120)), (2.65, .12, 10, (150, 220, 255)), (3.45, .2, 8, (255, 200, 150)), (5.12, .3, 6, (255, 238, 210)))
     for when, amt, fall, col in flashes:
         if t >= when:
             k = amt * math.exp(-(t - when) * fall)
             a = a + (np.array(col, np.float32) - a) * k
+    if part == "in" and 9.15 <= t < 9.75:                    # the shockwave of the stomp bends the picture
+        a = ripple(a, (t - 9.15) / .6)
     if part == "in":
         if 8.3 <= t < 8.75:                                  # the scan line crosses your screen
             y = int(smooth(8.3, 8.75, t) * (PH - 8))
@@ -105,10 +119,12 @@ def picture(job):
         g = window(t, 1.6, 3.6, .1, .1)
         if g > 0:
             kick = g * (1.0 if (int(t * 12) % 5 in (0, 3)) else .25)
-            a = shift(a, int(kick * 9))
-            for _ in range(int(kick * 7)):
-                y = int(rng.integers(0, PH - 30)); hh = int(rng.integers(3, 22)); a[y:y + hh] = np.roll(a[y:y + hh], int(rng.integers(-60, 60) * kick), 1)
+            a = shift(a, int(kick * 5))
+            for _ in range(int(kick * 4)):
+                y = int(rng.integers(0, PH - 30)); hh = int(rng.integers(3, 22)); a[y:y + hh] = np.roll(a[y:y + hh], int(rng.integers(-36, 36) * kick), 1)
         a *= smooth(0, .25, t)
+        lift = window(t, 3.4, 4.05, .2, .05)                 # keep the powered-down bot readable
+        if lift > 0: a = 255 * (np.clip(a, 0, 255) / 255) ** (1 - .25 * lift)
         a *= 1 - window(t, 4.0, 4.3, .14, .14) * .9          # blink to black between scenes
         a *= 1 - window(t, 4.96, 5.24, .14, .14) * .55
     cv = Image.new("RGBA", (W, H), (0, 0, 0, 255))
@@ -120,9 +136,9 @@ def picture(job):
     last = min(end + .6, total + 1)
     if part == "in":
         text(cv, "ENTRANCE", 32, 19, .6 * window(t, .3, total + 1), track=9, fill=(160, 190, 255))
-        text(cv, "Built to do your homework for you…", cap, 28, window(t, .6, min(3.6, at)), it, (200, 212, 245))
+        text(cv, "Built to do your homework for you…", cap, 28, window(t, .6, min(3.5, at)), it, (200, 212, 245))
         text(cv, "“Press my buttons. Thinking not required.”", cap, 28, window(t, at - .1, last), it, (150, 255, 220))
-        k = smooth(8.85, 9.15, t)
+        k = smooth(9.75, 10.0, t)
         if k > 0:
             s = 1 + .3 * (1 - k)
             text(cv, "THE SHORTCUT BOT", TOPY + PH - 126, int(60 * s), k, track=9, glowc=(235, 20, 130))
@@ -241,14 +257,24 @@ def sound_in():
     for at in (7.15, 7.34): boom(s, at, .28, 42, .35)
     bell(s, 7.85, 89, 1.3, 1.2); bell(s, 7.85, 90, .9, 1.2, .3); boom(s, 7.85, .65, 36, 1.0)
     # it scans you
-    d = .85; f = np.linspace(380, 1900, int(d * SR)) * (1 + .09 * np.sin(2 * np.pi * 26 * tt(d)))
-    s.put(7.95, sine(f, d) * env(d, .05, .1), .14, 0, .35)
-    s.put(7.95, noise(d, 2500, 9000) * (np.linspace(0, 1, int(d * SR)) ** 2).astype(np.float32), .16, 0, .3)
-    zap(s, 8.6, .7)
+    d = .78; f = np.linspace(380, 1900, int(d * SR)) * (1 + .09 * np.sin(2 * np.pi * 26 * tt(d)))
+    s.put(7.95, sine(f, d) * env(d, .05, .03), .14, 0, .15)
+    s.put(7.95, noise(d, 2500, 9000) * (np.linspace(0, 1, int(d * SR)) ** 2).astype(np.float32), .14, 0, .1)
+    # one held breath (nearly silent), then it comes at you
+    d = .22; s.put(8.84, noise(d, 500, 6000) * (np.linspace(0, 1, int(d * SR)) ** 3).astype(np.float32), .28, 0, .2)
+    servo(s, 9.02, .2, 200, 1100, 2.2)
+    d = .95; t = tt(d); f = 68 + 70 * np.sin(np.pi * np.clip(t / d, 0, 1)) + 7 * np.sin(2 * np.pi * 31 * t)
+    voicebox = np.tanh(saw(f, d, 28) * (1 + .7 * np.sign(np.sin(2 * np.pi * 43 * t))).astype(np.float32) * 1.4)
+    s.put(9.1, voicebox.astype(np.float32) * env(d, .04, .35), .5, 0, .35)
+    s.put(9.1, square(np.linspace(900, 210, int(.8 * SR)) * (1 + .2 * np.sin(2 * np.pi * 19 * tt(.8))), .8, 11) * env(.8, .02, .3), .12, 0, .3)
+    s.put(9.1, noise(d, 300, 7000, .4) * env(d, .03, .5), .3, 0, .3)
+    boom(s, 9.15, 1.7, 34, 1.8); clank(s, 9.15, 2.0, 150); clank(s, 9.17, 1.0, 470, .4)
+    for k in range(3):                                      # the shockwave
+        d = .6; s.put(9.16 + k * .13, noise(d, 90, 900, .5) * np.sin(np.pi * tt(d) / d).astype(np.float32), .28, (-1, 1, 0)[k] * .7, .4)
     # the name
-    boom(s, 8.82, 1.3, 36, 1.9); clank(s, 8.82, 1.5, 180)
-    chord(s, 8.82, 2.15, (33, 45, 52, 57, 60, 64), 1.7, .02, .7)
-    for i, m in enumerate((69, 72, 76, 81)): beep(s, 8.86 + i * .09, m, .2, .07, -.3 + i * .2)
+    boom(s, 9.77, .9, 40, 1.2)
+    chord(s, 9.77, 1.23, (33, 45, 52, 57, 60, 64), 1.8, .02, .5)
+    for i, m in enumerate((69, 72, 76, 81)): beep(s, 9.82 + i * .09, m, .2, .07, -.3 + i * .2)
     return s
 
 def sound_out():
@@ -295,7 +321,7 @@ def write_sound(part):
     if v is not None:
         at, end = voice_span(part)
         t = np.arange(s.n) / SR
-        duck = 1 - .68 * np.clip((t - (at - .2)) / .2, 0, 1) * np.clip(((end + .3) - t) / .3, 0, 1)
+        duck = 1 - (.5 if part == "in" else .68) * np.clip((t - (at - .2)) / .2, 0, 1) * np.clip(((end + .3) - t) / .3, 0, 1)
     out = np.tanh(out * 1.1); out /= np.abs(out).max() / .9
     out *= duck[:, None].astype(np.float32)
     if v is not None:
