@@ -11,6 +11,7 @@
 --   1st / 2nd / 3rd         of the month's damage table                          1,000 / 600 / 400 XP + a frame of that year
 --   4th to 10th             with 1,500+ damage                                   200 XP
 --   Squad of the Month      each member with 300+ damage                         200 XP + the squad crown for a month
+--   Level 25 / 50 / 75 / 100  reached with the XP saved on the account           a frame: Scholar / Sage / Legend / Immortal
 --
 -- Each reward is written in public.award_log, which is what stops it from ever being given twice.
 -- =================================================================================================================
@@ -191,12 +192,26 @@ select count(public.eduverse_award__badge(g.user_id, g.month, g.badge, g.at))
 -- =================================================================================================================
 -- Functions the site calls.
 -- =================================================================================================================
+-- The level frames, given by the account's own XP total (the same total the leaderboard uses; level = floor(sqrt(xp/60))+1).
+create or replace function public.eduverse_award__levels(p_user uuid)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_level integer;
+begin
+  if p_user is null or exists (select 1 from public.account_bans b where b.user_id = p_user) then return; end if;
+  select floor(sqrt(coalesce(sum(x.xp), 0) / 60.0))::integer + 1 into v_level from public.xp_entries x where x.user_id = p_user;
+  insert into public.user_frames (user_id, frame)
+  select p_user, t.frame from (values (25, 'scholar'), (50, 'sage'), (75, 'legend'), (100, 'immortal')) as t(level, frame)
+   where v_level >= t.level
+  on conflict (user_id, frame) do nothing;
+end $$;
+
 -- My frames: { owned: [{ frame, until }], worn: 'aurora' | null }
 create or replace function public.eduverse_frames_mine()
-returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+returns jsonb language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare v_me uuid := auth.uid();
 begin
   if v_me is null then raise exception 'Sign in required'; end if;
+  perform public.eduverse_award__levels(v_me);
   return jsonb_build_object(
     'owned', coalesce((select jsonb_agg(jsonb_build_object('frame', f.frame, 'until', f.until) order by f.got_at desc, f.frame)
                          from public.user_frames f where f.user_id = v_me and (f.until is null or f.until > now())), '[]'::jsonb),
@@ -281,7 +296,7 @@ grant execute on function public.eduverse_console_new_attacks() to authenticated
 
 revoke execute on function public.eduverse_award__give(uuid, date, text, integer, integer, text, timestamptz),
   public.eduverse_award__badge(uuid, date, text, timestamptz), public.eduverse_award__on_badge(), public.eduverse_award__on_run(),
-  public.eduverse_award__on_month(), public.eduverse_award__keep_credits() from public, anon, authenticated;
+  public.eduverse_award__on_month(), public.eduverse_award__keep_credits(), public.eduverse_award__levels(uuid) from public, anon, authenticated;
 revoke execute on function public.eduverse_frames_mine(), public.eduverse_frame_wear(text), public.eduverse_frames_of(text[], uuid[]),
   public.eduverse_console_frame(text, text, boolean) from public, anon;
 grant execute on function public.eduverse_frames_mine(), public.eduverse_frame_wear(text), public.eduverse_frames_of(text[], uuid[]),
