@@ -123,7 +123,7 @@
       "<li>Win a ranked duel and your rating goes up. Lose and it goes down. A draw moves it only a little.</li>" +
       "<li>Beating a <b>stronger</b> player gives you <b>more points</b> than beating a weaker one. Losing to a stronger player costs you less.</li>" +
       "<li>Only ranked duels against a <b>random student</b> count. A duel with a friend, by link or by challenge, is a friendly game and never changes a rating.</li>" +
-      "<li>A subject duel counts for that subject’s leaderboard and for General. A general duel counts for General only.</li>" +
+      "<li>Every ranked duel counts for General. It also counts for a subject’s leaderboard when that subject is the only one you and your opponent share.</li>" +
       "<li>Your first 10 ranked duels move your rating faster, so you find your level quickly.</li>" +
       "<li>Leaving a ranked duel counts as a loss. A rating never goes below 100.</li></ul></div>";
   }
@@ -180,7 +180,7 @@
     var d = EV.duel, refs;
     if (d && typeof d.ranked === "function") {
       try {
-        if (sc && sc !== "general") { d.ranked("subject", [sc]); return; }
+        if (sc && sc !== "general") { d.ranked("general", [sc]); return; }
         refs = myRefs().slice(0, 8);
         if (refs.length) { d.ranked("general", refs); return; }
       } catch (e) { if (window.console) console.error(e); }

@@ -99,7 +99,7 @@
     var host = el.firstElementChild || el;
     host.addEventListener('click', function (e) {
       var b = e.target.closest('[data-imstart]');
-      if (b) { var saved = readSaved(); if (saved && !window.confirm('You have an unfinished mock (' + (saved.title || saved.f) + '). Starting a new one discards it. Continue?')) return; start(o, b.dataset.imstart, ($('#imLen', el) || {}).value || 'real', b); return; }
+      if (b) { fresh(function () { start(o, b.dataset.imstart, ($('#imLen', el) || {}).value || 'real', b); }); return; }
       if (e.target.closest('[data-imresume]')) { resume(e.target.closest('[data-imresume]')); return; }
       if (e.target.closest('[data-imdiscard]')) { clearSaved(); var r = $('#imResume', el); if (r) r.remove(); EV.toast('Unfinished mock discarded'); }
     });
@@ -392,8 +392,12 @@
     var o = k && EV.SUBJ.filter(function (x) { return key(x) === k; })[0];
     if (!f || !o) { EV.toast('This paper is only available as a PDF.'); return; }
     if (!ST.profile) { location.hash = '#mock'; return; }
-    var saved = readSaved(); if (saved && !window.confirm('You have an unfinished mock (' + (saved.title || saved.f) + '). Starting a new one discards it. Continue?')) return;
-    start(o, f, 'real', b);
+    fresh(function () { start(o, f, 'real', b); });
   });
+  /* a new mock throws away an unfinished one, so that is asked first */
+  function fresh(go) {
+    var saved = readSaved(); if (!saved) { go(); return; }
+    EV.ask({ icon: '📝', title: 'Start a new mock?', text: 'You have an unfinished mock (' + (saved.title || saved.f) + '). Starting a new one throws it away.', ok: 'Start the new one', no: 'Keep my old one' }).then(function (yes) { if (yes) go(); });
+  }
   EV.imock = { open: open, has: has, state: function () { return R; }, section: section, wire: wire, view: view, list: list, count: count, total: total, resumeHTML: resumeHTML, resume: resume, discard: clearSaved, saved: readSaved };
 })();

@@ -109,7 +109,11 @@
     P = { c: c, qs: qs, i: 0, res: [], t0: Date.now(), box: box };
     var clock = setInterval(function () { var k = document.getElementById('chClock'); if (k) k.textContent = mmss((Date.now() - P.t0) / 1000); else clearInterval(clock); }, 1000);
     function leave() { clearInterval(clock); var r = document.getElementById('chRoot'); if (r) r.remove(); document.body.style.overflow = ''; document.body.classList.remove('chOpen'); P = null; if (box.isConnected) load(box); }
-    root.querySelector('#chX').onclick = function () { if (!P || P.done || confirm('Leave the challenge? You only get one go, so your score will not count.')) leave(); };
+    root.querySelector('#chX').onclick = function () {
+      if (!P || P.done) { leave(); return; }
+      var mine = P;
+      EV.ask({ icon: '🏁', title: 'Leave the challenge?', text: 'You only get one go, so your score will not count.', ok: 'Leave anyway', no: 'Keep going' }).then(function (yes) { if (yes && P === mine) leave(); });
+    };
     ask(); P.leave = leave;
     function ask() {
       var q = P.qs[P.i];

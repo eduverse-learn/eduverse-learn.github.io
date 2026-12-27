@@ -367,9 +367,11 @@ EV.seasonCard=function(host){
     if(!r.claimable)return;
     b.innerHTML='<p style="margin:0"><b>🏆 You finished #'+r.rank+' in season '+esc(r.season)+'!</b> Choose one mystery reward. Your choice is final.</p><div class="mystery">'+[1,2,3].map(function(k){return '<button class="mbox" type="button" data-slot="'+k+'"><span class="q">❔</span><b>Mystery '+k+'</b><span class="small muted">Tap to choose</span></button>';}).join('')+'</div>';
     $$('[data-slot]',b).forEach(function(btn){btn.addEventListener('click',function(){
-      if(!confirm('Choose Mystery '+btn.dataset.slot+'? You can only choose once.'))return;
-      $$('[data-slot]',b).forEach(function(x){x.disabled=true;});
-      LVx.claimSeasonReward(+btn.dataset.slot).then(function(){EV.toast('Reward chosen!');EV.seasonCard(host);}).catch(function(e){EV.toast(e.message==='setup'?'Rewards are not set up yet.':e.message);$$('[data-slot]',b).forEach(function(x){x.disabled=false;});});
+      EV.ask({icon:'🎁',title:'Choose Mystery '+btn.dataset.slot+'?',text:'You can only choose once.',ok:'Yes, this one',no:'Think again'}).then(function(yes){
+        if(!yes)return;
+        $$('[data-slot]',b).forEach(function(x){x.disabled=true;});
+        LVx.claimSeasonReward(+btn.dataset.slot).then(function(){EV.toast('Reward chosen!');EV.seasonCard(host);}).catch(function(e){EV.toast(e.message==='setup'?'Rewards are not set up yet.':e.message);$$('[data-slot]',b).forEach(function(x){x.disabled=false;});});
+      });
     });});
   }).catch(function(){});
 };
@@ -650,8 +652,8 @@ V.partner=function(el){
       var btn=f.querySelector('[type=submit]');btn.disabled=true;say('Saving…');
       EVLive.setWorkshop(ref,at.toISOString(),tz,f.title.value.trim(),f.place.value.trim()).then(function(){return EVLive.loadWorkshops();}).then(function(){EV.paintBell();EV.toast('Workshop saved');EV.render();})
         .catch(function(x){btn.disabled=false;say(x.status===404||x.code==='PGRST202'?'The workshop tool is not switched on yet. Ask the EduVerse owner to run the database update.':(x.message||'Could not save. Try again.'),true);});});
-    var cl=f.querySelector('[data-wsclear]');if(cl)cl.addEventListener('click',function(){if(!confirm('Remove this workshop? Students will no longer see it.'))return;cl.disabled=true;
-      EVLive.clearWorkshop(ref).then(function(){return EVLive.loadWorkshops();}).then(function(){EV.paintBell();EV.toast('Workshop removed');EV.render();}).catch(function(x){cl.disabled=false;say(x.message||'Could not remove it.',true);});});});
+    var cl=f.querySelector('[data-wsclear]');if(cl)cl.addEventListener('click',function(){EV.ask({icon:'🗑️',title:'Remove this workshop?',text:'Students will no longer see it.',ok:'Remove it',no:'Keep it'}).then(function(yes){if(!yes)return;cl.disabled=true;
+      EVLive.clearWorkshop(ref).then(function(){return EVLive.loadWorkshops();}).then(function(){EV.paintBell();EV.toast('Workshop removed');EV.render();}).catch(function(x){cl.disabled=false;say(x.message||'Could not remove it.',true);});});});});
 };
 V.educator=function(el){
   var u=EVLive.user()||{};

@@ -341,6 +341,41 @@ EV.signOut=function(){LV.signOut();ST.profile=null;EV.save();EV.paintProfile();E
 /* ---------------- Toast ---------------- */
 var tT;EV.toast=function(msg){if(!msg)return;var t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(tT);tT=setTimeout(function(){t.classList.remove('on')},2400);};
 
+/* ---------------- Ask before doing something ---------------- */
+/* The site's own pop-up, in place of the browser's "eduverse says..." box.
+   EV.ask({icon, title, text, ok, no}) gives a Promise: true when the student presses the ok button. With no: "" there is
+   only the one button (a message to read). The safe button has the focus; Esc and the phone's Back button say no.
+   EV.ask.close() takes an open pop-up away (its Promise gives false). */
+var askNow=null;
+EV.ask=function(o){
+  EV.ask.close();
+  if(!document.getElementById('evAskCss')){var c=document.createElement('style');c.id='evAskCss';c.textContent=
+    '#evAsk{position:fixed;inset:0;z-index:12000;display:grid;place-items:center;padding:20px;background:rgba(4,6,9,.78);backdrop-filter:blur(4px);overflow:auto}'+
+    '#evAsk .box{width:min(400px,100%);box-sizing:border-box;display:grid;justify-items:center;gap:10px;text-align:center;padding:26px 22px 20px;border-radius:22px;border:1px solid var(--goldline);background:var(--deck);color:var(--ivory);box-shadow:0 40px 90px -20px #000;animation:evAskIn .22s cubic-bezier(.2,.9,.3,1.2)}'+
+    '#evAsk .ic{font-size:2.6rem;line-height:1}#evAsk h2{margin:0;font-size:1.35rem;line-height:1.25}#evAsk p{margin:0;color:var(--dim);line-height:1.55;font-size:.95rem}'+
+    '#evAsk .acts{display:grid;gap:10px;width:100%;margin-top:8px}#evAsk .btn{min-height:48px;justify-content:center;white-space:normal;line-height:1.25}#evAsk .btn.leave{border-color:var(--bad);color:var(--bad);background:transparent}'+
+    '@keyframes evAskIn{from{opacity:0;transform:translateY(14px) scale(.95)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){#evAsk .box{animation:none}}';
+    document.head.appendChild(c);}
+  return new Promise(function(res){
+    var back=document.activeElement,el=document.createElement('div'),one=o.no==='';
+    el.id='evAsk';el.setAttribute('role','alertdialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','evAskT');el.setAttribute('aria-describedby','evAskX');
+    el.innerHTML='<div class="box"><div class="ic" aria-hidden="true">'+EV.esc(o.icon||'❓')+'</div><h2 id="evAskT">'+EV.esc(o.title||'Are you sure?')+'</h2><p id="evAskX">'+EV.esc(o.text||'')+'</p><div class="acts">'+
+      (one?'<button type="button" class="btn gold" data-yn="yes">'+EV.esc(o.ok||'OK')+'</button>':'<button type="button" class="btn gold" data-yn="no">'+EV.esc(o.no||'Stay here')+'</button><button type="button" class="btn leave" data-yn="yes">'+EV.esc(o.ok||'Yes')+'</button>')+'</div></div>';
+    function done(v){if(askNow!==done)return;askNow=null;window.removeEventListener('hashchange',gone);el.remove();if(back&&back.isConnected&&back.focus)try{back.focus({preventScroll:true});}catch(e){}res(v);}
+    function gone(){done(false);}
+    askNow=done;
+    el.addEventListener('click',function(e){var b=e.target.closest('[data-yn]');if(b)done(b.getAttribute('data-yn')==='yes');});
+    el.addEventListener('keydown',function(e){
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done(false);return;}
+      if(e.key==='Tab'){var f=el.querySelectorAll('button'),a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}}
+      e.stopPropagation();});
+    window.addEventListener('hashchange',gone);
+    document.body.appendChild(el);
+    var first=el.querySelector('button');try{first.focus({preventScroll:true});}catch(e){first.focus();}
+  });
+};
+EV.ask.close=function(){if(askNow)askNow(false);};
+
 /* ---------------- Data ---------------- */
 EV.D={};EV.SUBJ=[];EV.BYREF={};EV.BYSLUG={};EV.LEVELS=[];EV.DBTOPIC={};
 var LEVEL_META={
