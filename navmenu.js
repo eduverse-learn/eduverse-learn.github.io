@@ -100,7 +100,7 @@
   function badgeOf(r) { var f = BADGE[r], v = ""; if (f) { try { v = f(); } catch (e) { v = ""; } } return v ? String(v) : ""; }
   BADGE.friends = function () { var f = EV.friends && EV.friends.inbox ? EV.friends.inbox() : null, n = f ? Number(f.requests) || 0 : 0; return n > 9 ? "9+" : n || ""; };
   function badgeHTML(r, word) { var b = badgeOf(r); return b ? '<i class="nmBadge" data-badge="' + esc(r) + '">' + esc(b) + '<span class="sr"> ' + esc(word || "new") + "</span></i>" : ""; }
-  var BWORD = { friends: "new friend requests" };
+  var BWORD = { friends: "new friend requests", squad: "new squad messages" };
 
   /* ------------------------------------------------------------------ style ------------------------------------------------------------------ */
   var CSS =

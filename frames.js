@@ -324,6 +324,8 @@
       ".efAv{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--goldsoft);color:var(--gold);font-size:.76rem;font-weight:800;margin-right:12px;vertical-align:middle}" +
       ".efGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;margin-top:14px}" +
       ".efCard{display:grid;gap:8px;justify-items:center;align-content:start;text-align:center;padding:30px 12px 14px;border:1px solid var(--rim2);border-radius:18px;background:var(--deck)}" +
+      ".efPick{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.efOpt{display:grid;justify-items:center;gap:16px;width:88px;padding:18px 4px 8px;border:1px solid var(--rim2);border-radius:14px;background:var(--deck);color:inherit;font:inherit;font-size:.72rem;line-height:1.3;cursor:pointer}" +
+      ".efOpt.on{border-color:var(--gold);color:var(--gold)}.efOpt .efPic{font-size:19px}.efNote{margin:8px 0 0;font-size:.82rem;color:#a9b0b8}" +
       ".efCard.on{border-color:var(--gold)}.efCard b{font-family:var(--display);margin-top:16px}.efCard p{margin:0;color:#a9b0b8;font-size:.8rem;line-height:1.4}.efCard .btn{min-height:40px}";
     document.head.appendChild(s);
   }
@@ -429,6 +431,34 @@
       function (er) { if (el.isConnected && EV.route.name === "frames" && er.setup) view(el); });
   }
 
+  /* ------------------------------------------------------------------ choose a frame: Edit profile, my profile window, the Store ------------------------------------------------------------------ */
+  function pickHTML() {
+    var m = mine && mine.u === who() ? mine : null, letter = String((ST.profile && ST.profile.name) || "S").charAt(0).toUpperCase();
+    if (!m) return '<p class="efNote">' + (state === "setup" ? "Frames are almost ready." : "Loading your frames\u2026") + "</p>";
+    var opt = function (id, label, pic) { var on = m.worn === id || (!id && !m.worn); return '<button type="button" class="efOpt' + (on ? " on" : "") + '" data-efp="' + esc(id) + '" aria-pressed="' + on + '">' + pic + "<span>" + esc(label) + (on ? " \u2713" : "") + "</span></button>"; };
+    if (!m.owned.length) return '<p class="efNote">You have no frames yet. <a href="#frames">See how to get one</a></p>';
+    return '<div class="efPick">' + opt("", "No frame", '<span class="efHost efBig" style="width:46px;height:46px"><span class="efPic">' + esc(letter) + "</span></span>") +
+      m.owned.map(function (x) { return opt(x.frame, info(x.frame).name, draw(x.frame, letter, 46)); }).join("") + '</div><p class="efNote"><a href="#frames">Get more frames</a></p>';
+  }
+  function pickers() { [].forEach.call(document.querySelectorAll("[data-efpick]"), function (h) { h.innerHTML = pickHTML(); }); repaint(); }
+  function picker(host) {
+    if (!host || !signedIn()) return;
+    css(); host.setAttribute("data-efpick", "1"); host.innerHTML = pickHTML();
+    if (!host.__ef) {
+      host.__ef = 1;
+      host.addEventListener("click", function (e) {
+        var link = e.target.closest("a[href='#frames']");
+        if (link) { if (EV.closeDrawer) EV.closeDrawer(); if (EV.profile) EV.profile.close(); return; }
+        var b = e.target.closest("[data-efp]"); if (!b || b.disabled) return;
+        e.stopPropagation();
+        var id = b.getAttribute("data-efp"); b.disabled = true;
+        wear(id).then(function () { pickers(); var n = host.querySelector('[data-efp="' + id + '"]'); if (n) n.focus({ preventScroll: true }); EV.toast(id ? "Frame on. It looks great." : "Frame taken off."); },
+          function (er) { b.disabled = false; EV.toast(er.setup ? "Frames are almost ready. Please try again soon." : er.message); });
+      });
+    }
+    load(false).then(function () { if (host.isConnected) pickers(); }, function () { if (host.isConnected) pickers(); });
+  }
+
   var parse0 = EV.parse;
   EV.parse = function () { if ((location.hash || "").slice(1) === "frames") return { name: "frames" }; return parse0.apply(this, arguments); };
   V.frames = function (el) { view(el); };
@@ -446,7 +476,7 @@
 
   function ids() { return LEVELS.concat(PREMIUM, DECOR).map(function (d) { return d[0]; }); }
 
-  window.EVFrames = { ids: ids, info: info, art: art, draw: draw, paint: repaint, mine: load, wear: wear, state: function () { return state; }, forget: function () { mine = null; seen = {}; state = ""; repaint(); } };
+  window.EVFrames = { picker: picker, ids: ids, info: info, art: art, draw: draw, paint: repaint, mine: load, wear: wear, state: function () { return state; }, forget: function () { mine = null; seen = {}; state = ""; repaint(); } };
 
   css();
   new MutationObserver(function (list) {

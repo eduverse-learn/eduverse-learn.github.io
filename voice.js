@@ -1100,6 +1100,7 @@
     [/technique|exam (tips|skills|advice|strategy)|command words|how to answer|answering (questions|technique)/, '#technique', 'Exam technique'],
     [/mistakes?|errors?|wrong answers?|what i got wrong|error (log|book)/, '#mistakes', 'your Mistakes notebook'],
     [/leader ?board|\branks?\b|rankings?|score ?board|top students|\bleague\b|standings|positions?|who is (first|top|winning)/, '#ranks', 'the leaderboard'],
+    [/(squad|team|group) chat|chat (with|in) (my |the )?(squad|team|group)|(message|talk to|text) my (squad|team)/, '#squad', 'your squad chat'],
     [/\bsquads?\b|\bteams?\b|study groups?|my (group|friend group|team)/, '#squad', 'your squad'],
     [/\babout\b|about (us|eduverse|this site)|who (made|built|runs) (this|eduverse)|contact/, '#about', 'About EduVerse'],
     [/subjects?|qualifications?|courses?|\bboards?\b|\blevels?\b|all subjects|choose (a |my )?subject|change (my )?subject/, '#qualifications', 'the subjects'],
