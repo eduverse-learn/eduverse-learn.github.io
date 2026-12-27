@@ -1,6 +1,7 @@
 /* EduVerse profile frames.
    A frame is a ring drawn round a student's round picture. Some are won (the monthly boss, a year at a time, and the squad
-   crown), some are decorations sold in the Store. All the art here is original EduVerse drawing, made as SVG by code.
+   crown), some are unlocked by reaching a level (25, 50, 75, 100), and some are decorations sold in the Store (the plain
+   ones and the richer premium ones). All the art here is original EduVerse drawing, made as SVG by code.
    The server part is server-changes/awards.sql.
 
    Anywhere on the site: an element with data-fh="<player code>", data-fu="<account id>" or data-fm="1" (me) gets the frame
@@ -12,7 +13,21 @@
   var ST = EV.ST, V = EV.views || window.V, esc = EV.esc;
   if (!V) return;
 
-  var PRICE = 1;
+  var PRICE = 1, PREMIUM_PRICE = 1.5;
+  var LEVELS = [
+    ["scholar", "Scholar", 25, "Sapphire and silver, with open books circling you."],
+    ["sage", "Sage", 50, "An emerald laurel inside a turning ring of runes."],
+    ["legend", "Legend", 75, "Ruby wings that beat, under a golden crown."],
+    ["immortal", "Immortal", 100, "Every colour at once: turning rays, a crown and orbiting stars."]
+  ];
+  var PREMIUM = [
+    ["phoenix", "Phoenix", "Wings of fire that beat, with embers rising."],
+    ["storm", "Thunderstorm", "Lightning strikes through rolling cloud and rain."],
+    ["galaxy", "Galaxy", "Two spiral arms of stars and a ringed planet in orbit."],
+    ["ocean", "Deep Ocean", "Rolling waves, rising bubbles and fish swimming round you."],
+    ["clockwork", "Clockwork", "Golden gears that turn against each other."],
+    ["neon", "Neon Beat", "Neon light that changes colour and a ring of bouncing bars."]
+  ];
   var DECOR = [
     ["aurora", "Aurora", "Two ribbons of northern light that turn slowly."],
     ["circuit", "Circuit", "A live circuit board with glowing points."],
@@ -38,6 +53,8 @@
       how: "Finish a month of " + m[2] + " " + (m[1] === "gold" ? "first" : m[1] === "silver" ? "second" : "third") + " for boss damage." };
     if (id === "crown") return { id: id, kind: "crown", name: "Squad Crown", how: "Be in the squad that does the most boss damage in a month, with 300 or more of your own. Yours for one month." };
     for (i = 0; i < DECOR.length; i++) if (DECOR[i][0] === id) return { id: id, kind: "decor", name: DECOR[i][1], how: DECOR[i][2], usd: PRICE };
+    for (i = 0; i < PREMIUM.length; i++) if (PREMIUM[i][0] === id) return { id: id, kind: "premium", name: PREMIUM[i][1], how: PREMIUM[i][2], usd: PREMIUM_PRICE };
+    for (i = 0; i < LEVELS.length; i++) if (LEVELS[i][0] === id) return { id: id, kind: "level", name: LEVELS[i][1], level: LEVELS[i][2], how: LEVELS[i][3] };
     return null;
   }
 
@@ -74,6 +91,27 @@
       '<circle cx="36" cy="5" r="2.6" fill="' + c[0] + '"/><circle cx="60" cy="2.4" r="3" fill="' + c[0] + '"/><circle cx="84" cy="5" r="2.6" fill="' + c[0] + '"/>' +
       (gems ? '<circle cx="60" cy="15" r="3.2" fill="#e5484d"/><circle cx="49" cy="18" r="2" fill="#3fb6ff"/><circle cx="71" cy="18" r="2" fill="#3fb6ff"/>' : "");
   }
+  /* feathered wings at both sides that beat; c = [light, main, edge] */
+  function wings(c, n, reach) {
+    var out = "", side, i, x, y, len;
+    for (side = -1; side <= 1; side += 2) {
+      x = 60 + side * 40;
+      out += '<g class="' + (side < 0 ? "efFlapL" : "efFlapR") + '" style="transform-origin:' + x + 'px 64px">';
+      for (i = n - 1; i >= 0; i--) {
+        y = 34 + i * (50 / n); len = reach - i * 2.6;
+        out += '<path d="M' + x + " " + (y + 10) + " q" + (side * len * .55) + " " + (-len * .75) + " " + (side * len) + " " + (-len * .7) + " q" + (-side * len * .1) + " " + (len * .7) + " " + (-side * len * .98) + " " + (len * .92) + ' Z" fill="' + (i % 2 ? c[1] : c[0]) + '" stroke="' + c[2] + '" stroke-width=".8"/>';
+      }
+      out += "</g>";
+    }
+    return out;
+  }
+  /* small dots that float upwards and fade */
+  function rising(list, fill) { return list.map(function (b, i) { return '<circle cx="' + b[0] + '" cy="' + b[1] + '" r="' + b[2] + '" fill="' + fill + '" class="efRise" style="animation-delay:' + (-i * .43).toFixed(2) + 's"/>'; }).join(""); }
+  function gear(x, y, r, teeth, fill, edge, cls) {
+    var d = "", i, a, rr, n = teeth * 4;
+    for (i = 0; i < n; i++) { a = i * 2 * Math.PI / n; rr = i % 4 < 2 ? r : r * .78; d += (i ? " L" : "M") + (x + rr * Math.cos(a)).toFixed(1) + " " + (y + rr * Math.sin(a)).toFixed(1); }
+    return '<g class="' + cls + '" style="transform-origin:' + x + "px " + y + 'px"><path d="' + d + ' Z" fill="' + fill + '" stroke="' + edge + '" stroke-width="1"/><circle cx="' + x + '" cy="' + y + '" r="' + (r * .3).toFixed(1) + '" fill="' + edge + '"/></g>';
+  }
   function sparkles(list) { return list.map(function (s, i) { return star(s[0], s[1], s[2], "#fff", ' class="efTw" style="animation-delay:' + (i * .45).toFixed(2) + 's"'); }).join(""); }
 
   function rankArt(o, g) {
@@ -99,6 +137,96 @@
   }
 
   var DRAW = {
+    scholar: function (g) {
+      var c = ["#eaf4ff", "#4d8dff", "#1d3f91", "#0f2257"], out = "<defs>" + grad(g, ["#ffffff", "#9cc2ff", "#2f62c9", "#cfe0ff", "#2f62c9"]) + "</defs>", i, p;
+      out += circle(43, "url(#" + g + ")", 7) + circle(39, c[3], 1) + circle(47.5, c[1], 1.2) + circle(51, c[0], 1, ' stroke-dasharray="1 7" class="efBack"');
+      out += '<g class="efSpin">';
+      for (i = 0; i < 3; i++) {
+        p = P(53, i * 120 + 30);
+        out += '<g transform="translate(' + p + ") rotate(" + (i * 120 + 30) + ')"><path d="M0 -4 Q-4 -7 -9 -5 L-9 5 Q-4 3 0 6 Q4 3 9 5 L9 -5 Q4 -7 0 -4 Z" fill="#fff" stroke="' + c[2] + '" stroke-width="1"/><path d="M0 -4 V6 M-7 -2 h4 M-7 1 h4 M3 -2 h4 M3 1 h4" stroke="' + c[1] + '" stroke-width=".8" fill="none"/></g>';
+      }
+      return out + "</g>" + star(60, 14, 8, c[0], ' stroke="' + c[2] + '" stroke-width="1.2"') + ribbon("LV 25", c) + sparkles([[18, 34, 3], [102, 80, 3]]);
+    },
+    sage: function (g) {
+      var c = ["#e5ffd9", "#37c978", "#12714a", "#07402a"], out = "<defs>" + grad(g, ["#f0ffd8", "#5be39a", "#13865a", "#c9ffcf", "#13865a"]) + "</defs>", i, a;
+      out += circle(50, "#37c978", 10, ' opacity=".18" class="efPulse"') + '<g class="efBack">' + circle(53, c[1], 1, ' opacity=".7"');
+      for (i = 0; i < 12; i++) {
+        a = i * 30;
+        out += '<path transform="rotate(' + a + ' 60 60)" d="' + ["M57 2 L60 10 L63 2 M58 6 h4", "M60 2 v9 M57 4 l6 5", "M57 3 h6 l-6 7 h6", "M60 2 l3 4 -3 5 -3 -5 Z"][i % 4] + '" fill="none" stroke="' + c[0] + '" stroke-width="1.3"/>';
+      }
+      out += "</g>" + leaves(c) + circle(42, "url(#" + g + ")", 6) + circle(38.8, c[3], 1) + star(60, 16, 9, "#fff3bd", ' stroke="#9a6a05" stroke-width="1.2"');
+      return out + ribbon("LV 50", c) + sparkles([[20, 24, 3.2], [101, 32, 2.8], [15, 88, 2.4]]);
+    },
+    legend: function (g) {
+      var c = ["#ffe3c2", "#e8364f", "#8f0f2a", "#520616"], out = "<defs>" + grad(g, ["#fff0b0", "#ff5a63", "#a50f30", "#ffd36b", "#a50f30"]) + "</defs>";
+      out += wings(["#ff9a6b", "#e8364f", "#7d0c23"], 6, 30) + circle(49, "#ff5a63", 8, ' opacity=".2" class="efPulse"');
+      out += circle(43, "url(#" + g + ")", 7) + circle(39, c[3], 1) + circle(47.5, "#ffd36b", 1.6, ' stroke-dasharray="12 6 2 6" class="efSpin"') + crownTop(["#fff3bd", "#f2b824", "#9a6a05"], true);
+      return out + rising([[30, 96, 2], [44, 108, 1.5], [78, 106, 1.8], [92, 94, 1.4], [20, 76, 1.3], [101, 72, 1.6]], "#ffcf6b") + ribbon("LV 75", c) + sparkles([[16, 20, 3.4], [104, 22, 3.4]]);
+    },
+    immortal: function (g) {
+      var c = ["#ffffff", "#c58bff", "#5a2fc2", "#2c1168"], out = "<defs>" + grad(g, ["#ff5d8f", "#ffb13b", "#ffe14a", "#52e07a", "#3fc8ff", "#8b6bff", "#ff5d8f"]) + "</defs>", i, a, p;
+      out += '<g class="efHue"><g class="efBack">';
+      for (i = 0; i < 16; i++) { a = i * 22.5; out += '<path d="M' + P(44, a - 6) + " L" + P(i % 2 ? 57 : 65, a) + " L" + P(44, a + 6) + ' Z" fill="url(#' + g + ')" opacity=".75"/>'; }
+      out += "</g>" + circle(43, "url(#" + g + ")", 8) + "</g>" + circle(38.6, "#fff", 1.2) + circle(48, "#fff", 1, ' stroke-dasharray="3 5" class="efSpin"');
+      out += '<g class="efFast">';
+      for (i = 0; i < 3; i++) { p = P(55, i * 120); out += star(p[0], p[1], 5.5, "#fff", ' stroke="#ffd34d" stroke-width="1"'); }
+      out += "</g>" + crownTop(["#ffffff", "#ffd34d", "#b07a00"], true);
+      return out + ribbon("LV 100", c) + sparkles([[13, 30, 4], [107, 36, 3.6], [18, 96, 3], [101, 98, 3.4], [60, -6, 3]]);
+    },
+    phoenix: function (g) {
+      var out = "<defs>" + grad(g, ["#fff3a8", "#ffa02e", "#e0341a", "#ffd34d", "#e0341a"]) + "</defs>";
+      out += wings(["#ffd34d", "#ff7a1f", "#b3240c"], 7, 34) + circle(48, "#ff8a1f", 9, ' opacity=".22" class="efPulse"') + circle(42, "url(#" + g + ")", 6.5) + circle(39, "#8a1a05", 1);
+      out += '<path class="efFlick" d="M60 19 C50 16 52 5 47 0 C56 2 58 7 60 10 C60 4 64 -2 62 -7 C70 0 72 8 68 12 C72 10 74 6 76 3 C76 12 70 18 60 19 Z" fill="url(#' + g + ')"/><circle cx="60" cy="17" r="4.5" fill="#ffd34d" stroke="#b3240c" stroke-width="1"/><path d="M58.6 16.2 h1.2 M60.4 19 l1.6 3 -3.2 0 Z" stroke="#7a1606" stroke-width="1" fill="#ff8a1f"/>';
+      return out + rising([[32, 100, 2.2], [48, 110, 1.6], [62, 113, 2], [76, 108, 1.4], [90, 98, 2], [18, 80, 1.4], [104, 76, 1.5]], "#ffb13b");
+    },
+    storm: function (g) {
+      var out = "<defs>" + grad(g, ["#dbe7ff", "#6f86b8", "#232f55", "#8fa6d8"]) + "</defs>", i, a, p, x;
+      out += circle(43, "url(#" + g + ")", 7) + circle(47, "#7fe3ff", 1.6, ' stroke-dasharray="4 9 1 9" class="efFlow"');
+      for (i = 0; i < 7; i++) { x = 33 + i * 9; out += '<path d="M' + x + " " + (102 + (i % 3) * 3) + ' l-3 8" stroke="#7fd4ff" stroke-width="1.6" stroke-linecap="round" class="efRain" style="animation-delay:' + (-i * .21).toFixed(2) + 's"/>'; }
+      [[-62, 9], [-38, 12], [-12, 10], [14, 13], [40, 10], [64, 8]].forEach(function (b, n) { p = P(46, b[0]); out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + b[1] + '" fill="' + (n % 2 ? "#55648c" : "#414e75") + '" class="efDrift" style="animation-delay:' + (-n * .7) + 's"/>'; });
+      [[0, 1], [112, .85], [248, .85], [180, .7]].forEach(function (b, n) {
+        out += '<g transform="rotate(' + b[0] + ' 60 60)"><path class="efZap" style="animation-delay:' + (-n * .55).toFixed(2) + 's" d="M62 ' + (22 - 26 * b[1]) + " L53 " + (22 - 8 * b[1]) + " L60 " + (22 - 9 * b[1]) + " L55 " + (22 + 4 * b[1]) + " L70 " + (22 - 15 * b[1]) + " L62 " + (22 - 14 * b[1]) + ' L69 ' + (22 - 26 * b[1]) + ' Z" fill="#fff27a" stroke="#ffb400" stroke-width="1"/></g>';
+      });
+      return out;
+    },
+    galaxy: function (g) {
+      var out = "<defs>" + grad(g, ["#2a1460", "#7a3bd8", "#ff7ac8", "#2a1460"]) + "</defs>", i, k, a, p;
+      out += circle(50, "#8b4fe8", 12, ' opacity=".2" class="efPulse"') + circle(42, "url(#" + g + ")", 7) + '<g class="efSpin">';
+      for (k = 0; k < 2; k++) for (i = 0; i < 16; i++) { p = P(43 + i * 1.15, k * 180 + i * 11); out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (3 - i * .15).toFixed(1) + '" fill="' + (i % 3 === 0 ? "#fff" : k ? "#ff9ad5" : "#9fd0ff") + '" opacity="' + (1 - i * .045).toFixed(2) + '"/>'; }
+      out += '</g><g class="efOrbit">';
+      p = P(54, 60);
+      out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="6.5" fill="#ffb35c"/><ellipse cx="' + p[0] + '" cy="' + p[1] + '" rx="11" ry="3.2" fill="none" stroke="#ffe3a8" stroke-width="1.8" transform="rotate(-22 ' + p + ')"/></g>';
+      return out + sparkles([[14, 24, 3.4], [106, 30, 2.6], [20, 100, 2.8], [102, 96, 3.6], [60, -2, 2.6], [8, 62, 2]]);
+    },
+    ocean: function (g) {
+      var out = "<defs>" + grad(g, ["#bff4ff", "#1fb5d6", "#0a5c93", "#5fe0d0"]) + "</defs>", i, a, d, p;
+      out += circle(42, "url(#" + g + ")", 7);
+      for (i = 0, d = ""; i <= 72; i++) { p = P(48 + 3.4 * Math.sin(i * Math.PI / 4), i * 5); d += (i ? " L" : "M") + p; }
+      out += '<path class="efSpin" d="' + d + ' Z" fill="none" stroke="#5fd8f0" stroke-width="2.6"/>';
+      for (i = 0, d = ""; i <= 72; i++) { p = P(52 + 2.6 * Math.cos(i * Math.PI / 4), i * 5); d += (i ? " L" : "M") + p; }
+      out += '<path class="efBack" d="' + d + ' Z" fill="none" stroke="#2a8fc4" stroke-width="1.6" opacity=".8"/>';
+      [["efSwim", 0, "#ffb13b"], ["efSwim", 180, "#ff6f91"]].forEach(function (f) {
+        out += '<g transform="rotate(' + f[1] + ' 60 60)"><g class="' + f[0] + '"><g transform="translate(60 10)"><path d="M8 0 C3 -6 -4 -5 -6 0 C-4 5 3 6 8 0 Z M-5 0 L-12 -5 L-11 5 Z" fill="' + f[2] + '" stroke="#fff" stroke-width=".7"/><circle cx="4" cy="-1" r="1.1" fill="#10202c"/></g></g></g>';
+      });
+      return out + rising([[22, 92, 3], [14, 72, 2], [30, 106, 2.2], [96, 96, 2.6], [106, 74, 1.8], [86, 108, 1.6]], "#d9fbff");
+    },
+    clockwork: function (g) {
+      var out = "<defs>" + grad(g, ["#fff1b8", "#d9a23a", "#7a4f0e", "#ffd977", "#7a4f0e"]) + "</defs>", i, p;
+      out += circle(43, "url(#" + g + ")", 8) + circle(38.6, "#4a2f06", 1.2) + circle(47.6, "#4a2f06", 1);
+      for (i = 0; i < 24; i++) out += '<path d="M' + P(40, i * 15) + " L" + P(i % 6 ? 43 : 45.5, i * 15) + '" stroke="#4a2f06" stroke-width="' + (i % 6 ? .8 : 1.6) + '"/>';
+      out += gear(20, 24, 17, 9, "url(#" + g + ")", "#5c3c08", "efGear") + gear(40, 9, 9, 7, "#e8b955", "#5c3c08", "efGearB") +
+        gear(101, 92, 19, 10, "url(#" + g + ")", "#5c3c08", "efGear") + gear(104, 66, 8, 6, "#c98a2b", "#4a2f06", "efGearB") + gear(20, 94, 11, 8, "#e8b955", "#5c3c08", "efGearB");
+      return out + '<g class="efFast"><path d="M60 60 L60 12" stroke="#fff6d0" stroke-width="0"/><circle cx="60" cy="13" r="3.4" fill="#fff6d0"/></g>' + sparkles([[98, 20, 3], [62, 112, 2.4]]);
+    },
+    neon: function () {
+      var out = '<g class="efHue">', i, a, h;
+      for (i = 0; i < 36; i++) {
+        h = 6 + ((i * 7) % 6) * 1.4;
+        out += '<path d="M' + P(47, i * 10) + " L" + P(47 + h, i * 10) + '" stroke="' + (i % 2 ? "#ff3df2" : "#27e8ff") + '" stroke-width="3.2" stroke-linecap="round" class="efBeat" style="animation-delay:' + (-((i * 5) % 9) * .11).toFixed(2) + 's"/>';
+      }
+      out += circle(42, "#27e8ff", 9, ' opacity=".22"') + circle(42, "#27e8ff", 3) + circle(42, "#fff", 1, ' opacity=".9"') + circle(39, "#ff3df2", 1.6, ' stroke-dasharray="20 8" class="efSpin"');
+      return out + "</g>";
+    },
     crown: function (g) {
       var c = ["#f6e6ff", "#b46cff", "#6a2bb0", "#3d1470"];
       return "<defs>" + grad(g, [c[0], c[1], c[2], c[1]]) + "</defs>" + circle(42, "url(#" + g + ")", 6) + circle(46.5, c[1], 1, ' stroke-dasharray="3 6" class="efSpin"') +
@@ -180,6 +308,14 @@
     s.textContent =
       ".efHost{position:relative!important;overflow:visible!important}.pfAv.efHost{margin:10px 14px 14px 10px}.efS{position:absolute;left:-28%;top:-28%;width:156%;height:156%;pointer-events:none;overflow:visible;z-index:1}" +
       ".efSpin,.efBack,.efFast{transform-origin:60px 60px;animation:efSpin 9s linear infinite}.efBack{animation-duration:14s;animation-direction:reverse}.efFast{animation-duration:3.6s}" +
+      ".efOrbit{transform-origin:60px 60px;animation:efSpin 6s linear infinite}.efGear,.efGearB{animation:efSpin 6s linear infinite}.efGearB{animation-duration:4s;animation-direction:reverse}" +
+      ".efFlapL,.efFlapR{animation:efFlapL 1.6s ease-in-out infinite}.efFlapR{animation-name:efFlapR}.efPulse{transform-origin:60px 60px;animation:efPulse 2.4s ease-in-out infinite}" +
+      ".efRise{animation:efRise 2.6s linear infinite}.efRain{animation:efRain .9s linear infinite}.efZap{opacity:.55;animation:efZap 2.2s linear infinite}.efFlow{animation:efFlow 1.4s linear infinite}" +
+      ".efDrift{animation:efDrift 4s ease-in-out infinite}.efSwim{transform-origin:60px 60px;animation:efSpin 7s linear infinite}.efHue{animation:efHue 7s linear infinite}.efBeat{animation:efBeat .9s ease-in-out infinite}" +
+      "@keyframes efFlapL{50%{transform:rotate(13deg)}}@keyframes efFlapR{50%{transform:rotate(-13deg)}}@keyframes efPulse{50%{transform:scale(1.07);opacity:.06}}" +
+      "@keyframes efRise{0%{transform:translateY(8px);opacity:0}25%{opacity:1}100%{transform:translateY(-34px);opacity:0}}@keyframes efRain{0%{transform:translateY(-6px);opacity:0}40%{opacity:1}100%{transform:translate(-4px,10px);opacity:0}}" +
+      "@keyframes efZap{0%,100%{opacity:.4}4%{opacity:1}9%{opacity:.2}13%{opacity:1}24%{opacity:.4}}@keyframes efFlow{to{stroke-dashoffset:-46}}@keyframes efDrift{50%{transform:translateX(4px)}}@keyframes efHue{to{filter:hue-rotate(360deg)}}@keyframes efBeat{50%{opacity:.35}}" +
+      ".efBar{width:100%;max-width:130px;height:6px;border-radius:9px;background:var(--rim2);overflow:hidden}.efBar i{display:block;height:100%;background:var(--gold)}" +
       ".efTw{animation:efTw 1.8s ease-in-out infinite}.efFlick{transform-origin:60px 60px;animation:efFlick 1.1s ease-in-out infinite}.efSway{animation:efSway 3.2s ease-in-out infinite}.efBlink{animation:efBlink 1.4s steps(2) infinite}" +
       "@keyframes efSpin{to{transform:rotate(360deg)}}@keyframes efTw{50%{opacity:.25}}@keyframes efFlick{50%{transform:scale(1.045) rotate(2deg);opacity:.86}}@keyframes efSway{50%{transform:rotate(14deg)}}@keyframes efBlink{50%{opacity:.45}}" +
       "@media (prefers-reduced-motion:reduce){.efS *{animation:none!important}}" +
@@ -250,6 +386,11 @@
     var letter = String((ST.profile && ST.profile.name) || "S").charAt(0).toUpperCase(), foot = "";
     if (owned) foot = '<button type="button" class="btn sm' + (wornNow ? "" : " gold") + '" data-ef="' + (wornNow ? "off" : "wear") + '" data-id="' + esc(o.id) + '">' + (wornNow ? "Wearing \u2713 \u00b7 Take off" : "Wear it") + "</button>" +
       (owned.until ? "<p>Until " + esc(new Date(owned.until).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })) + "</p>" : "");
+    else if (o.kind === "level") {
+      var xp = EV.shownXP ? EV.shownXP() : 0, need = 60 * Math.pow(o.level - 1, 2);
+      foot = xp >= need ? '<span class="pill teal">Level reached</span><p>It moves to \u201cYours\u201d once your XP is saved to your account.</p>'
+        : '<span class="pill">Unlocks at level ' + o.level + '</span><div class="efBar" aria-hidden="true"><i style="width:' + Math.floor(100 * xp / need) + '%"></i></div><p>' + xp.toLocaleString("en-US") + " of " + need.toLocaleString("en-US") + " XP</p>";
+    }
     else if (o.usd) { var inb = EV.cartHas("frame:" + o.id); foot = '<button type="button" class="btn sm' + (inb ? "" : " gold") + '" data-ef="cart" data-id="' + esc(o.id) + '" aria-pressed="' + inb + '">' + (inb ? "\u2713 In basket \u00b7 Remove" : EV.money(o.usd) + " \u00b7 Add to basket") + "</button>"; }
     else foot = '<span class="pill">Not won yet</span>';
     return '<div class="efCard' + (wornNow ? " on" : "") + '">' + draw(o.id, letter, 84) + "<b>" + esc(o.name) + "</b><p>" + esc(o.how) + "</p>" + foot + "</div>";
@@ -263,8 +404,11 @@
     if (m && m.owned.length) h += '<h2 class="h2" style="margin-top:26px;font-size:1.4rem">Yours</h2><div class="efGrid">' + m.owned.map(function (x) { return card(info(x.frame), x, m.worn === x.frame); }).join("") + "</div>";
     var win = ["gold-" + year, "silver-" + year, "bronze-" + year, "crown"].filter(function (id) { return !have[id]; });
     if (win.length) h += '<h2 class="h2" style="margin-top:30px;font-size:1.4rem">Win these</h2><p class="sub">Every year has its own design. Once won, a year\u2019s frame is yours for ever. <a href="#boss">Open the monthly boss</a></p><div class="efGrid">' + win.map(function (id) { return card(info(id)); }).join("") + "</div>";
-    var dec = DECOR.filter(function (d) { return !have[d[0]]; });
-    if (dec.length) h += '<h2 class="h2" style="margin-top:30px;font-size:1.4rem">Decorations \u00b7 ' + EV.money(PRICE) + ' each</h2><p class="sub">Nothing is on sale yet: EduVerse takes no payments. Your basket is saved for when checkout opens.</p><div class="efGrid">' + dec.map(function (d) { return card(info(d[0])); }).join("") + "</div>";
+    var rest = function (list) { return list.filter(function (d) { return !have[d[0]]; }); }, grid = function (list) { return '<div class="efGrid">' + list.map(function (d) { return card(info(d[0])); }).join("") + "</div>"; };
+    var lv = rest(LEVELS), pre = rest(PREMIUM), dec = rest(DECOR), shop = "Nothing is on sale yet: EduVerse takes no payments. Your basket is saved for when checkout opens.";
+    if (lv.length) h += '<h2 class="h2" style="margin-top:30px;font-size:1.4rem">Level rewards</h2><p class="sub">Free, and yours for ever. Earn XP to level up: you are level ' + (EV.level ? EV.level(EV.shownXP()) : 1) + ".</p>" + grid(lv);
+    if (pre.length) h += '<h2 class="h2" style="margin-top:30px;font-size:1.4rem">Premium animated \u00b7 ' + EV.money(PREMIUM_PRICE) + ' each</h2><p class="sub">' + shop + "</p>" + grid(pre);
+    if (dec.length) h += '<h2 class="h2" style="margin-top:30px;font-size:1.4rem">Decorations \u00b7 ' + EV.money(PRICE) + ' each</h2><p class="sub">' + shop + "</p>" + grid(dec);
     return h + "</div>";
   }
   function view(el, note) {
@@ -300,7 +444,9 @@
     return r;
   };
 
-  window.EVFrames = { info: info, art: art, draw: draw, paint: repaint, mine: load, wear: wear, state: function () { return state; }, forget: function () { mine = null; seen = {}; state = ""; repaint(); } };
+  function ids() { return LEVELS.concat(PREMIUM, DECOR).map(function (d) { return d[0]; }); }
+
+  window.EVFrames = { ids: ids, info: info, art: art, draw: draw, paint: repaint, mine: load, wear: wear, state: function () { return state; }, forget: function () { mine = null; seen = {}; state = ""; repaint(); } };
 
   css();
   new MutationObserver(function (list) {
