@@ -56,7 +56,7 @@
   EV.render = function () { var out = render0.apply(this, arguments); bar.hidden = true; paintBar(); paintFab(); return out; };
 
   var now = "", msg = "", busy = false, ask = "", root = null, seq = 0;
-  var TABS = [["bosses", "Bosses"], ["gifts", "Gifts"], ["streaks", "Streaks"], ["settings", "Settings"]];
+  var TABS = [["bosses", "Bosses"], ["gifts", "Gifts"], ["streaks", "Streaks"], ["chat", "Chat reports"], ["settings", "Settings"]];
   var S = { tab: "bosses", lock: "", confirm: null };
 
   var SPEC = null;
@@ -164,6 +164,7 @@
     if (S.tab === "bosses") return '<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button type="button" class="btn gold" data-own="refill">\u2694\uFE0F Give me new attacks</button><span class="small muted">Fills your own attacks for today again. Real attacks still count their damage.</span></div>' +
       '<p class="small muted">Test fights record nothing and use none of your daily attacks. \u201cNearly beaten\u201d starts the boss with a tenth of its health, so one or two right answers show how it falls.</p><div class="ownGrid">' + EV.boss.KEYS.map(bossCard).join("") + "</div>";
     if (S.tab === "settings") return settingsHTML();
+    if (S.tab === "chat") return chatHTML();
     if (S.lock !== "open") return lockHTML();
     if (S.tab === "gifts") return '<form class="ownForm" data-form="gift">' + field("ownMail", "Student\u2019s email", 'type="email" required autocomplete="off"') +
         '<label class="ownF" for="ownPlan">Give<select id="ownPlan"><option value="monthly">Monthly plan</option><option value="season">Exam Season Pass</option><option value="annual">Annual plan</option><option value="pro">Pro (papers)</option><option value="topup">300 top-up credits</option></select></label>' +
@@ -195,8 +196,26 @@
   }
   function openTab(k) {
     S.tab = k; S.confirm = null; ask = ""; msg = ""; seq++;
+    if (k === "chat") { S.chat = null; paint(); if (pinOK()) chatLoad(); return; }
     if (!pinOK() || k === "bosses" || k === "settings") return paint();
     gate();
+  }
+
+  /* ---- squad chat: what students reported (squad-chat.sql) ---- */
+  function chatLoad() {
+    var q = ++seq;
+    rpc("eduverse_console_chat_reports", {}).then(function (r) { if (q !== seq || S.tab !== "chat") return; S.chat = r || { reports: [], blocked: [] }; paint(); },
+      function (e) { if (q !== seq || S.tab !== "chat") return; S.chat = { reports: [], blocked: [] }; msg = e && e.setup ? "Paste squad-chat.sql into Supabase first, then open this tab again." : why(e); paint(); });
+  }
+  function chatHTML() {
+    var c = S.chat; if (!c) return '<p class="muted">Loading\u2026</p>';
+    var list = (c.reports || []).map(function (m) {
+      var id = Number(m.id);
+      return '<div class="card stack" style="gap:8px"><div class="small muted"><b style="color:var(--ivory)">' + esc(m.name) + "</b> in " + esc(m.squad) + " \u00b7 " + esc(new Date(m.at).toLocaleString()) + " \u00b7 " + Number(m.count) + (Number(m.count) === 1 ? " report" : " reports") + (m.hidden ? " \u00b7 hidden" : "") + "</div>" +
+        '<p style="margin:0;overflow-wrap:anywhere">' + esc(m.text) + '</p><div class="row" style="gap:8px;flex-wrap:wrap">' + btn("chat", "Remove message", "", ' data-k="remove" data-id="' + id + '"') + btn("chat", "Remove and block this student", "", ' data-k="block" data-id="' + id + '"') + btn("chat", "It is fine, keep it", "ghost", ' data-k="keep" data-id="' + id + '"') + "</div></div>";
+    }).join("");
+    var blocked = (c.blocked || []).map(function (b) { return '<div class="row" style="gap:10px;align-items:center;justify-content:space-between"><span>' + esc(b.name) + ' <span class="small muted">blocked ' + esc(new Date(b.at).toLocaleDateString()) + "</span></span>" + btn("chat", "Unblock", "ghost", ' data-k="unblock" data-id="' + Number(b.id) + '"') + "</div>"; }).join("");
+    return '<div class="stack" style="gap:12px">' + formAsk() + (list || '<p class="muted">No reports to look at.</p>') + (blocked ? "<h3>Blocked from chat</h3>" + blocked : "") + "</div>";
   }
 
   /* ---- doing something ---- */
@@ -277,6 +296,11 @@
     if (!pinOK()) return paint();
     touch();
     if (what === "tab") return openTab(k);
+    if (what === "chat") {
+      var go = function () { run(function () { return rpc("eduverse_console_chat_act", { p_id: Number(t.getAttribute("data-id")), p_action: k }).then(chatLoad); }, "Done."); };
+      if (k === "block") return confirm("Remove the message and stop this student from writing in any squad chat?", go);
+      return go();
+    }
     if (what === "nopin") return confirm("Remove the PIN from this device?", function () { localStorage.removeItem(PINKEY); msg = "The PIN is removed."; paint(); });
     if (what === "fight" || what === "last" || what === "fin") { closePanel(); return what === "fin" ? EV.boss.finisher(k) : EV.boss.test(k, what === "last" ? 0.1 : 1); }
     if (what === "ask") { ask = k; msg = ""; paint(); var y = root.querySelector('[data-own="set"]'); if (y) y.focus(); return; }

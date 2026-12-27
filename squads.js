@@ -262,7 +262,7 @@ function hallHTML(sq) {
     if (others) L += '<p class="sqNote" id="sqHallOthers">' + others + " other student" + (others === 1 ? " is" : "s are") + " studying quietly too.</p>";
   }
   return '<div class="card sqHall" id="sqHallCard"><div class="sqHallL">' + L + '</div><div class="sqHallR">' + Rr + go +
-    '<p class="sqNote">A silent room with a focus timer. No chat, no messages: you just see who is studying.</p></div></div>';
+    '<p class="sqNote">A silent room with a focus timer. No chat in this room: you just see who is studying.</p></div></div>';
 }
 function hallPaint(el) {
   if (!onPage(el)) return;
@@ -359,7 +359,7 @@ function findHTML() {
     : '<div class="sqSoft" id="sqFindNone"><b>No public squad has room right now</b><span>Be the first: create a public squad below and other students can join it with one tap.</span><button class="btn gold sm" type="button" data-sqjump="sqSecNew">Create a squad</button></div>';
   else if (P.rows.length) h += '<ul class="sqPubL" id="sqPubL" aria-label="Public squads">' + P.rows.map(pubCard).join("") + "</ul>";
   if (P.st === "ok" && P.more) h += '<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" type="button" id="sqFindMore"' + (P.busyMore ? " disabled" : "") + ">" + (P.busyMore ? "Loading…" : "Show more squads") + "</button></div>";
-  if (P.st === "ok" && P.rows.length) h += '<p class="sqNote" id="sqFindNote" style="margin-top:12px">In a squad, the members see each other\'s first name, XP and whether they are studying. There is no chat and there are no messages. You can leave a squad at any time.</p>';
+  if (P.st === "ok" && P.rows.length) h += '<p class="sqNote" id="sqFindNote" style="margin-top:12px">In a squad, the members see each other\'s first name, XP and whether they are studying. Members can write to each other in the squad chat, where anything can be reported or muted. You can leave a squad at any time.</p>';
   return h;
 }
 function findPaint(el) {
@@ -428,7 +428,7 @@ function hubHTML(sq) {
   var total = 0; sq.members.forEach(function (m) { total += Number(m.xp) || 0; });
   var goal = Number(sq.weekly_goal) || 1500, pct = Math.min(100, Math.round(100 * total / goal)), goals = GOALS.indexOf(goal) < 0 ? GOALS.concat([goal]).sort(function (a, b) { return a - b; }) : GOALS;
   var isNew = sq.max != null, h = "";
-  h += '<nav class="sqJump" aria-label="On this page"><button type="button" data-sqjump="sqSecMine">👥 My squad</button><button type="button" data-sqjump="sqSecCh">⚔️ Challenges</button>' + (EV.hall ? '<button type="button" data-sqjump="sqSecHall">📚 Study hall</button>' : "") + (STATE.top.length ? '<button type="button" data-sqjump="sqSecTop">🏆 Top squads</button>' : "") + "</nav>";
+  h += '<nav class="sqJump" aria-label="On this page"><button type="button" data-sqjump="sqSecMine">👥 My squad</button><button type="button" data-sqjump="sqSecChat">💬 Chat</button><button type="button" data-sqjump="sqSecCh">⚔️ Challenges</button>' + (EV.hall ? '<button type="button" data-sqjump="sqSecHall">📚 Study hall</button>' : "") + (STATE.top.length ? '<button type="button" data-sqjump="sqSecTop">🏆 Top squads</button>' : "") + "</nav>";
   h += '<section class="sqSec" id="sqSecMine" aria-labelledby="sqMineH"><div class="sqSecH"><h2 id="sqMineH">My squad</h2><span>members, goal and invite</span></div>' +
     '<div class="card sqHero"><div class="sqHeroL">' +
     (isNew ? '<div class="sqId">' + crest(sq.emblem, sq.color, 76) + '<div class="sqIdT"><h3 id="sqTitle">' + esc(sq.name) + "</h3>" + (sq.motto ? '<p class="sqMotto" id="sqMottoLine">“' + esc(sq.motto) + "”</p>" : "") +
@@ -441,6 +441,7 @@ function hubHTML(sq) {
     '<div class="sqGrid"><div class="card stack"><div class="hd"><h3>Members</h3><span class="small muted">this week\'s XP</span></div><div class="stack" id="sqMembers" style="gap:8px">' + membersHTML(sq) + "</div>" +
     '<p class="sqNote">XP counts only for members who appear on the leaderboard (Ranks page). Hidden members show 0.</p></div>' +
     settingsHTML(sq, goal, goals, total, pct) + "</div></section>";
+  h += '<section class="sqSec" id="sqSecChat" aria-labelledby="sqChatH"><div class="sqSecH"><h2 id="sqChatH">Squad chat</h2><span>only your squad sees it</span></div><div id="sqChatBox"></div></section>';
   h += '<section class="sqSec" id="sqSecCh" aria-labelledby="sqChH"><div class="sqSecH"><h2 id="sqChH">Squad challenges</h2><span>the same questions for everyone</span></div><div id="chBox"></div></section>';
   return h + hallSection(sq);
 }
@@ -466,6 +467,9 @@ function paint(el) {
   var ch = body.querySelector("#chBox");
   if (ch && oldCh) ch.replaceWith(oldCh); else if (ch && EV.challenge) EV.challenge.mount(ch);
   STATE.chName = ch ? sq.name : "";
+  var talk = body.querySelector("#sqChatBox");
+  if (EV.squadChat) { if (talk) EV.squadChat.mount(talk, sq.name); else if (!sq) EV.squadChat.forget(); }
+  if (fid === "scInp") focusId(fid);
 }
 /* once a minute: has the squad changed (a new member, XP, the owner removed me)? Drawn again only when it has. */
 function quiet(el) {

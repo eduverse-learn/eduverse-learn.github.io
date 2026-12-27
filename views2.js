@@ -298,6 +298,7 @@ V.store=function(el,r){
     tile('#store-classrooms','🎓','Classrooms','Full courses from teachers: notes, recordings and workshops.','classrooms')+
     tile('#store-notes','📚','Revision books','Complete revision books with an Exam Kit and a one-page cheat sheet, sold subject by subject. From '+EV.money(Math.min.apply(null,SP.map(function(p){return p.each;}).concat(SP.length?[]:[2.59])))+'.','notes')+
     tile('#store-basket','🛒','Your basket',n?n+' item'+(n===1?'':'s')+' · '+EV.money(EV.cartNet()):'Nothing in it yet.','basket')+'</div>';
+  if(!sec&&window.EVFrames&&ST.profile&&EVLive.hasSession())h+='<h2 class="h2" style="margin-top:30px;font-size:1.5rem">🖼️ Your frames</h2><p class="sub">Tap one to wear it. Frames you buy or win show up here.</p><div id="stFrames"></div>';
   if(sec==='knovo')h+='<h2 class="h2" style="margin-top:30px;font-size:1.5rem">✦ Knovo plans</h2><p class="sub">1 credit = 1 Knovo message. A Live Lesson costs 10 credits, an image 3, and notes from a recording 3 for every 5 minutes after the free hour each day. Prices are in US dollars. Knovo Free (20 credits, refilled 5 hours after you start using them) needs no purchase.</p><div class="stList">'+PLANS.map(item).join('')+'</div><div class="row" style="margin-top:14px"><button class="btn sm" type="button" data-plans>Compare the plans</button></div>';
   var LABP=(window.EVLab&&EVLab.PLANS)||[];
   if(sec==='labs')h+='<h2 class="h2" style="margin-top:30px;font-size:1.5rem">🧪 Labs plans</h2><p class="sub">Every lab in Physics, Chemistry, Biology and Computer Science is free, and a free account can put one past paper beside a lab each month. A plan removes that limit, and some plans let you create your own experiments. Prices are in US dollars.</p>'+(EVLive.isEducator&&EVLive.isEducator()?'<div class="stNote">🎓 <b>For verified educators:</b> the Monthly with experiments plan lets you create up to 8 experiments, not 5.</div>':'')+'<div class="stList">'+LABP.map(item).join('')+'</div><div class="row" style="margin-top:14px"><a class="btn sm" href="#lab">Open the labs</a></div>';
@@ -308,7 +309,7 @@ V.store=function(el,r){
       :'<div class="stNote">Your basket is empty. Open <a href="#store-knovo">Knovo plans</a>, <a href="#store-notes">Revision books</a> or <a href="#store-classrooms">Classrooms</a> and press "Add to basket".</div>')+
       '<div class="stNote">No payment is taken and nothing is reserved. Your basket is saved on this device so it is ready when checkout opens.</div>';}
   if(!sec)h+='<div class="stNote">Pick a tile above. Past papers are sold paper by paper and are not on sale yet; your teacher or EduVerse can also open one for you.</div>';
-  h+='</div>';el.innerHTML=h;EV.paintCart();
+  h+='</div>';el.innerHTML=h;EV.paintCart();if($('#stFrames'))EVFrames.picker($('#stFrames'));
   el.firstChild.addEventListener('click',function(e){var b=e.target.closest('[data-cart]');if(!b)return;var id=b.dataset.cart,it=PLANS.concat(NBOOKS,CLASS,(window.EVLab&&EVLab.PLANS)||[]).filter(function(x){return x.id===id;})[0]||EV.cart().filter(function(x){return x.id===id;})[0];if(!it)return;
     var was=EV.cartHas(id),now=EV.cartToggle(it)!==false&&EV.cartHas(id);if(was!==now)EV.toast(now?'🛒 Added to your basket':'Removed from your basket');var y=window.scrollY;EV.render();window.scrollTo(0,y);});
 };
@@ -391,7 +392,7 @@ var STARTERS={chat:['Explain this topic simply, then test me','What do examiners
    scrolls. */
 var KCSS=
   'body.kChat footer{display:none}body.kChat{min-height:0}body.kChat .evBack{margin-bottom:0}'+
-  'html body.kChat #calcFab{bottom:auto;top:calc(70px + env(safe-area-inset-top,0px))}'+
+  'html body.kChat #toolsFab{bottom:auto;top:calc(70px + env(safe-area-inset-top,0px))}'+
   '.in.knPage{max-width:1480px}'+
   '.kw.kn{display:flex;gap:12px;height:calc(100vh - 140px);min-height:420px;padding-block:8px 10px;position:relative}'+
   '.kw.kn>.kmain{flex:1;min-width:0;height:auto;min-height:0;display:flex;flex-direction:column;container:kmain/inline-size}'+
@@ -432,7 +433,7 @@ var KCSS=
     '.kw.kn>.kside,.kw.kn.noSide>.kside{display:flex;position:fixed;z-index:95;left:0;top:0;bottom:0;width:min(330px,88vw);max-height:none;border-radius:0 18px 18px 0;background:#0a0d11;padding-top:calc(12px + env(safe-area-inset-top,0px));padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-105%);visibility:hidden;transition:transform .25s,visibility .25s}'+
     '.kw.kn.sideOpen>.kside{transform:none;visibility:visible}.kn.sideOpen .ksScrim{display:block;position:fixed;inset:0;z-index:94;background:rgba(0,0,0,.6);border:0}'+
     '.kn .ksX{display:block}'+
-    'body.kSideOpen #calcFab,body.kSideOpen .tabbar{display:none}'+
+    'body.kSideOpen #toolsFab,body.kSideOpen .tabbar{display:none}'+
   '}'+
   /* the header and the message box follow the width of the conversation itself, not of the window */
   '@container kmain (max-width:900px){'+

@@ -366,8 +366,8 @@
         (line ? '<p class="tourNote">Your Knovo credits: <b style="color:var(--ivory,#eceee8)">' + esc(line) + "</b>. Reading notes, flashcards, practice questions and mocks never use credits.</p>" : "");
       if (!voiceOK()) return h + '<p class="tourNote">Voice control needs Chrome, Edge or Safari. Everything else works without it.</p>';
       var st = T().voice || "";
-      if (voiceOn()) return h + '<div class="tourVoice"><b>🎙 Voice is on</b><p style="margin:0">Say “Hey Knovo” once, then just keep talking until you say “goodbye”. Or press 🎙 at the top. You can switch it off in ☰ → Settings.</p></div>';
-      return h + '<div class="tourVoice"><b>🎙 Want to use your voice?</b><p>Say “Hey Knovo” once and have a conversation: ask a question, open a page, or say “speak in another language”. Your browser will ask for the microphone. You can switch it off any time in ☰ → Settings.</p>' +
+      if (voiceOn()) return h + '<div class="tourVoice"><b>🎙 Voice is on</b><p style="margin:0">Say “Hey Knovo” once, then just keep talking until you say “goodbye”. Or press 🎙 at the top. You can switch it off in ☰ → Profile & settings.</p></div>';
+      return h + '<div class="tourVoice"><b>🎙 Want to use your voice?</b><p>Say “Hey Knovo” once and have a conversation: ask a question, open a page, or say “speak in another language”. Your browser will ask for the microphone. You can switch it off any time in ☰ → Profile & settings.</p>' +
         '<div class="tourRow"><button type="button" class="btn teal" id="evTourVoiceYes">Turn on voice</button><button type="button" class="btn" id="evTourVoiceNo" aria-pressed="' + (st === "no") + '">Not now</button></div>' +
         '<p class="tourNote" id="evTourVoiceMsg" role="status" aria-live="polite" style="margin:10px 0 0">' + (st === "no" ? "No problem. Voice stays off." : "") + "</p></div>";
     },
@@ -478,7 +478,7 @@
     if (b.id === "evTourVoiceYes") {
       var ok = voiceChoose(true); T().voice = ok ? "yes" : ""; save();
       if (ok && voiceOn()) { draw(false); var v = $(".tourVoice", wiz); if (v) { v.setAttribute("tabindex", "-1"); if (!$("#voiceCoach")) v.focus(); } }
-      else { var m = $("#evTourVoiceMsg", wiz); if (m) m.textContent = ok ? "Follow the small voice card to finish." : "Voice could not start here. You can turn it on later in ☰ → Settings."; }
+      else { var m = $("#evTourVoiceMsg", wiz); if (m) m.textContent = ok ? "Follow the small voice card to finish." : "Voice could not start here. You can turn it on later in ☰ → Profile & settings."; }
       return;
     }
     if (b.id === "evTourVoiceNo") { if (voiceChoose(false)) { T().voice = "no"; save(); b.setAttribute("aria-pressed", "true"); var m2 = $("#evTourVoiceMsg", wiz); if (m2) m2.textContent = "No problem. Voice stays off."; } return; }
@@ -555,10 +555,10 @@
     { find: function () { return $("#coachCard .card") || $("#coachCard"); }, t: "Your plan", d: "A short plan for today, built from your subjects. Each task ticks itself off when you do it. “Open my plan” shows your exam countdown too." },
     { find: function () { return $("#dlContinue"); }, t: "Carry on quickly", d: "Shortcuts to what you used last, and to anything that is waiting for you." },
     { fixed: true, find: function () { var n = $("#nav"); if (visible(n)) return n; return $("#tabbar"); }, t: "The menu",
-      d: function (el) { return el && el.id === "nav" ? menuNames() + " are up here. Rest the mouse on a name with a small arrow to see its pages. The ☰ button shows everything at once." : menuNames() + " are down here. “More” opens the full menu with every page."; } },
+      d: function (el) { return el && el.id === "nav" ? menuNames() + " are up here. Rest the mouse on a name with a small arrow to see its pages. The ☰ button has your profile and settings, and the Tools button in the corner has messages and the calculator." : menuNames() + " are down here. “More” has your profile and settings, and every page under “All pages”. The Tools button has messages and the calculator."; } },
     { fixed: true, find: function () { return catLink("universe"); }, t: "Your Universe", d: "Each subject you choose becomes a planet. It gets brighter as you learn its topics, and red where you need more work." },
     { fixed: true, find: function () { return catLink("arena"); }, t: "Arena and the monthly boss", d: "Race another student in a duel, or fight this month’s boss: a study problem such as cramming or forgetting, with its own entrance, music and sounds (the 🔊 button sets volumes). You need a squad to damage it; practice runs are open to everyone. Good fighters win XP, credits and profile frames." },
-    { fixed: true, find: function () { return catLink("squads"); }, t: "Squads, study hall and your class", d: "Join a public squad or make your own, study quietly together in the hall, and read messages from your teacher in your class." },
+    { fixed: true, find: function () { return catLink("squads"); }, t: "Squads, study hall and your class", d: "Join a public squad or make your own, chat with your squad, study quietly together in the hall, and read messages from your teacher in your class." },
     { fixed: true, find: function () { var d = $("#dock"); if (visible(d)) return d; return $('#tabbar a[data-n="knovo"]'); },
       t: "Ask Knovo", d: function (el) { return el && el.id === "dock" ? "Stuck on something? Press this on any page and type your question, or talk to Knovo. Say “open” and a page name and it takes you there." : "Stuck on something? Open the Knovo tab and type your question, or talk to Knovo. Type “open” and a page name and it takes you there."; } }
   ];

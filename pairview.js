@@ -37,9 +37,9 @@
     '.pvPane iframe{flex:1;border:0;width:100%;background:#2a2d33}' +
     '.pvMsg{flex:1;display:grid;place-items:center;padding:20px;text-align:center;opacity:.85}' +
     '#pvRoot[data-mode="paper"] .pvPane.ms,#pvRoot[data-mode="ms"] .pvPane.qp{display:none}' +
-    /* Ask Knovo and the calculator stay on top of the viewer, and both can be dragged out of the way here */
+    /* Ask Knovo and the Tools button stay on top of the viewer; Ask Knovo can be dragged out of the way here */
     'body.pvOpen:not(.signedOut) #dock{display:flex!important;z-index:10010;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}body.pvOpen #dock.drag{cursor:grabbing}' +
-    'body.pvOpen #calcFab{z-index:10009}body.pvOpen #calcPopup{z-index:10025}body.pvOpen .scrim{z-index:10020}body.pvOpen .sheet{z-index:10030}body.pvOpen .modal{z-index:10040}body.pvOpen .toast{z-index:10050}' +
+    'body.pvOpen #toolsFab{z-index:10009}body.pvOpen #calcPopup{z-index:10025}body.pvOpen .scrim{z-index:10020}body.pvOpen .sheet{z-index:10030}body.pvOpen .modal{z-index:10040}body.pvOpen .toast{z-index:10050}' +
     '#pvRoot[data-mode="stack"] .pvBody{flex-direction:column}#pvRoot[data-mode="stack"] .pvDiv{cursor:row-resize;border-left:0;border-right:0;border-top:2px solid #f0b429;border-bottom:2px solid #f0b429}#pvRoot[data-mode="stack"] .pvDiv::after{width:46px;height:4px;margin:-2px 0 0 -23px}#pvRoot[data-mode="stack"] .pvBody.drag{cursor:row-resize}';
   function build() {
     if (root) return;

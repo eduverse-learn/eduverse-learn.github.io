@@ -1274,6 +1274,7 @@ body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only sit
 <script src="checker.js"></script>
 <script src="boost.js"></script>
 <script src="squads.js"></script>
+<script src="squad-chat.js"></script>
 <script src="challenge.js"></script>
 <script src="backnav.js"></script>
 <script src="remind.js"></script>
@@ -1308,7 +1309,9 @@ body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only sit
 <script src="navmenu.js"></script>
 <script src="guest.js"></script>
 <script src="owner.js"></script>
+<script src="pics.js"></script>
 <script src="frames.js"></script>
+<script src="profile.js"></script>
 <script>
 /* If the visitor arrived from an EduVerse email (confirm email / reset password), sign them in first. */
 EVLive.adoptLink().catch(function(){return null;}).then(function(r){
@@ -1321,5 +1324,5 @@ EVLive.adoptLink().catch(function(){return null;}).then(function(r){
 if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol)){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
 </script>
 <script src="data/flashcards.js" defer></script>
-<script src="tools/calc-widget.js" defer></script>
+<script src="tools/tools-button.js" defer></script>
 </body></html>

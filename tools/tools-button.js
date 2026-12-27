@@ -1,4 +1,6 @@
-/* EduVerse floating calculator: pill button + popup with Scientific / Graphing tabs. Self-contained. */
+/* EduVerse Tools button: one button that stays in the bottom corner, beside Ask Knovo. It opens two choices: Messages
+   (the squad chat, squad-chat.js) and Calculator (a popup with Scientific and Graphing tabs, made here).
+   Public: window.EVTools { calc, messages, close, count(n) }. window.EVFloaty makes Ask Knovo movable over a paper. */
 (function(){
   if(window.__evCalcWidget)return;window.__evCalcWidget=1;
   var cs=document.currentScript,base=cs&&cs.src?cs.src.replace(/[^\/]*$/,''):'tools/';
@@ -31,10 +33,14 @@
   function init(){
     var css=document.createElement('style');
     css.textContent=
-    '#calcFab{position:fixed;right:calc(20px + env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:69;display:flex;align-items:center;gap:10px;padding:6px 16px 6px 6px;border-radius:999px;background:rgba(5,12,14,.94);border:1px solid rgba(240,180,41,.45);box-shadow:0 0 30px rgba(240,180,41,.18),0 20px 40px rgba(0,0,0,.6);color:#eceee8;font:700 .85rem system-ui,sans-serif;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}'+
-    '#calcFab.drag{cursor:grabbing;box-shadow:0 0 0 2px rgba(240,180,41,.55),0 24px 46px rgba(0,0,0,.7)}'+
-    '#calcFab .ic{width:34px;height:34px;border-radius:50%;background:#f0b429;color:#241a00;display:grid;place-items:center;font-size:18px;font-weight:800}'+
-    'body.inKnovo #calcFab,body.inMock #calcFab{bottom:calc(20px + env(safe-area-inset-bottom,0px))}'+
+    '#toolsFab{position:fixed;right:calc(20px + env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:69;display:flex;align-items:center;gap:9px;min-height:48px;padding:6px 18px 6px 7px;border-radius:999px;background:rgba(5,12,14,.95);border:1px solid rgba(240,180,41,.45);box-shadow:0 14px 34px rgba(0,0,0,.55);color:#eceee8;font:700 .9rem system-ui,sans-serif;cursor:pointer}'+
+    '#toolsFab:hover{border-color:#f0b429}#toolsFab .ic{width:34px;height:34px;border-radius:50%;background:#f0b429;color:#241a00;display:grid;place-items:center}#toolsFab .ic svg{width:19px;height:19px}'+
+    '#toolsFab .n,#toolsMenu .n{min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#e5484d;color:#fff;font:800 .7rem/20px system-ui;text-align:center}'+
+    '#toolsFab .n{position:absolute;top:-6px;right:-4px}#toolsFab .n[hidden],#toolsMenu .n[hidden]{display:none}'+
+    '#toolsMenu{position:fixed;z-index:10055;display:grid;gap:6px;width:230px;padding:8px;border-radius:18px;background:#0d121b;border:1px solid #2b3a58;box-shadow:0 24px 60px rgba(0,0,0,.7)}#toolsMenu[hidden]{display:none}'+
+    '#toolsMenu button{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 14px;border:1px solid #26324a;border-radius:12px;background:#141b28;color:#eceee8;font:700 .95rem system-ui,sans-serif;cursor:pointer;text-align:left}'+
+    '#toolsMenu button:hover,#toolsMenu button:focus-visible{border-color:#f0b429;outline:none}#toolsMenu button .e{font-size:1.3rem;width:1.6em;text-align:center}#toolsMenu button .t{flex:1}'+
+    'body.inKnovo #toolsFab,body.inMock #toolsFab{bottom:calc(20px + env(safe-area-inset-bottom,0px))}'+
     '#calcPopup{position:fixed;z-index:9999;width:380px;height:700px;max-width:100vw;max-height:calc(100vh - 20px);right:20px;bottom:20px;display:none;flex-direction:column;background:#0d121b;border:1px solid #2b3a58;border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.7);overflow:hidden}'+
     '#calcPopup.open{display:flex}'+
     '#calcPopup.max{width:min(1100px,96vw)!important;height:min(760px,94vh)!important}'+
@@ -44,31 +50,47 @@
     '#calcHead .tab.on{background:#f0b429;color:#241a00;border-color:#f0b429}'+
     '#calcMax,#calcClose{width:28px;height:28px;border:0;border-radius:8px;background:#1a2333;color:#eceee8;cursor:pointer;font-size:14px}'+
     '#calcFrame{flex:1;border:0;width:100%;background:#0d121b}'+
-    '@media (max-width:720px){#calcFab{bottom:calc(80px + env(safe-area-inset-bottom,0px));padding:6px}#calcFab span.t{display:none}body.inKnovo #calcFab,body.inMock #calcFab{bottom:calc(20px + env(safe-area-inset-bottom,0px))}}'+
+    '@media (max-width:820px){#toolsFab{bottom:calc(80px + env(safe-area-inset-bottom,0px));right:calc(12px + env(safe-area-inset-right,0px));padding:6px}#toolsFab span.t{display:none}body.inKnovo #toolsFab,body.inMock #toolsFab{bottom:calc(20px + env(safe-area-inset-bottom,0px))}}'+
     '@media (max-width:520px){#calcPopup,#calcPopup.max{inset:0!important;width:100vw!important;height:100dvh!important;max-height:none;border-radius:0}#calcHead{cursor:default}}'+
-    '@media print{#calcFab,#calcPopup{display:none!important}}';
+    '@media print{#toolsFab,#toolsMenu,#calcPopup{display:none!important}}';
     document.head.appendChild(css);
-    var fab=document.createElement('button');fab.id='calcFab';fab.type='button';fab.setAttribute('aria-label','Open calculator');fab.title='Calculator: tap to open, drag to move';
-    fab.innerHTML='<span class="ic">∑</span><span class="t">Calculator</span>';
+    var fab=document.createElement('button');fab.id='toolsFab';fab.type='button';fab.setAttribute('aria-label','Tools: messages and calculator');fab.title='Tools';
+    fab.setAttribute('aria-haspopup','menu');fab.setAttribute('aria-expanded','false');
+    fab.innerHTML='<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="4"/><rect x="3" y="13" width="8" height="8" rx="4"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg></span><span class="t">Tools</span><span class="n" hidden></span>';
+    var menu=document.createElement('div');menu.id='toolsMenu';menu.hidden=true;menu.setAttribute('role','menu');menu.setAttribute('aria-label','Tools');
+    menu.innerHTML='<button type="button" role="menuitem" data-tool="msg"><span class="e" aria-hidden="true">💬</span><span class="t">Messages</span><span class="n" hidden></span></button><button type="button" role="menuitem" data-tool="calc"><span class="e" aria-hidden="true">🧮</span><span class="t">Calculator</span></button>';
     var pop=document.createElement('div');pop.id='calcPopup';pop.setAttribute('role','dialog');pop.setAttribute('aria-label','Calculator');
     pop.innerHTML='<div id="calcHead"><span id="calcTitle">Calculator</span><button class="tab on" data-k="sci" type="button">Scientific</button><button class="tab" data-k="gra" type="button">Graphing</button><button id="calcMax" type="button" title="Expand">⤢</button><button id="calcClose" type="button" title="Close (Esc)">✕</button></div>';
-    document.body.appendChild(fab);document.body.appendChild(pop);
+    document.body.appendChild(fab);document.body.appendChild(menu);document.body.appendChild(pop);
     var frame=null,cur='sci';
     function load(k){cur=k;pop.querySelectorAll('.tab').forEach(function(t){t.classList.toggle('on',t.dataset.k===k);});
       if(!frame){frame=document.createElement('iframe');frame.id='calcFrame';frame.title='Calculator';pop.appendChild(frame);}
       var u=URLS[k];if(frame.getAttribute('src')!==u)frame.src=u;}
-    function open(){pop.classList.add('open');fab.style.display='none';load(cur);}
-    function close(){pop.classList.remove('open');fab.style.display='';fab.focus&&fab.focus();}
-    /* the pill can be dragged anywhere on screen; a plain tap still opens the calculator. The place is remembered on this device. */
-    var F=floaty(fab,'ev_calcfab_pos');
-    fab.addEventListener('click',open);
-    /* never sit under the Ask Knovo button: if the two overlap, the calculator steps aside */
-    function avoid(){var dock=document.getElementById('dock');if(!dock||fab.style.display==='none')return;
+    function open(){hide();pop.classList.add('open');fab.style.display='none';load(cur);}
+    function close(){if(!pop.classList.contains('open'))return;pop.classList.remove('open');fab.style.display='';fab.focus&&fab.focus();}
+    /* the two choices open above the button, or below it when the button sits at the top (the Knovo page on a phone) */
+    function hide(){menu.hidden=true;fab.setAttribute('aria-expanded','false');}
+    function show(){menu.hidden=false;fab.setAttribute('aria-expanded','true');
+      var r=fab.getBoundingClientRect(),h=menu.offsetHeight,w=menu.offsetWidth;
+      menu.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px';
+      menu.style.top=(r.top>h+16?r.top-h-10:Math.min(r.bottom+10,innerHeight-h-8))+'px';
+      menu.querySelector('button').focus({preventScroll:true});}
+    function messages(){hide();close();if(window.EV&&window.EV.squadChat)window.EV.squadChat.open();}
+    fab.addEventListener('click',function(){if(menu.hidden)show();else hide();});
+    menu.addEventListener('click',function(e){var b=e.target.closest('[data-tool]');if(!b)return;if(b.dataset.tool==='calc')open();else messages();});
+    document.addEventListener('click',function(e){if(!menu.hidden&&!menu.contains(e.target)&&!fab.contains(e.target))hide();},true);
+    document.addEventListener('keydown',function(e){if(menu.hidden)return;if(e.key==='Escape'){hide();fab.focus();}
+      else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();var b=menu.querySelectorAll('button');(document.activeElement===b[0]?b[1]:b[0]).focus();}});
+    window.addEventListener('hashchange',hide);window.addEventListener('resize',hide);
+    window.EVTools={calc:open,messages:messages,close:function(){hide();close();if(window.EV&&window.EV.squadChat)window.EV.squadChat.close();},
+      count:function(n){[fab.querySelector('.n'),menu.querySelector('.n')].forEach(function(b){b.hidden=!n;b.textContent=n||'';});}};
+    if(window.EV&&window.EV.squadChat)window.EV.squadChat.tools();
+    /* Ask Knovo can be dragged out of the way over a paper: the Tools button steps aside if the two overlap */
+    function avoid(){var dock=document.getElementById('dock');fab.style.transform='';if(!dock||fab.style.display==='none')return;
       var a=fab.getBoundingClientRect(),d=dock.getBoundingClientRect(),g=8;if(!a.width||!d.width)return;
       if(a.left>=d.right+g||a.right<=d.left-g||a.top>=d.bottom+g||a.bottom<=d.top-g)return;
-      var up=d.top-a.height-g-2,lf=d.left-a.width-g-2;
-      if(up>=6)F.place(a.left,up,false);else if(lf>=6)F.place(lf,a.top,false);else F.place(a.left,d.bottom+g+2,false);}
-    var rt=0;function refresh(){clearTimeout(rt);rt=setTimeout(function(){F.reset();avoid();},40);}
+      var up=d.top-a.bottom-g;if(a.top+up>=6)fab.style.transform='translateY('+up+'px)';else fab.style.transform='translateY('+(d.bottom+g-a.top)+'px)';}
+    var rt=0;function refresh(){clearTimeout(rt);rt=setTimeout(avoid,60);}
     window.addEventListener('ev-float-moved',refresh);window.addEventListener('resize',refresh);window.addEventListener('hashchange',function(){setTimeout(refresh,120);});
     try{new MutationObserver(refresh).observe(document.body,{attributes:true,attributeFilter:['class']});}catch(e){}
     refresh();

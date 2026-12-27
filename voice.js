@@ -5,7 +5,7 @@
    How it works
    - The browser's own speech recognition (Chrome, Edge, Safari) turns speech into text. Nothing is recorded or sent by EduVerse.
    - Commands are matched on this device by the rules in run() below; only a spoken question goes to Knovo (as a normal message).
-   - It is off until the student turns it on (first-time card, or ☰ menu → Settings), and it only runs while signed in.
+   - It is off until the student turns it on (first-time card, or ☰ menu → Profile & settings), and it only runs while signed in.
    - Two ways to talk: the 🎙 button in the top bar (one command), or the wake word "Hey Knovo" (listens while the tab is open).
    Public: EV.voice.run(text) runs a command as if it had been spoken (also used by the tests). */
 (function () {
@@ -1100,6 +1100,7 @@
     [/technique|exam (tips|skills|advice|strategy)|command words|how to answer|answering (questions|technique)/, '#technique', 'Exam technique'],
     [/mistakes?|errors?|wrong answers?|what i got wrong|error (log|book)/, '#mistakes', 'your Mistakes notebook'],
     [/leader ?board|\branks?\b|rankings?|score ?board|top students|\bleague\b|standings|positions?|who is (first|top|winning)/, '#ranks', 'the leaderboard'],
+    [/(squad|team|group) chat|chat (with|in) (my |the )?(squad|team|group)|(message|talk to|text) my (squad|team)/, '#squad', 'your squad chat'],
     [/\bsquads?\b|\bteams?\b|study groups?|my (group|friend group|team)/, '#squad', 'your squad'],
     [/\babout\b|about (us|eduverse|this site)|who (made|built|runs) (this|eduverse)|contact/, '#about', 'About EduVerse'],
     [/subjects?|qualifications?|courses?|\bboards?\b|\blevels?\b|all subjects|choose (a |my )?subject|change (my )?subject/, '#qualifications', 'the subjects'],
@@ -1198,7 +1199,7 @@
       if (EV.talkQuiz) { EV.talkQuiz.open(); done(heard, '<b>Opening</b> the Talk quiz. Pick a subject and I will ask you questions out loud.', 'Pick a subject and I will ask you questions out loud.'); return true; } }
     if (/^(help|help me|i need help|commands?|command list|list (of )?commands|show (me )?(the )?commands|options|instructions|guide|guide me|tutorial|how (do|does|can) (i|this|it|you) (use|work|talk)( (you|this|it|to you))?|how to use (you|this|voice))$|what can (i|you|we) (say|do|ask)|what do you do|what are (the|your) commands|what (do|should|can) i say/.test(t) || (dict && /^(typist|typing|writing|dictation) (help|commands)$/.test(t))) { var hp = dict || (EV.wsTypist && EV.wsTypist.ready() && EV.wsHasPaper && !EV.wsHasPaper()) ? TYHELP : HELP; if (wantCommand) paintTalk(hp); else bubble(hp, 20000); say(dict ? '' : 'Here are some things you can say.'); return true; }
     if (/^(test|try|check|practi[cs]e|teach|train|learn) (the |my |your |you )?(wake ?word|hey knovo|hey novo|voice|my voice|name|mic|microphone)( test)?$|^(wake ?word|voice|mic|microphone) test$|^(teach|train) (you|knovo) my voice$|^learn my voice$|how (do|should|can) (i|you|we) (say|pronounce) (your name|knovo|the name|it)|how is (knovo|your name|it) (said|pronounced)|what is your name|whats your name/.test(t.replace(/[’']/g, ''))) { openCoach(); return true; }
-    if (/(stop|turn off|switch off|disable|deactivate|shut off|kill|end) (listening|voice|the voice|voice control|voice mode|voice commands|the mic|the microphone|your mic|your microphone|yourself)|^stop listening|^(mic|microphone|voice|voice control) off$|^(dont|do not) listen( to me| anymore| any more)?$/.test(t)) { set('on', 0); done(heard, 'Voice control is <b>off</b>. Turn it on again in ☰ → Settings.', 'Voice control is off.'); return true; }
+    if (/(stop|turn off|switch off|disable|deactivate|shut off|kill|end) (listening|voice|the voice|voice control|voice mode|voice commands|the mic|the microphone|your mic|your microphone|yourself)|^stop listening|^(mic|microphone|voice|voice control) off$|^(dont|do not) listen( to me| anymore| any more)?$/.test(t)) { set('on', 0); done(heard, 'Voice control is <b>off</b>. Turn it on again in ☰ → Profile & settings.', 'Voice control is off.'); return true; }
     if (/^(dont|do not|stop|quit|no more) (speak|talk|read|say|reply|answer)(ing)?( to me| back| aloud| out loud| it out| anything)?$|^(be|stay|keep|remain) (quiet|silent|silence)$|^(silent|quiet|text only|no sound) mode$|^no (voice|talking|speaking|sound|audio)$|^(shush|shh+|hush|silence|quiet|shut up|zip it|text only|sound off|voice off|audio off|turn (your |the )?(sound|voice|audio) off|turn off (your |the )?(sound|voice|audio)|mute (your )?(voice|sound))$/.test(norm(heard.replace(/[’']/g, '')))) { set('speak', 0); done(heard, '<b>Okay, I will not speak.</b> I still listen and show what I do here.', ''); return true; }
     if (!(dict && /^(the )?(answer|ans)$/.test(t)) && /^(you can |please |start )?(speak|talk|speaking|talking|reply|answer)( again| to me| now| aloud| out loud| up)?$|^(voice|speaking|sound|audio) (back )?on$|^(turn (your |the )?(sound|voice|audio) on|turn on (your |the )?(sound|voice|audio)|unmute (your )?(voice|sound)|read (it|them|things) (out|aloud|out loud)|say it (aloud|out loud)|speak (to me|up))$/.test(t)) { set('speak', 1); done(heard, '<b>Speaking is on.</b>', 'I am speaking again.'); return true; }
     if (EV.wsIsOpen && EV.wsIsOpen() && !(dict && !viaWake)) { var spm0 = sheetPage(t, false); if (spm0) { done(heard, spm0, ''); return true; } }
@@ -1239,8 +1240,9 @@
     if (/\b(scroll|page|move|go|slide|swipe|pan|roll)( the page| it| this)?( a (bit|little)| further| more)? (down|up|downwards?|upwards?|lower|higher)\b|^(down|up|lower|higher|further down|further up|keep going|keep scrolling|more|next bit|read on|carry on down)$|^(scroll|keep scrolling)$/.test(t) && !/\b(top|bottom)\b/.test(t)) { window.scrollBy({ top: (/\b(up|upwards?|higher)\b/.test(t) ? -1 : 1) * innerHeight * .8, behavior: 'smooth' }); done(heard, '<b>Scrolling</b>', ''); return true; }
     if (/\b(top|bottom)( of (the |this )?(page|screen|list))?$|\b(start|beginning|end) of (the |this )?(page|screen|list)$|^(all the way|right|scroll all the way) (up|down)$|^(to the |go to the |scroll to the |jump to the |back to the )(very )?(top|bottom|start|beginning|end)$/.test(t) && /top|bottom|start|beginning|end|all the way|right (up|down)/.test(t) && t.split(' ').length <= 7 && !/\b(writing|typing|notes|dictation|recording|mock|test|exam|lesson|bullets?|bold)\b/.test(t)) { window.scrollTo({ top: /bottom|\bend\b|down/.test(t) ? document.documentElement.scrollHeight : 0, behavior: 'smooth' }); done(heard, '<b>Moved</b>', ''); return true; }
     if (CLOSEW.test(t)) { if (!closeTop()) closeThings(); done(heard, '<b>Closed</b>', ''); return true; }
-    if (!longQ && /\bcalculator\b|\bcalc\b|\bcalculating machine\b/.test(t)) { var f = document.getElementById('calcFab'); if (/close|hide/.test(t)) window.postMessage({ type: 'ev-calc-close' }, '*'); else if (f) f.click(); done(heard, '<b>' + (/close|hide/.test(t) ? 'Closing' : 'Opening') + ' the calculator</b>', ''); return true; }
-    if (!longQ && /\b(settings?|menu|my profile|profile|preferences|options|my account|account settings|configuration|side ?bar|drawer|control panel)\b/.test(t) && !/store|plan|bullet|note|write|frame|decorat/.test(t)) { EV.openDrawer && EV.openDrawer(); setTimeout(function () { var h = Array.prototype.filter.call(document.querySelectorAll('#drawer h4'), function (x) { return /Settings/.test(x.textContent); })[0]; if (h) h.scrollIntoView({ block: 'center' }); }, 350); done(heard, '<b>Opening settings</b> in the menu', 'Here are your settings.'); return true; }
+    if (!longQ && /\bcalculator\b|\bcalc\b|\bcalculating machine\b/.test(t)) { if (/close|hide/.test(t)) window.postMessage({ type: 'ev-calc-close' }, '*'); else if (window.EVTools) window.EVTools.calc(); done(heard, '<b>' + (/close|hide/.test(t) ? 'Closing' : 'Opening') + ' the calculator</b>', ''); return true; }
+    if (!longQ && /\b(settings?|my profile|profile|preferences|options|my account|account settings|configuration|control panel)\b/.test(t) && !/store|plan|bullet|note|write|frame|decorat/.test(t)) { if (EV.settings) EV.settings.open(); done(heard, '<b>Opening your profile and settings</b>', 'Here are your settings.'); return true; }
+    if (!longQ && /\b(menu|side ?bar|drawer)\b/.test(t) && !/store|plan|bullet|note|write/.test(t)) { EV.openDrawer && EV.openDrawer(); done(heard, '<b>Opening the menu</b>', ''); return true; }
 
     if (/where am i|which page|what page|where are we|what is this page|what am i (looking at|on)|which (screen|section|place) (is this|am i)|current (page|location|screen)|where is this|tell me where i am/.test(t)) { var w0 = where(); done(heard, 'You are on <b>' + esc(w0) + '</b>', 'You are on ' + w0.replace(/[“”]/g, '') + '.'); return true; }
     if (EV.wsIsOpen && EV.wsIsOpen() && /\b(box|highlighter|highlight tool|normal view)\b/.test(t) && /\b(use|draw|open|give|switch|want|show|start|the|a)\b/.test(t)) { var mk = /normal/.test(t) ? 'view' : /box/.test(t) ? 'box' : 'hl'; EV.wsMark(mk); done(heard, mk === 'view' ? '<b>Back to the normal view</b>' : '<b>' + (mk === 'box' ? 'Box' : 'Highlighter') + ' is ready.</b> Mark the part, then say “what does this mean”.', mk === 'view' ? '' : 'Mark the part you mean.'); return true; }
@@ -1663,7 +1665,7 @@
     return false;
   }
   function closeThings() {
-    try { EV.closeSheet && EV.closeSheet(); EV.closeDrawer && EV.closeDrawer(); EV.closePair && EV.closePair(); window.postMessage({ type: 'ev-calc-close' }, '*'); var p = document.getElementById('calcPopup'); if (p && p.classList.contains('open')) { var x = document.getElementById('calcClose'); if (x) x.click(); } } catch (e) { }
+    try { EV.closeSheet && EV.closeSheet(); EV.closeDrawer && EV.closeDrawer(); EV.closePair && EV.closePair(); window.EVTools && window.EVTools.close(); window.postMessage({ type: 'ev-calc-close' }, '*'); var p = document.getElementById('calcPopup'); if (p && p.classList.contains('open')) { var x = document.getElementById('calcClose'); if (x) x.click(); } } catch (e) { }
   }
 
   /* ---------- listening ---------- */
@@ -1828,12 +1830,12 @@
   function ask() {
     if (!SR || P.asked || !ST.profile || document.getElementById('voiceAsk')) return;
     var d = document.createElement('div'); d.id = 'voiceAsk'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Voice control');
-    d.innerHTML = '<b>🎙 Want to use your voice?</b><p>Say <b style="color:var(--teal);font-size:inherit">“Hey Knovo, take me to the Store”</b> (Knovo is said “NO-vo”) or “Hey Knovo, open Physics notes” and EduVerse goes there, no typing or clicking. Knovo can also be your typist and write your notes as you speak. Your browser asks for the microphone. You can switch it off any time in ☰ → Settings.</p><div class="row"><button class="btn gold sm" type="button" data-v="yes">Turn on voice</button><button class="btn sm" type="button" data-v="no">Not now</button></div>';
+    d.innerHTML = '<b>🎙 Want to use your voice?</b><p>Say <b style="color:var(--teal);font-size:inherit">“Hey Knovo, take me to the Store”</b> (Knovo is said “NO-vo”) or “Hey Knovo, open Physics notes” and EduVerse goes there, no typing or clicking. Knovo can also be your typist and write your notes as you speak. Your browser asks for the microphone. You can switch it off any time in ☰ → Profile & settings.</p><div class="row"><button class="btn gold sm" type="button" data-v="yes">Turn on voice</button><button class="btn sm" type="button" data-v="no">Not now</button></div>';
     document.body.appendChild(d);
     d.addEventListener('click', function (e) {
       var b = e.target.closest('[data-v]'); if (!b) return;
       if (b.dataset.v === 'yes') { if (P.wake) { openCoach(); return; } set('on', 1); bubble('Voice control is <b>on</b>. ' + (P.wake ? 'Say <b>“Hey Knovo”</b> and a command, or press 🎙.' : 'Press 🎙 and say a command.') + ' Try: “Hey Knovo, help”.', 9000); if (!P.wake) beginCommand(false); }
-      else { P.asked = 1; keep(); d.remove(); EV.toast('No problem. You can turn voice on later in ☰ → Settings.'); }
+      else { P.asked = 1; keep(); d.remove(); EV.toast('No problem. You can turn voice on later in ☰ → Profile & settings.'); }
     });
   }
 
@@ -1937,7 +1939,7 @@
   var render0 = EV.render;
   EV.render = function () { var r = render0.apply(this, arguments); try { tick(); } catch (e) { } return r; };
 
-  /* Settings rows for the ☰ menu */
+  /* Settings rows for Profile and settings (profile.js) */
   function settingsHTML() {
     function row(label, k, hint) { var on = !!P[k]; return '<div class="dRow" style="flex-wrap:nowrap;gap:10px"><span style="flex:1;min-width:0">' + label + (hint ? '<br><span class="small muted">' + hint + '</span>' : '') + '</span><button class="btn sm' + (on ? ' teal' : '') + '" type="button" style="flex:none" data-voice="' + k + '" aria-pressed="' + on + '">' + (on ? '✓ On' : 'Off') + '</button></div>'; }
     if (!SR) return '<div class="dRow"><span>🎙 Voice control<br><span class="small muted">Needs Chrome, Edge or Safari.</span></span><span class="pill">Not available</span></div>';
@@ -1955,7 +1957,7 @@
     return '<div class="dRow" data-voiceleft><span>💬 Short voice answers<br><span class="small muted">Spoken questions get a short answer from Knovo with no credits.</span></span><span class="pill">' + (v.unlimited ? 'Not counted' : v.left + ' of ' + v.size + ' left today') + '</span></div>';
   }
   function setVoice(name) { P.voice = String(name || ''); keep(); say('Hi, I am Knovo. This is how I sound.', true); }
-  if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', function () { var d = document.getElementById('drawer'); if (d && d.classList.contains('open') && EV.renderDrawer && !d.querySelector('[data-voicepick]:focus')) EV.renderDrawer(); });
+  if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', function () { if (EV.settings && !document.querySelector('[data-voicepick]:focus')) EV.settings.repaint(); });
   EV.voice = { typed: typed, _gap: function (ms) { uttStart = lastDict.at ? lastDict.at + ms : 0; }, longAnswer: function () { return longMode; }, coach: openCoach, wakeIn: function (x) { return !!wakeIn(' ' + norm(x) + ' '); }, spoken: spoken, understands: function (x) { var q = norm(x); return { polished: canon(polish(q)), yes: isYes(q), no: isNo(q), style: styleCommand(canon(polish(q))) }; }, refresh: function () { if (shouldRun()) start(); else stop(); paintBtn(); }, localAnswer: localAnswer, dictating: function () { return dict; }, run: run, set: set, toggle: function (k) { set(k, !P[k]); }, settingsHTML: settingsHTML, setVoice: setVoice, test: function () { say('Hi, I am Knovo. Say, Hey Knovo, take me to the Store.', true); }, voices: voices, supported: !!SR, prefs: function () { return P; }, listen: function () { beginCommand(false); } };
   /* For the Talk quiz (talkquiz.js): listen for answers, and speak a line and be told when it has finished. */
   EV.voice.capture = function (fn, partial) { if (coach.on) { coach.on = false; coach.ok = 0; var cc = document.getElementById('voiceCoach'); if (cc) cc.remove(); } if (wantCommand) endCommand(); capture = { fn: fn, partial: partial }; syncLang(); if (shouldRun()) start(); };

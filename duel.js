@@ -518,7 +518,8 @@
       q.fails = 0; qTake(r);
     }, function (e) {
       q.busy = false; if (q !== Q || !q.alive) return;
-      if (e.setup) q.state = "setup"; else { q.state = "error"; q.err = e.message || "Something went wrong"; }
+      var rest = /Arena rest.*?(\d+) seconds/.exec(e.message || "");     /* arena-limits.sql: a short break between ranked duels */
+      if (e.setup) q.state = "setup"; else if (rest) { q.state = "rest"; q.until = Date.now() + Number(rest[1]) * 1000; } else { q.state = "error"; q.err = e.message || "Something went wrong"; }
       paintQ();
     });
   }
@@ -547,6 +548,12 @@
       });
   }
   function qTick(q) {
+    if (q === Q && q.alive && q.state === "rest") {
+      var r = document.getElementById("dqRest");
+      if (Date.now() >= q.until) { if (r && !r.hidden) paintQ(); }
+      else if (r) r.textContent = mmss(q.until - Date.now());
+      return;
+    }
     if (q !== Q || !q.alive || q.state !== "search") return;
     var t = document.getElementById("dqTime"), txt = mmss(Date.now() - q.t0); if (t && t.textContent !== txt) t.textContent = txt;
     if (Date.now() - q.keepAt >= GIVEUP) {       /* five minutes without a tap: nobody should be matched with an empty chair */
@@ -561,6 +568,9 @@
     if (q.state === "setup") html = qHead("Random opponent", "") + '<div class="empty"><b>Duels against a random opponent are almost ready</b><span>The database step has not been finished yet. Please check back soon. Duels with a friend already work.</span><a class="btn gold sm" href="#duel">Challenge a friend</a></div>';
     else if (q.state === "nodeck") html = qHead("Random opponent", "") + '<div class="empty"><b>Choose a subject first</b><span>We could not find flashcards for that choice on this device. Reload the page, or pick another subject.</span><a class="btn gold sm" href="#duel">Choose a subject</a></div>';
     else if (q.state === "error") html = qHead("We could not start the search", esc(qAbout(q)), q.rated) + '<div class="card stack"><p class="duMsg duBad" role="alert">' + esc(q.err) + '</p><div class="row"><button class="btn gold" type="button" id="dqAgain">Try again</button>' + back + "</div></div>";
+    else if (q.state === "rest") { var open = Date.now() >= q.until; html = qHead(open ? "Ready for the next one" : "Arena rest", esc(qAbout(q)), q.rated) +
+      '<div class="card stack" style="text-align:center;justify-items:center">' + (open ? '<p style="margin:0">Your rest is over.</p>' : '<p style="margin:0">A short break between ranked duels keeps the Arena fair.</p><p id="dqRest" role="timer" style="margin:0;font:800 2.6rem var(--display);color:var(--gold)">' + mmss(q.until - Date.now()) + "</p>") +
+      '<div class="row">' + (open ? '<button class="btn gold" type="button" id="dqAgain">Find an opponent</button>' : "") + back + "</div></div>"; }
     else if (q.state === "consent") html = qHead("Before your first duel with a random opponent", esc(qAbout(q)), q.rated) +
       '<div class="card stack" id="dqConsent"><h3>Who sees what</h3><p style="margin:0">You will play a student you do not know. <b>Other students will see your first name and rating</b>, and your level and duel results.</p>' +
       '<p class="duNote">They never see your email, your surname or anything you type. You only need to agree once. Duels with a friend work without this.</p>' +

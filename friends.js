@@ -356,7 +356,7 @@
   function stat(label, big, small, gold) { return '<div class="pfStat' + (gold ? " pfGold" : "") + '"><span>' + label + "</span><b>" + big + "</b><small>" + (small || "&nbsp;") + "</small></div>"; }
   function pfActsHTML(c) {
     var nm = esc(nameOf(c)), st = c.is_me ? "me" : (c.friend || "none");
-    if (st === "me") return '<span class="pill gold">This is you</span><button class="btn sm" type="button" data-pf="copy">Copy my friend link</button><a class="btn sm gold" href="#frames" data-pf="go">My frames</a><a class="btn sm" href="#friends" data-pf="go">My friends</a>';
+    if (st === "me") return '<span class="pill gold">This is you</span><button class="btn sm" type="button" data-pf="copy">Copy my friend link</button><a class="btn sm gold" href="#frames" data-pf="go">All frames</a><a class="btn sm" href="#friends" data-pf="go">My friends</a>';
     if (st === "friend") return '<span class="pill ok" id="pfState">Friends ✓</span><button class="btn gold" type="button" data-pf="challenge">⚔️ Challenge to a duel</button><button class="btn ghost sm" type="button" data-pf="remove">Remove friend</button>';
     if (st === "sent") return '<button class="btn" type="button" id="pfState" disabled>Request sent</button><button class="btn ghost sm" type="button" data-pf="cancel">Cancel request</button>';
     if (st === "received") return '<span class="pill gold" id="pfState">' + nm + ' wants to be your friend</span><button class="btn gold" type="button" data-pf="accept">Accept</button><button class="btn ghost sm" type="button" data-pf="decline">Decline</button>';
@@ -415,9 +415,10 @@
       var tops = (Array.isArray(c.top_subjects) ? c.top_subjects : []).slice(0, 3);
       h += "<h3>Top subjects</h3>" + (tops.length ? '<div class="stack" id="pfTops" style="gap:6px">' + tops.map(function (s) { var gg = Number(s.games) || 0; return '<div class="pfSub"><span>' + esc(subjName(EV.BYREF[s.ref]) === "A subject" ? String(s.ref || "A subject") : subjName(EV.BYREF[s.ref])) + "</span><span>Rating " + num(s.elo) + " · " + gg + " game" + (gg === 1 ? "" : "s") + "</span></div>"; }).join("") + "</div>"
         : '<p class="frNote" id="pfTops">No ranked subject duels yet.</p>');
-      h += pfShowHTML(c) + '<div class="pfActs" id="pfActs">' + pfActsHTML(c) + "</div>";
+      h += (c.is_me && window.EVFrames ? '<h3>Your frame</h3><div id="pfFrames"></div>' : "") + pfShowHTML(c) + '<div class="pfActs" id="pfActs">' + pfActsHTML(c) + "</div>";
     }
     body.innerHTML = h;
+    var fp = $("#pfFrames", p.root); if (fp) window.EVFrames.picker(fp);
     if (msg) { msg.textContent = p.note || ""; msg.className = "frMsg" + (p.note ? (p.bad ? " frBad" : " frOk") : ""); }
   }
   function pfSay(t, bad) { if (!PF) { if (t) EV.toast(t); return; } PF.note = t || ""; PF.bad = !!bad; var m = $("#pfMsg", PF.root); if (m) { m.textContent = PF.note; m.className = "frMsg" + (PF.note ? (bad ? " frBad" : " frOk") : ""); } }
