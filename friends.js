@@ -208,7 +208,7 @@
     if (!d.friends.length) h += '<p class="frNote">No friends yet. Send your code to a friend, or type theirs above.</p>';
     else h += byStatus(d.friends).map(function (m) {
       var nm = esc(nameOf(m));
-      return rowHTML(m, seenText(m.last_seen_min), '<button class="btn gold sm" type="button" data-act="challenge" aria-label="Challenge ' + nm + ' to a duel">⚔️ Challenge</button><button class="btn sm" type="button" data-act="profile" aria-label="Open the profile of ' + nm + '">Profile</button><button class="btn ghost sm" type="button" data-act="remove" aria-label="Remove ' + nm + ' from my friends">Remove</button>', presenceHTML(m, { friend: true }));
+      return rowHTML(m, seenText(m.last_seen_min), '<button class="btn teal sm" type="button" data-act="message" aria-label="Message ' + nm + '">💬 Message</button><button class="btn gold sm" type="button" data-act="challenge" aria-label="Challenge ' + nm + ' to a duel">⚔️ Challenge</button><button class="btn sm" type="button" data-act="profile" aria-label="Open the profile of ' + nm + '">Profile</button><button class="btn ghost sm" type="button" data-act="remove" aria-label="Remove ' + nm + ' from my friends">Remove</button>', presenceHTML(m, { friend: true }));
     }).join("");
     h += '</div><div class="row" style="margin-top:14px"><a class="btn sm" href="#ranks">🏆 Duel leaderboard</a>' + (EV.duel ? '<a class="btn sm" href="#duel">⚔️ 1v1 duel</a>' : "") + '</div>' +
       '<p class="frNote" style="margin-top:12px">Friends are for studying together. Never share your password or personal details with anyone.</p></div>';
@@ -273,6 +273,7 @@
     var b = t.closest("[data-act]"), row = b && b.closest("[data-h]"); if (!b || !row || b.disabled) return;
     var hd = row.getAttribute("data-h"), a = b.getAttribute("data-act"), box = b.closest(".card"); PAGE.card = box && box.id ? box.id : "";
     if (a === "profile") { openProfile(hd); return; }
+    if (a === "message") { message(hd); return; }
     if (a === "challenge") { challenge(hd); return; }
     if (a === "accept") { act(rpc("eduverse_friend_respond", { p_handle: hd, p_accept: true }), "🤝 You are now friends!"); return; }
     if (a === "decline") { act(rpc("eduverse_friend_respond", { p_handle: hd, p_accept: false }), "Request declined."); return; }
@@ -357,7 +358,7 @@
   function pfActsHTML(c) {
     var nm = esc(nameOf(c)), st = c.is_me ? "me" : (c.friend || "none");
     if (st === "me") return '<span class="pill gold">This is you</span><button class="btn sm" type="button" data-pf="copy">Copy my friend link</button><a class="btn sm gold" href="#frames" data-pf="go">All frames</a><a class="btn sm" href="#friends" data-pf="go">My friends</a>';
-    if (st === "friend") return '<span class="pill ok" id="pfState">Friends ✓</span><button class="btn gold" type="button" data-pf="challenge">⚔️ Challenge to a duel</button><button class="btn ghost sm" type="button" data-pf="remove">Remove friend</button>';
+    if (st === "friend") return '<span class="pill ok" id="pfState">Friends ✓</span><button class="btn teal" type="button" data-pf="message">💬 Message</button><button class="btn gold" type="button" data-pf="challenge">⚔️ Challenge to a duel</button><button class="btn ghost sm" type="button" data-pf="remove">Remove friend</button>';
     if (st === "sent") return '<button class="btn" type="button" id="pfState" disabled>Request sent</button><button class="btn ghost sm" type="button" data-pf="cancel">Cancel request</button>';
     if (st === "received") return '<span class="pill gold" id="pfState">' + nm + ' wants to be your friend</span><button class="btn gold" type="button" data-pf="accept">Accept</button><button class="btn ghost sm" type="button" data-pf="decline">Decline</button>';
     return '<button class="btn gold" type="button" data-pf="add" id="pfState">🤝 Add friend</button>';
@@ -440,6 +441,7 @@
     var a = b.getAttribute("data-pf"), c = p.card, hd = c ? c.handle : p.handle;
     if (a === "retry") { p.err = ""; pfPaint(); pfLoad(); return; }
     if (a === "go") { closeProfile(true); return; }
+    if (a === "message") { closeProfile(true); message(hd); return; }
     if (a === "copy" && c) { copyText(linkOf(c.handle), "Link copied. Send it to your friend."); return; }
     if (a === "add") { pfDo(p, rpc("eduverse_friend_request", { p_handle: hd }), function (r) { return r && r.state === "friend" ? "🤝 You are now friends!" : "Request sent."; }); return; }
     if (a === "accept") { pfDo(p, rpc("eduverse_friend_respond", { p_handle: hd, p_accept: true }), "🤝 You are now friends!"); return; }
@@ -479,6 +481,7 @@
       });
     }).catch(function (e) { p.busy = false; if (PF === p) pfSay(e && e.setup ? "Duels are almost ready. The database step has not been finished yet." : ((e && e.message) || "The duel could not be made. Please try again."), true); });
   }
+  function message(handle) { if (EV.squadChat) EV.squadChat.open({ tab: "friends", handle: handle }); }
   function canDuel() { return !!(EV.duel && typeof EV.duel.friendDuel === "function"); }
   function noDuel() { closeProfile(true); EV.toast("Make a duel and send the link to your friend."); EV.go("duel"); }
   function challenge(handle) { if (!canDuel()) { noDuel(); return; } openProfile(handle, "challenge"); }

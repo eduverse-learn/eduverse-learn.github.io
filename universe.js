@@ -41,6 +41,9 @@
                          flown to a planet, wb:1 once a planet was fully mastered, name:'the name of the star system' }
    No server, no Knovo credits, no external requests.
 
+   Study tonight goes to the topic that needs the student most and starts 3 quick cards. Friends' skies
+   (#universe-sky-<FRIEND CODE>, server-changes/friend-chat.sql) show a friend's planets in their colours; a beam is a
+   message about one topic (friend-chat.js).
    Public: EV.universe.open() · .refs() · .model() · .info() (numbers used by the tests) */
 (function () {
   "use strict";
@@ -202,13 +205,15 @@
   function streakNow() { var s = S().streak; if (!s || !s.count || !s.last) return 0; var now = new Date(); return s.last === dstr(now) || s.last === dstr(new Date(now.getTime() - DAY)) ? s.count : 0; }
   function topicsOf(p) {
     var T = []; try { T = EV.insights.topics(p.ref) || []; } catch (e) { T = []; }
+    /* a friend's planet: the same topics, in the friend's colours (a letter for each), with none of my own numbers */
+    if (p.sky != null) T = T.map(function (t, i) { var k = SKY_STATE[p.sky.charAt(i)] || "none"; return { id: t.id, name: t.name, sub: t.sub, ref: t.ref, size: t.size, state: k, count: k === "none" ? 0 : 1, mastery: SKY_LOOK[k], conf: 1, last: 0, cardsTotal: t.cardsTotal }; });
     p.T = T; var n = T.length, N = Math.max(1, n), c = { none: 0, early: 0, red: 0, amber: 0, green: 0 }, sum = 0, last = 0;
     p.lifeB = new Uint8Array(N); p.weakB = new Uint8Array(N);
     T.forEach(function (t, i) {
       c[t.state] = (c[t.state] || 0) + 1; sum += !t.count ? 0 : t.state === "early" ? (t.mastery || 0) * Math.min(1, (t.conf || 0) / .3) * .5 : (t.mastery || 0); if (t.last > last) last = t.last;
       p.lifeB[i] = Math.round(255 * lifeOf(t)); p.weakB[i] = t.state === "red" ? 255 : 0;
     });
-    p.counts = c; p.lit = n ? Math.round(sum / n) : 0; p.last = last; p.full = n > 0 && c.green === n;
+    p.counts = c; p.lit = p.sky != null ? p.skyLit : n ? Math.round(sum / n) : 0; p.last = last; p.full = n > 0 && c.green === n;
     p.weak = T.filter(function (t) { return t.state === "red"; }).sort(function (a, b) { return a.mastery - b.mastery || b.size - a.size; });
     p.soft = T.filter(function (t) { return t.state === "amber"; }).sort(function (a, b) { return a.mastery - b.mastery || b.size - a.size; });
     p.started = n - c.none;
@@ -379,7 +384,7 @@
       ".uvT .tp{grid-row:1 / span 2;grid-column:3;font-family:var(--display);font-weight:800;font-size:1.05rem;font-variant-numeric:tabular-nums}" +
       ".uvT.s-red .ic,.uvT.s-red .tp,.uvT.s-red .tw{color:#ff9d8f}.uvT.s-red{border-color:rgba(255,120,105,.5);background:rgba(255,80,60,.09)}.uvT.s-amber .ic,.uvT.s-amber .tp{color:#ffc04d}.uvT.s-green .ic,.uvT.s-green .tp{color:#7df0b0}.uvT.s-none .tp,.uvT.s-none .ic,.uvT.s-early .ic{color:#b9c0c8}" +
       ".uvTD{padding:10px 4px 6px;display:grid;gap:10px}.uvTD p{font-size:.84rem;line-height:1.5;margin:0}.uvTD .row .btn{min-height:42px;white-space:normal;text-align:center;line-height:1.2;padding-block:6px}" +
-      ".uvNext{border:1px solid var(--goldline);background:var(--goldsoft);border-radius:14px;padding:12px 14px;display:grid;gap:8px}.uvNext b{color:var(--gold)}.uvNext .btn{min-height:42px;justify-self:start;white-space:normal;text-align:left;line-height:1.2;padding-block:6px}" +
+      ".uvNext{border:1px solid var(--goldline);background:var(--goldsoft);border-radius:14px;padding:12px 14px;display:grid;gap:8px}.uvNext b{color:var(--gold)}.uvNext .uvTonight{min-height:46px;justify-self:stretch;font-size:1rem}.uvNext p{margin:0;font-size:.86rem;line-height:1.45}.uvSkyRow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:6px 0;border-bottom:1px solid var(--rim)}.uvSkyRow span{color:#a9b0b8;font-size:.82rem}.uvShare{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--rim2);border-radius:14px;cursor:pointer}.uvShare input{width:22px;height:22px;flex:none;accent-color:#f0b429}.uvShare small{display:block;color:#a9b0b8;line-height:1.45;margin-top:3px}" +
       ".uvKV{display:grid;gap:8px}.uvKV div{display:flex;justify-content:space-between;gap:12px;align-items:baseline;font-size:.88rem;border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:8px}.uvKV span{color:#b9c0c8}.uvKV b{text-align:right;overflow-wrap:anywhere}" +
       ".uvVeil{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:14px;background:radial-gradient(80% 60% at 50% 45%,#0a1020,#010207 70%);color:#e6e9e3;z-index:6;transition:opacity .9s ease;text-align:center;padding:20px}" +
       ".uvVeil.uvGone{opacity:0;pointer-events:none}.uvVeil b{font:800 1.3rem var(--display)}.uvVeil span{font-size:.86rem;color:#b9c0c8}" +
@@ -438,7 +443,7 @@
       "@supports(height:100svh){.uvStage{height:clamp(470px,calc(100svh - 215px),720px)}}" +
       ".uvTop{right:8px;left:8px;top:8px;gap:6px}.uvTop .tx,.uvDock .tx{display:none}.uvTop .uvBtn{padding:0 11px}.uvWhere{display:none}" +
       ".uvDock{left:4px;right:8px;top:54px;bottom:auto;gap:4px}.uvDock .uvMoreB{padding:0;font-size:1.05rem}.uvHint{left:8px;right:8px;top:112px;bottom:auto}.uvPl b{font-size:.64rem}.uvPl span{font-size:.66rem}" +
-      ".uvPanel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:var(--uvPeek,200px);overflow:hidden;border-radius:18px;padding:0 14px 14px;gap:12px;transition:max-height .35s cubic-bezier(.2,.8,.2,1)}" +
+      ".uvPanel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:var(--uvPeek,200px);overflow:hidden;border-radius:18px;padding:0 14px 14px;gap:12px;transition:max-height .35s cubic-bezier(.2,.8,.2,1)}.uvPanel:has(.uvTonight){--uvPeek:246px}" +
       ".uvPanel.uvOpen{max-height:min(80%,600px);overflow:auto}.uvPanel.uvHalf{max-height:52%;overflow:auto}.uvPanel h2{font-size:1.25rem}.uvRingW{width:64px;height:64px}.uvRingW b{font-size:1.1rem}.uvMk .l{max-width:170px}" +
       ".uvGrip{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:40px;cursor:pointer;color:#cfd5dc;font-size:.76rem;font-weight:600;position:sticky;top:0;background:#0b0f15;z-index:2;border-radius:18px 18px 0 0}" +
       ".uvGrip::before{content:'';width:38px;height:4px;border-radius:9px;background:rgba(255,255,255,.4)}.uvGrip:focus-visible{outline:2px solid var(--gold);outline-offset:-3px;border-radius:12px}" +
@@ -451,14 +456,15 @@
   var M = null;                                   /* the open page (one at a time) */
   var LOADS = { three: 0, scene: 0 };
   var WORLD = {};                                 /* every planet made since the site was opened, by subject. Kept between pages. */
-  var awayAt = 0, shownOnce = false, useN = 0, LASTCOMET = null;
+  var awayAt = 0, shownOnce = false, useN = 0, LASTCOMET = null, skyVer = 0;
+  var SKY_STATE = { n: "none", e: "early", r: "red", a: "amber", g: "green" }, SKY_LOOK = { none: 0, early: 40, red: 30, amber: 55, green: 85 };
   var KEYS = "Keys for the star map: the arrow keys turn the view, or the planet you are on. Plus and minus zoom. N goes to the next planet and B to the one before. Home shows the whole system. T starts or stops the tour. P saves a picture. L launches a probe at the planet you are on. C catches the comet. Escape goes back.";
   function on(m, target, type, fn, opts) { target.addEventListener(type, fn, opts); m.off.push(function () { target.removeEventListener(type, fn, opts); }); }
   function q(m, sel) { return m.el.querySelector(sel); }
 
-  function shell() {
-    return '<div class="in page uvPage"><div class="pageHead"><span class="eyebrow">EduVerse · <b>Your Universe</b></span><h1>Your Universe</h1>' +
-      '<p class="sub">Every subject is a planet and every topic is a region on it. Regions light up as you learn them, and the red ones need you.</p></div></div>' +
+  function shell(visit) {
+    return '<div class="in page uvPage"><div class="pageHead"><span class="eyebrow">EduVerse · <b>' + (visit ? "A friend's sky" : "Your Universe") + '</b></span><h1 id="uvH1">' + (visit ? "A friend's sky" : "Your Universe") + '</h1>' +
+      '<p class="sub">' + (visit ? 'These are your friend’s planets. Red regions are where they need help: send them a beam with a tip.' : 'Every subject is a planet and every topic is a region on it. Regions light up as you learn them, and the red ones need you.') + '</p></div></div>' +
       '<section class="uvStage" id="uvStage" aria-label="Your Universe: a map of your subjects in space">' +
       '<div class="uvHost" id="uvHost" tabindex="0" role="application" aria-label="Star map" aria-describedby="uvKeysSr"></div><div class="uvVig" aria-hidden="true"></div><div class="uvLabels" id="uvLabels" aria-hidden="true"></div>' +
       '<p class="uvSr" id="uvKeysSr">' + KEYS + '</p>' +
@@ -476,22 +482,24 @@
       '</section><div class="in uvBelow" id="uvBelow" tabindex="-1"></div>';
   }
 
-  V.universe = function (el) {
+  V.universe = function (el, r) {
+    var sky = String((r && r.sky) || "");
     css(); if (M) teardown(M);
-    el.innerHTML = shell();
+    el.innerHTML = shell(!!sky);
     TIMES.at = performance.now(); TIMES.model = TIMES.ready = 0;
     var m = M = { el: el, stage: el.querySelector("#uvStage"), host: el.querySelector("#uvHost"), labels: el.querySelector("#uvLabels"), panel: el.querySelector("#uvPanel"),
       off: [], gone: false, planets: [], early: [], refs: [], ready: false, focus: -1, sel: null, scene: null, mode: "", open: 0, plEls: [], mkEls: [], cmEl: null, hover: -1, timers: [], comet: { n: 0, list: [] }, tour: null, probing: false, want2d: null, extent: 8 };
     EV.cleanup = function () { teardown(m); };
     wire(m); watchSizes(m); awayAt = 0;
-    if (!EV.flashReady) { var go = function () { document.removeEventListener("ev-flash", go); setTimeout(function () { if (!m.gone && !m.started) start(m); }, 0); }; document.addEventListener("ev-flash", go); m.off.push(function () { document.removeEventListener("ev-flash", go); }); return; }
-    start(m);
+    var begin = sky ? function () { visitSky(m, sky); } : function () { start(m); };
+    if (!EV.flashReady) { var go = function () { document.removeEventListener("ev-flash", go); setTimeout(function () { if (!m.gone && !m.started) begin(); }, 0); }; document.addEventListener("ev-flash", go); m.off.push(function () { document.removeEventListener("ev-flash", go); }); return; }
+    begin();
   };
 
   /* The page's own parts are drawn at once; the planets' numbers follow (at once when they are already known), the
      picture comes when it is ready. Nothing here waits for a planet to be made. */
   function start(m) {
-    m.started = true; m.refs = chosenRefs(); var sync = true;
+    m.started = true; m.refs = m.visit ? m.visit.planets.map(function (x) { return x.r; }) : chosenRefs(); var sync = true;
     buildModel(m, function () { if (m.gone || sync) return; paint(m); modelToScene(m); });
     sync = false; paint(m); mount(m);
   }
@@ -499,8 +507,10 @@
   /* the planets of this page. One that was made before is used again as it is; the topics of a new one are read from
      insights.js one subject at a time, so the page never stops for it */
   function buildModel(m, done) {
-    var ps = m.refs.map(getPlanet).filter(Boolean), seen = {};
-    var rest = Object.keys(WORLD).filter(function (r) { return m.refs.indexOf(r) < 0; }).sort(function (a, b) { return WORLD[b].used - WORLD[a].used; }); rest.slice(6).forEach(function (r) { delete WORLD[r]; });
+    /* a friend's planets are made fresh every time and never kept with mine */
+    var ps = m.visit ? m.visit.planets.map(function (x) { var p = makePlanet(x.r); if (p) { if (WORLD[x.r]) p.alb = WORLD[x.r].alb;            /* the same world looks the same: its small picture is reused */
+      p.sky = String(x.s); p.skyLit = clamp(Math.round(+x.l || 0), 0, 100); p.dataVer = (skyVer += 1e5); } return p; }).filter(Boolean) : m.refs.map(getPlanet).filter(Boolean), seen = {};
+    var rest = Object.keys(WORLD).filter(function (r) { return m.refs.indexOf(r) < 0; }).sort(function (a, b) { return WORLD[b].used - WORLD[a].used; }); if (!m.visit) rest.slice(6).forEach(function (r) { delete WORLD[r]; });
     m.extent = layout(ps);
     ps.forEach(function (p) { seen[p.name] = (seen[p.name] || 0) + 1; });
     ps.forEach(function (p) { p.label = seen[p.name] > 1 ? p.name + " (" + (p.o.lk === "olevel" ? "O Level" : p.o.lk === "alevel" ? "A Level" : p.o.lk === "alevel_edx" ? "IAL" : p.code) + ")" : p.name; });
@@ -510,8 +520,11 @@
        spare moments (the student may have studied on another page) and the page is corrected if anything changed. */
     function finish() {
       var again = ps.filter(function (p) { return p.warm === 1; }); ps.forEach(function (p) { p.warm = 1; });
-      m.planets = ps; m.ready = true; m.focus = -1; m.sel = null; if (LASTCOMET && ps.length && !cold.length) m.comet = LASTCOMET; else cometOf(m); badgeCheck(m); TIMES.model = performance.now() - TIMES.at; done();
+      m.planets = ps; m.ready = true; m.focus = -1; m.sel = null;
+      if (!m.visit) { if (LASTCOMET && ps.length && !cold.length) m.comet = LASTCOMET; else cometOf(m); badgeCheck(m); }
+      TIMES.model = performance.now() - TIMES.at; done();
       if (again.length) recheck(m, again);
+      if (!m.visit) shareSoon(m);
     }
     if (!cold.length) { finish(); return; }
     var i = 0;
@@ -544,7 +557,7 @@
     if (m.gone || !m.ready) return; var F = forge(); if (F) F.resume(); askAll(m);
     if (m.want2d !== null && !m.scene) to2D(m, m.want2d); else if (m.scene && m.scene.setModel) m.scene.setModel(m.planets, m.extent, m.comet);
   }
-  function sysName() { var n = state().name; return n ? String(n).slice(0, 24) : "Your star system"; }
+  function sysName() { if (M && M.visit) return M.visit.name ? M.visit.name + "'s sky" : "A friend's sky"; var n = state().name; return n ? String(n).slice(0, 24) : "Your star system"; }
   function badgeCheck(m) { var u = state(); if (!u.wb && m.planets.some(function (p) { return p.full; })) { u.wb = 1; EV.save(); if (EV.checkBadges) try { EV.checkBadges(); } catch (e) { } } }
   function totals(m) {
     var ps = m.planets, n = 0, lit = 0, weak = 0, strong = 0, topics = 0;
@@ -557,14 +570,14 @@
   function nextStep(m) {
     var best = null;
     m.planets.forEach(function (p) { if (p.weak[0] && (!best || p.weak[0].mastery < best.t.mastery)) best = { p: p, t: p.weak[0] }; });
-    if (best) return { p: best.p, t: best.t, head: "Fix your weakest region", text: best.t.name + " on " + best.p.label + " is at " + best.t.mastery + "%. A few flashcards will calm it down.", btn: "Go to " + best.t.name };
+    if (best) return { p: best.p, t: best.t, head: "Fix your weakest region", text: best.t.name + " on " + best.p.label + " is at " + best.t.mastery + "%. A few flashcards will calm it down." };
     m.planets.forEach(function (p) { if (p.soft[0] && (!best || p.soft[0].mastery < best.t.mastery)) best = { p: p, t: p.soft[0] }; });
-    if (best) return { p: best.p, t: best.t, head: "Make a region strong", text: best.t.name + " on " + best.p.label + " is getting there (" + best.t.mastery + "%). A little more and it lights up fully.", btn: "Go to " + best.t.name };
+    if (best) return { p: best.p, t: best.t, head: "Make a region strong", text: best.t.name + " on " + best.p.label + " is getting there (" + best.t.mastery + "%). A little more and it lights up fully." };
     var dark = m.planets.filter(function (p) { return p.T.length && !p.started; })[0];
-    if (dark) return { p: dark, t: null, head: "Land on a new world", text: "Nothing is lit on " + dark.label + " yet. Try a few flashcards and watch the first region wake up.", btn: "Fly to " + dark.label };
+    if (dark) return { p: dark, t: null, head: "Land on a new world", text: "Nothing is lit on " + dark.label + " yet. Try a few flashcards and watch the first region wake up." };
     var any = m.planets.filter(function (p) { return p.T.length && p.counts.none; }).sort(function (a, b) { return b.lit - a.lit; })[0];
-    if (any) return { p: any, t: null, head: "Light up a new region", text: any.label + " still has " + plural(any.counts.none, "quiet region") + ". Pick one and start.", btn: "Fly to " + any.label };
-    var top = m.planets[0]; return top ? { p: top, t: null, head: "Keep your worlds alive", text: "Everything is lit. Revise now and then so nothing fades.", btn: "Fly to " + top.label } : null;
+    if (any) return { p: any, t: null, head: "Light up a new region", text: any.label + " still has " + plural(any.counts.none, "quiet region") + ". Pick one and start." };
+    var top = m.planets[0]; return top ? { p: top, t: null, head: "Keep your worlds alive", text: "Everything is lit. Revise now and then so nothing fades." } : null;
   }
 
   /* ---------- drawing the HTML parts ---------- */
@@ -641,18 +654,41 @@
   }
   function gripHtml(m) { return '<button type="button" class="uvGrip" id="uvGrip" aria-expanded="' + (m.open ? "true" : "false") + '" aria-controls="uvPanel">' + (m.open ? "Show less" : "Show more") + '</button>'; }
   function probeBtn() { return '<button type="button" class="btn sm teal" data-probe>🛰 Launch a probe</button>'; }
+  /* a friend's planet or system: names and colours, and the beam */
+  function visitPanel(m) {
+    var p = m.planets[m.focus], h = gripHtml(m), nm = esc(m.visit.name);
+    if (!m.ready) return h + head("A friend's sky", esc(sysName()), "Counting their topics…", null);
+    if (!p) {
+      var weak = m.planets.reduce(function (n, x) { return n + x.weak.length; }, 0);
+      return h + head("A friend's sky", esc(sysName()), plural(m.planets.length, "planet") + (weak ? " · " + plural(weak, "region") + " need" + (weak === 1 ? "s" : "") + " help" : ""), null) +
+        '<p class="small muted">Tap a planet to see where ' + nm + ' could use a tip.</p>' +
+        '<ul class="uvTL">' + m.planets.map(function (x, i) { return '<li><button type="button" class="uvT s-' + (x.weak.length ? "red" : x.soft.length ? "amber" : "green") + '" data-vfly="' + i + '"><span class="ic" aria-hidden="true">' + esc(x.icon) + '</span><span class="tn">' + esc(x.label) + '</span><span class="tw">' + (x.weak.length ? plural(x.weak.length, "weak region") : x.lit + "% lit") + '</span><span class="tp" aria-hidden="true">→</span></button></li>'; }).join("") + '</ul>' +
+        '<div class="uvActs"><a class="btn gold" href="#universe">← Back to my Universe</a></div>';
+    }
+    var rank = { red: 0, amber: 1, early: 2, none: 3, green: 4 }, T = p.T.slice().sort(function (a, b) { return rank[a.state] - rank[b.state]; });
+    h += head(esc(p.kindName), '<span aria-hidden="true">' + esc(p.icon) + '</span> ' + esc(p.name), p.lit + "% lit · " + nm, p.lit);
+    h += '<p class="small muted">Tap a topic to turn the planet to it, then send ' + nm + ' a tip about it.</p><ul class="uvTL">' + T.map(function (t) {
+      var open = m.sel === t.id;
+      return '<li><button type="button" class="uvT s-' + t.state + '" data-t="' + esc(t.id) + '" aria-expanded="' + open + '"><span class="ic" aria-hidden="true">' + ICON[t.state] + '</span><span class="tn">' + esc(t.name) + '</span><span class="tw">' + STATE[t.state] + '</span><span class="tp" aria-hidden="true"></span></button>' +
+        (open ? '<div class="uvTD"><div class="row"><button type="button" class="btn gold sm" data-beam="' + esc(t.id) + '">✨ Send a beam about this</button></div></div>' : "") + '</li>';
+    }).join("") + '</ul><div class="uvActs"><button type="button" class="btn ghost" data-back>← Back to their system</button><a class="btn" href="#universe">My Universe</a></div>';
+    return h;
+  }
   function paintPanel(m) {
     var p = m.planets[m.focus], h = gripHtml(m), pn = m.panel;
+    if (m.visit) {
+      pn.innerHTML = visitPanel(m); pn.setAttribute("aria-label", sysName()); pn.classList.toggle("uvOpen", m.open === 2 || m.open === true); pn.classList.toggle("uvHalf", m.open === 1); askMeasure(m); return;
+    }
     if (m.refs.length && !m.ready) {
       h += head("Star system", esc(sysName()), "Counting your topics for " + plural(m.refs.length, "planet") + "…", null);
     } else if (!m.planets.length) {
       h += head("Star system", "An empty sky, for now", "Choose the subjects you study and each one becomes a planet. Up to 10.", null) +
-        '<div class="uvActs"><button type="button" class="btn gold" data-pick>🪐 Choose my subjects</button></div>';
+        '<div class="uvActs"><button type="button" class="btn gold" data-pick>🪐 Choose my subjects</button><button type="button" class="btn" data-skies>👥 Friends\' skies</button></div>';
     } else if (!p) {
       var t = totals(m), nx = nextStep(m), cn = m.comet.n;
-      h += head("Star system", esc(sysName()), plural(t.n, "planet") + ' · ' + t.lit + '% lit · ' + t.strong + ' of ' + plural(t.topics, "topic") + ' strong' + (t.weak ? ' · ' + t.weak + ' need work' : ''), t.lit);
-      h += '<div class="uvMini"><button type="button" class="btn sm" data-tour>▶ Take a tour</button><button type="button" class="btn sm" data-photo>📷 Save a picture</button><button type="button" class="btn sm" data-name>✎ Name it</button></div>';
-      if (nx) h += '<div class="uvNext"><h3 style="color:var(--gold)">What to do next</h3><p><b>' + esc(nx.head) + '.</b> ' + esc(nx.text) + '</p><button type="button" class="btn gold sm" data-next>' + esc(nx.btn) + ' <span aria-hidden="true">→</span></button></div>';
+      h += head("Star system", esc(sysName()), plural(t.n, "planet") + ' · ' + t.lit + '% lit · ' + t.strong + ' of ' + plural(t.topics, "topic") + ' strong' + (t.weak ? ' · ' + t.weak + (t.weak === 1 ? ' needs work' : ' need work') : ''), t.lit);
+      if (nx) h += '<div class="uvNext"><button type="button" class="btn gold uvTonight" data-tonight>🌙 Study tonight</button><p><b>' + esc(nx.head) + '.</b> ' + esc(nx.text) + '</p></div>';
+      h += '<div class="uvMini"><button type="button" class="btn sm" data-skies>👥 Friends\' skies</button><button type="button" class="btn sm" data-tour>▶ Take a tour</button><button type="button" class="btn sm" data-photo>📷 Save a picture</button><button type="button" class="btn sm" data-name>✎ Name it</button></div>';
       if (cn) h += '<div class="uvComet"><p style="margin:0"><b>☄ A comet is passing.</b> ' + plural(cn, "flashcard") + ' you knew ' + (cn === 1 ? 'has' : 'have') + ' not been seen for two weeks or more.</p><button type="button" class="btn sm" data-comet>Catch the comet: ' + plural(Math.min(5, cn), "quick card") + '</button></div>';
       h += '<div class="uvKV"><div><span>Brightest planet</span><b>' + (t.best ? esc(t.best.name) + " · " + t.best.lit + "%" : "None yet") + '</b></div>' +
         '<div><span>Needs you most</span><b>' + (t.worst && (t.worst.weak.length || t.worst.lit < 100) ? esc(t.worst.name) + (t.worst.weak.length ? " · " + plural(t.worst.weak.length, "weak topic") : " · " + t.worst.lit + "%") : "Nothing: well done") + '</b></div></div>' +
@@ -683,6 +719,7 @@
     askMeasure(m);
   }
   function paintBelow(m) {
+    if (m.visit) { q(m, "#uvBelow").innerHTML = '<section><span class="eyebrow">A friend\'s sky</span><h2>What you can do here</h2><p class="small muted" style="max-width:70ch">The colours show how strong each topic is for ' + esc(m.visit.name) + '. Tap a topic and send a beam: a short tip about it, which arrives in your chat with them. Please be kind.</p><p><a class="btn gold" href="#universe">← Back to my Universe</a></p></section>'; return; }
     var b = q(m, "#uvBelow"), keys = [["none", "Quiet colours, no lights", "You have not started this topic."], ["early", "A few dim lights", "A few results so far. Not judged yet."], ["amber", "Patches of life", "Getting there. Keep going."], ["green", "Alive and bright", "Strong. City lights shine on the night side."], ["red", "A red, restless glow", "Needs work. Start your revision here."]];
     var h = '<section><span class="eyebrow">How to read it</span><h2>What the lights mean</h2><ul class="uvKey">' + keys.map(function (k) {
       return '<li class="k-' + k[0] + '"><i aria-hidden="true"></i><b>' + ICON[k[0]] + STATE[k[0]] + '</b><span>' + k[1] + '. ' + k[2] + '</span></li>';
@@ -880,9 +917,9 @@
     return d;
   }
   /* the weakest region of a planet that has flashcards, and its three least known cards */
-  function probeTarget(p) {
+  function probeTarget(p, tid) {
     var A = {}, byKey = null, st = S(); try { A = EV.insights.assigned(p.ref).cards || {}; } catch (e) { }
-    var order = p.weak.concat(p.soft, p.T.filter(function (t) { return t.state === "early"; }), p.T.filter(function (t) { return t.state === "none"; }).sort(function (a, b) { return b.size - a.size; }), p.T.filter(function (t) { return t.state === "green"; }).sort(function (a, b) { return (a.last || 0) - (b.last || 0); }));
+    var order = tid ? p.T.filter(function (t) { return t.id === tid; }) : p.weak.concat(p.soft, p.T.filter(function (t) { return t.state === "early"; }), p.T.filter(function (t) { return t.state === "none"; }).sort(function (a, b) { return b.size - a.size; }), p.T.filter(function (t) { return t.state === "green"; }).sort(function (a, b) { return (a.last || 0) - (b.last || 0); }));
     for (var i = 0; i < order.length; i++) {
       var keys = A[order[i].id]; if (!keys || !keys.length) continue;
       if (!byKey) { byKey = {}; (EV.cardsFor(p.o) || []).forEach(function (c) { byKey[c.key] = c; }); }
@@ -892,16 +929,16 @@
     }
     return null;
   }
-  function launchProbe(m, opener) {
-    var p = m.planets[m.focus]; if (!p || m.probing || DLG) return;
-    var tg = probeTarget(p); if (!tg) { EV.toast("No flashcards on this world yet, so a probe has nothing to check."); return; }
+  function launchProbe(m, opener, tid) {
+    var p = m.planets[m.focus]; if (!p || m.probing || DLG || m.visit) return;
+    var tg = probeTarget(p, tid); if (!tg) { EV.toast("No flashcards on this world yet, so a probe has nothing to check."); return; }
     if (m.tour) tourStop(m, false, true);
     var t = tg.t, before = t.state, beforeM = t.count ? t.mastery : null; m.probing = true;
     selectTopic(m, t.id, { keep: true });                    /* turn the planet so the region faces the student */
     var w = q(m, "#uvWhere"); if (w) w.textContent = "A probe is on its way to " + t.name + ".";
     function landed() {
       if (m.gone) return; m.probing = false; paintTop(m);
-      quiz(m, tg.cards, { eyebrow: p.name + " · probe report", title: t.name, done: "Back to the planet",
+      quiz(m, tg.cards, { eyebrow: tid ? "Study tonight · " + p.name : p.name + " · probe report", title: t.name, done: "Back to the planet",
         end: function (ok, n) { return ok === n ? "The probe found this region in good shape." : ok ? "The probe found some gaps. A full revision of this region will close them." : "The probe found this region needs you. Try a full revision next."; } }, opener, function (res, silent) {
         if (m.gone) return; var ch = refresh(m), now = p.T[tIndex(p, t.id)], ti = tIndex(p, t.id);
         if (res.length && ti >= 0 && m.scene && m.scene.pulse) m.scene.pulse(ti);
@@ -913,6 +950,81 @@
     }
     var go = function () { if (m.gone) return; var ti = tIndex(p, t.id); if (m.scene && m.scene.launch && ti >= 0 && !m.is2d) m.scene.launch(ti, landed); else landed(); };
     m.timers.push(setTimeout(go, reduced() || m.is2d ? 0 : 950));
+  }
+  /* Study tonight: the topic that needs the student most (the one the card under the button names), else the next one
+     that has flashcards. The camera flies there and three quick cards start. */
+  function tonight(m) {
+    if (!m.ready || m.probing || DLG) return;
+    var list = [], nx = nextStep(m);
+    if (nx && nx.t) list.push({ p: nx.p, t: nx.t });
+    ["red", "amber", "early", "none", "green"].forEach(function (k) { m.planets.forEach(function (p) { p.T.forEach(function (t) { if (t.state === k) list.push({ p: p, t: t }); }); }); });
+    for (var i = 0; i < list.length; i++) {
+      if (!probeTarget(list[i].p, list[i].t.id)) continue;
+      focus(m, m.planets.indexOf(list[i].p), {});
+      launchProbe(m, m.host, list[i].t.id); return;
+    }
+    EV.toast("There are no flashcards for your subjects yet.");
+  }
+
+  /* ---------- friends' skies ---------- */
+  function srv(name, body) {
+    var LV = window.EVLive; if (!LV || !LV.rpc) return Promise.reject(new Error("Sign in to see friends' skies."));
+    return LV.rpc(name, body || {}).catch(function (e) {
+      var missing = e.status === 404 || e.code === "PGRST202" || /could not find|schema cache/i.test(e.message || "");
+      var x = new Error(missing ? "Friends' skies are almost ready. Please check back soon." : (e.message || "Something went wrong")); throw x;
+    });
+  }
+  function signedIn() { var LV = window.EVLive; return !!(S().profile && LV && LV.hasSession && LV.hasSession()); }
+  /* what I share: each planet's code, a colour letter for each topic and how lit it is */
+  function mySky() {
+    var refs = chosenRefs();
+    var ready = EV.insights && EV.insights.prepare ? EV.insights.prepare(refs).then(null, function () { }) : Promise.resolve();
+    return ready.then(function () {
+      return { p: refs.map(function (r) { var p = makePlanet(r); if (!p) return null; topicsOf(p); return { r: r, s: p.T.slice(0, 80).map(function (t) { return { none: "n", early: "e", red: "r", amber: "a", green: "g" }[t.state] || "n"; }).join(""), l: p.lit }; }).filter(Boolean) };
+    });
+  }
+  /* while sharing is on, a changed sky is sent again when the Universe is opened */
+  function shareSoon(m) {
+    if (!state().share || !signedIn()) return;
+    m.timers.push(setTimeout(function () {
+      if (m.gone) return;
+      mySky().then(function (d) { var sig = JSON.stringify(d), u = state(); if (!u.share || u.shareSig === sig || !d.p.length) return; return srv("eduverse_sky_set", { p_data: d }).then(function () { u.shareSig = sig; EV.save(); }); }).catch(function () { });
+    }, 2500));
+  }
+  function skies(m, opener) {
+    var d = dialog('<div class="uvQz" role="dialog" aria-modal="true" aria-labelledby="uvSkT" tabindex="-1"><div class="hd"><h2 id="uvSkT">Friends\' skies</h2><button type="button" class="btn ghost sm" data-x aria-label="Close">✕ Close</button></div><div id="uvSkB" class="stack"><p class="small muted">Loading…</p></div></div>', opener);
+    var b = d.box.querySelector("#uvSkB");
+    d.box.addEventListener("click", function (e) { if (e.target.closest("[data-x]")) d.close(); else if (e.target.closest("a[href]")) d.close(true); });
+    if (!signedIn()) { b.innerHTML = '<p>Sign in to see your friends\' skies and share yours.</p><div class="row"><a class="btn gold" href="#signin">Sign in</a></div>'; return; }
+    srv("eduverse_sky_list").then(function (r) {
+      if (DLG !== d) return;
+      var f = (r && r.friends) || [], u = state(); if (u.share !== !!r.mine) { u.share = !!r.mine; u.shareSig = ""; EV.save(); }
+      b.innerHTML = '<label class="uvShare"><input type="checkbox" id="uvShareBox"' + (r.mine ? " checked" : "") + '><span><b>Share my sky with my friends</b><small>Friends see your planets, each topic\'s colour and how lit each planet is. Nothing else, and nobody who is not your friend.</small></span></label><p class="small" id="uvSkS" role="status" aria-live="polite" style="margin:0;min-height:1.4em"></p>' +
+        (f.length ? f.map(function (x) { return '<div class="uvSkyRow"><b>' + esc(x.name) + '</b>' + (x.shared ? '<a class="btn gold sm" href="#universe-sky-' + esc(x.handle) + '">Visit sky</a>' : '<span>Not sharing yet</span>') + '</div>'; }).join("")
+          : '<p class="small muted">You have no friends added yet.</p><div class="row"><a class="btn gold" href="#friends">Add friends</a></div>');
+      var box = b.querySelector("#uvShareBox"), st = b.querySelector("#uvSkS");
+      box.addEventListener("change", function () {
+        var want = box.checked; box.disabled = true; st.textContent = want ? "Sharing…" : "Stopping…";
+        (want ? mySky().then(function (data) { if (!data.p.length) throw new Error("Choose your subjects first."); return srv("eduverse_sky_set", { p_data: data }).then(function () { u.shareSig = JSON.stringify(data); }); }) : srv("eduverse_sky_set", { p_data: null }).then(function () { u.shareSig = ""; }))
+          .then(function () { u.share = want; EV.save(); box.disabled = false; st.textContent = want ? "Your friends can now visit your sky." : "Your sky is private again."; },
+            function (err) { box.disabled = false; box.checked = !want; st.textContent = err.message; });
+      });
+    }, function (err) { if (DLG === d) b.innerHTML = '<p>' + esc(err.message) + '</p>'; });
+  }
+  function visitSky(m, handle) {
+    m.visit = { handle: handle, name: "", planets: [] };
+    var back = '<div class="uvActs"><a class="btn gold" href="#universe">← Back to my Universe</a></div>';
+    function stop(text) { if (m.gone) return; shownOnce = true; unveil(m); q(m, "#uvPick").hidden = true; q(m, "#uvQ").hidden = true; m.panel.innerHTML = head("A friend's sky", "Not available", esc(text), null) + back; m.panel.classList.add("uvOpen"); }
+    if (!signedIn()) { stop("Sign in to visit a friend's sky."); return; }
+    q(m, "#uvPick").hidden = true;
+    srv("eduverse_sky_get", { p_handle: handle }).then(function (r) {
+      if (m.gone) return;
+      m.visit.name = String(r.name || "Friend");
+      var list = (r.shared && Array.isArray(r.p) ? r.p : []).filter(function (x) { return x && usable(EV.BYREF[x.r]); }).slice(0, MAXP);
+      if (!list.length) { stop(m.visit.name + " is not sharing a sky right now."); return; }
+      m.visit.planets = list; var h1 = q(m, "#uvH1") || m.el.querySelector("#uvH1"); if (h1) h1.textContent = m.visit.name + "'s sky";
+      start(m);
+    }, function (err) { stop(err.message); });
   }
   function catchComet(m, opener) {
     if (DLG || m.probing) return; cometOf(m); var L = m.comet.list;
@@ -930,7 +1042,7 @@
   function tip(m, i, ti, x, y) {
     var el = q(m, "#uvTip"); if (!el) return; var p = m.planets[i], t = p && p.T[ti];
     if (!t || i !== m.focus) { if (!el.hidden) el.hidden = true; return; }
-    var key = t.id + t.state + t.mastery; if (el._k !== key) { el._k = key; el.innerHTML = ICON[t.state] + ' ' + esc(t.name) + '<small>' + STATE[t.state] + (t.count ? ' · ' + t.mastery + '%' : '') + ' · click to open</small>'; }
+    var key = t.id + t.state + t.mastery; if (el._k !== key) { el._k = key; el.innerHTML = ICON[t.state] + ' ' + esc(t.name) + '<small>' + STATE[t.state] + (t.count && !m.visit ? ' · ' + t.mastery + '%' : '') + ' · click to open</small>'; }
     el.hidden = false; var w = el.offsetWidth, W = m.stage.clientWidth; el.style.transform = "translate3d(" + clamp(x + 16, 4, W - w - 4).toFixed(0) + "px," + Math.max(4, y - 50).toFixed(0) + "px,0)";
   }
   function making(m, a, b) {
@@ -958,7 +1070,10 @@
       if ((b = t.closest("[data-probe]"))) { launchProbe(m, b); return; }
       if ((b = t.closest("[data-comet]"))) { catchComet(m, b.tagName === "BUTTON" ? b : m.host); return; }
       if ((b = t.closest(".uvMk"))) { selectTopic(m, b.dataset.t, { turn: false, keep: true }); return; }
-      if (t.closest("[data-next]")) { var nx = nextStep(m); if (nx) focus(m, m.planets.indexOf(nx.p), { sel: nx.t ? nx.t.id : null, open: true, kb: e.detail === 0 }); return; }
+      if (t.closest("[data-tonight]")) { tonight(m); return; }
+      if ((b = t.closest("[data-skies]"))) { skies(m, b); return; }
+      if ((b = t.closest("[data-vfly]"))) { focus(m, +b.dataset.vfly, { open: true, kb: e.detail === 0 }); return; }
+      if ((b = t.closest("[data-beam]"))) { var bp = m.planets[m.focus]; if (bp && EV.squadChat) EV.squadChat.open({ tab: "friends", handle: m.visit.handle, beam: { ref: bp.ref, topic: b.dataset.beam } }); return; }
       if ((b = t.closest("[data-rev]"))) { var p = m.planets[m.focus], tt = p && p.T[tIndex(p, b.dataset.rev)]; if (tt) revise(m, p, [tt], 0, b); return; }
       if ((b = t.closest("[data-light]"))) { var p2 = m.planets[m.focus], t2 = p2 && p2.T[tIndex(p2, b.dataset.light)]; if (t2) { selectTopic(m, t2.id, { keep: true }); revise(m, p2, [t2], 0, b); } return; }
       if ((b = t.closest("[data-fix]"))) { var p3 = m.planets[m.focus]; if (!p3) return; var qu = p3.weak.length ? p3.weak.concat(p3.soft) : p3.soft.length ? p3.soft : p3.T.filter(function (x) { return x.count; }).sort(function (a, c) { return (a.last || 0) - (c.last || 0); }); if (qu.length) { selectTopic(m, qu[0].id, { keep: true }); revise(m, p3, qu, 0, b); } return; }
@@ -978,6 +1093,7 @@
     /* the star map itself takes the keyboard (the same things have buttons too) */
     on(m, m.host, "keydown", function (e) {
       if (e.target !== m.host || e.ctrlKey || e.metaKey || e.altKey || m.gone) return; var k = e.key, s = m.scene, n = m.planets.length;
+      if (m.visit && /^[lctp]$/i.test(k)) return;                      /* probe, comet, tour and picture are for my own sky */
       function step(d) { if (!n) return; var i = m.focus < 0 ? (d > 0 ? 0 : n - 1) : (m.focus + d + n) % n; m.backTo = null; focus(m, i, {}); }
       if (k === "ArrowLeft") { if (s && s.turn) s.turn(-1, 0); } else if (k === "ArrowRight") { if (s && s.turn) s.turn(1, 0); } else if (k === "ArrowUp") { if (s && s.turn) s.turn(0, 1); } else if (k === "ArrowDown") { if (s && s.turn) s.turn(0, -1); }
       else if (k === "+" || k === "=") { if (s) s.zoom(.8); } else if (k === "-" || k === "_") { if (s) s.zoom(1.25); }
@@ -1258,7 +1374,7 @@
 
   /* ------------------------------------------------------------ route, back button, achievement */
   var parse0 = EV.parse;
-  EV.parse = function () { var h = (location.hash || "").slice(1); if (h === "universe") return { name: "universe" }; return parse0.apply(this, arguments); };
+  EV.parse = function () { var h = (location.hash || "").slice(1), x; if (h === "universe") return { name: "universe" }; if ((x = /^universe-sky-([A-Za-z0-9]{8})$/.exec(h))) return { name: "universe", sky: x[1].toUpperCase() }; return parse0.apply(this, arguments); };
   var ctx0 = EV.ctx;
   if (ctx0) EV.ctx = function () { var c = ctx0.apply(this, arguments); if (EV.route && EV.route.name === "universe" && c) c.label = "Your Universe"; return c; };
   if (EV.backnav) {

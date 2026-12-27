@@ -298,7 +298,7 @@
     if (what === "tab") return openTab(k);
     if (what === "chat") {
       var go = function () { run(function () { return rpc("eduverse_console_chat_act", { p_id: Number(t.getAttribute("data-id")), p_action: k }).then(chatLoad); }, "Done."); };
-      if (k === "block") return confirm("Remove the message and stop this student from writing in any squad chat?", go);
+      if (k === "block") return confirm("Remove the message and stop this student from writing in any chat (squad or friends)?", go);
       return go();
     }
     if (what === "nopin") return confirm("Remove the PIN from this device?", function () { localStorage.removeItem(PINKEY); msg = "The PIN is removed."; paint(); });

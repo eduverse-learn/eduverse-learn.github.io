@@ -1,17 +1,18 @@
 /* EduVerse · squad-chat.js: the chat of a study squad: the "Squad chat" section of #squad, and the Messages window that
-   the Tools button (tools/tools-button.js) opens on any page. Needs server-changes/squad-chat.sql.
+   the Tools button (tools/tools-button.js) opens on any page, with a Squad tab and a Friends tab (friend-chat.js).
+   Needs server-changes/squad-chat.sql.
    Members only, text only, with replies and reactions. Every safety rule (words, contact details, speed, reports, blocks) is enforced by the server;
    this file only shows what it says. New messages are asked for every few seconds while the chat is on the screen.
    One box is made and moved between the squad page and the Messages window, so a half-typed message is never lost.
-   The Tools button and the "Squads" menu entry show how many messages are unread.
-   Public: window.EV.squadChat { mount(box, squadName), open, close, tools, forget }. */
+   The "Squads" menu entry shows how many squad messages are unread; the Tools button adds the friend messages.
+   Public: window.EV.squadChat { mount(box, squadName), open({tab, handle, beam}), close, tools, forget }. */
 (function () {
 "use strict";
 var EV = window.EV, LV = window.EVLive;
 if (!EV || !LV || !LV.rpc) return;
 var esc = EV.esc, MAX = 300, FAST = 4000, SLOW = 15000;
 var C = null;                                   /* the open chat: {squad, who, node, msgs, more, owner, muted, blocked, timer, quiet, state} */
-var W = null;                                   /* the Messages window, while it is open: {el, back} */
+var W = null;                                   /* the Messages window, while it is open: {el, back, tab, seq} */
 var REACT = ["👍", "❤️", "😂", "🔥", "🎉", "🤔"];
 
 function rpc(name, body) {
@@ -59,6 +60,8 @@ function css() {
     ".scWin{position:fixed;z-index:10060;right:20px;bottom:20px;width:400px;height:min(640px,calc(100dvh - 40px));display:flex;flex-direction:column;border:1px solid var(--rim2);border-radius:20px;background:#0b0f16;box-shadow:0 30px 80px rgba(0,0,0,.75);overflow:hidden}" +
     ".scWinHead{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--rim2);background:#111724}.scWinHead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--display)}.scWinHead .btn{min-height:40px}" +
     ".scWinBody{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px}.scWinBody>.scBox{flex:1;min-height:0;display:flex;flex-direction:column;margin:0;padding:0;border:0;background:none;box-shadow:none}.scWinBody .scWrap{flex:1;display:flex;flex-direction:column}.scWinBody .scList{flex:1;height:auto;min-height:0}" +
+    ".scTabs{display:flex;gap:6px;padding:8px 10px 0}.scTabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border:1px solid var(--rim2);border-radius:12px;background:none;color:#b9c0c8;font:700 .9rem var(--body);cursor:pointer}.scTabs button[aria-selected=true]{background:var(--goldsoft);border-color:var(--gold);color:var(--gold)}" +
+    ".scTabs i{min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#e5484d;color:#fff;font:800 .7rem/20px system-ui;font-style:normal}.scTabs i[hidden]{display:none}" +
     ".scWinMsg{margin:auto;display:grid;gap:12px;justify-items:center;text-align:center;color:#b9c0c8;padding:20px}" +
     "@media(max-width:560px){.scWin{inset:0;width:auto;height:100dvh;border:0;border-radius:0}.scWinBody{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}}";
   document.head.appendChild(s);
@@ -234,40 +237,66 @@ function start(box, squad) {
 /* the squad page */
 function mount(box, squad) {
   if (!box || !LV.hasSession()) return;
-  if (W) { W.back = box; if (C && (C.squad === squad || !C.squad) && C.who === who()) return; close(); }
+  if (W && W.tab === "friends") W.back = box;          /* the window is busy with friends: the chat goes to the page */
+  else if (W) { W.back = box; if (C && (C.squad === squad || !C.squad) && C.who === who()) return; close(); }
   if (!C || C.who !== who() || (C.squad && C.squad !== squad)) { start(box, squad); return; }
   C.squad = squad; place(box); tick();
 }
 /* the Messages window */
 function off() { return document.body.classList.contains("inMock") || !!(EV.duel && EV.duel.busy && EV.duel.busy()); }
-function open() {
-  if (W) return;
+function open(opt) {
+  opt = opt || {};
+  if (W) { if (opt.tab) tab(opt.tab, opt); return; }
   css();
   var el = document.createElement("div"); el.className = "scWin"; el.id = "scWin"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Messages");
-  el.innerHTML = '<div class="scWinHead"><span aria-hidden="true">💬</span><b>Messages</b><a class="btn sm ghost" href="#squad" data-scw="squad">Squad</a><button type="button" class="btn sm" data-scw="close" aria-label="Close messages">✕</button></div><div class="scWinBody"></div>';
+  el.innerHTML = '<div class="scWinHead"><span aria-hidden="true">💬</span><b>Messages</b><button type="button" class="btn sm" data-scw="close" aria-label="Close messages">✕</button></div>' +
+    '<div class="scTabs" role="tablist" aria-label="Who to message"><button type="button" role="tab" data-scw="squad">Squad<i hidden></i></button><button type="button" role="tab" data-scw="friends">Friends<i hidden></i></button></div><div class="scWinBody"></div>';
   document.body.appendChild(el);
-  W = { el: el, back: C && C.node.isConnected ? C.node.parentNode : null, from: document.activeElement };
-  el.addEventListener("click", function (e) { var b = e.target.closest("[data-scw]"); if (b) close(); });
+  W = { el: el, back: C && C.node.isConnected ? C.node.parentNode : null, from: document.activeElement, tab: "", seq: 0 };
+  el.addEventListener("click", function (e) { var b = e.target.closest("[data-scw]"); if (!b) return; var k = b.getAttribute("data-scw"); if (k === "close") close(); else tab(k); });
   el.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.stopPropagation(); close(); } });
-  var body = el.querySelector(".scWinBody"), note = function (text, link) { body.innerHTML = '<div class="scWinMsg"><p>' + text + "</p>" + (link || "") + "</div>"; var a = body.querySelector("a"); if (a) a.addEventListener("click", close); };
   el.querySelector('[data-scw="close"]').focus();
-  if (off()) { note("Messages are off during a mock exam or a duel. They open again when you finish."); return; }
-  if (!LV.hasSession()) { el.querySelector('[data-scw="squad"]').hidden = true; note("Sign in to message your study squad.", '<a class="btn gold" href="#signin">Sign in / Join free</a>'); return; }
+  if (off()) { el.querySelector(".scTabs").hidden = true; note("Messages are off during a mock exam or a duel. They open again when you finish."); return; }
+  if (!LV.hasSession()) { el.querySelector(".scTabs").hidden = true; note("Sign in to message your squad and friends.", '<a class="btn gold" href="#signin">Sign in / Join free</a>'); return; }
+  /* the tab asked for, else friends when only friends have written */
+  tab(opt.tab || (!UN.n && EV.friendChat && EV.friendChat.count() ? "friends" : "squad"), opt);
+  badge(); if (EV.friendChat) EV.friendChat.check();
+}
+function note(text, link) {
+  var body = W.el.querySelector(".scWinBody"); body.innerHTML = '<div class="scWinMsg"><p>' + text + "</p>" + (link || "") + "</div>";
+  var a = body.querySelector("a"); if (a) a.addEventListener("click", close);
+}
+/* the squad chat goes back to the squad page (or waits off the screen) when the window stops showing it */
+function putBack() {
+  if (!C || !W.el.contains(C.node)) return;
+  var back = W.back || document.getElementById("sqChatBox");
+  if (back && back.isConnected) { place(back); tick(); } else C.node.remove();
+}
+function tab(k, opt) {
+  opt = opt || {};
+  if (!W || off() || !LV.hasSession() || (k === W.tab && !opt.handle)) return;
+  var el = W.el, body = el.querySelector(".scWinBody"), seq = ++W.seq;
+  W.tab = k; putBack(); if (EV.friendChat) EV.friendChat.unmount(); body.innerHTML = "";
+  Array.prototype.forEach.call(el.querySelectorAll('[role="tab"]'), function (b) { b.setAttribute("aria-selected", String(b.getAttribute("data-scw") === k)); });
+  el.querySelector(".scWinHead b").textContent = "Messages";
+  if (k === "friends") { if (EV.friendChat) EV.friendChat.mount(body, opt.handle, opt.beam); else note("Friend messages could not be loaded. Reload the page."); return; }
   if (C && C.who !== who()) forget();
-  if (C && C.state === "ok") { el.querySelector("b").textContent = C.squad || "Messages"; place(body); load(true).then(function () { if (C && W) { tick(); } }); return; }
+  if (C && C.state === "ok") { el.querySelector(".scWinHead b").textContent = C.squad || "Messages"; place(body); load(true).then(function () { if (C && W) tick(); }); return; }
   note("Loading…");
+  function here() { return W && W.el === el && W.seq === seq; }
   rpc("eduverse_squad_chat", { p_after: 0, p_before: 0, p_seen: false }).then(function (r) {
-    if (!W || W.el !== el) return;
-    if (!r) { note("Join or make a squad to start messaging.", '<a class="btn gold" href="#squad">Find a squad</a>'); return; }
-    body.innerHTML = ""; el.querySelector("b").textContent = r.squad || "Messages"; start(body, r.squad || "");
-    setTimeout(function () { if (W && W.el === el && window.innerWidth > 560) { var i = body.querySelector("#scInp"); if (i) i.focus(); } }, 50);
-  }, function (e) { if (W && W.el === el) note(e.setup ? "Messages are almost ready. Please check back soon." : "Could not load your messages. Please try again."); });
+    if (!here()) return;
+    if (!r) { note("Join or make a squad to start messaging it.", '<a class="btn gold" href="#squad">Find a squad</a>'); return; }
+    body.innerHTML = ""; el.querySelector(".scWinHead b").textContent = r.squad || "Messages"; start(body, r.squad || "");
+    setTimeout(function () { if (here() && window.innerWidth > 560) { var i = body.querySelector("#scInp"); if (i) i.focus(); } }, 50);
+  }, function (e) { if (here()) note(e.setup ? "Squad messages are almost ready. Please check back soon." : "Could not load your messages. Please try again."); });
 }
 function close() {
   if (!W) return;
   var w = W, back = w.back || document.getElementById("sqChatBox"); W = null;
   var inside = C && w.el.contains(C.node), focus = w.el.contains(document.activeElement);
   if (inside && back && back.isConnected) { place(back); tick(); }
+  if (EV.friendChat) EV.friendChat.unmount();
   w.el.remove();
   if (focus) { var t = document.getElementById("toolsFab") || w.from; if (t && t.focus) t.focus({ preventScroll: true }); }
 }
@@ -284,7 +313,12 @@ function badge() {                              /* registering again makes the m
   if (EV.nav && EV.nav.badge) EV.nav.badge("squad", count);
   tools();
 }
-function tools() { if (window.EVTools) window.EVTools.count(count()); }
+function tools() {
+  var f = EV.friendChat ? EV.friendChat.count() : 0, n = (Number(count() ? UN.n : 0) || 0) + f;
+  if (window.EVTools) window.EVTools.count(n ? (n > 98 ? "99+" : n) : "");
+  if (!W) return;
+  [["squad", count()], ["friends", f]].forEach(function (x) { var i = W.el.querySelector('[data-scw="' + x[0] + '"] i'); if (i) { i.hidden = !x[1]; i.textContent = x[1] || ""; } });
+}
 function unread() {
   if (UN.off || document.hidden || !LV.hasSession()) return;
   var u = who();
