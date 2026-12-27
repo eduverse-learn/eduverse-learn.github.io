@@ -1,9 +1,9 @@
 -- EduVerse: squad chat. Paste the whole file into the Supabase SQL editor and press Run. Safe to run again.
--- Run these first (they are already in): squads.sql, squads-public.sql, user-tests.sql (the word check),
--- owner-console.sql and awards.sql.
+-- Run these first: squads.sql, squads-public.sql, user-tests.sql (the word check), owner-console.sql and awards.sql
+-- (already in), then profile.sql (new).
 --
 --   Who          only the members of a squad read and write its chat. You see messages sent since you joined.
---   Text only    one line, up to 300 characters. No pictures, no files, no private messages.
+--   Text only    one line, up to 300 characters, with replies and reactions. No uploads, no private messages.
 --   Safety       the site's word check; no links, social apps or phone numbers; a speed limit; any member can report or
 --                mute; the squad owner can delete messages and remove members; two reports hide a message; the site
 --                owner reviews reports in the command area and can block a student from all chats.
@@ -18,6 +18,8 @@ do $$ begin
     raise exception 'Run owner-console.sql first, then run this file again.'; end if;
   if to_regclass('public.user_frame_worn') is null then
     raise exception 'Run awards.sql first, then run this file again.'; end if;
+  if to_regclass('public.user_pictures') is null then
+    raise exception 'Run profile.sql first, then run this file again.'; end if;
 end $$;
 
 create table if not exists public.squad_messages (
@@ -52,6 +54,16 @@ create table if not exists public.squad_chat_bans (
   at timestamptz not null default now()
 );
 alter table public.squad_members add column if not exists chat_read bigint not null default 0;
+alter table public.squad_messages add column if not exists reply_to bigint references public.squad_messages(id) on delete set null;
+create table if not exists public.squad_msg_reactions (
+  message_id bigint not null references public.squad_messages(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  emoji text not null check (emoji in ('👍', '❤️', '😂', '🔥', '🎉', '🤔')),
+  primary key (message_id, user_id)
+);
+alter table public.squad_msg_reactions enable row level security;
+revoke all on public.squad_msg_reactions from public, anon, authenticated;
+drop function if exists public.eduverse_squad_chat_send(text);
 
 alter table public.squad_messages enable row level security;
 alter table public.squad_msg_reports enable row level security;
@@ -94,6 +106,12 @@ returns jsonb language sql stable security definer set search_path = public, pg_
     'gone', m.deleted_by,
     'reported', r.yes,
     'text', case when m.deleted_at is null and not r.yes then m.body end,
+    'reply', (select jsonb_build_object('id', q.id, 'name', public.eduverse_chat__name(q.user_id),
+                 'text', case when q.deleted_at is null and not exists (select 1 from public.squad_msg_reports x where x.message_id = q.id and x.user_id = p_me)
+                              and not exists (select 1 from public.squad_chat_mutes u where u.user_id = p_me and u.muted_id = q.user_id) then left(q.body, 90) end)
+                from public.squad_messages q where q.id = m.reply_to and q.squad_id = m.squad_id
+                 and q.at >= (select k.joined_at from public.squad_members k where k.user_id = p_me)),
+    'pic', (select p.pic from public.user_pictures p where p.user_id = m.user_id),
     'frame', (select w.frame from public.user_frame_worn w join public.user_frames f on f.user_id = w.user_id and f.frame = w.frame
                where w.user_id = m.user_id and (f.until is null or f.until > now())))
   from (select exists (select 1 from public.squad_msg_reports x where x.message_id = m.id and x.user_id = p_me) as yes) r
@@ -133,11 +151,21 @@ begin
     if v_top > k.chat_read then update public.squad_members set chat_read = v_top where user_id = v_me; end if;
   end if;
   return jsonb_build_object('messages', v_list, 'gone', v_gone, 'more', v_more, 'owner', v_owner = v_me,
+    'squad', (select s.name from public.squads s where s.id = k.squad_id),
+    'reactions', (select coalesce(jsonb_object_agg(z.id, z.r), '{}'::jsonb) from (
+        select t.message_id as id, jsonb_build_object('list', jsonb_agg(jsonb_build_array(t.emoji, t.n) order by t.n desc, t.emoji),
+                 'mine', max(t.emoji) filter (where t.me)) as r
+          from (select x.message_id, x.emoji, count(*) as n, bool_or(x.user_id = v_me) as me
+                  from public.squad_msg_reactions x
+                  join (select y.id from public.squad_messages y where y.squad_id = k.squad_id and y.at >= k.joined_at and y.deleted_at is null
+                         order by y.id desc limit 100) last on last.id = x.message_id
+                 group by x.message_id, x.emoji) t
+         group by t.message_id) z),
     'muted', (select count(*) from public.squad_chat_mutes u where u.user_id = v_me),
     'blocked', exists (select 1 from public.squad_chat_bans b where b.user_id = v_me));
 end $$;
 
-create or replace function public.eduverse_squad_chat_send(p_body text)
+create or replace function public.eduverse_squad_chat_send(p_body text, p_reply bigint default null)
 returns jsonb language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare v_me uuid := public.eduverse_squad__gate(); k public.squad_members%rowtype; m public.squad_messages%rowtype;
         v text; v_why text; v_owner uuid;
@@ -160,7 +188,8 @@ begin
     raise exception 'You already sent that.'; end if;
   v_why := public.eduverse_chat__why(v);
   if v_why is not null then raise exception '%', v_why; end if;
-  insert into public.squad_messages (squad_id, user_id, body, at) values (k.squad_id, v_me, v, clock_timestamp()) returning * into m;
+  insert into public.squad_messages (squad_id, user_id, body, at, reply_to) values (k.squad_id, v_me, v, clock_timestamp(),
+    (select q.id from public.squad_messages q where q.id = p_reply and q.squad_id = k.squad_id and q.at >= k.joined_at and q.deleted_at is null)) returning * into m;
   -- keep the table small
   delete from public.squad_messages x where x.squad_id = k.squad_id
      and (x.at < now() - interval '90 days' or x.id <= (select y.id from public.squad_messages y where y.squad_id = k.squad_id order by y.id desc offset 1000 limit 1))
@@ -212,6 +241,19 @@ begin
   delete from public.squad_chat_mutes where user_id = public.eduverse_squad__gate();
 end $$;
 
+-- One reaction per student per message; '' takes it off.
+create or replace function public.eduverse_squad_chat_react(p_id bigint, p_emoji text)
+returns void language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare v_me uuid := public.eduverse_squad__gate();
+begin
+  if not exists (select 1 from public.squad_messages x join public.squad_members k on k.squad_id = x.squad_id and k.user_id = v_me
+                  where x.id = p_id and x.deleted_at is null and x.at >= k.joined_at) then raise exception 'That message was not found.'; end if;
+  if exists (select 1 from public.squad_chat_bans b where b.user_id = v_me) then raise exception 'EduVerse turned chat off for your account.'; end if;
+  if coalesce(p_emoji, '') = '' then delete from public.squad_msg_reactions where message_id = p_id and user_id = v_me;
+  else insert into public.squad_msg_reactions (message_id, user_id, emoji) values (p_id, v_me, p_emoji)
+         on conflict (message_id, user_id) do update set emoji = excluded.emoji; end if;
+end $$;
+
 -- How many messages I have not read (up to 99).
 create or replace function public.eduverse_squad_chat_unread()
 returns integer language sql stable security definer set search_path = public, pg_temp as $$
@@ -260,10 +302,12 @@ end $$;
 
 revoke execute on function public.eduverse_chat__name(uuid), public.eduverse_chat__why(text), public.eduverse_chat__msg(public.squad_messages, uuid, uuid)
   from public, anon, authenticated;
-revoke execute on function public.eduverse_squad_chat(bigint, bigint, boolean), public.eduverse_squad_chat_send(text), public.eduverse_squad_chat_delete(bigint),
+revoke execute on function public.eduverse_squad_chat(bigint, bigint, boolean), public.eduverse_squad_chat_send(text, bigint), public.eduverse_squad_chat_delete(bigint),
+  public.eduverse_squad_chat_react(bigint, text),
   public.eduverse_squad_chat_report(bigint), public.eduverse_squad_chat_mute(bigint), public.eduverse_squad_chat_unmute(), public.eduverse_squad_chat_unread(),
   public.eduverse_console_chat_reports(), public.eduverse_console_chat_act(bigint, text) from public, anon;
-grant execute on function public.eduverse_squad_chat(bigint, bigint, boolean), public.eduverse_squad_chat_send(text), public.eduverse_squad_chat_delete(bigint),
+grant execute on function public.eduverse_squad_chat(bigint, bigint, boolean), public.eduverse_squad_chat_send(text, bigint), public.eduverse_squad_chat_delete(bigint),
+  public.eduverse_squad_chat_react(bigint, text),
   public.eduverse_squad_chat_report(bigint), public.eduverse_squad_chat_mute(bigint), public.eduverse_squad_chat_unmute(), public.eduverse_squad_chat_unread(),
   public.eduverse_console_chat_reports(), public.eduverse_console_chat_act(bigint, text) to authenticated;
 

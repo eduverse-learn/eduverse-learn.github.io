@@ -149,8 +149,8 @@
       ".tabbar .nmBadge{position:absolute;top:2px;left:calc(50% + 6px)}" +
       "body{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}body.signedOut .tabbar,body.inMock .tabbar{display:none}body.signedOut,body.inMock{padding-bottom:0}" +
       ".dock{display:none}.bellDrop{top:calc(62px + env(safe-area-inset-top,0px))}.toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}" +
-      /* on the Knovo page the calculator button used to drop onto the last tab (now More, the way to every page): it sits under the top bar there instead */
-      "html body.inKnovo #calcFab{bottom:auto;top:calc(72px + env(safe-area-inset-top,0px))}" +
+      /* on the Knovo page the Tools button would drop onto the last tab (now More, the way to every page): it sits under the top bar there instead */
+      "html body.inKnovo #toolsFab{bottom:auto;top:calc(72px + env(safe-area-inset-top,0px))}" +
     "}" +
     /* the tab bar used to start at 720px: the floating things that other files lift above it there are lifted from 721 to 820px too */
     "@media(max-width:820px) and (min-width:721px){body #voiceAsk,body #voiceTalk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}body #voiceBubble{bottom:calc(140px + env(safe-area-inset-bottom,0px))}" +

@@ -1,6 +1,6 @@
 /* EduVerse · knovo-lang.js: the language Knovo answers in.
    - The website is always in English. Knovo answers in English unless the student asks for another language.
-   - "Language" on the Knovo page, the Knovo side panel and the ☰ settings: choose your country ("Prefer not to say" by
+   - "Language" on the Knovo page, the Knovo side panel and Profile and settings: choose your country ("Prefer not to say" by
      default), then pick one of that country's languages for Knovo. English is always first.
    - Saying or typing "speak in Spanish", "reply in French", "talk to me in Arabic" … switches too, until
      "speak English" or the "back to English" chip.
@@ -462,7 +462,7 @@
     return r;
   };
 
-  /* the ☰ settings get the same control */
+  /* the settings on Profile and settings get the same control */
   if (EV.voice && EV.voice.settingsHTML) {
     var baseSet = EV.voice.settingsHTML;
     EV.voice.settingsHTML = function () {

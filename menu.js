@@ -10,10 +10,9 @@ EV.fontStep=function(d){ST.font=d===0?1:Math.min(1.25,Math.max(.85,Math.round((S
 applyFont();
 
 /* ---------- the ☰ menu ----------
-   One element (#drawer), two shapes, drawn from the site map in navmenu.js (EV.nav):
-   - computers (821px and wider): ONE wide panel headed NAVIGATION, every category as a column with its numbered pages;
-   - phones and tablets: a side drawer with the same categories as groups that open and close (the open page's group starts open).
-   Under the pages come the things that fit nowhere else: profile, liked subjects, settings, Knovo, community, sign out. */
+   A side drawer (#drawer), the same on every screen: you first (with "Profile and settings", profile.js), then Knovo,
+   then log out. On a phone "All pages" (the site map of navmenu.js) opens underneath, because the tab bar shows only a
+   few of them; on a computer the top bar already has every category, so only the pages that are not there are listed. */
 var MORE=[['🏠','Home','#home',''],['📚','Choose qualification','#qualifications',''],['📅','Reminders & calendar','#remind','remind'],['ℹ️','About EduVerse','#about',''],['🧭','Take the tour','#tour','tour']];
 var DCSS=
   '.nmHead{display:flex;align-items:center;gap:14px}.nmTitle{flex:1;display:flex;align-items:center;gap:14px;margin:0;font:800 .7rem/1 var(--body);letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}.nmTitle::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--goldline),transparent)}'+
@@ -34,37 +33,21 @@ var DCSS=
   '.nmItem .nmBadge{grid-column:3}'+
   '.nmQuals{display:flex;flex-wrap:wrap;gap:6px;padding:2px 2px 0}.nmQuals a{text-decoration:none;min-height:32px}'+
   '.nmRest{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}'+
+  '.nmLinks{display:flex;flex-wrap:wrap;gap:6px}.nmLinks a{text-decoration:none;min-height:36px}'+
+  '.nmAll{margin:0}.nmAll>.nmCatB{border:1px solid var(--rim);border-radius:16px}.nmAllBody{display:grid;gap:8px;padding-top:8px}'+
   '.frDot{pointer-events:none}'+
-  '@media(min-width:821px){'+
-    '.drawer{left:50%;right:auto;top:calc(10px + env(safe-area-inset-top,0px));bottom:auto;width:min(1240px,calc(100vw - 24px));max-height:calc(100vh - 20px);border:1px solid var(--rim2);border-radius:26px;padding:20px 24px 24px;gap:18px;box-shadow:0 44px 100px rgba(0,0,0,.78);transform:translate(-50%,-16px) scale(.985);opacity:0;transition:transform .34s cubic-bezier(.2,.8,.2,1),opacity .24s,visibility .34s}'+
-    '.drawer.open{transform:translate(-50%,0);opacity:1}'+
-    '.nmNav.cols{grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:6px 26px;align-items:start}.nmCol{display:grid;gap:14px;align-content:start;min-width:0}'+
-    '.nmNav.cols .nmCat{border:0;border-radius:0;background:transparent;overflow:visible}'+
-    '.nmNav.cols .nmCatH{display:flex;align-items:center;gap:10px;padding:8px 8px 9px;font:800 .66rem/1.2 var(--body);letter-spacing:.24em;text-transform:uppercase;color:#a9b0b8;border-bottom:1px solid var(--rim2)}.nmNav.cols .nmCat.cur .nmCatH{color:var(--gold);border-bottom-color:var(--goldline)}'+
-    '.nmNav.cols .nmList{padding:0}.nmNav.cols .nmList li:first-child{border-top:0}.nmNav.cols .nmItem{min-height:42px;font-size:.88rem}'+
-    '.nmRest{grid-template-columns:repeat(auto-fit,minmax(250px,1fr));align-items:start;padding-top:18px;border-top:1px solid var(--rim2)}'+
-  '}'+
   '@media(prefers-reduced-motion:reduce){.drawer,.nmCatB .chev,.nmItem .ar,.nmCatB .ar{transition:none!important}}';
 (function(){var st=document.createElement('style');st.id='dmCss';st.textContent=DCSS;document.head.appendChild(st);})();
-var DOPEN={},mqWide=window.matchMedia?window.matchMedia('(min-width:821px)'):{matches:true};
-function isWide(){return !!mqWide.matches;}
-function navHTML(wideM){
+var DOPEN={};
+var MQ_PHONE=window.matchMedia?window.matchMedia('(max-width:820px)'):{matches:false};
+function extra(){return MORE.filter(function(m){return !m[3]||typeof EV.views[m[3]]==='function';});}
+function navHTML(){
   var N=EV.nav;if(!N)return '';
   var cats=N.cats(),w=ST.profile?N.where():{cat:'',sub:'',exact:false};
   function item(s,no){var on=w.exact&&s.r===w.sub;return '<li><a class="nmItem'+(on?' on':'')+'" href="'+s.href+'" data-dclose data-go="'+s.r+'"'+(on?' aria-current="page"':'')+'><span class="no" aria-hidden="true">'+no+'</span><span class="nm">'+esc(s.t)+'</span>'+(N.badgeHTML?N.badgeHTML(s.r):'')+(on?'<span class="nmHere"><span class="sr">You are </span>here</span>':'<span class="ar" aria-hidden="true">→</span>')+'</a></li>';}
-  var more=MORE.filter(function(m){return !m[3]||typeof EV.views[m[3]]==='function';});
-  function moreItems(){return more.map(function(m){return '<li><a class="nmItem" href="'+m[2]+'" data-dclose><span class="no" aria-hidden="true">'+m[0]+'</span><span class="nm">'+esc(m[1])+'</span><span class="ar" aria-hidden="true">→</span></a></li>';}).join('');}
+  function moreItems(){return extra().map(function(m){return '<li><a class="nmItem" href="'+m[2]+'" data-dclose><span class="no" aria-hidden="true">'+m[0]+'</span><span class="nm">'+esc(m[1])+'</span><span class="ar" aria-hidden="true">→</span></a></li>';}).join('');}
   /* the qualifications that are open today, one tap away (the ones still to come are on the Choose qualification page) */
   var quals='<div class="nmQuals" id="dQuals">'+EV.LEVELS.filter(function(L){return !L.subjects.every(function(o){return o.soon});}).map(function(L){return '<a href="#level-'+L.slug+'" data-dclose class="pill gold">'+esc(L.meta.short)+'</a>';}).join('')+'</div>';
-  if(wideM){
-    /* columns: the categories in order, short ones share a column so the panel stays low and wide */
-    var blocks=cats.map(function(c){return {wt:c.subs.length+1.4,h:'<section class="nmCat'+(c.id===w.cat?' cur':'')+'" data-cat="'+c.id+'" aria-labelledby="dCatH-'+c.id+'"><h3 class="nmCatH" id="dCatH-'+c.id+'"><span aria-hidden="true">'+c.ic+'</span>'+esc(c.t)+'</h3><ul class="nmList" role="list">'+c.subs.map(function(s){return item(s,s.no);}).join('')+'</ul></section>'};});
-    blocks.push({wt:more.length+1.4,h:'<section class="nmCat" data-cat="more" aria-labelledby="dCatH-more"><h3 class="nmCatH" id="dCatH-more"><span aria-hidden="true">＋</span>More</h3><ul class="nmList" role="list">'+moreItems()+'</ul></section>'});
-    /* as many columns as the panel has room for (4 on a small laptop, 5 or 6 on a wide screen), filled evenly */
-    var room=Math.max(3,Math.floor((Math.min(window.innerWidth-24,1240)-48)/186)),cap=Math.max.apply(null,blocks.map(function(b){return b.wt;}))+1,cols=[],guard=0;
-    do{var cur=null,sum=0;cols=[];blocks.forEach(function(b){if(!cur||sum+b.wt>cap+.01){cur=[];cols.push(cur);sum=0;}cur.push(b.h);sum+=b.wt;});cap+=1;}while(cols.length>room&&++guard<40);
-    return '<nav class="nmNav cols" id="dNav" aria-label="All pages">'+cols.map(function(c){return '<div class="nmCol">'+c.join('')+'</div>';}).join('')+'</nav>'+quals;
-  }
   return '<nav class="nmNav" id="dNav" aria-label="All pages">'+cats.map(function(c){
     if(!c.drop)return '<div class="nmCat one'+(c.id===w.cat?' cur':'')+'" data-cat="'+c.id+'"><a class="nmCatB" href="'+c.href+'" data-dclose data-go="'+c.subs[0].r+'"'+(c.id===w.cat&&w.exact?' aria-current="page"':'')+'><span class="ic" aria-hidden="true">'+c.ic+'</span><span class="t">'+esc(c.t)+'</span><span class="ar" aria-hidden="true">→</span></a></div>';
     var open=!!DOPEN[c.id];
@@ -76,36 +59,34 @@ function navHTML(wideM){
 }
 EV.renderDrawer=function(){
   var p=ST.profile,favs=ST.favs.map(function(r){return EV.BYREF[r]}).filter(Boolean),rec=ST.recent.map(function(r){return EV.BYREF[r]}).filter(function(o){return o&&favs.indexOf(o)<0}).slice(0,4);
-  var wideM=isWide();
-  var h='<div class="nmHead"><h2 class="nmTitle" id="dTitle">Navigation</h2><button class="dClose" type="button" data-dclose aria-label="Close menu">✕</button></div>'+
-  navHTML(wideM)+
+  var h='<div class="nmHead"><h2 class="nmTitle" id="dTitle">Menu</h2><button class="dClose" type="button" data-dclose aria-label="Close menu">✕</button></div>'+
   '<div class="nmRest">'+
-  '<section class="dSec"><h4>Profile</h4><div class="dProf"><div class="avatar dAv"'+(p?' data-fm="1"':'')+'>'+esc((p?p.name:'G').charAt(0).toUpperCase())+'</div><div class="grow"><b>'+esc(p?p.name:'Guest student')+'</b><small>'+esc(p&&p.email?p.email:'Student · EduVerse learner')+'</small><small style="color:var(--gold)">⭐ Level '+EV.level(EV.shownXP())+' · '+EV.shownXP()+' XP</small><span class="pill'+(EVLive.isPro()||EVLive.isOwner()?' gold':'')+'" style="width:max-content;margin-top:4px">'+esc(p?EV.planLabel():'🌱 Free plan')+'</span>'+(EVLive.isEducator()?'<span class="pill gold" style="width:max-content;margin-top:4px">🎓 Verified Educator</span>':'')+'</div></div>'+
-  (p&&(EVLive.user()||{}).role==='teacher'&&!EVLive.isEducator()?'<a class="btn" href="#educator" data-dclose style="margin-top:10px">🎓 Educator verification</a>':'')+
-  (p&&(EVLive.partnerSubjects().length||EVLive.isOwner())?'<a class="btn" href="#partner" data-dclose id="dPartner" style="margin-top:10px">🤝 Partner area</a>':'')+
-  (p&&EVLive.isEducator()?'<a class="pill gold" href="#educator" data-dclose id="dEdu" style="margin-top:10px;width:max-content;text-decoration:none">🎓 Verified Educator</a>':'')+
-    (p?'<div class="row" id="dEditRow"><button class="btn sm" type="button" id="dEdit">✦ Edit profile</button></div><button class="btn" type="button" id="dOut">🚪 Log out</button>':'<a class="btn gold sm" href="#signin" data-dclose>✦ Sign in / Join free</a>')+'</section>'+
+  '<section class="dSec"><h4>Profile</h4><div class="dProf"><div class="avatar dAv"'+(p?' data-fm="1"':'')+'>'+esc((p?p.name:'G').charAt(0).toUpperCase())+'</div><div class="grow"><b>'+esc(p?p.name:'Guest student')+'</b><small>'+esc(p&&p.email?p.email:'Student · EduVerse learner')+'</small><small style="color:var(--gold)">⭐ Level '+EV.level(EV.shownXP())+' · '+EV.shownXP()+' XP</small><span class="pill'+(EVLive.isPro()||EVLive.isOwner()?' gold':'')+'" style="width:max-content;margin-top:4px">'+esc(p?EV.planLabel():'🌱 Free plan')+'</span></div></div>'+
+  '<a class="btn gold" href="#profile" data-dclose id="dProfile">⚙️ Profile &amp; settings</a>'+
+  (p&&(EVLive.partnerSubjects().length||EVLive.isOwner())?'<a class="btn" href="#partner" data-dclose id="dPartner">🤝 Partner area</a>':'')+
+  (p&&EVLive.isEducator()?'<a class="pill gold" href="#educator" data-dclose id="dEdu" style="width:max-content;text-decoration:none">🎓 Verified Educator</a>':'')+
+  (p?'':'<a class="btn gold sm" href="#signin" data-dclose>✦ Sign in / Join free</a>')+'</section>'+
+  '<section class="dSec"><h4>✦ Knovo AI</h4><a class="btn teal" href="#knovo" data-dclose>Open Knovo workspace</a><button class="btn" type="button" data-lesson="" data-dclose>✨ Start a Live Lesson</button></section>'+
   '<section class="dSec"><h4>❤️ Liked subjects</h4>'+(favs.length?'<div class="dList">'+favs.map(function(o){return '<div class="dItem"><a href="#overview-'+o.slug+'" data-dclose><span>'+o.s.icon+'</span><span class="grow">'+esc(o.s.name)+' <span class="code muted">'+esc(o.s.code)+'</span></span></a><button type="button" data-unfav="'+o.ref+'" aria-label="Remove '+esc(o.s.name)+' from liked subjects">✕</button></div>';}).join('')+'</div>':'<p class="dEmpty">Tap ♡ on any subject and it will be pinned here.</p>')+
   (rec.length?'<h4 style="margin-top:6px">🕘 Recently opened</h4><div class="dList">'+rec.map(function(o){return '<div class="dItem"><a href="#overview-'+o.slug+'" data-dclose><span>'+o.s.icon+'</span><span class="grow">'+esc(o.s.name)+' <span class="code muted">'+esc(o.s.code)+'</span></span></a></div>';}).join('')+'</div>':'')+'</section>'+
-  '<section class="dSec"><h4>⚙️ Settings</h4><div class="dRow"><span>🔠 Text size</span><span class="row" style="gap:4px"><button class="btn sm" type="button" data-fs="-1" aria-label="Smaller text">A−</button><button class="btn sm" type="button" data-fs="0" aria-label="Default text size">A</button><button class="btn sm" type="button" data-fs="1" aria-label="Larger text">A+</button></span></div><div class="dRow"><span>🏆 Show me on the leaderboard</span><button class="btn sm'+(EVLive.lbOptIn()?' gold':'')+'" type="button" data-lb aria-pressed="'+EVLive.lbOptIn()+'">'+(EVLive.lbOptIn()?'✓ On':'Off')+'</button></div><div class="dRow"><span>🔔 Future-update alerts</span><button class="btn sm'+(ST.futureNotify?' teal':'')+'" type="button" data-notify>'+(ST.futureNotify?'✓ On':'Turn on')+'</button></div>'+(p&&EV.voice?EV.voice.settingsHTML():'')+'</section>'+
-  '<section class="dSec"><h4>✦ Knovo AI</h4><a class="btn teal" href="#knovo" data-dclose>Open Knovo workspace</a><button class="btn" type="button" data-lesson="" data-dclose>✨ Start a Live Lesson</button><button class="btn ghost sm" type="button" data-plans>See Knovo plans</button>'+
-    '<h4 style="margin-top:6px">🌐 Community</h4><a class="btn" href="https://www.instagram.com/eduverse.27" target="_blank" rel="noopener">📸 Sneak peeks on Instagram · @eduverse.27</a><p class="dEmpty">New features, study tips and behind-the-scenes previews land on Instagram first. Discord: <b>to be added</b></p></section>'+
+  (p?'<button class="btn" type="button" id="dOut">🚪 Log out</button>':'')+
+  (MQ_PHONE.matches
+    ?'<div class="nmAll"><button type="button" class="nmCatB" data-dcat="all" aria-expanded="'+!!DOPEN.all+'" aria-controls="dCat-all"><span class="ic" aria-hidden="true">🧭</span><span class="t">All pages</span><span class="chev" aria-hidden="true"></span></button><div class="nmAllBody" id="dCat-all"'+(DOPEN.all?'':' hidden')+'>'+navHTML()+'</div></div>'
+    :'<nav class="nmLinks" aria-label="More pages">'+extra().map(function(m){return '<a class="btn sm ghost" href="'+m[2]+'" data-dclose>'+m[0]+' '+esc(m[1])+'</a>';}).join('')+'</nav>')+
   '</div>'+
-  (p?'':'<section class="dSec"><a class="btn gold" href="#signin" data-dclose>✦ Sign in / Join</a></section>')+
   '<p class="dFoot">EDUVERSE · Study Platform</p>';
-  var d=$('#drawer'),keep=d.scrollTop;d.innerHTML=h;d.scrollTop=keep;d.classList.toggle('mega',wideM);
-  var e=$('#dEdit');if(e)e.addEventListener('click',function(){$('#dEditRow').innerHTML='<form class="row" id="dEditF" style="width:100%"><label class="sr" for="dName">Display name</label><input class="inp grow" id="dName" maxlength="30" value="'+esc(p.name)+'"><button class="btn sm gold" type="submit">Save name</button></form><div style="width:100%"><h4 style="margin:12px 0 0">Your frame</h4><div id="dFrames"></div></div>';if(window.EVFrames)EVFrames.picker($('#dFrames'));var i=$('#dName');i.focus();i.select();$('#dEditF').addEventListener('submit',function(ev){ev.preventDefault();var n=i.value.trim();if(!n)return;ST.profile.name=n;EV.save();EV.paintProfile();EV.renderDrawer();EV.toast('Profile updated');});});
+  var d=$('#drawer'),keep=d.scrollTop;d.innerHTML=h;d.scrollTop=keep;
   var o=$('#dOut');if(o)o.addEventListener('click',function(){EV.closeDrawer();EV.signOut();});
 };
 function drawerOpen(){var d=$('#drawer');return !!(d&&d.classList.contains('open'));}
 function expand(on){$('#menuBtn').setAttribute('aria-expanded',on?'true':'false');var t=$('#tabMore');if(t)t.setAttribute('aria-expanded',on?'true':'false');}
-EV.paintDrawer=function(){if(drawerOpen())EV.renderDrawer();};
+EV.paintDrawer=function(){if(drawerOpen())EV.renderDrawer();if(EV.settings)EV.settings.repaint();};
 var dBack=null;
 EV.openDrawer=function(){
   if(drawerOpen())return;
   EV.closeBell();if(EV.nav&&EV.nav.close)EV.nav.close();
-  /* on a phone the group of the open page starts open, the other categories closed */
-  DOPEN={more:true};var w=EV.nav&&ST.profile?EV.nav.where():null;if(w&&w.cat)DOPEN[w.cat]=true; /* More (Home, the tour …) is short and was always in sight: it starts open too */
+  /* on a phone the group of the open page starts open inside "All pages", the other categories closed */
+  DOPEN={};var w=EV.nav&&ST.profile?EV.nav.where():null;if(w&&w.cat)DOPEN[w.cat]=true;
   dBack=document.activeElement;
   var d=$('#drawer');d.scrollTop=0;EV.renderDrawer();d.classList.add('open');d.setAttribute('aria-hidden','false');$('#drawerScrim').classList.add('on');expand(true);
   setTimeout(function(){if(!drawerOpen())return;var c=d.querySelector('.dClose');if(c)c.focus();},300);
@@ -118,9 +99,7 @@ EV.closeDrawer=function(){
 };
 $('#menuBtn').addEventListener('click',function(){if(drawerOpen())EV.closeDrawer();else EV.openDrawer();});
 $('#drawerScrim').addEventListener('click',EV.closeDrawer);
-if(mqWide.addEventListener)mqWide.addEventListener('change',function(){if(drawerOpen())EV.renderDrawer();});
-var rzT=0,rzW=window.innerWidth;window.addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){if(window.innerWidth===rzW)return;rzW=window.innerWidth;if(drawerOpen()&&isWide())EV.renderDrawer();},160);});   /* the columns follow the width */
-$('#drawer').addEventListener('change',function(e){var v=e.target.closest('[data-voicepick]');if(v&&EV.voice)EV.voice.setVoice(v.value);});
+if(MQ_PHONE.addEventListener)MQ_PHONE.addEventListener('change',function(){if(drawerOpen())EV.renderDrawer();});
 $('#drawer').addEventListener('click',function(e){
   var g=e.target.closest('[data-dcat]');
   if(g){var id=g.dataset.dcat,on=!DOPEN[id];DOPEN[id]=on;g.setAttribute('aria-expanded',on?'true':'false');var l=document.getElementById('dCat-'+id);if(l)l.hidden=!on;return;}
@@ -128,11 +107,6 @@ $('#drawer').addEventListener('click',function(e){
     var a=e.target.closest('a[data-go]'),same=a&&(location.hash||'')===a.getAttribute('href');
     dBack=null;EV.closeDrawer();if(same){EV.render();window.scrollTo(0,0);}return;}
   var u=e.target.closest('[data-unfav]');if(u){EV.toggleFav(u.dataset.unfav);EV.renderDrawer();EV.toast('Removed from liked subjects');if(EV.route.name==='subject'||EV.route.name==='subjects'||EV.route.name==='level')EV.render();return;}
-  var f=e.target.closest('[data-fs]');if(f){EV.fontStep(+f.dataset.fs);return;}
-  if(e.target.closest('[data-notify]')){EV.toggleNotify();EV.renderDrawer();}
-  var vz=e.target.closest('[data-voice]');if(vz&&EV.voice){EV.voice.toggle(vz.dataset.voice);EV.renderDrawer();return;}
-  if(e.target.closest('[data-voicetest]')&&EV.voice){EV.voice.test();return;}
-  if(e.target.closest('[data-lb]')){var on2=!EVLive.lbOptIn();EVLive.setLbOptIn(on2);EV.renderDrawer();EV.toast(on2?'You now appear on the XP leaderboard':'You are hidden from the XP leaderboard. Your XP still counts for you.');if(EV.route.name==='ranks')EV.render();}
 });
 /* the arrow keys move through the pages of the menu, as in the drop-downs; Tab stays inside the menu while it is open */
 $('#drawer').addEventListener('keydown',function(e){

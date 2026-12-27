@@ -5,7 +5,8 @@
    The server part is server-changes/awards.sql.
 
    Anywhere on the site: an element with data-fh="<player code>", data-fu="<account id>" or data-fm="1" (me) gets the frame
-   that student is wearing, by itself. Public: window.EVFrames { info, art, draw, paint, mine, wear, forget }. */
+   that student is wearing and the profile picture they chose (pics.js), by itself.
+   Public: window.EVFrames { info, art, draw, paint, mine, wear, me, setMe, forget }. */
 (function () {
   "use strict";
   var EV = window.EV, LV = window.EVLive;
@@ -299,14 +300,16 @@
   }
   /* a round picture with the first letter, wearing a frame, for the Frames page */
   function draw(id, letter, size) {
-    return '<span class="efHost efBig" style="width:' + size + "px;height:" + size + 'px">' + '<span class="efPic" style="font-size:' + Math.round(size * .42) + 'px">' + esc(letter) + "</span>" + art(id) + "</span>";
+    var pic = window.EVPics ? window.EVPics.svg(myPic()) : "";
+    return '<span class="efHost efBig" style="width:' + size + "px;height:" + size + 'px">' + '<span class="efPic" style="font-size:' + Math.round(size * .42) + 'px">' + esc(letter) + "</span>" + pic + art(id) + "</span>";
   }
 
   function css() {
     if (document.getElementById("efCss")) return;
     var s = document.createElement("style"); s.id = "efCss";
     s.textContent =
-      ".efHost{position:relative!important;overflow:visible!important}.pfAv.efHost{margin:10px 14px 14px 10px}.efS{position:absolute;left:-28%;top:-28%;width:156%;height:156%;pointer-events:none;overflow:visible;z-index:1}" +
+      ".evPic{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;pointer-events:none}.hasPic{position:relative!important}" +
+      ".efHost{position:relative!important;overflow:visible!important}.pfAv.efHost{margin:10px 14px 14px 10px}.dAv.efHost{margin:12px 14px 12px 10px}#signBtn .efS{left:-16%;top:-16%;width:132%;height:132%}.efS{position:absolute;left:-28%;top:-28%;width:156%;height:156%;pointer-events:none;overflow:visible;z-index:1}" +
       ".efSpin,.efBack,.efFast{transform-origin:60px 60px;animation:efSpin 9s linear infinite}.efBack{animation-duration:14s;animation-direction:reverse}.efFast{animation-duration:3.6s}" +
       ".efOrbit{transform-origin:60px 60px;animation:efSpin 6s linear infinite}.efGear,.efGearB{animation:efSpin 6s linear infinite}.efGearB{animation-duration:4s;animation-direction:reverse}" +
       ".efFlapL,.efFlapR{animation:efFlapL 1.6s ease-in-out infinite}.efFlapR{animation-name:efFlapR}.efPulse{transform-origin:60px 60px;animation:efPulse 2.4s ease-in-out infinite}" +
@@ -356,6 +359,35 @@
   }
   function wear(id) { return rpc("eduverse_frame_wear", { p_frame: id || "" }).then(function (r) { seen = {}; keep(r).u = who(); repaint(); return mine; }); }
 
+  /* my own account: the saved name, picture, and when the name may next be changed (profile.sql) */
+  function myPic() { var w = ST.myPic; return w && w.u === who() ? w.p : ""; }
+  var meAt = 0, meData = null, meU = "";
+  function setMe(r) {
+    meData = r || null; meU = who(); meAt = Date.now();
+    if (r && myPic() !== (r.pic || "")) { ST.myPic = { u: who(), p: r.pic || "" }; EV.save(); seen = {}; repaint(); }
+    if (r && r.name && ST.profile && ST.profile.name !== r.name) {          /* changed on another device */
+      var p = myPic(); ST.profile.name = r.name; ST.myPic = { u: who(), p: p }; EV.save(); if (EV.paintProfile) EV.paintProfile();
+      try { var a = JSON.parse(localStorage.getItem("ev_auth_user") || "{}"); a.full_name = r.name; localStorage.setItem("ev_auth_user", JSON.stringify(a)); } catch (e) { }
+    }
+    return meData;
+  }
+  function me(force) {
+    if (!signedIn()) return Promise.resolve(null);
+    if (!force && meData && meU === who() && Date.now() - meAt < 60000) return Promise.resolve(meData);
+    var u = who();
+    return LV.rpc("eduverse_me", {}).then(function (r) { return u === who() ? setMe(r) : null; });
+  }
+  function putPic(el, id) {
+    var old = el.querySelector(":scope > .evPic");
+    if (old && old.getAttribute("data-pic") === id) return;
+    if (old) el.removeChild(old);
+    var svg = id && window.EVPics ? window.EVPics.svg(id) : "";
+    if (!svg) { el.classList.remove("hasPic"); return; }
+    el.classList.add("hasPic");
+    var frame = el.querySelector(":scope > .efS");
+    if (frame) frame.insertAdjacentHTML("beforebegin", svg); else el.insertAdjacentHTML("beforeend", svg);
+  }
+
   /* put a frame on an element that shows a student's picture */
   function put(el, id) {
     var old = el.querySelector(":scope > .efS");
@@ -369,17 +401,18 @@
     timer = 0;
     var els = document.querySelectorAll("[data-fh],[data-fu],[data-fm]"), hs = [], ids = [], now = Date.now();
     [].forEach.call(els, function (el) {
-      if (el.hasAttribute("data-fm")) { put(el, signedIn() ? worn() : ""); return; }
+      if (el.hasAttribute("data-fm")) { put(el, signedIn() ? worn() : ""); putPic(el, signedIn() ? myPic() : ""); return; }
       var h = el.getAttribute("data-fh"), k = h ? "h:" + h : "u:" + el.getAttribute("data-fu"), c = seen[k];
-      if (c && now - c.at < 120000) { put(el, c.f); return; }
-      if (asking[k] || !signedIn() || state === "setup" || (h ? hs : ids).length >= 120) return;
+      if (c && now - c.at < 120000) { put(el, c.f); putPic(el, c.p); return; }
+      if (asking[k] || !signedIn() || (h ? hs : ids).length >= 120) return;
       asking[k] = 1; (h ? hs : ids).push(h || el.getAttribute("data-fu"));
     });
     if (!hs.length && !ids.length) return;
     var keys = hs.map(function (h) { return "h:" + h; }).concat(ids.map(function (i) { return "u:" + i; }));
-    rpc("eduverse_frames_of", { p_handles: hs, p_ids: ids }).then(function (r) {
-      var t = Date.now(); keys.forEach(function (k) { delete asking[k]; seen[k] = { f: (r && r[k]) || "", at: t }; }); paint();
-    }, function () { var t = Date.now(); keys.forEach(function (k) { delete asking[k]; seen[k] = { f: "", at: t }; }); });
+    var none = function () { return {}; }, body = { p_handles: hs, p_ids: ids };
+    Promise.all([rpc("eduverse_frames_of", body).catch(none), LV.rpc("eduverse_pics_of", body).catch(none)]).then(function (r) {
+      var t = Date.now(); keys.forEach(function (k) { delete asking[k]; seen[k] = { f: (r[0] && r[0][k]) || "", p: (r[1] && r[1][k]) || "", at: t }; }); paint();
+    });
   }
   function repaint() { if (!timer) timer = setTimeout(paint, 60); }
 
@@ -431,7 +464,7 @@
       function (er) { if (el.isConnected && EV.route.name === "frames" && er.setup) view(el); });
   }
 
-  /* ------------------------------------------------------------------ choose a frame: Edit profile, my profile window, the Store ------------------------------------------------------------------ */
+  /* ------------------------------------------------------------------ choose a frame: Profile and settings, my profile window, the Store ------------------------------------------------------------------ */
   function pickHTML() {
     var m = mine && mine.u === who() ? mine : null, letter = String((ST.profile && ST.profile.name) || "S").charAt(0).toUpperCase();
     if (!m) return '<p class="efNote">' + (state === "setup" ? "Frames are almost ready." : "Loading your frames\u2026") + "</p>";
@@ -476,7 +509,7 @@
 
   function ids() { return LEVELS.concat(PREMIUM, DECOR).map(function (d) { return d[0]; }); }
 
-  window.EVFrames = { picker: picker, ids: ids, info: info, art: art, draw: draw, paint: repaint, mine: load, wear: wear, state: function () { return state; }, forget: function () { mine = null; seen = {}; state = ""; repaint(); } };
+  window.EVFrames = { picker: picker, ids: ids, info: info, art: art, draw: draw, paint: repaint, mine: load, wear: wear, me: me, setMe: setMe, pic: myPic, state: function () { return state; }, forget: function () { mine = null; meData = null; seen = {}; state = ""; repaint(); } };
 
   css();
   new MutationObserver(function (list) {
@@ -484,7 +517,7 @@
   }).observe(document.body, { childList: true, subtree: true });
   var first = setInterval(function () {                        /* once the student is known, fetch my frame for the top bar */
     if (!EV.ready) return; clearInterval(first);
-    if (signedIn()) load(false).catch(function () { });
+    if (signedIn()) { load(false).catch(function () { }); me().catch(function () { }); }
     if (EV.paintProfile) EV.paintProfile();
   }, 800);
 })();

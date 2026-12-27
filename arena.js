@@ -313,12 +313,29 @@
     return out.join("");
   }
   function paintTitles() { if (onPage()) setBox(byId("arTitles"), titlesHTML()); }
+  /* the rest between ranked duels, and the day's limit (arena-limits.sql). Without that file nothing changes. */
+  var REST = { until: 0, today: 0, max: 0, t: 0 };
+  function mmss(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+  function full() { return REST.max > 0 && REST.today >= REST.max; }
+  function restText() { return full() ? "You have played " + REST.max + " ranked duels today. That is the limit for one day." : "⏳ Arena rest: opens in " + mmss(REST.until - Date.now()); }
+  function loadRest() {
+    rpc("eduverse_arena_rest", {}).then(function (r) {
+      REST.until = Date.now() + int(r && r.secs) * 1000; REST.today = int(r && r.today); REST.max = int(r && r.day_max);
+      paintPlay(); if (W.data) paintWeek(); clearInterval(REST.t);
+      if (REST.until > Date.now() && !full()) REST.t = setInterval(function () {
+        var d = document.querySelector("#arPlayRanked .d");
+        if (!onPage() || Date.now() >= REST.until) { clearInterval(REST.t); paintPlay(); } else if (d) d.textContent = restText();
+      }, 1000);
+    }, function () { });
+  }
+
   function playHTML() {
     if (!V.duel) return '<p class="arNote" id="arNoDuel">Duels are not on this device yet.</p>';
     var c = lastChoice(), txt = choiceText(c), ready = EV.flashReady !== false;
-    function tile(id, cls, e, big, d, use) { return '<button type="button" class="arTile ' + cls + '" id="' + id + '"><span class="e" aria-hidden="true">' + e + "</span><b>" + big + '</b><span class="d">' + d + "</span>" + (use ? '<span class="u">' + esc(use) + "</span>" : "") + "</button>"; }
+    var resting = full() || REST.until > Date.now();
+    function tile(id, cls, e, big, d, use) { return '<button type="button" class="arTile ' + cls + '" id="' + id + '"' + (resting && id === "arPlayRanked" ? ' disabled style="opacity:.6;cursor:default"' : "") + '><span class="e" aria-hidden="true">' + e + "</span><b>" + big + '</b><span class="d">' + d + "</span>" + (use ? '<span class="u">' + esc(use) + "</span>" : "") + "</button>"; }
     var h = '<div class="arPlay">' +
-      tile("arPlayRanked", "arGold", "🏆", "Ranked duel", "Changes your duel rating and counts for this week's tournament.", txt) +
+      tile("arPlayRanked", "arGold", "🏆", "Ranked duel", resting ? esc(restText()) : "Changes your duel rating and counts for this week's tournament.", txt) +
       tile("arPlayFun", "arTeal", "🎈", "Not-ranked duel", "The same game, just for fun. Your rating does not change.", txt) +
       tile("arPlayFriend", "arPlain", "🤝", "Challenge a friend", "You both get the same questions at the same time. Never ranked.", "") + "</div>";
     h += '<div class="arUsing" id="arUsing"><p class="arNote">' + (c ? "Ranked and not-ranked duels find you a random student and use your last choice: <b>" + esc(txt) + "</b>."
@@ -393,6 +410,7 @@
     var e = endMoment();
     return '<p class="arNote" data-ar-rule><b>How it works:</b> every ranked duel against a random student counts. A win is ' + plural(w.rules.win, "point", "points") + ", a draw " + num(w.rules.draw) + ", a loss " + num(w.rules.loss) + "." +
       (full ? " Equal points? More wins comes first, then fewer games, then the higher duel rating, then whoever won first." : "") +
+      (REST.max ? " Fair play: only your first 10 ranked duels of each day count, beating someone who quits at the start gives no points, there is a 2 minute rest between ranked duels, and at most " + REST.max + " a day." : "") +
       " Not-ranked duels and duels with a friend do not count. The table starts again once a week, at the same moment for everyone" + (e ? ": for you that is every " + esc(e.day) + " at " + esc(e.time) : "") + ".</p>";
   }
   /* the short card on the Arena page */
@@ -612,7 +630,7 @@
     startTimer();
     if (!ST.arenaSeen) { ST.arenaSeen = 1; if (EV.save) EV.save(); }
     loadWeek(false).then(function () { loadTitles(false); });
-    loadMe(false); loadFriends();
+    loadMe(false); loadFriends(); loadRest();
   };
 
   /* ------------------------------------------------------------------ the Ranks page: one more leaderboard tab ------------------------------------------------------------------ */

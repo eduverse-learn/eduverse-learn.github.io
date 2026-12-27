@@ -291,7 +291,7 @@
       '<li><span class="ivN" aria-hidden="true">3</span><div><b>They study for a day</b><span class="t">3 correct answers in one day (' + n(d.xp) + " XP). Then you both get the bonus.</span></div></li></ol>" +
       '<div class="ivReward"><span class="big">+' + rw + '</span><div><b>bonus Knovo credits each</b><div class="small muted">For you and for your friend, for up to ' + n(cap) + " friends.</div></div></div>" +
       '<p class="small muted" style="margin:0">Bonus credits go to your <b>extra credits</b>. Knovo uses your daily credits first and these after, and they last <b>one month</b>. ' +
-      "Your friend’s answers are counted by EduVerse from their XP, so they need “Show me on the leaderboard” switched on in the ☰ menu. You only ever see a friend’s first name.</p></div></div>";
+      "Your friend’s answers are counted by EduVerse from their XP, so they need “Show me on the leaderboard” switched on in Profile and settings. You only ever see a friend’s first name.</p></div></div>";
 
     h += '<section class="sect" style="padding-top:18px"><div class="card stack"><div class="hd"><h3 style="font-size:1.3rem">👋 Your friends</h3><span class="pill' + (got ? " gold" : "") + '">' + n(got) + " of " + n(cap) + " rewards</span></div>" +
       '<div class="ivNums"><div class="ivNum"><b id="ivJoined">' + n(d.joined) + '</b><span>friends joined</span></div><div class="ivNum"><b id="ivRewarded">' + n(got) + '</b><span>rewards earned</span></div><div class="ivNum"><b id="ivCredits">' + n(d.credits) + "</b><span>bonus credits so far</span></div></div>";
@@ -311,7 +311,7 @@
       h += '<section class="sect" style="padding-top:18px"><div class="card stack" id="ivMe"><div class="hd"><h3 style="font-size:1.3rem">🤝 You joined with ' + esc(inv) + '’s invite</h3><span class="pill ' + (done ? "ok" : "") + '">' + (done ? "Reward given" : "Joined") + "</span></div>" +
         (done ? '<p style="margin:0">You studied for a day, so you and ' + esc(inv) + " both got <b>+" + n(d.me.credits) + " bonus Knovo credits</b>. Well done!</p>"
           : '<p style="margin:0">Get <b>3 answers right in one day</b> (' + n(d.xp) + " XP) and you and " + esc(inv) + " both get <b>" + rw + " bonus Knovo credits</b>.</p>" +
-          (LV.lbOptIn && !LV.lbOptIn() ? '<p class="small" id="ivLb" style="margin:0;color:var(--gold)">Your XP is not reaching EduVerse right now, because “Show me on the leaderboard” is off. Switch it on in the ☰ menu so your study day can be counted.</p>' : "") +
+          (LV.lbOptIn && !LV.lbOptIn() ? '<p class="small" id="ivLb" style="margin:0;color:var(--gold)">Your XP is not reaching EduVerse right now, because “Show me on the leaderboard” is off. Switch it on in Profile and settings so your study day can be counted.</p>' : "") +
           '<div class="row"><a class="btn gold" href="#home">Go and study</a></div>') + "</div></section>";
     } else if (d.can_claim) {
       h += '<section class="sect" style="padding-top:18px"><div class="card stack" id="ivClaimCard"><h3 style="font-size:1.3rem">Did a friend invite you?</h3><p class="small muted" style="margin:0">Type their invite code, or paste their link. You can do this once, while your account is new.</p>' +

@@ -392,7 +392,7 @@ var STARTERS={chat:['Explain this topic simply, then test me','What do examiners
    scrolls. */
 var KCSS=
   'body.kChat footer{display:none}body.kChat{min-height:0}body.kChat .evBack{margin-bottom:0}'+
-  'html body.kChat #calcFab{bottom:auto;top:calc(70px + env(safe-area-inset-top,0px))}'+
+  'html body.kChat #toolsFab{bottom:auto;top:calc(70px + env(safe-area-inset-top,0px))}'+
   '.in.knPage{max-width:1480px}'+
   '.kw.kn{display:flex;gap:12px;height:calc(100vh - 140px);min-height:420px;padding-block:8px 10px;position:relative}'+
   '.kw.kn>.kmain{flex:1;min-width:0;height:auto;min-height:0;display:flex;flex-direction:column;container:kmain/inline-size}'+
@@ -433,7 +433,7 @@ var KCSS=
     '.kw.kn>.kside,.kw.kn.noSide>.kside{display:flex;position:fixed;z-index:95;left:0;top:0;bottom:0;width:min(330px,88vw);max-height:none;border-radius:0 18px 18px 0;background:#0a0d11;padding-top:calc(12px + env(safe-area-inset-top,0px));padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-105%);visibility:hidden;transition:transform .25s,visibility .25s}'+
     '.kw.kn.sideOpen>.kside{transform:none;visibility:visible}.kn.sideOpen .ksScrim{display:block;position:fixed;inset:0;z-index:94;background:rgba(0,0,0,.6);border:0}'+
     '.kn .ksX{display:block}'+
-    'body.kSideOpen #calcFab,body.kSideOpen .tabbar{display:none}'+
+    'body.kSideOpen #toolsFab,body.kSideOpen .tabbar{display:none}'+
   '}'+
   /* the header and the message box follow the width of the conversation itself, not of the window */
   '@container kmain (max-width:900px){'+
