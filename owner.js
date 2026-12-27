@@ -155,7 +155,7 @@
   function frameForm() {
     var F = window.EVFrames; if (!F) return "";
     var year = Math.max(new Date().getUTCFullYear(), 2027);
-    var ids = ["aurora", "circuit", "comet", "atom", "ember", "frost", "blossom", "pixel", "gold-" + year, "silver-" + year, "bronze-" + year];
+    var ids = F.ids().concat(["gold-" + year, "silver-" + year, "bronze-" + year]);
     return '<form class="ownForm" data-form="frame">' + field("ownMail2", "Student\u2019s email", 'type="email" required autocomplete="off"') +
       '<label class="ownF" for="ownFrame">Profile frame<select id="ownFrame">' + ids.map(function (i) { return '<option value="' + i + '">' + F.info(i).name + "</option>"; }).join("") + "</select></label>" +
       '<label class="ownF" for="ownFrameDo">Do<select id="ownFrameDo"><option value="give">Give it</option><option value="take">Take it away</option></select></label><button class="btn gold" type="submit">Frame</button></form>';
