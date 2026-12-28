@@ -1,15 +1,18 @@
 /* EduVerse · duel.js: 1v1 quiz duels. Needs server-changes/duels.sql, and server-changes/duels-ranked.sql for random opponents.
-   Two students race through the same flashcard questions at the same time. Three ways to play:
-     1. Random opponent, one subject   (the student chooses "Ranked" or "Not ranked: just for fun")
-     2. Random opponent, general       (1 to 8 subjects; the questions come from the subjects both students chose)
-     3. Challenge a friend             (a link or a friend from the friends list; 5, 7 or 10 questions; never rated)
+   Two students race through the same flashcard questions at the same time. Two ways to play:
+     1. Random opponent   (1 to 8 subjects; the questions come from the subjects both students chose; the student chooses
+                          "Ranked" or "Not ranked: just for fun")
+     2. Challenge a friend   (a link or a friend from the friends list; 5, 7 or 10 questions; never rated)
    A friend duel: one student makes a duel and sends the link (site#duel-CODE); the friend opens it, both press Ready, the
    server sets one start time and both screens count down to it.
    A random duel: the student waits in a queue (#duel-ranked); the SERVER picks the opponent and the questions (the easier
    three levels, and not the ones either player was asked before); the countdown starts at once; equal points at the end
    add one sudden-death question (at most 3). A ranked one changes the duel rating (Elo); a not-ranked one changes nothing.
-   Answers are typed and checked on the device with EV.judge() (grade.js). Only marks (1, 0.5, 0), the running score and the
-   time go to the server: what a student types never leaves their device, so nobody sees another student's words.
+   Answers are typed and checked on the device with EV.judge() (grade.js), or picked from four with "Show options" (the
+   three wrong ones are other answers of the same subject; a right pick counts as half). Only marks (1, 0.5, 0), the
+   running score and the time go to the server: what a student types never leaves their device, so nobody sees another
+   student's words.
+   Leaving: a player who leaves, or is gone for 40 seconds, loses at once (server-changes/duel-leave.sql).
    The site has no live channel, so "live" means asking eduverse_duel_state about every 1.5 seconds while a duel runs
    (4 seconds in the lobby and on the results page; never while the tab is hidden), and eduverse_duel_queue_poll every
    2 seconds while looking for an opponent.
@@ -23,7 +26,7 @@
    at #duel-review-<CODE> with no server call.
    Pages: #duel (start), #duel-ranked (looking for an opponent), #duel-<CODE> and #duel-review-<CODE>.
    Other code can use: EV.duel.open(), EV.duel.startHTML() (a small "1v1 duel" button to place anywhere),
-   EV.duel.ranked(mode, refs, rated) (mode "subject" or "general", refs = subject refs as strings, rated default true),
+   EV.duel.ranked(mode, refs, rated) (refs = subject refs as strings, rated default true; mode is not used any more),
    EV.duel.friendDuel(ref, n) (makes a friend duel lobby without leaving the page; gives a Promise of its code) and
    EV.duel.busy() (true in the queue, a countdown or a running duel). A running duel is also marked by #duRoot and body.duOpen.
    It uses, when they are loaded: EV.profile.open(handle), EV.profile.miniHTML(mini), EV.profile.presenceHTML(),
@@ -86,6 +89,28 @@
     return a.slice(0, 8);
   }
 
+  /* "Show options": the right answer and three wrong ones from other cards of the same subject, the ones that look most
+     alike (same topic, numbers with numbers, about as long). The same duel gives the same options on every device. */
+  function seeded(text) {
+    var h = 2166136261, i; for (i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    return function () { h = (h + 0x6D2B79F5) | 0; var t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function optionsFor(q, code) {
+    var o = EV.BYREF[q.ref]; if (!o) return null;
+    function norm(t) { return String(t).toLowerCase().replace(/\s+/g, " ").replace(/[.;,\s]+$/, "").trim(); }
+    var right = String(q.a), used = {}, rand = seeded(code + "|" + q.q), num = /\d/.test(right), list = [], i, j, t;
+    used[norm(right)] = 1;
+    var near = EV.cardsFor(o).map(function (c) {
+      var a = String(c.a), k = norm(a); if (!k || used[k]) return null; used[k] = 1;
+      return { a: a, s: (c.tp === q.tp ? 2 : 0) + (/\d/.test(a) === num ? 1.5 : 0) + 2 * Math.min(a.length, right.length) / Math.max(a.length, right.length, 1) + 1.2 * rand() };
+    }).filter(Boolean).sort(function (x, y) { return y.s - x.s; });
+    for (i = 0; i < near.length && list.length < 3; i++) if (EV.judge(near[i].a, right).verdict === "miss") list.push(near[i].a);   /* never a second right answer */
+    if (list.length < 3) return null;
+    list.push(right);
+    for (i = list.length - 1; i > 0; i--) { j = Math.floor(rand() * (i + 1)); t = list[i]; list[i] = list[j]; list[j] = t; }
+    return list;
+  }
+
   /* choose the questions of a friend duel: a spread from easy to hard, as indexes into the subject's deck (the same idea as squad challenges).
      "avoid" holds question numbers to leave out when there are enough others (a rematch gets new questions). */
   function choose(o, n, avoid) {
@@ -117,14 +142,17 @@
     if (s && s.mode === "general") {
       var dk = s.decks || {}, refs = Object.keys(dk);
       if (!refs.length || !refs.every(function (r) { var o = EV.BYREF[r]; return o && EV.cardsFor(o).length === Number(dk[r]); })) return null;
-      out = picks.map(function (p) { var o = p && EV.BYREF[p.ref], c = o && dk[p.ref] != null && EV.cardsFor(o)[p.i]; return c ? { q: c.q, a: c.a, tp: c.tp, sub: subjName(o) } : null; });
+      out = picks.map(function (p) { var o = p && EV.BYREF[p.ref], c = o && dk[p.ref] != null && EV.cardsFor(o)[p.i]; return c ? { q: c.q, a: c.a, tp: c.tp, sub: subjName(o), ref: p.ref } : null; });
     } else {
       var o1 = deckOf(s); if (!o1) return null; var cs = EV.cardsFor(o1);
-      out = picks.map(function (i) { return cs[i]; });
+      out = picks.map(function (i) { var c = cs[i]; return c ? { q: c.q, a: c.a, tp: c.tp, ref: s.ref } : null; });
     }
     return out.every(Boolean) ? out : null;
   }
-  function titleOf(s) { return s && s.mode === "general" ? "General" : subjName(EV.BYREF[s && s.ref]); }
+  function titleOf(s) {
+    if (!s || s.mode !== "general") return subjName(EV.BYREF[s && s.ref]);
+    var refs = Object.keys(s.decks || {}); return refs.length === 1 ? subjName(EV.BYREF[refs[0]]) : "General";
+  }
   function nameOfRef(r) { return r === "general" ? "General" : subjName(EV.BYREF[r]); }
 
   /* my recent duels, kept on this device only */
@@ -229,7 +257,10 @@
     ".btn.duCapped{border-color:var(--rim2);background:transparent;color:#a9b0b8}.duChT .pfPres{margin-top:2px;font-size:.76rem}" +
     /* the review of a match */
     ".duRevSum{margin:0;font-size:1rem;line-height:1.5;font-weight:600}.duRev .duFast{color:#b9c0c8;font-size:.84rem}.duRev .duSd{color:var(--gold);font-weight:700}.duRev .row{margin-top:2px}" +
-    ".duRecList{display:grid;gap:8px}";
+    ".duRecList{display:grid;gap:8px}" +
+    ".duFootBtns{display:grid;gap:8px}.duFootBtns .btn{min-height:42px;justify-content:center;white-space:nowrap}" +
+    ".duOpts{display:grid;gap:8px}.duOpts p{margin:0;font-size:.86rem;color:var(--dim)}" +
+    ".duOpt{display:flex;gap:10px;align-items:flex-start;text-align:left;min-height:48px;padding:10px 12px;border-radius:12px;border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);font:inherit;line-height:1.4;cursor:pointer}.duOpt:hover{border-color:var(--goldline)}.duOpt:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.duOpt span{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--rim2);font-size:.8rem}.duOpt b{font-weight:500;overflow-wrap:anywhere;min-width:0}";
   function css() { if (document.getElementById("duStyle")) return; var st = document.createElement("style"); st.id = "duStyle"; st.textContent = CSS; document.head.appendChild(st); }
   css();
 
@@ -272,14 +303,16 @@
   }
   function howHTML() {
     return '<ul class="duHow"><li>You both get the same questions at the same time.</li><li>Type each answer and press Enter. You have ' + QSECS + ' seconds for each question.</li>' +
-      '<li>EduVerse checks the key words, so write the important facts.</li><li>Most points wins. If the points are equal, the faster player wins.</li></ul>';
+      '<li>EduVerse checks the key words, so write the important facts.</li><li>Stuck? Press <b>Show options</b> and pick one of four. A right pick counts as half a point.</li>' +
+      '<li>Most points wins. If the points are equal, the faster player wins.</li><li>If a player leaves, or is gone for 40 seconds, the other player wins straight away.</li></ul>';
   }
   function howRandomHTML() {
     return '<ul class="duHow"><li>EduVerse finds you another student and chooses ' + RK_N + ' questions from the easier three levels.</li>' +
       "<li>Equal points at the end? You both get one more question (sudden death), up to 3 times.</li>" +
       "<li><b>Ranked</b> changes your duel rating. Everyone starts at 1000; beating a stronger player gives more points. Leaving a ranked duel counts as a loss.</li>" +
       "<li><b>Not ranked</b> is the same game just for fun: your rating does not change.</li>" +
-      "<li>Duels with a friend are never ranked.</li></ul>";
+      "<li>Duels with a friend are never ranked.</li>" +
+      "<li><b>Fair play:</b> after a ranked duel you rest for 2 minutes, and you can play up to 15 ranked duels in 24 hours. Not-ranked duels and duels with a friend have no rest.</li></ul>";
   }
   /* "Recent matches": the finished matches kept on this device (each opens its review again), and duels that are still open */
   function recentHTML() {
@@ -360,23 +393,18 @@
     if (!NEW.ref && list.length) { var rec = (ST.recent || []).map(function (r) { return EV.BYREF[r]; }).filter(function (o) { return o && list.indexOf(o) >= 0; })[0]; NEW.ref = (rec || list[0]).ref; }
     var h = '<div class="in page duPage"><div class="pageHead"><span class="eyebrow"><b>Play another student</b></span><h1>1v1 duel</h1><p class="sub">Race another student through the same flashcard questions at the same time. Play a random opponent, ranked or just for fun, or challenge a friend.</p></div>';
     if (!LV.hasSession()) { el.innerHTML = h + '<div class="empty"><b>Sign in to play a duel</b><span>Duels use your EduVerse account.</span><a class="btn gold sm" href="#signin">Sign in</a></div></div>'; return; }
-    var gen = genRefs(), rkRef = rk.some(function (o) { return o.ref === ST.duelRkRef; }) ? ST.duelRkRef : rk.some(function (o) { return o.ref === NEW.ref; }) ? NEW.ref : (rk[0] ? rk[0].ref : "");
+    var gen = genRefs();
     function opts(arr, sel) { return arr.map(function (o) { return '<option value="' + esc(o.ref) + '"' + (o.ref === sel ? " selected" : "") + ">" + esc(subjName(o)) + "</option>"; }).join(""); }
     h += '<div id="duMe">' + meBarHTML() + "</div>" +
       '<p class="duMsg duBad" id="duRkSetup"' + (ME.setup ? "" : " hidden") + '>Duels against a random opponent are almost ready. Duels with a friend already work.</p>' +
       '<div class="grid g2">' +
-      /* 1. random opponent, one subject */
-      '<div class="card stack" id="duRkCard"><h3>🎯 Random opponent: one subject</h3><p class="duNote">EduVerse finds you another student. ' + RK_N + " questions, " + QSECS + " seconds each.</p>" +
-      (rk.length ? '<label class="field" for="duRkRef">Subject<select id="duRkRef">' + opts(rk, rkRef) + "</select></label>" + switchHTML("duRkKind") +
-        '<div class="row"><button class="btn gold" type="button" id="duRkGo">Find an opponent</button></div>' : '<p class="duNote">The flashcards are still loading. Please try again in a moment.</p>') +
-      '<p class="duNote">Other students will see your first name and rating.</p></div>' +
-      /* 2. random opponent, general */
-      '<div class="card stack" id="duGenCard"><h3>🌍 Random opponent: general</h3><p class="duNote">Pick 1 to 8 of your subjects. You play someone who shares at least one, and the questions come from the subjects you both chose.</p>' +
+      /* 1. random opponent */
+      '<div class="card stack" id="duGenCard"><h3>🌍 Random opponent</h3><p class="duNote">Pick 1 to 8 subjects (tap one to tick or untick it). You play someone who shares at least one. ' + RK_N + " questions, " + QSECS + " seconds each. Other students will see your first name and rating.</p>" +
       (rk.length ? '<div class="duSubs" id="duGenSubs" role="group" aria-label="Subjects for a general duel">' + gen.map(function (r) { return '<button type="button" class="duSub on" aria-pressed="true" data-gen="' + esc(r) + '">✓ ' + esc(subjName(EV.BYREF[r])) + "</button>"; }).join("") + "</div>" +
         '<label class="field" for="duGenAdd">Add a subject<select id="duGenAdd"><option value="">Choose a subject…</option>' + opts(rk.filter(function (o) { return gen.indexOf(o.ref) < 0; }), "") + "</select></label>" + switchHTML("duGenKind") +
         '<div class="row"><button class="btn gold" type="button" id="duGenGo">Find an opponent</button></div><p class="duMsg" id="duGenMsg" role="status" aria-live="polite"></p>' : '<p class="duNote">The flashcards are still loading. Please try again in a moment.</p>') +
       "</div>" +
-      /* 3. challenge a friend */
+      /* 2. challenge a friend */
       '<div class="card stack" id="duFrCard"><h3>🤝 Challenge a friend</h3><p class="duNote">Never ranked. Make a duel and send the link' + (EV.friends ? ", or challenge a friend from your list" : "") + ".</p>" +
       '<label class="field" for="duRef">Subject<select id="duRef">' + opts(list, NEW.ref) + "</select></label>" +
       '<label class="field" for="duN">Questions<select id="duN">' + COUNTS.map(function (n) { return '<option value="' + n + '"' + (n === NEW.n ? " selected" : "") + ">" + n + " questions</option>"; }).join("") + "</select></label>" +
@@ -405,8 +433,7 @@
       var t = e.target;
       if (t.id === "duRef") NEW.ref = t.value;
       if (t.id === "duN") NEW.n = +t.value;
-      if (t.id === "duRkRef") { ST.duelRkRef = t.value; if (EV.save) EV.save(); }
-      if (t.name === "duRkKind" || t.name === "duGenKind") { ST.duelRated = t.value === "1"; if (EV.save) EV.save(); paintSwitches(); }
+      if (t.name === "duGenKind") { ST.duelRated = t.value === "1"; if (EV.save) EV.save(); paintSwitches(); }
       if (t.id === "duGenAdd" && t.value) {
         var box = $("#duGenSubs", page), ref = t.value, o = EV.BYREF[ref];
         if (genNow().length >= 8) { msg("#duGenMsg", "A general duel can have up to 8 subjects. Take one off to add another.", true); t.value = ""; return; }
@@ -428,10 +455,9 @@
       if ((b = t.closest(".duSub"))) {
         var on = !b.classList.contains("on"), o2 = EV.BYREF[b.getAttribute("data-gen")];
         if (on && genNow().length >= 8) { msg("#duGenMsg", "A general duel can have up to 8 subjects. Take one off to add another.", true); return; }
-        b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = (on ? "✓ " : "") + subjName(o2);
+        b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = (on ? "✓ " : "+ ") + subjName(o2);
         msg("#duGenMsg", genNow().length ? "" : "Choose at least one subject.", !genNow().length); saveGen(); return;
       }
-      if (t.closest("#duRkGo")) { var sel = $("#duRkRef", page); if (sel && sel.value) { ST.duelRkRef = sel.value; ranked("subject", [sel.value], ratedPref()); } return; }
       if (t.closest("#duGenGo")) {
         var refs = genNow(); if (!refs.length) { msg("#duGenMsg", "Choose at least one subject.", true); return; }
         saveGen(); ranked("general", refs, ratedPref()); return;
@@ -465,17 +491,15 @@
 
   /* ------------------------------------------------------------------ #duel-ranked: looking for a random opponent ------------------------------------------------------------------ */
   function ranked(mode, refs, rated) {
-    mode = mode === "general" ? "general" : "subject";
     /* refs: subject refs as plain strings (the {ref, ...} object form is accepted too); the deck sizes and easy card numbers are worked out here */
     var list = (Array.isArray(refs) ? refs : refs ? [refs] : []).map(function (r) { return r && typeof r === "object" ? r.ref : r; }).filter(function (r) { return typeof r === "string" && !!EV.BYREF[r]; });
-    if (!list.length) list = mode === "general" ? genRefs() : [ST.duelRkRef || NEW.ref || (rankable()[0] || {}).ref].filter(Boolean);
-    if (mode === "subject") list = list.slice(0, 1);
-    ASK = { mode: mode, refs: list.slice(0, 8), rated: rated !== false };
-    ST.duelRated = ASK.rated; ST.duelLast = { mode: mode, refs: ASK.refs.slice(), rated: ASK.rated }; if (EV.save) EV.save();
+    if (!list.length) list = genRefs();
+    ASK = { mode: "general", refs: list.slice(0, 8), rated: rated !== false };
+    ST.duelRated = ASK.rated; ST.duelLast = { mode: "general", refs: ASK.refs.slice(), rated: ASK.rated }; if (EV.save) EV.save();
     if (EV.route && EV.route.name === "duelq") EV.render(); else EV.go("duel-ranked");
   }
   function qAbout(q) {
-    return (q.mode === "general" ? "General · " + q.refs.length + (q.refs.length === 1 ? " subject" : " subjects") : subjName(EV.BYREF[q.refs[0]])) + " · " + RK_N + " questions · " + QSECS + " seconds each";
+    return (q.refs.length === 1 ? subjName(EV.BYREF[q.refs[0]]) : q.refs.length + " subjects") + " · " + RK_N + " questions · " + QSECS + " seconds each";
   }
   V.duelq = function (el) {
     stop();
@@ -529,7 +553,7 @@
     if (r.state === "consent") { q.state = "consent"; paintQ(); var h = $("#dqBody h1", q.el); if (h) try { h.tabIndex = -1; h.style.outline = "none"; h.focus(); } catch (e) { } return; }
     if (r.state === "matched" && CODE_RE.test(r.code || "")) {
       q.state = "matched"; clearTimeout(q.t); clearInterval(q.tick);
-      remember(r.code, { r: q.mode === "general" ? "general" : q.refs[0], n: RK_N, t: Date.now(), rk: q.rated ? 1 : 2 });
+      remember(r.code, { r: q.refs.length === 1 ? q.refs[0] : "general", n: RK_N, t: Date.now(), rk: q.rated ? 1 : 2 });
       EV.go("duel-" + r.code); return;
     }
     if (r.state === "none") { qJoin(false); return; }       /* dropped from the queue (a sleeping phone): join again */
@@ -854,7 +878,7 @@
       return '<div class="duRev" data-k="' + k + '"><p><b>' + (k + 1) + ". " + esc(q.q) + "</b></p>" + (tag ? '<p class="small muted">' + tag + "</p>" : "") +
         '<div class="duPills">' + pill("You", q.m) + (has ? pill(esc(nm), q.o) : "") + "</div>" +
         (f ? '<p class="duFast">⚡ ' + (f === "same" ? "You both took " + secsText(q.mt) + "." : f === "me" ? "You were faster: " + secsText(q.mt) + " against " + secsText(q.ot) + "." : esc(nm) + " was faster: " + secsText(q.ot) + " against your " + secsText(q.mt) + ".") + "</p>" : "") +
-        (q.m != null && typeof q.s === "string" ? '<p class="duMine">You wrote: ' + esc(q.s || "(nothing)") + "</p>" : "") +
+        (q.m != null && typeof q.s === "string" ? '<p class="duMine">Your answer: ' + esc(q.s || "(nothing)") + "</p>" : "") +
         "<p>Answer: " + esc(q.a) + "</p>" +
         (q.m != null && q.m < 1 ? '<div class="row"><button class="btn sm" type="button" data-rev-ask="' + k + '" aria-label="Ask Knovo to explain question ' + (k + 1) + '">✦ Ask Knovo to explain</button></div>' : "") + "</div>";
     }).join("") + "</div>";
@@ -922,7 +946,7 @@
   function whyText(s) {
     var th = s.them, me = s.me, n = s.n, w = s.winner, rnd = isRandom(s), name = th ? th.name : (rnd ? "Your opponent" : "Your friend"), tb = Number(s.tiebreak) || 0;
     if (!th) return rnd ? "Your opponent is no longer in this duel." : "Your friend is no longer in this duel.";
-    if (me.left) return s.rated ? "You left the duel, so it counts as a loss." : "You left this duel. It was not ranked, so nothing changes.";
+    if (me.left) return s.rated ? "You left the duel, so it counts as a loss." : "You left the duel, so " + name + " wins it.";
     if (th.left) return name + " left the duel, so the win is yours.";
     if (me.done && !th.done) return name + " left before the end, so the win is yours.";
     if (!me.done && th.done) return "You did not finish, so " + name + " takes this one.";
@@ -963,7 +987,7 @@
       html = lobbyHTML(s);
     }
     else if (s.state === "done") {
-      if (d.P) d.toTop = true;
+      if (d.P) { d.toTop = true; if (s.winner === "me" && s.them && s.them.left) d.wonBy = s.them.name; }
       closeStage(d);
       if (!d.saved) {
         d.saved = true; var e = myElo(s);
@@ -988,6 +1012,7 @@
     }
     if (net) net.textContent = s && d.err ? "Connection problem. Trying again…" : "";
     if (d.P) bar();
+    if (d.wonBy) { var who = d.wonBy; d.wonBy = ""; EV.ask({ icon: "🏆", title: "You win!", text: who + " left the duel, so the win is yours.", ok: "See the result", no: "" }); }
   }
   function onClick(e) {
     var d = D, t = e.target, pb; if (!d) return;
@@ -1057,12 +1082,15 @@
           if (box && document.activeElement !== box) try { box.focus({ preventScroll: true }); } catch (x) { }
           return;
         }
-        if (e.target.closest("#duX")) leave();
+        if (e.target.closest("#duX")) { leave(); return; }
+        if (e.target.closest("#duOpt")) { showOptions(); return; }
+        var pick = e.target.closest("[data-pick]"); if (pick) submit(false, +pick.getAttribute("data-pick"));
       });
       /* a tap on "Add friend" must not take the keyboard away from the answer the student is typing */
       root.addEventListener("mousedown", function (e) { if (e.target.closest("#duFrGo") && document.getElementById("duA")) e.preventDefault(); });
       root.addEventListener("keydown", function (e) {
         if (e.key === "Enter" && e.target.id === "duA" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(false); return; }
+        if (/^[1-4]$/.test(e.key) && e.target.id !== "duA" && d.P && d.P.opts && !e.repeat) { e.preventDefault(); submit(false, +e.key - 1); return; }
         if (e.key !== "Tab") return;       /* keep the keyboard inside the duel */
         var f = [].slice.call(root.querySelectorAll("button,textarea")).filter(function (x) { return !x.disabled && x.offsetParent !== null; });
         if (!f.length) return; var a = f[0], z = f[f.length - 1];
@@ -1089,27 +1117,29 @@
   }
   function closeStage(d) {
     var P = d && d.P; if (!P) return; d.P = null;
-    clearInterval(P.loop);
+    clearInterval(P.loop); clearTimeout(P.wait);
+    if (P.asking) EV.ask.close();                 /* "Leave this duel?" is no longer a question */
     var vv = window.visualViewport; if (vv && P.fit) { vv.removeEventListener("resize", P.fit); vv.removeEventListener("scroll", P.fit); }
     if (P.root && P.root.parentNode) P.root.parentNode.removeChild(P.root);
     document.body.classList.remove("duOpen");
   }
   function leave() {
     var d = D; if (!d || !d.P) return; var P = d.P, s = d.s || {};
-    if (!P.rnd) {
-      if (P.i < P.qs.length && !window.confirm("Leave the duel? Your friend will win this one.")) return;
-      EV.go("duel"); return;
-    }
+    if (P.asking || P.leaving) return;
+    function ask(o, yes) { P.asking = true; EV.ask(o).then(function (ok) { P.asking = false; if (ok && d === D && d.P === P) yes(); }); }
     if (P.i >= P.qs.length) {         /* every question is answered: the answers stand */
-      if (!window.confirm("Leave now? If the duel ends level you will miss the sudden-death question.")) return;
-      EV.go("duel"); return;
+      if (!P.rnd) { EV.go("duel"); return; }
+      ask({ icon: "⏳", title: "Leave before the result?", text: "Your answers stand. If the duel ends level, you will miss the sudden-death question.", ok: "Leave now", no: "Wait for the result" }, function () { EV.go("duel"); });
+      return;
     }
-    if (!window.confirm(s.rated ? "Leave this ranked duel? It will count as a loss." : "Leave this duel? It is not ranked, so your rating will not change.")) return;
-    if (P.leaving) return; P.leaving = true;
-    call("eduverse_duel_forfeit", { p_code: d.code }).then(function (r) {
-      if (d !== D) return;
-      if (r && r.state === "done") { take(r); plan(); } else EV.go("duel");
-    }, function () { if (d === D) EV.go("duel"); });
+    ask({ icon: "🚪", title: "Leave this duel?", ok: "Leave, and lose", no: "Keep playing",
+      text: !P.rnd ? "Your friend wins straight away." : s.rated ? "Your opponent wins straight away, and it counts as a loss for your rating." : "Your opponent wins straight away. It is not ranked, so your rating will not change." }, function () {
+      P.leaving = true;
+      call("eduverse_duel_forfeit", { p_code: d.code }).then(function (r) {
+        if (d !== D) return;
+        if (r && r.state === "done") { take(r); plan(); } else EV.go("duel");
+      }, function () { if (d === D) EV.go("duel"); });
+    });
   }
   function live(t) { var el = document.getElementById("duLive"); if (el && t) el.textContent = t; }
   /* the live bar: both players' progress and points (and, against a random opponent, both ratings) */
@@ -1123,7 +1153,7 @@
       return '<div class="duRow ' + cls + (P.rnd ? " duRk" : "") + '"><span class="duNm">' + name + elo(p) + '</span><span class="duSeg" aria-hidden="true">' + seg + '</span><span class="duPt">' + Math.min(idx, n) + "/" + n + " · <b>" + pts(score) + "</b> pts</span></div>";
     }
     var h = row("duMe", "You", P.marks, P.i, sum(P.marks), s.me) + (th ? row("duThem", esc(th.name), th.marks || [], th.idx, th.score, th) : "");
-    var gone = "Your " + oppWord(s) + " left the duel. You can still finish.";
+    var gone = "Your " + oppWord(s) + " seems to have gone. If they are not back in a few seconds, you win.";
     if (!th || (th.away && !th.done)) h += '<p class="duAway" id="duAway">' + gone + "</p>";
     if (h !== P.barHtml) { P.barHtml = h; box.innerHTML = h; }
     var opp = document.getElementById("duOpp"), c = th && th.card, oh = c && HANDLE_RE.test(c.handle || "") && canProfile() ? '<button type="button" class="duOppBtn" data-prof="' + esc(c.handle) + '" aria-label="See the profile of ' + esc(th.name) + '">👤 ' + esc(th.name) + "</button>" : "";
@@ -1183,16 +1213,16 @@
   }
   function showQ() {
     var d = D, P = d.P, q = P.qs[P.i], n = P.qs.length, last = P.last, s = d.s, tb = Number(s.tiebreak) || 0, sd = P.rnd && tb > 0 && P.i >= n - tb;
-    P.phase = "q"; P.shown = P.i; P.shownAt = Date.now(); P.deadline = P.shownAt + P.secs * 1000;
+    P.phase = "q"; P.shown = P.i; P.shownAt = Date.now(); P.deadline = P.shownAt + P.secs * 1000; P.opts = null; clearTimeout(P.wait); P.wait = 0;
     document.getElementById("duMain").innerHTML = '<div class="duIn">' +
-      (last ? '<p class="duLast ' + mCls(last.m) + '" id="duLast">' + (last.auto ? "Time ran out. " : "") + "Question " + P.i + ": " + mIcon(last.m) + " " + mWord(last.m) + (last.m ? " (+" + pts(last.m) + ")" : "") + "</p>" : "") +
+      (last ? '<p class="duLast ' + mCls(last.m) + '" id="duLast">' + (last.auto ? "Time ran out. " : "") + "Question " + P.i + ": " + mIcon(last.m) + " " + (last.pick ? "right pick" : mWord(last.m)) + (last.m ? " (+" + pts(last.m) + ")" : "") + "</p>" : "") +
       '<div class="duHud"><span>' + (sd ? "Sudden death · question <b>" + (P.i + 1) + "</b>" : "Question <b>" + (P.i + 1) + "</b> of " + n) + '</span><span class="duSecs" id="duSecs">' + P.secs + ' s</span></div><div class="duTime" id="duTime"><i></i></div>' +
       '<div class="duCard"><p class="duTp" id="duTp">' + esc(q.sub ? q.sub + (q.tp ? " · " + q.tp : "") : (q.tp || titleOf(s))) + '</p><p class="duQ" id="duQ">' + esc(q.q) + "</p></div></div>";
     var foot = document.getElementById("duFoot"); foot.hidden = false;
     foot.innerHTML = '<div class="duFootIn"><div><label class="sr" for="duA">Your answer</label><textarea id="duA" rows="2" maxlength="600" placeholder="Type your answer, then press Enter" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" aria-describedby="duQ"></textarea></div>' +
-      '<button class="btn gold" type="button" id="duGo">' + (P.i + 1 >= n ? "Finish" : "Next") + "</button></div>";
+      '<div class="duFootBtns"><button class="btn gold" type="button" id="duGo">' + (P.i + 1 >= n ? "Finish" : "Next") + '</button><button class="btn ghost sm" type="button" id="duOpt">💡 Show options</button></div></div>';
     document.getElementById("duMain").scrollTop = 0;
-    var a = document.getElementById("duA"); try { a.focus({ preventScroll: true }); } catch (e) { a.focus(); }
+    var a = document.getElementById("duA"); if (!P.asking) try { a.focus({ preventScroll: true }); } catch (e) { a.focus(); }
     if (last) live((last.auto ? "Time ran out. " : "") + "Question " + P.i + " " + mWord(last.m) + ". " + (sd ? "Sudden death question." : "Question " + (P.i + 1) + " of " + n + "."));
     bar();
   }
@@ -1205,14 +1235,31 @@
     if (P.ackIdx === P.i) return Date.now() - P.ackAt >= ACK;
     return since >= 4000;
   }
-  function submit(auto) {
+  function showOptions() {
+    var d = D, P = d && d.P; if (!P || P.phase !== "q" || P.opts) return;
+    var list = optionsFor(P.qs[P.i], d.code), box = P.root.querySelector("#duMain .duIn"), btn = document.getElementById("duOpt");
+    if (!box) return;
+    if (!list) { if (btn) btn.disabled = true; live("There are no options for this one. Type your best guess."); EV.toast("There are no options for this one. Type your best guess."); return; }
+    P.opts = list;
+    var el = document.createElement("div"); el.className = "duOpts"; el.setAttribute("role", "group"); el.setAttribute("aria-label", "Answer options");
+    el.innerHTML = "<p>Pick one. A right pick counts as half a point.</p>" + list.map(function (t, i) { return '<button type="button" class="duOpt" data-pick="' + i + '"><span aria-hidden="true">' + (i + 1) + "</span><b>" + esc(t) + "</b></button>"; }).join("");
+    box.appendChild(el);
+    var foot = document.getElementById("duFoot"); if (foot) foot.hidden = true;      /* the four answers need the room */
+    try { el.querySelector("button").focus({ preventScroll: true }); el.lastChild.scrollIntoView({ block: "nearest" }); } catch (e) { }
+    live("Four options. " + list.map(function (t, i) { return (i + 1) + ": " + t; }).join(". "));
+  }
+  function submit(auto, picked) {
     var d = D, P = d && d.P; if (!P || P.phase !== "q" || P.i >= P.qs.length) return;
     if (!auto && Date.now() - P.shownAt < 350) return;          /* a held key or a double tap must not answer the next question */
-    if (!auto && P.rnd && !canSend(P)) return;
-    var a = document.getElementById("duA"), v = (a ? a.value : "").trim().slice(0, 600), q = P.qs[P.i], s = d.s, tb = Number(s.tiebreak) || 0;
-    var r = EV.judge(v, q.a), m = r.verdict === "good" ? 1 : r.verdict === "part" ? 0.5 : 0;
+    var isPick = picked != null && !!P.opts && P.opts[picked] != null;
+    if (!auto && P.rnd && !canSend(P)) {                        /* a quick pick is kept and sent as soon as it may be */
+      if (isPick && !P.wait) { var at = P.i; P.wait = setTimeout(function () { P.wait = 0; if (D === d && d.P === P && P.i === at) submit(false, picked); }, 200); }
+      return;
+    }
+    var a = document.getElementById("duA"), v = (isPick ? P.opts[picked] : a ? a.value : "").trim().slice(0, 600), q = P.qs[P.i], s = d.s, tb = Number(s.tiebreak) || 0;
+    var r = isPick ? null : EV.judge(v, q.a), m = isPick ? (P.opts[picked] === String(q.a) ? 0.5 : 0) : r.verdict === "good" ? 1 : r.verdict === "part" ? 0.5 : 0;
     var sd = P.rnd && tb > 0 && s.tb_ms && P.i === P.qs.length - 1 && P.qs.length === s.n;
-    P.marks.push(m); P.said[P.i] = v; P.i++; P.last = { m: m, auto: !!auto };
+    P.marks.push(m); P.said[P.i] = v; P.i++; P.last = { m: m, auto: !!auto, pick: isPick && m > 0 };
     /* a sudden-death question is timed from the moment it opened, so waiting for the other player costs nothing */
     if (sd) P.ms = (Number(s.me.ms) || 0) + Math.max(0, Math.round(Date.now() + d.off - Number(s.tb_ms)));
     else P.ms = Math.max(P.ms, Math.round(Date.now() + d.off - Number(s.starts_ms)));

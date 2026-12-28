@@ -203,7 +203,7 @@ function initSheetUI(){
   function up(){if(cur){cur=null;queueSave();}}
   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
   $('#shUndo',root).onclick=function(){PG[pageIdx].pop();paintSheet();queueSave();};
-  $('#shClear',root).onclick=function(){if(PG[pageIdx].length&&!confirm('Clear this page of your working?'))return;PG[pageIdx]=[];paintSheet();queueSave();};
+  $('#shClear',root).onclick=function(){var page=pageIdx,clear=function(){PG[page]=[];paintSheet();queueSave();};if(!PG[page].length){clear();return;}EV.ask({icon:'🧽',title:'Clear this page?',text:'Your working on this page will be rubbed out.',ok:'Clear it',no:'Keep it'}).then(function(yes){if(yes)clear();});};
   $('#shPrev',root).onclick=function(){go(pageIdx-1);};$('#shNext',root).onclick=function(){go(pageIdx+1);};
   $('#shAdd',root).onclick=function(){PG.push([]);go(PG.length-1);queueSave();};
   $('#shPdf',root).onclick=savePdf;

@@ -243,21 +243,15 @@
     for (var i = 0; i < cs.length && easy < RK_NEED; i++) if ((Number(cs[i].d) || 1) <= 3) easy++;
     return easy >= RK_NEED;
   }
-  /* the choice of the last random duel on this device: { mode, refs }, or null when there is none that still works */
+  /* the subjects of the last random duel on this device: { mode, refs }, or null when there is none that still works */
   function lastChoice() {
-    var L = ST.duelLast, refs;
-    if (L && typeof L === "object" && Array.isArray(L.refs)) {
-      refs = L.refs.filter(function (r, i, a) { return usable(r) && a.indexOf(r) === i; });
-      if (refs.length) return L.mode === "general" ? { mode: "general", refs: refs.slice(0, 8) } : { mode: "subject", refs: [refs[0]] };
-    }
-    if (usable(ST.duelRkRef)) return { mode: "subject", refs: [ST.duelRkRef] };
-    refs = (Array.isArray(ST.duelGen) ? ST.duelGen : []).filter(function (r, i, a) { return usable(r) && a.indexOf(r) === i; });
-    if (refs.length) return { mode: "general", refs: refs.slice(0, 8) };
-    return null;
+    var L = ST.duelLast, refs = L && typeof L === "object" && Array.isArray(L.refs) ? L.refs : Array.isArray(ST.duelGen) ? ST.duelGen : [];
+    refs = refs.filter(function (r, i, a) { return usable(r) && a.indexOf(r) === i; });
+    return refs.length ? { mode: "general", refs: refs.slice(0, 8) } : null;
   }
   function choiceText(c) {
     if (!c) return "";
-    return c.mode === "general" ? "General · " + plural(c.refs.length, "subject", "subjects") : subjName(EV.BYREF[c.refs[0]]);
+    return c.refs.length === 1 ? subjName(EV.BYREF[c.refs[0]]) : plural(c.refs.length, "subject", "subjects");
   }
   function canRanked() { return !!(EV.duel && typeof EV.duel.ranked === "function"); }
   function play(rated) {
@@ -340,7 +334,7 @@
       tile("arPlayFriend", "arPlain", "🤝", "Challenge a friend", "You both get the same questions at the same time. Never ranked.", "") + "</div>";
     h += '<div class="arUsing" id="arUsing"><p class="arNote">' + (c ? "Ranked and not-ranked duels find you a random student and use your last choice: <b>" + esc(txt) + "</b>."
       : ready ? "Ranked and not-ranked duels find you a random student. You have not chosen a subject yet, so both buttons open the duel page first."
-        : "The flashcards are still loading…") + '</p><a class="btn sm" href="#duel" id="arChange">' + (c ? "Change subject" : "Choose a subject") + "</a></div>" +
+        : "The flashcards are still loading…") + '</p><a class="btn sm" href="#duel" id="arChange">' + (c ? "Change subjects" : "Choose a subject") + "</a></div>" +
       '<p class="arMsg" id="arSay" role="status" aria-live="polite">' + esc(P.msg) + "</p>";
     return h;
   }
@@ -467,7 +461,7 @@
     if (FR.list === undefined) return h + '<p class="arNote" id="arFrWait">Loading your friends…</p>';
     if (FR.list === null) return h + '<p class="arNote" id="arFrErr">Your friends could not be loaded right now.</p><div class="row"><a class="btn sm" href="#friends" id="arFrOpen">🤝 Open Friends</a></div>';
     var list = friendsShown();
-    if (!list.length) return h + '<p class="arNote" id="arFrNone">No friends yet. Add a friend with their friend code, then challenge them from here. You can also make a duel link and send it to anyone.</p><div class="row"><a class="btn teal sm" href="#friends" id="arFrOpen">🤝 Add friends</a>' + link + "</div>";
+    if (!list.length) return h + '<p class="arNote" id="arFrNone">No friends yet. Add a friend with their EduVerse ID, then challenge them from here. You can also make a duel link and send it to anyone.</p><div class="row"><a class="btn teal sm" href="#friends" id="arFrOpen">🤝 Add friends</a>' + link + "</div>";
     h += '<p class="arNote">A duel with a friend is a friendly game. It never changes a rating.</p>' + list.map(function (m) {
       var nm = esc(nameOf(m)), pres = "", chip = "";
       try { chip = Pf && typeof Pf.miniHTML === "function" ? Pf.miniHTML(m) : ""; } catch (e) { chip = ""; }

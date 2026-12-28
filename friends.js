@@ -184,20 +184,20 @@
   function paint() {
     if (!onPage()) return;
     var el = PAGE.el, d = F.data;
-    var h = '<div class="in page frPage"><div class="pageHead"><span class="eyebrow"><b>Play together</b></span><h1>Friends</h1><p class="sub">Add up to ' + MAXF + ' friends with their friend code. See their level and duel rating, and challenge them to a duel.</p></div>';
+    var h = '<div class="in page frPage"><div class="pageHead"><span class="eyebrow"><b>Play together</b></span><h1>Friends</h1><p class="sub">Add up to ' + MAXF + ' friends with their EduVerse ID. See their level and duel rating, and challenge them to a duel.</p></div>';
     if (!LV.hasSession()) { el.innerHTML = h + '<div class="empty"><b>Sign in to add friends</b><span>Friends use your EduVerse account.</span><a class="btn gold sm" href="#signin">Sign in</a></div></div>'; return; }
     if (F.err === "setup") { el.innerHTML = h + '<div class="empty" id="frSetup"><b>Friends are almost ready</b><span>The friends database step has not been finished yet. Please check back soon.</span><a class="btn gold sm" href="#squad">Study squads</a></div></div>'; return; }
     if (F.err && !d) { el.innerHTML = h + '<div class="empty"><b>Could not load your friends</b><span>' + esc(F.err) + '</span><button class="btn gold sm" type="button" id="frRetry">Try again</button></div></div>'; return; }
     if (!d) { el.innerHTML = h + '<div class="empty"><b>Loading your friends…</b></div></div>'; return; }
     var me = d.me || {}, max = d.max || MAXF, full = d.friends.length >= max, code = String(me.handle || "");
-    h += '<div class="grid g2"><div class="card stack"><h3>My friend code</h3><p class="frNote">Give this code or your link to a friend. They will see only your first name, your level and your duel record.</p>' +
-      (code ? '<div class="sqCode" id="frCode" style="overflow-wrap:anywhere">' + esc(code) + '</div><div class="row"><button class="btn teal" type="button" id="frCopyCode">Copy code</button><button class="btn" type="button" id="frCopyLink">Copy my link</button><button class="btn" type="button" id="frShare">Share</button></div>'
+    h += '<div class="grid g2"><div class="card stack"><h3>My EduVerse ID</h3><p class="frNote">This is also your friend code. Give it or your link to a friend. They will see only your first name, your level and your duel record.</p>' +
+      (code ? '<div class="sqCode" id="frCode" style="overflow-wrap:anywhere">' + esc(code) + '</div><div class="row"><button class="btn teal" type="button" id="frCopyCode">Copy ID</button><button class="btn" type="button" id="frCopyLink">Copy my link</button><button class="btn" type="button" id="frShare">Share</button></div>'
         : '<p class="frNote">Your code is being made. Reload the page in a moment.</p>') +
       '<div class="frMine"><button class="btn sm" type="button" id="frMyProfile">👤 My profile and online status</button></div></div>' +
       '<div class="card stack"><h3>Add a friend by code</h3>' +
       (full ? '<p class="frCap" id="frCap">You have ' + d.friends.length + " of " + max + " friends. That is the most you can have. Remove a friend to add a new one.</p>"
-        : '<p class="frNote">Ask your friend for their 8-character friend code and type it here.</p>') +
-      '<div class="sqForm"><label class="field" for="frAdd">Friend code<input id="frAdd" maxlength="12" placeholder="ABCD2345" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase"' + (full ? " disabled" : "") + '></label><button class="btn gold" type="button" id="frSend"' + (full ? " disabled" : "") + ">Send request</button></div>" +
+        : '<p class="frNote">Ask your friend for their 8-character EduVerse ID and type it here.</p>') +
+      '<div class="sqForm"><label class="field" for="frAdd">Friend’s EduVerse ID<input id="frAdd" maxlength="12" placeholder="ABCD2345" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase"' + (full ? " disabled" : "") + '></label><button class="btn gold" type="button" id="frSend"' + (full ? " disabled" : "") + ">Send request</button></div>" +
       '<p class="frMsg' + (PAGE.msg ? (PAGE.bad ? " frBad" : " frOk") : "") + '" id="frMsg" role="status" aria-live="polite">' + esc(PAGE.msg) + "</p></div></div>";
     if (d.incoming.length) h += '<div class="card stack" style="margin-top:14px" id="frIn"><div class="hd"><h3>Requests for you</h3><span class="pill gold">' + d.incoming.length + " new</span></div>" +
       (full ? '<p class="frNote">You are at ' + max + " friends, so you cannot accept more right now.</p>" : "") +
@@ -208,7 +208,7 @@
     if (!d.friends.length) h += '<p class="frNote">No friends yet. Send your code to a friend, or type theirs above.</p>';
     else h += byStatus(d.friends).map(function (m) {
       var nm = esc(nameOf(m));
-      return rowHTML(m, seenText(m.last_seen_min), '<button class="btn gold sm" type="button" data-act="challenge" aria-label="Challenge ' + nm + ' to a duel">⚔️ Challenge</button><button class="btn sm" type="button" data-act="profile" aria-label="Open the profile of ' + nm + '">Profile</button><button class="btn ghost sm" type="button" data-act="remove" aria-label="Remove ' + nm + ' from my friends">Remove</button>', presenceHTML(m, { friend: true }));
+      return rowHTML(m, seenText(m.last_seen_min), '<button class="btn teal sm" type="button" data-act="message" aria-label="Message ' + nm + '">💬 Message</button><button class="btn gold sm" type="button" data-act="challenge" aria-label="Challenge ' + nm + ' to a duel">⚔️ Challenge</button><button class="btn sm" type="button" data-act="profile" aria-label="Open the profile of ' + nm + '">Profile</button><button class="btn ghost sm" type="button" data-act="remove" aria-label="Remove ' + nm + ' from my friends">Remove</button>', presenceHTML(m, { friend: true }));
     }).join("");
     h += '</div><div class="row" style="margin-top:14px"><a class="btn sm" href="#ranks">🏆 Duel leaderboard</a>' + (EV.duel ? '<a class="btn sm" href="#duel">⚔️ 1v1 duel</a>' : "") + '</div>' +
       '<p class="frNote" style="margin-top:12px">Friends are for studying together. Never share your password or personal details with anyone.</p></div>';
@@ -248,7 +248,7 @@
   }
   function sendRequest(raw) {
     var code = cleanHandle(raw), me = F.data && F.data.me;
-    if (code.length !== 8) { say("A friend code has 8 letters and numbers. Check it and try again.", true); return; }
+    if (code.length !== 8) { say("An EduVerse ID has 8 letters and numbers. Check it and try again.", true); return; }
     if (me && code === me.handle) { say("That is your own code. Type your friend's code.", true); return; }
     act(rpc("eduverse_friend_request", { p_handle: code }), function (r) {
       var inp = $("#frAdd", PAGE.el); if (inp) inp.value = "";
@@ -260,10 +260,10 @@
     var t = e.target; if (!onPage()) return;
     if (t.closest("#frRetry")) { F.err = ""; paint(); loadPage(true); return; }
     var d = F.data, me = d && d.me;
-    if (t.closest("#frCopyCode") && me) { copyText(me.handle, "Code copied. Send it to your friend."); return; }
+    if (t.closest("#frCopyCode") && me) { copyText(me.handle, "ID copied. Send it to your friend."); return; }
     if (t.closest("#frCopyLink") && me) { copyText(linkOf(me.handle), "Link copied. Send it to your friend."); return; }
     if (t.closest("#frShare") && me) {
-      var url = linkOf(me.handle), txt = "Add me as a friend on EduVerse. My friend code is " + me.handle + ".";
+      var url = linkOf(me.handle), txt = "Add me as a friend on EduVerse. My EduVerse ID is " + me.handle + ".";
       if (navigator.share) navigator.share({ title: "EduVerse friends", text: txt, url: url }).catch(function () { });
       else copyText(txt + " " + url, "Invite copied. Paste it to your friend.");
       return;
@@ -273,6 +273,7 @@
     var b = t.closest("[data-act]"), row = b && b.closest("[data-h]"); if (!b || !row || b.disabled) return;
     var hd = row.getAttribute("data-h"), a = b.getAttribute("data-act"), box = b.closest(".card"); PAGE.card = box && box.id ? box.id : "";
     if (a === "profile") { openProfile(hd); return; }
+    if (a === "message") { message(hd); return; }
     if (a === "challenge") { challenge(hd); return; }
     if (a === "accept") { act(rpc("eduverse_friend_respond", { p_handle: hd, p_accept: true }), "🤝 You are now friends!"); return; }
     if (a === "decline") { act(rpc("eduverse_friend_respond", { p_handle: hd, p_accept: false }), "Request declined."); return; }
@@ -357,7 +358,7 @@
   function pfActsHTML(c) {
     var nm = esc(nameOf(c)), st = c.is_me ? "me" : (c.friend || "none");
     if (st === "me") return '<span class="pill gold">This is you</span><button class="btn sm" type="button" data-pf="copy">Copy my friend link</button><a class="btn sm gold" href="#frames" data-pf="go">All frames</a><a class="btn sm" href="#friends" data-pf="go">My friends</a>';
-    if (st === "friend") return '<span class="pill ok" id="pfState">Friends ✓</span><button class="btn gold" type="button" data-pf="challenge">⚔️ Challenge to a duel</button><button class="btn ghost sm" type="button" data-pf="remove">Remove friend</button>';
+    if (st === "friend") return '<span class="pill ok" id="pfState">Friends ✓</span><button class="btn teal" type="button" data-pf="message">💬 Message</button><button class="btn gold" type="button" data-pf="challenge">⚔️ Challenge to a duel</button><button class="btn ghost sm" type="button" data-pf="remove">Remove friend</button>';
     if (st === "sent") return '<button class="btn" type="button" id="pfState" disabled>Request sent</button><button class="btn ghost sm" type="button" data-pf="cancel">Cancel request</button>';
     if (st === "received") return '<span class="pill gold" id="pfState">' + nm + ' wants to be your friend</span><button class="btn gold" type="button" data-pf="accept">Accept</button><button class="btn ghost sm" type="button" data-pf="decline">Decline</button>';
     return '<button class="btn gold" type="button" data-pf="add" id="pfState">🤝 Add friend</button>';
@@ -440,6 +441,7 @@
     var a = b.getAttribute("data-pf"), c = p.card, hd = c ? c.handle : p.handle;
     if (a === "retry") { p.err = ""; pfPaint(); pfLoad(); return; }
     if (a === "go") { closeProfile(true); return; }
+    if (a === "message") { closeProfile(true); message(hd); return; }
     if (a === "copy" && c) { copyText(linkOf(c.handle), "Link copied. Send it to your friend."); return; }
     if (a === "add") { pfDo(p, rpc("eduverse_friend_request", { p_handle: hd }), function (r) { return r && r.state === "friend" ? "🤝 You are now friends!" : "Request sent."; }); return; }
     if (a === "accept") { pfDo(p, rpc("eduverse_friend_respond", { p_handle: hd, p_accept: true }), "🤝 You are now friends!"); return; }
@@ -479,6 +481,7 @@
       });
     }).catch(function (e) { p.busy = false; if (PF === p) pfSay(e && e.setup ? "Duels are almost ready. The database step has not been finished yet." : ((e && e.message) || "The duel could not be made. Please try again."), true); });
   }
+  function message(handle) { if (EV.squadChat) EV.squadChat.open({ tab: "friends", handle: handle }); }
   function canDuel() { return !!(EV.duel && typeof EV.duel.friendDuel === "function"); }
   function noDuel() { closeProfile(true); EV.toast("Make a duel and send the link to your friend."); EV.go("duel"); }
   function challenge(handle) { if (!canDuel()) { noDuel(); return; } openProfile(handle, "challenge"); }

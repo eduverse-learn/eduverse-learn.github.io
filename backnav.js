@@ -205,12 +205,16 @@
   ov({ id: 'tq', isOpen: function () { return visible('#tqRoot'); }, close: function () { if (EV.talkQuiz) EV.talkQuiz.close(); else clickIf('#tqX'); } });
   ov({ id: 'ch', esc: true, isOpen: function () { return !!$('#chRoot'); }, close: function () { clickIf('#chX'); } });
   ov({ id: 'live', esc: true, isOpen: function () { return !!$('#knovoLiveModal'); },
-    close: function () { if (typeof window.knovoLiveActive === 'function' && window.knovoLiveActive() && !window.confirm('End this Live Lesson?')) return; clickIf('#klClose'); } });
+    close: function () {
+      if (!(typeof window.knovoLiveActive === 'function' && window.knovoLiveActive())) { clickIf('#klClose'); return; }
+      EV.ask({ icon: '🎓', title: 'End this Live Lesson?', text: 'The board and the conversation of this lesson will close.', ok: 'End the lesson', no: 'Keep learning' }).then(function (yes) { if (yes) clickIf('#klClose'); });
+    } });
   ov({ id: 'sheet', isOpen: function () { return !!$('#sheet.open'); }, close: function () { EV.closeSheet && EV.closeSheet(); } });
   ov({ id: 'calc', isOpen: function () { return !!$('#calcPopup.open'); }, close: function () { clickIf('#calcClose'); } });
   ov({ id: 'drawer', isOpen: function () { return !!$('#drawer.open'); }, close: function () { EV.closeDrawer && EV.closeDrawer(); } });
   ov({ id: 'plans', isOpen: function () { return visible('#plans'); }, close: function () { var p = $('#plans'); if (p) p.hidden = true; } });
   ov({ id: 'info', isOpen: function () { return visible('#infoPop'); }, close: function () { EV.closeInfo && EV.closeInfo(); } });
+  ov({ id: 'ask', isOpen: function () { return !!$('#evAsk'); }, close: function () { EV.ask.close(); } });
 
   var order = [], pushed = 0, silent = 0, syncT = 0;
   function isOpen(o) { try { return !!o.isOpen(); } catch (e) { return false; } }
