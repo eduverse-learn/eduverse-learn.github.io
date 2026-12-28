@@ -96,8 +96,8 @@ begin
       or (state = 'done' and coalesce(done_at, created_at) < now() - interval '24 hours')
       or created_at < now() - interval '48 hours';
   delete from public.duel_join_fails where at < now() - interval '1 day';
-  if (select count(*) from public.duels where creator = auth.uid() and created_at > now() - interval '1 hour') >= 10 then
-    raise exception 'You have started 10 duels in the last hour. Take a short break, or ask your friend to start the next one.'; end if;
+  if (select count(*) from public.duels where creator = auth.uid() and created_at > now() - interval '1 hour') >= 300 then      -- friends play as much as they like: this only stops a script
+    raise exception 'That is a lot of duels at once. Please wait a few minutes.'; end if;
   loop
     v_code := (select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + floor(random() * 32)::int, 1), '') from generate_series(1, 6));
     exit when not exists (select 1 from public.duels where code = v_code);
@@ -213,8 +213,8 @@ begin
   if d.opponent is not null or (select count(*) from public.duel_players where duel_id = d.id) >= 2 then raise exception 'This duel is full.'; end if;
   if d.state <> 'lobby' then raise exception 'This duel has already started.'; end if;
   if d.created_at < now() - interval '30 minutes' then raise exception 'This duel link has expired. Ask your friend for a new one.'; end if;
-  if (select count(*) from public.duel_players where user_id = auth.uid() and joined_at > now() - interval '1 hour') >= 30 then
-    raise exception 'You have joined a lot of duels. Please take a short break.'; end if;
+  if (select count(*) from public.duel_players where user_id = auth.uid() and joined_at > now() - interval '1 hour') >= 300 then
+    raise exception 'That is a lot of duels at once. Please wait a few minutes.'; end if;
   insert into public.duel_players (duel_id, user_id, seat) values (d.id, auth.uid(), 2);
   update public.duels set opponent = auth.uid() where id = d.id;
   return public.eduverse_duel__view(d.id);

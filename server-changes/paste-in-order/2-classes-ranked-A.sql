@@ -456,7 +456,7 @@ returns jsonb language sql immutable set search_path = public, pg_temp as $$
     'pending_max',     30,    -- unanswered requests one student can have waiting
     'decline_days',    7,     -- after "Decline", the same student cannot ask again for this many days
     'challenge_min',   10,    -- a "challenge a friend" invitation lasts this many minutes
-    'challenges_hour', 12,    -- invitations one student can send in an hour
+    'challenges_hour', 300,   -- invitations one student can send in an hour (only stops a script)
     'pair_day',        3,     -- ranked duels the same two students can play in a day
     'rated_day',       40,    -- ranked duels one account can play in a day
     'casual_day',      100,   -- not-ranked random duels one account can play in a day

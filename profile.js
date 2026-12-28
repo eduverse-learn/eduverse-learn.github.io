@@ -37,6 +37,8 @@
       '<p class="pfsMsg' + (S.bad ? " bad" : "") + '" role="status">' + esc(S.note) + "</p>" +
       (setup ? '<p class="pfsHint">Profile pictures and name changes are almost ready.</p>' : "") +
       "<div><h3>Your picture</h3>" + '<div class="pfsPics">' + pics + '</div><p class="pfsHint">Saved to your account. It stays the same on every device until you pick another.</p></div>' +
+      '<div><h3>Your EduVerse ID</h3><div class="pfsName" style="align-items:center"><b id="pfsId" class="code" style="font-size:1.35rem;letter-spacing:.14em">' + esc(S.id || "…") + '</b>' +
+      '<button class="btn sm" type="button" data-pf="copyid"' + (S.id ? "" : " disabled") + '>Copy</button></div><p class="pfsHint">This ID is only yours. Friends add you with it, and it is what someone needs to send you a gift.</p></div>' +
       '<div><h3>Your name</h3><form class="pfsName" data-pfname autocomplete="off"><label class="sr" for="pfsNameInp">Display name</label><input class="inp" id="pfsNameInp" maxlength="30" value="' + esc(S.ask || ST.profile.name) + '"' + (lock || setup ? " disabled" : "") + ">" +
       '<button class="btn gold" type="submit"' + (lock || setup || S.busy ? " disabled" : "") + ">" + (S.ask ? "Yes, change it" : "Save name") + "</button>" + (S.ask ? '<button class="btn" type="button" data-pf="keep">Cancel</button>' : "") + "</form>" +
       '<p class="pfsHint">' + (lock ? "You changed your name recently. You can change it again on " + esc(day(lock)) + "." : S.ask ? "Change your name to “" + esc(S.ask) + "”? You cannot change it again for 7 days." : "Other students see this name. You can change it once every 7 days.") + "</p></div>" +
@@ -79,6 +81,7 @@
       function (e) { S.busy = false; if (missing(e)) { S.state = "setup"; say(""); } else say(e.message || "Something went wrong. Please try again.", true); again(); });
   }
   function load() {
+    if (signedIn() && EV.myId) EV.myId().then(function (v) { S.id = v; again(); });
     if (!signedIn() || !window.EVFrames) return;
     window.EVFrames.me(true).then(function (r) { S.me = r; S.state = ""; again(); }, function (e) { if (missing(e)) { S.state = "setup"; again(); } });
   }
@@ -87,6 +90,11 @@
     var a = b.getAttribute("data-pf");
     if (a === "pic") { var id = b.getAttribute("data-id"); say("Saving…"); call("eduverse_picture_set", { p_pic: id }, function () { say(id ? "Picture saved." : "Picture removed."); }); return; }
     if (a === "keep") { S.ask = ""; say(""); again(); return; }
+    if (a === "copyid") {
+      var done = function () { EV.toast("ID copied."); }, no = function () { EV.toast("Your ID is " + S.id); };
+      try { navigator.clipboard.writeText(S.id).then(done, no); } catch (x) { no(); }
+      return;
+    }
     if (a === "out") { EV.signOut(); return; }
     if (b.hasAttribute("data-fs")) { EV.fontStep(+b.getAttribute("data-fs")); return; }
     if (b.hasAttribute("data-notify")) { EV.toggleNotify(); again(); return; }
@@ -104,7 +112,7 @@
     say("Saving…"); call("eduverse_name_set", { p_name: v }, function () { S.ask = ""; say("Name saved."); });
   }
   function view(el) {
-    css(); say(""); S.ask = ""; S.busy = false;
+    css(); say(""); S.ask = ""; S.busy = false; S.id = "";
     el.innerHTML = '<div class="in page pfs"><div class="pageHead"><span class="eyebrow"><b>EduVerse</b> · your account</span><h1>Profile and settings</h1></div><div id="pfsBody"></div></div>';
     var root = el.firstChild;
     root.addEventListener("click", click); root.addEventListener("submit", submit);

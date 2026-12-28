@@ -151,12 +151,16 @@
     if (k === "setup") return '<p class="muted">Your database does not have the owner tools installed, so this part cannot be used from here.</p>';
     return "";
   }
+  /* every gift box takes the student's email or their EduVerse ID */
+  var WHO = "Email or EduVerse ID", WHOA = 'type="text" required autocomplete="off" autocapitalize="off" spellcheck="false"';
+  var ID_RE = /^[A-HJ-NP-Z2-9]{8}$/i;
+  function giftNote(mail, title) { return function (r) { rpc("eduverse_gift_note", { p_email: mail, p_title: title }).catch(function () { }); return r; }; }
   /* give a paid frame after someone has paid for it, or take one away */
   function frameForm() {
     var F = window.EVFrames; if (!F) return "";
     var year = Math.max(new Date().getUTCFullYear(), 2027);
     var ids = F.ids().concat(["gold-" + year, "silver-" + year, "bronze-" + year]);
-    return '<form class="ownForm" data-form="frame">' + field("ownMail2", "Student\u2019s email", 'type="email" required autocomplete="off"') +
+    return '<form class="ownForm" data-form="frame">' + field("ownMail2", WHO, WHOA) +
       '<label class="ownF" for="ownFrame">Profile frame<select id="ownFrame">' + ids.map(function (i) { return '<option value="' + i + '">' + F.info(i).name + "</option>"; }).join("") + "</select></label>" +
       '<label class="ownF" for="ownFrameDo">Do<select id="ownFrameDo"><option value="give">Give it</option><option value="take">Take it away</option></select></label><button class="btn gold" type="submit">Frame</button></form>';
   }
@@ -166,12 +170,12 @@
     if (S.tab === "settings") return settingsHTML();
     if (S.tab === "chat") return chatHTML();
     if (S.lock !== "open") return lockHTML();
-    if (S.tab === "gifts") return '<form class="ownForm" data-form="gift">' + field("ownMail", "Student\u2019s email", 'type="email" required autocomplete="off"') +
+    if (S.tab === "gifts") return '<form class="ownForm" data-form="gift">' + field("ownMail", WHO, WHOA) +
         '<label class="ownF" for="ownPlan">Give<select id="ownPlan"><option value="monthly">Monthly plan</option><option value="season">Exam Season Pass</option><option value="annual">Annual plan</option><option value="pro">Pro (papers)</option><option value="topup">300 top-up credits</option></select></label>' +
         field("ownDays", "Days (0 = usual length)", 'type="number" min="0" max="3650" value="0"') + '<button class="btn gold" type="submit">Give it</button></form>' + frameForm() + formAsk() +
         '<p class="small muted">To see who has what, or to take it away, use your private site.</p>';
-    return '<form class="ownForm" data-form="streak">' + field("ownMail", "Student\u2019s email", 'type="email" required autocomplete="off"') + field("ownDays", "Streak days", 'type="number" min="1" max="100000" value="7"') + '<button class="btn gold" type="submit">Give this streak</button></form>' +
-        '<form class="ownForm" data-form="unstreak">' + field("ownMail2", "Student\u2019s email", 'type="email" required autocomplete="off"') + '<label class="ownChk"><input type="checkbox" id="ownBest"> Also reset their best streak</label><button class="btn" type="submit">Remove streak</button></form>' + formAsk() +
+    return '<form class="ownForm" data-form="streak">' + field("ownMail", WHO, WHOA) + field("ownDays", "Streak days", 'type="number" min="1" max="100000" value="7"') + '<button class="btn gold" type="submit">Give this streak</button></form>' +
+        '<form class="ownForm" data-form="unstreak">' + field("ownMail2", WHO, WHOA) + '<label class="ownChk"><input type="checkbox" id="ownBest"> Also reset their best streak</label><button class="btn" type="submit">Remove streak</button></form>' + formAsk() +
         '<p class="small muted">The student\u2019s streak changes the next time they open the site.</p>';
   }
   function paint() {
@@ -270,22 +274,31 @@
       p.then(function () { busy = false; msg = ""; gate(); }, function (e) { busy = false; msg = why(e); paint(); });
       return;
     }
-    var mail = v(kind === "unstreak" || kind === "frame" ? "ownMail2" : "ownMail"); if (!mail) return;
+    var typed = v(kind === "unstreak" || kind === "frame" ? "ownMail2" : "ownMail"); if (!typed) return;
+    if (ID_RE.test(typed)) {       /* an ID: find the student first, so their name is read back before anything is given */
+      if (busy) return; busy = true; msg = "Looking up that ID\u2026"; paint();
+      return rpc("eduverse_id_lookup", { p_id: typed }).then(function (st) { busy = false; msg = ""; act(kind, v, st.email, st.name + " (ID " + st.id + ")"); },
+        function (e) { busy = false; msg = e && e.setup ? "IDs switch on after gifts-and-friends.sql is run in Supabase." : why(e); paint(); });
+    }
+    if (typed.indexOf("@") < 0) { msg = "Type an email, or an 8-character EduVerse ID."; return paint(); }
+    act(kind, v, typed, typed);
+  }
+  function act(kind, v, mail, shown) {
     if (kind === "frame") {
       var fr = v("ownFrame"), give = v("ownFrameDo") === "give", name = window.EVFrames.info(fr).name;
-      return confirm((give ? "Give the " + name + " frame to " : "Take the " + name + " frame from ") + mail + "?", function () { run(function () { return rpc("eduverse_console_frame", { p_email: mail, p_frame: fr, p_give: give }); }, give ? "Done. " + mail + " has the frame." : "Done. The frame is removed."); });
+      return confirm((give ? "Give the " + name + " frame to " : "Take the " + name + " frame from ") + shown + "?", function () { run(function () { var p = rpc("eduverse_console_frame", { p_email: mail, p_frame: fr, p_give: give }); return give ? p.then(giftNote(mail, "the " + name + " frame")) : p; }, give ? "Done. " + shown + " has the frame." : "Done. The frame is removed."); });
     }
     if (kind === "gift") {
       var plan = v("ownPlan"), days = Math.max(0, parseInt(v("ownDays"), 10) || 0), what = root.querySelector("#ownPlan").selectedOptions[0].textContent;
-      return confirm("Give " + what + " to " + mail + "?", function () { run(function () { return plan === "topup" ? LV.adminGiftTopup(mail) : plan === "pro" ? LV.adminGiftPro(mail, days) : LV.adminGiftPlan(mail, plan, days); }, "Done. " + mail + " has " + what + "."); });
+      return confirm("Give " + what + " to " + shown + "?", function () { run(function () { return (plan === "topup" ? LV.adminGiftTopup(mail) : plan === "pro" ? LV.adminGiftPro(mail, days) : LV.adminGiftPlan(mail, plan, days)).then(giftNote(mail, { monthly: "Knovo Plus Monthly", season: "the Exam Season Pass", annual: "Knovo Plus Annual", pro: "EduVerse Pro", topup: "300 Knovo credits" }[plan])); }, "Done. " + shown + " has " + what + "."); });
     }
     if (kind === "streak") {
       var n = Math.min(100000, Math.max(1, parseInt(v("ownDays"), 10) || 1));
-      return confirm("Give " + mail + " a streak of " + n + " days?", function () { run(function () { return named("eduverse_owner_set_streak", [[mail, /mail/, "p_email"], [n, /day|streak|n$/, "p_days"]]); }, "Done. The streak is set."); });
+      return confirm("Give " + shown + " a streak of " + n + " days?", function () { run(function () { return named("eduverse_owner_set_streak", [[mail, /mail/, "p_email"], [n, /day|streak|n$/, "p_days"]]); }, "Done. The streak is set."); });
     }
     if (kind === "unstreak") {
       var best = !!(root.querySelector("#ownBest") || {}).checked;
-      return confirm("Remove the streak of " + mail + (best ? ", and their best streak?" : "?"), function () { run(function () { return named("eduverse_owner_reset_streak", [[mail, /mail/, "p_email"], [best, /best/, "p_best"]]); }, "Done. The streak is removed."); });
+      return confirm("Remove the streak of " + shown + (best ? ", and their best streak?" : "?"), function () { run(function () { return named("eduverse_owner_reset_streak", [[mail, /mail/, "p_email"], [best, /best/, "p_best"]]); }, "Done. The streak is removed."); });
     }
   }
 

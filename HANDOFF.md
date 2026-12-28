@@ -211,6 +211,17 @@ are Supabase, Google Fonts, the contact-form service (formsubmit.co) and, for ph
   The private site also shows **Leaderboard details** (names, emails, numbers; needs
   `server-changes/owner-leaderboards.sql`) and gives or takes **profile frames** (`eduverse_console_frame`, so the
   owner account only). The public Owner panel's Gifts tab gives frames too.
+- **EduVerse ID and gifting (`gifts.js`, `server-changes/gifts-and-friends.sql`):** the ID is the 8-character
+  friend code (`duel_accounts.handle`), now made for every account. It shows on Profile and Friends. Every gift
+  box in the Owner panel and the private site takes an email **or** an ID (`eduverse_id_lookup`, owner or
+  co-owner with the entry password; on the private site the swap happens inside its `rpc`). After a gift,
+  `eduverse_gift_note` leaves a notice that the student sees once (`eduverse_gifts_take`, "You got a gift!").
+  Students can mark a basket item "Gift for NAME" by ID (kept in `EV.ST.cart[].gift`); nothing is charged or
+  sent, because there is no checkout.
+- **Friend duels have no practical limit** (a ceiling of 300 an hour only stops scripts; same file). Ranked
+  duels keep their fair-play limits.
+- **`server-changes/check-setup.sql`** is read-only and lists which SQL files are in the database and which to
+  run. When you add an SQL file, add a row for it there.
 - **Contact:** the home page ends with the Contact EduVerse section. It sends through formsubmit.co to
   educationalverse2027@gmail.com, with an email-app fallback.
 

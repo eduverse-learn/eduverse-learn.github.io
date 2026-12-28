@@ -461,7 +461,7 @@
     if (FR.list === undefined) return h + '<p class="arNote" id="arFrWait">Loading your friends…</p>';
     if (FR.list === null) return h + '<p class="arNote" id="arFrErr">Your friends could not be loaded right now.</p><div class="row"><a class="btn sm" href="#friends" id="arFrOpen">🤝 Open Friends</a></div>';
     var list = friendsShown();
-    if (!list.length) return h + '<p class="arNote" id="arFrNone">No friends yet. Add a friend with their friend code, then challenge them from here. You can also make a duel link and send it to anyone.</p><div class="row"><a class="btn teal sm" href="#friends" id="arFrOpen">🤝 Add friends</a>' + link + "</div>";
+    if (!list.length) return h + '<p class="arNote" id="arFrNone">No friends yet. Add a friend with their EduVerse ID, then challenge them from here. You can also make a duel link and send it to anyone.</p><div class="row"><a class="btn teal sm" href="#friends" id="arFrOpen">🤝 Add friends</a>' + link + "</div>";
     h += '<p class="arNote">A duel with a friend is a friendly game. It never changes a rating.</p>' + list.map(function (m) {
       var nm = esc(nameOf(m)), pres = "", chip = "";
       try { chip = Pf && typeof Pf.miniHTML === "function" ? Pf.miniHTML(m) : ""; } catch (e) { chip = ""; }

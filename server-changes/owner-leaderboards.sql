@@ -10,14 +10,18 @@ end $$;
 
 -- One person as the private site may show them.
 create or replace function public.eduverse_admin__who(p_user uuid, p_owner boolean)
-returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v jsonb;
+begin
   select jsonb_build_object(
+    'id', (select a.handle from public.duel_accounts a where a.user_id = u.id),
     'name', case when p_owner or coalesce(p.role, 'student') = 'student' or u.id = auth.uid()
       then left(coalesce(nullif(btrim(u.raw_user_meta_data ->> 'full_name'), ''), nullif(btrim(u.raw_user_meta_data ->> 'username'), ''), 'Student'), 40)
       else case when p.role = 'owner' then 'Owner' else 'Developer' end end,
     'email', case when p_owner or coalesce(p.role, 'student') = 'student' or u.id = auth.uid() then u.email::text else 'hidden' end)
-  from auth.users u left join public.profiles p on p.id = u.id where u.id = p_user
-$$;
+  into v from auth.users u left join public.profiles p on p.id = u.id where u.id = p_user;
+  return v;
+end $$;
 
 create or replace function public.eduverse_admin_leaderboards()
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
