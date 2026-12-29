@@ -381,6 +381,7 @@
         if(r.status===401){
           var rs=await refreshStoredSession();
           if(rs)r=await fetch(EDGE,{method:"POST",headers:H(rs.access_token),body:JSON.stringify(body),signal:ctrl?ctrl.signal:undefined});
+          else if(!LV.refreshRefused()){clearTimeout(timer);return {error:"network",network:true};}
         }
         clearTimeout(timer);
         var d=null;try{d=await r.json();}catch(e){}

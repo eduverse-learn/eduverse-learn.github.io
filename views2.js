@@ -42,7 +42,7 @@ V.dashboard=function(el){
     '<div class="row" id="resetRow"><button class="btn sm" type="button" id="resetA">Clear saved Knovo chats</button></div></div></div></section></div>';
   el.innerHTML=h;EV.wheelWire();
   $('#goal').addEventListener('change',function(){ST.goal=+this.value;EV.save();EV.toast('Daily goal set to '+ST.goal);EV.render();});
-  $('#resetA').addEventListener('click',function(){$('#resetRow').innerHTML='<span class="small">This deletes your saved Knovo chats on this device. Your study progress and XP are kept.</span><button class="btn sm bad" type="button" id="resetY">Yes, clear chats</button><button class="btn sm" type="button" id="resetN">Cancel</button>';$('#resetY').addEventListener('click',function(){ST.chats=[];ST.chatCur='';EV.save();EV.toast('Knovo chats cleared');EV.render();});$('#resetN').addEventListener('click',function(){EV.render()});});
+  $('#resetA').addEventListener('click',function(){$('#resetRow').innerHTML='<span class="small">This deletes your saved Knovo chats on this device. Your study progress and XP are kept.</span><button class="btn sm bad" type="button" id="resetY">Yes, clear chats</button><button class="btn sm" type="button" id="resetN">Cancel</button>';$('#resetY').addEventListener('click',function(){Object.keys(LIVE).forEach(drop);ST.chats=[];ST.chatCur='';EV.save();EV.toast('Knovo chats cleared');EV.render();});$('#resetN').addEventListener('click',function(){EV.render()});});
 };
 
 /* =================== TECHNIQUE (general) =================== */
@@ -458,12 +458,16 @@ var KCSS=
   '@media(max-height:760px){.kHello img{display:none}.kHello{gap:8px}}'+
   '@media(max-height:760px) and (max-width:700px){.kStarts.chips button:nth-child(3){display:none}}';
 var KMIC='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/></svg>';
+var LIVE={},DRAFT={}; /* LIVE: chats waiting for an answer, by id; DRAFT: the message being typed */
+function drop(id){var x=LIVE[id];if(x){x.cur.gone=true;delete LIVE[id];if(x.conv.ctl)x.conv.ctl.abort();}}
 function kCss(){if(document.getElementById('knCss'))return;var st=document.createElement('style');st.id='knCss';st.textContent=KCSS;document.head.appendChild(st);}
 V.knovo=function(el){
   if(!ST.profile){lockPage(el,'Knovo is members-only','Sign in to chat with Knovo, mark your answers, scan questions and start Live Lessons. Your free allowance is waiting.',
     '<div class="stack" style="max-width:640px;margin:0 auto"><div class="m u" style="align-self:flex-end">Can you mark my 6-mark answer on photosynthesis?</div><div class="m a"><div class="who">Knovo</div>You scored 4/6. You named chlorophyll and light energy, but you missed the word equation and a limiting factor…</div><div class="m u" style="align-self:flex-end">Make me 5 flashcards from that</div><div class="m a"><div class="who">Knovo</div>1. What is the word equation for photosynthesis?…</div></div>');EV.wsConv=null;return;}
   kCss();
-  var cur=ST.chats.find(function(c){return c.id===ST.chatCur});
+  /* a question still waiting for its answer keeps its conversation while the page is redrawn or left */
+  var live=ST.chatCur&&LIVE[ST.chatCur];
+  var cur=live?live.cur:ST.chats.find(function(c){return c.id===ST.chatCur});
   if(!cur){cur={id:'c'+Date.now(),title:'New chat',mode:'chat',ref:(EV.prevRef||''),turns:[],t:Date.now()};}
   var wide=function(){return window.innerWidth>=1100;};
   var allHist=false;
@@ -487,14 +491,16 @@ V.knovo=function(el){
     '<div class="compose"><div class="kmeta"><div data-klang-chip></div><div class="kCred" id="kCred"></div></div><div class="pv" id="kPv" hidden></div><form id="kform" autocomplete="off"><button class="att" type="button" id="kAtt" title="Attach up to 5 photos, or a zip (10 MB at most)" aria-label="Attach photos or a zip">📎</button><input type="file" id="kFile" accept="image/*,.zip,.txt,.md,.csv" multiple hidden><label for="kq" class="sr">Message Knovo</label><textarea id="kq" rows="1" placeholder="Ask anything about your syllabus…"></textarea><button class="voiceMic kMic" type="button" id="kMic" data-kmic aria-label="Talk to Knovo" title="Talk to Knovo">'+KMIC+'</button><button class="stop" type="button" id="kStop" hidden>Stop</button><button class="send" type="submit" id="kSend">Send</button></form></div></section></div></div>';
   el.innerHTML=h;
   document.body.classList.add('kChat');
-  var kw=el.querySelector('.kw'),log=$('#klog'),conv={turns:cur.turns.slice(),log:log,mode:cur.mode,ctx:null};
+  var kw=el.querySelector('.kw'),log=$('#klog'),conv=live?live.conv:{turns:cur.turns.slice(),log:log,mode:cur.mode,ctx:null};
   EV.wsConv=conv;
   function ctxFor(){var o=cur.ref?EV.BYREF[cur.ref]:null;return {label:o?o.s.name+' '+o.s.code:'Knovo workspace',ref:cur.ref||null,topic:null,extra:''};}
-  conv.ctx=ctxFor();
-  function persist(){if(!conv.turns.length)return;cur.turns=conv.turns.slice(-40);cur.t=Date.now();if(cur.title==='New chat'){var f=conv.turns[0].content;cur.title=f.slice(0,48)+(f.length>48?'…':'');}
-    if(ST.chats.indexOf(cur)<0)ST.chats.unshift(cur);ST.chatCur=cur.id;if(ST.chats.length>30)ST.chats=ST.chats.slice(0,30);EV.save();paintList();}
-  conv.onDone=function(){persist();paintAllow();};
-  conv.onBusy=function(b){$('#kStop').hidden=!b;$('#kSend').disabled=b;};
+  if(!live)conv.ctx=ctxFor();
+  /* this drawing of the page may be gone by the time an answer arrives: paint only while it is showing */
+  function here(){return kw.isConnected;}
+  function persist(){if(!conv.turns.length||cur.gone)return;cur.turns=conv.turns.slice(-40);cur.t=Date.now();if(cur.title==='New chat'){var f=conv.turns[0].content;cur.title=f.slice(0,48)+(f.length>48?'…':'');}
+    if(ST.chats.indexOf(cur)<0)ST.chats.unshift(cur);if(EV.wsConv===conv)ST.chatCur=cur.id;if(ST.chats.length>30)ST.chats=ST.chats.slice(0,30);EV.save();if(here())paintList();}
+  conv.onDone=function(){delete LIVE[cur.id];persist();if(here())paintAllow();else if(!cur.gone&&EV.wsConv!==conv)EV.toast(conv.err?'Knovo could not answer your last question. Please send it again.':'Knovo has answered. It is in your chats on the Knovo page.');};
+  conv.onBusy=function(b){if(b){LIVE[cur.id]={conv:conv,cur:cur};if(EV.wsConv===conv){ST.chatCur=cur.id;EV.save();}}if(!here())return;$('#kStop').hidden=!b;$('#kSend').disabled=b;};
   var HELLO={chat:'Ask me anything about your syllabus, or talk to me.',mark:'Paste the question (with marks) and your answer. I\'ll mark it point by point.',scan:'Attach a photo of a question with 📎 and I\'ll solve it step by step.',lesson:'Name a topic and I\'ll teach it on the board. I write and speak step by step, and you can stop me with a question at any time.'};
   var PH={chat:'Ask anything about your syllabus…',mark:'Paste the question, marks and your answer…',scan:'Add a note about the photo (optional)…',lesson:'Name a topic, then press Send to open the board…'};
   var PHS={chat:'Ask Knovo…',mark:'Your answer…',scan:'Add a note…',lesson:'Name a topic…'};
@@ -505,9 +511,12 @@ V.knovo=function(el){
       '<div class="chips kStarts">'+STARTERS[conv.mode].map(function(x){return '<button type="button" data-start-q="'+esc(x)+'">'+esc(x.split('\n')[0].slice(0,70))+'</button>';}).join('')+'</div>'+
       (talk&&conv.mode==='chat'?'<button type="button" class="kTalk" data-kmic><span class="ic">'+KMIC+'</span><span><b>Talk to Knovo</b><small>'+(wake?'Tap, or say “Hey Knovo”':'Tap once, then just speak')+'</small></span></button>':'');
     log.appendChild(d);log.scrollTop=0;}
-  function paintLog(){log.innerHTML='';
+  function paintLog(){
+    if(conv.busy){while(conv.log!==log&&conv.log.firstChild)log.appendChild(conv.log.firstChild);conv.log=log;log.scrollTop=log.scrollHeight;return;} /* the bubbles being filled in move here as they are */
+    conv.log=log;log.innerHTML='';
     if(!conv.turns.length){hello();if(conv.mode==='mark'&&EV.markMount)EV.markMount(log,conv);}
-    else conv.turns.forEach(function(t){if(t.role==='user')EV.kBubble(log,'u','',t.content);else EV.kBubble(log,'a',EV.md(t.content));});}
+    else conv.turns.forEach(function(t,i){if(t.role==='user')EV.kBubble(log,'u','',t.content);else{var a=EV.kBubble(log,'a',EV.md(t.content));
+      EV.kActs(a,t.content,i===conv.turns.length-1?String((conv.turns[i-1]||{}).content||'').split('\n')[0].slice(0,160):null);}});}
   /* only as many recent chats as fit without a scrollbar; "Show all" opens the rest */
   function paintList(){var n=ST.chats.length,few=window.innerHeight<900?4:6,list=ST.chats.slice(0,allHist?30:few);
     if(!allHist&&ST.chats.indexOf(cur)>=few)list[few-1]=cur;
@@ -528,7 +537,7 @@ V.knovo=function(el){
   function paintDeck(){var d=ST.kdeck;$('#kDeck').innerHTML=d.length?'<div class="mini"><small>'+d.length+' cards</small><b>'+esc(d[d.length-1].q)+'</b><span class="muted">'+esc(d[d.length-1].a)+'</span></div><button class="btn sm" type="button" id="kPlay" style="justify-self:start">Practise deck</button>':'<p class="small muted" style="margin:0">Press "Make flashcards" under any answer to save cards here.</p>';$('#kDeckN').textContent=d.length?d.length:'';var p=$('#kPlay');if(p)p.addEventListener('click',function(){side(false,true);playDeck();});}
   function paintAi(){$('#kAi').innerHTML='Knovo can make mistakes: check important facts against your syllabus.';}
   function backBtn(){var back=document.createElement('button');back.className='btn sm';back.type='button';back.textContent='← Back to chat';back.style.alignSelf='center';back.addEventListener('click',paintLog);log.appendChild(back);}
-  function playDeck(){log.innerHTML='';
+  function playDeck(){if(conv.busy){EV.toast('Wait for the answer first, or press Stop.');return;}log.innerHTML='';
     if(!ST.kdeck.length){var o=cur.ref?EV.BYREF[cur.ref]:null,d=document.createElement('div');d.className='kHello';d.innerHTML='<h2>No Knovo flashcards yet</h2><p>Ask Knovo something, then press “Make flashcards” under the answer. Your cards are kept here.</p>'+(o?'<a class="btn sm teal" href="#cards-'+o.slug+'">Open the '+esc(o.s.name)+' flashcards</a>':'');log.appendChild(d);backBtn();return;}
     var host=document.createElement('div');log.appendChild(host);EV.deck(host,ST.kdeck.map(function(c,i){return {q:c.q,a:c.a,key:'kn:'+c.t+'#'+i}}),'Knovo deck');backBtn();}
   /* the side column: hidden or shown on wide screens (remembered), a slide-over panel on smaller ones */
@@ -550,6 +559,7 @@ V.knovo=function(el){
   side$.addEventListener('click',function(e){var s=e.target.closest('.ks>summary');if(!s)return;var d=s.parentNode;if(!d.open)$$('.ks',side$).forEach(function(x){if(x!==d)x.open=false;});});
   EV.onDeckChange=paintDeck;EV.onKnovoUsage=function(){paintAllow();};
   paintLog();paintList();paintKnow();paintAllow();paintDeck();paintAi();
+  if(conv.busy)conv.onBusy(true);
   /* always ask the server when the page opens, so a gift or reset shows up without sending a message */
   EVLive.loadCredits().then(function(u){if(u&&$('#kAllow'))paintAllow();}).catch(function(){});
   var att=null;
@@ -568,7 +578,11 @@ V.knovo=function(el){
   if(window.innerWidth<480)ta.placeholder=PHS[conv.mode];
   ta.addEventListener('input',function(){EV.autoGrow(ta)});
   ta.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#kform').requestSubmit();}});
-  $('#kform').addEventListener('submit',function(e){e.preventDefault();if(conv.mode==='lesson'){openLesson(ta.value);ta.value='';ta.style.height='';return;}if(!conv.turns.length&&(ta.value.trim()||att))log.innerHTML='';EV.kSend(conv,ta.value,att);ta.value='';ta.style.height='';att=null;paintAtt();$('#kFile').value='';});
+  /* what was typed but not sent stays through a redraw of the page */
+  ta.value=DRAFT.id===cur.id?DRAFT.text:'';if(ta.value)EV.autoGrow(ta);
+  ta.addEventListener('input',function(){DRAFT={id:cur.id,text:ta.value};});
+  $('#kform').addEventListener('submit',function(e){e.preventDefault();if(conv.mode==='lesson'){openLesson(ta.value);ta.value='';ta.style.height='';DRAFT={};return;}if(!conv.busy&&!conv.turns.length&&(ta.value.trim()||att))log.innerHTML='';
+    if(EV.kSend(conv,ta.value,att).keep)return;ta.value='';ta.style.height='';DRAFT={};att=null;paintAtt();$('#kFile').value='';});
   $('#kStop').addEventListener('click',function(){if(conv.ctl)conv.ctl.abort();});
   $('#kModes').addEventListener('click',function(e){if(e.target.closest('#kCards')){playDeck();return;}var b=e.target.closest('[data-mode]');if(!b)return;var deck=!!log.querySelector('.kHello,.deck');setMode(b.dataset.mode);if(!conv.turns.length||deck)paintLog();});
   $('#kNew').addEventListener('click',function(){ST.chatCur='';EV.save();EV.render();});
@@ -576,7 +590,7 @@ V.knovo=function(el){
   side$.addEventListener('click',function(e){var o=e.target.closest('[data-open]'),d=e.target.closest('[data-del]');
     if(e.target.closest('[data-khist]')){allHist=!allHist;paintList();return;}
     if(o){ST.chatCur=o.dataset.open;document.body.classList.remove('kSideOpen');EV.save();EV.render();}
-    if(d){ST.chats=ST.chats.filter(function(c){return c.id!==d.dataset.del});if(ST.chatCur===d.dataset.del)ST.chatCur='';EV.save();if(d.dataset.del===cur.id)EV.render();else paintList();}});
+    if(d){drop(d.dataset.del);ST.chats=ST.chats.filter(function(c){return c.id!==d.dataset.del});if(ST.chatCur===d.dataset.del)ST.chatCur='';EV.save();if(d.dataset.del===cur.id)EV.render();else paintList();}});
   log.addEventListener('click',function(e){if(e.target.closest('[data-open-lesson]')){openLesson(ta.value);return;}var s=e.target.closest('[data-start-q]');if(!s)return;if(conv.mode==='scan'){$('#kAtt').click();return;}if(conv.mode==='lesson'){openLesson(s.dataset.startQ.replace(/^Teach me /,''));return;}log.innerHTML='';EV.kSend(conv,s.dataset.startQ);});
   /* exactly one screen tall, whatever is above it (top bar, Back button, the phone's tab bar, the keyboard) */
   function fit(){if(!kw.isConnected)return;var vv=window.visualViewport,vh=vv?vv.height:window.innerHeight,tb=document.querySelector('.tabbar'),th=tb&&getComputedStyle(tb).display!=='none'?tb.offsetHeight:0,bs=getComputedStyle(document.body);
@@ -586,7 +600,8 @@ V.knovo=function(el){
   window.addEventListener('resize',onSize);if(window.visualViewport)window.visualViewport.addEventListener('resize',fit);
   var ro=window.ResizeObserver?new ResizeObserver(fit):null;if(ro)ro.observe(el);
   fit();requestAnimationFrame(fit);setTimeout(fit,120);setTimeout(fit,600);
-  EV.cleanup=function(){EV.wsConv=null;EV.onDeckChange=null;EV.onKnovoUsage=null;if(conv.ctl&&conv.busy)conv.ctl.abort();window.removeEventListener('resize',onSize);if(window.visualViewport)window.visualViewport.removeEventListener('resize',fit);if(ro)ro.disconnect();document.body.classList.remove('kChat','kSideOpen');};
+  /* leaving does not stop an answer on its way: it is already paid for, and it is saved when it arrives */
+  EV.cleanup=function(){EV.wsConv=null;EV.onDeckChange=null;EV.onKnovoUsage=null;window.removeEventListener('resize',onSize);if(window.visualViewport)window.visualViewport.removeEventListener('resize',fit);if(ro)ro.disconnect();document.body.classList.remove('kChat','kSideOpen');};
 };
 
 /* =================== ABOUT =================== */

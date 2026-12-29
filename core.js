@@ -684,27 +684,152 @@ EV.creditLine=function(a){a=a||EV.allowance();if(a.unlimited)return 'Unlimited (
   else t=(a.left==null?a.daily+' credits per 5 hours':a.left+' / '+a.daily+' credits');
   return t+(a.topupLeft?' + '+n(a.topupLeft)+' extra credits':'');};
 
+/* ---------------- maths in AI answers ----------------
+   Knovo often writes maths in LaTeX. One small reader turns it into fractions and powers on screen (EV.md),
+   plain symbols for the Live Lesson board (EV.readable) and words for reading aloud (EV.sayable). */
+var TEXSYM={times:'×',cdot:'·',ast:'*',div:'÷',pm:'±',mp:'∓',le:'≤',leq:'≤',ge:'≥',geq:'≥',ll:'≪',gg:'≫',neq:'≠',ne:'≠',approx:'≈',sim:'~',equiv:'≡',propto:'∝',infty:'∞',
+  to:'→',rightarrow:'→',longrightarrow:'→',Rightarrow:'⇒',implies:'⇒',leftarrow:'←',leftrightarrow:'↔',Leftrightarrow:'⇔',iff:'⇔',rightleftharpoons:'⇌',uparrow:'↑',downarrow:'↓',mapsto:'↦',
+  degree:'°',circ:'°',angle:'∠',triangle:'△',perp:'⊥',parallel:'∥',therefore:'∴',because:'∵',int:'∫',oint:'∮',sum:'Σ',prod:'Π',partial:'∂',nabla:'∇','in':'∈',notin:'∉',subset:'⊂',subseteq:'⊆',cup:'∪',cap:'∩',emptyset:'∅',forall:'∀',exists:'∃',
+  ldots:'…',cdots:'⋯',dots:'…',prime:'′',ell:'ℓ',hbar:'ℏ',langle:'⟨',rangle:'⟩',mid:'|',vert:'|',lvert:'|',rvert:'|',colon:':',backslash:'\\',
+  alpha:'α',beta:'β',gamma:'γ',delta:'δ',epsilon:'ε',varepsilon:'ε',zeta:'ζ',eta:'η',theta:'θ',iota:'ι',kappa:'κ',lambda:'λ',mu:'μ',nu:'ν',xi:'ξ',pi:'π',rho:'ρ',sigma:'σ',tau:'τ',upsilon:'υ',phi:'φ',varphi:'φ',chi:'χ',psi:'ψ',omega:'ω',
+  Gamma:'Γ',Delta:'Δ',Theta:'Θ',Lambda:'Λ',Xi:'Ξ',Pi:'Π',Sigma:'Σ',Phi:'Φ',Psi:'Ψ',Omega:'Ω',
+  '%':'%','$':'$','#':'#','&':'&','_':'_','{':'{','}':'}','|':'∥',',':' ',';':' ',':':' ','!':'',' ':' ',quad:' ',qquad:' ',
+  left:'',right:'',big:'',Big:'',bigg:'',Bigg:'',displaystyle:'',textstyle:'',limits:'',nolimits:''};
+function texNodes(src){
+  var i=0,n=src.length,depth=0;
+  function raw(){while(src[i]===' ')i++;if(src[i]!=='{')return src[i++]||'';var d=0,a=i+1;for(;i<n;i++){if(src[i]==='{')d++;else if(src[i]==='}'&&!--d)break;}return src.slice(a,i++);}
+  function group(end){var out=[];
+    while(i<n){var c=src[i];
+      if(c===end){i++;return out;}
+      if(c==='{'){i++;out.push({g:++depth>40?[]:group('}')});depth--;continue;}
+      if(c==='}'){i++;continue;}
+      if(c==='^'||c==='_'){i++;out.push({s:c,a:arg()});continue;}
+      if(c==='\\'){out.push(command());continue;}
+      if(c==='&'||c==='~'){i++;out.push(' ');continue;}
+      out.push(c);i++;}
+    return out;}
+  function arg(){while(src[i]===' ')i++;if(i>=n)return [];if(++depth>40){i=n;return [];}var r;
+    if(src[i]==='{'){i++;r=group('}');}else if(src[i]==='\\')r=[command()];else r=[src[i++]];depth--;return r;}
+  function command(){
+    i++;var m=/^[A-Za-z]+/.exec(src.slice(i,i+24)),name=m?m[0]:(src[i]||'');i+=name.length||1;
+    if(name==='frac'||name==='dfrac'||name==='tfrac')return {f:arg(),d:arg()};
+    if(name==='sqrt'){var root='';if(src[i]==='['){var j=src.indexOf(']',i);if(j>0){root=src.slice(i+1,j);i=j+1;}}return {r:arg(),n:root};}
+    if(name==='binom'){var top=arg(),low=arg();return {g:['('].concat(top,[' choose '],low,[')'])};}
+    if(/^(text|textrm|textbf|textit|mathrm|mathbf|mathit|mathsf|mathbb|mathcal|operatorname|boxed|underline|mbox)$/.test(name))return {g:arg()};
+    if(name==='ce')return {g:texNodes(raw().replace(/<=>/g,'\\rightleftharpoons ').replace(/->/g,'\\to ').replace(/([A-Za-z)\]])(\d+)/g,'$1_{$2}'))};
+    if(/^(vec|overrightarrow|bar|overline|hat|dot|ddot|tilde)$/.test(name))return {m:{vec:'\u20d7',overrightarrow:'\u20d7',bar:'\u0305',overline:'\u0305',hat:'\u0302',dot:'\u0307',ddot:'\u0308',tilde:'\u0303'}[name],a:arg()};
+    if(name==='begin'||name==='end'){var env=raw(),open=name==='begin';if(env==='array'&&open)raw();
+      return /matrix/.test(env)?(env.charAt(0)==='b'?(open?'[':']'):env.charAt(0)==='v'?'|':(open?'(':')')):'';}
+    if(name==='\\')return {br:1};
+    if(Object.prototype.hasOwnProperty.call(TEXSYM,name)){if(/^[A-Za-z]{2,}$/.test(name)&&/[α-ωΑ-Ω∠△Σ∫∂]/.test(TEXSYM[name]))while(src[i]===' ')i++;return TEXSYM[name];}
+    return name+(/^[A-Za-z\\]/.test(src.charAt(i))?' ':''); /* sin, cos, log, ln ... */
+  }
+  return group();
+}
+var SUPS={'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','−':'⁻','(':'⁽',')':'⁾','n':'ⁿ','i':'ⁱ','x':'ˣ'},
+  SUBS={'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','+':'₊','-':'₋','−':'₋','(':'₍',')':'₎'};
+function scriptText(t,map,mark){var out='';for(var i=0;i<t.length;i++){if(!map[t[i]])return mark+(t.length>1?'('+t+')':t);out+=map[t[i]];}return out;}
+function oneTerm(t){return t.length<2||/^[\d.,]+$/.test(t)?t:'('+t+')';}
+function texPlain(list){return list.map(function(x){
+  if(typeof x==='string')return x;
+  if(x.g)return texPlain(x.g);
+  if(x.f)return oneTerm(texPlain(x.f))+'/'+oneTerm(texPlain(x.d));
+  if(x.r){var r=texPlain(x.r);return (x.n==='3'?'∛':x.n?scriptText(x.n,SUPS,'')+'√':'√')+(r.length>1&&!/^[\d.]+$/.test(r)?'('+r+')':r);}
+  if(x.s){var t=texPlain(x.a);return /^[°′]+$/.test(t)?t:x.s==='^'?scriptText(t,SUPS,'^'):scriptText(t,SUBS,'_');}
+  if(x.m)return texPlain(x.a)+x.m;
+  return x.br?'\n':'';
+}).join('');}
+function texHTML(list){return list.map(function(x){
+  if(typeof x==='string')return esc(x);
+  if(x.g)return texHTML(x.g);
+  if(x.f)return '<span class="frc"><i>'+texHTML(x.f)+'</i><i>'+texHTML(x.d)+'</i></span>';
+  if(x.r)return (x.n?'<sup>'+esc(x.n)+'</sup>':'')+'√<span class="sqr">'+texHTML(x.r)+'</span>';
+  if(x.s){var t=texPlain(x.a),tag=x.s==='^'?'sup':'sub';return /^[°′]+$/.test(t)?esc(t):'<'+tag+'>'+texHTML(x.a)+'</'+tag+'>';}
+  if(x.m)return esc(texPlain(x.a)+x.m);
+  return x.br?'<br>':'';
+}).join('');}
+var SAYSYM={'×':' times ','·':' times ','÷':' divided by ','=':' equals ','+':' plus ','−':' minus ','±':' plus or minus ','≤':' is less than or equal to ','≥':' is greater than or equal to ','≠':' is not equal to ','≈':' is about ','<':' is less than ','>':' is greater than ','∝':' is proportional to ','→':' gives ','⇒':' so ','⇌':' is in equilibrium with ','°':' degrees ','∴':' therefore ','∞':' infinity ','∫':' the integral of ','Σ':' the sum of ','√':' the square root of ','∠':' angle ','/':' over ',
+  'π':' pi ','θ':' theta ','α':' alpha ','β':' beta ','γ':' gamma ','δ':' delta ','Δ':' delta ','λ':' lambda ','μ':' mu ','ρ':' rho ','σ':' sigma ','ω':' omega ','Ω':' ohms ','φ':' phi ','ε':' epsilon ','τ':' tau '};
+function sayChars(t){return t.replace(/[×·÷=+−±≤≥≠≈<>∝→⇒⇌°∴∞∫Σ√∠\/πθαβγδΔλμρσωΩφετ]/g,function(c){return SAYSYM[c];}).replace(/([\w)\s])-(?=[\s\w(])/g,'$1 minus ').replace(/^-(?=[\w(])/,'minus ');}
+function texWords(list){return list.map(function(x){
+  if(typeof x==='string')return x;
+  if(x.g)return texWords(x.g);
+  if(x.f)return ' '+texWords(x.f)+' over '+texWords(x.d)+' ';
+  if(x.r)return ' the '+(x.n==='3'?'cube ':x.n?x.n+'th ':'square ')+'root of '+texWords(x.r)+' ';
+  if(x.s){var t=texPlain(x.a);if(x.s==='_')return ' '+texWords(x.a)+' ';
+    return t==='°'?' degrees ':t==='2'?' squared ':t==='3'?' cubed ':' to the power '+texWords(x.a)+' ';}
+  if(x.m)return texWords(x.a)+(x.m==='\u0305'?' bar ':x.m==='\u0302'?' hat ':' ');
+  return x.br?'. ':'';
+}).join('');}
+/* every piece of maths in a text: $$…$$, \[…\], \(…\) and $…$ (a price like $5 is left alone) */
+function mathIn(text,fn){
+  return String(text).replace(/\$\$([\s\S]{1,600}?)\$\$|\\\[([\s\S]{1,600}?)\\\]|\\\(([\s\S]{1,400}?)\\\)|\$(?![\s$])((?:\\.|[^$\\\n\s]|[ \t](?!\$)){1,200}?)\$(?!\d)/g,function(all,a,b,c,d){
+    if(d!=null&&!(/[\\^_=]/.test(d)||/^\d*[A-Za-z]$/.test(d)||(/[A-Za-z]/.test(d)&&/[+\-*\/<>(]/.test(d)&&!/[A-Za-z]{3}/.test(d))))return all;
+    var body=a!=null?a:b!=null?b:c!=null?c:d;
+    return fn(body.trim(),a!=null||b!=null,all);
+  });
+}
+EV.readable=function(text){return mathIn(text||'',function(body){return texPlain(texNodes(body));});};
+/* an answer as it should be spoken: no Markdown signs, no code blocks, maths in words */
+EV.sayable=function(text){
+  var s=String(text||'').replace(/```[\s\S]*?(```|$)/g,' ');
+  s=mathIn(s,function(body){return ' '+sayChars(texWords(texNodes(body)))+' ';});
+  s=s.replace(/^\s*\|?[\s:|-]*-{2,}[\s:|-]*$/gm,' ').replace(/^\s*\|(.*)\|\s*$/gm,function(_,row){return row.split('|').join(', ')+'.';})
+    .replace(/\[([^\]\n]+)\]\(https?:[^)\s]+\)/g,'$1').replace(/^\s*(#{1,6}|>)\s*/gm,'').replace(/^\s*[-*•]\s+/gm,'')
+    .replace(/(\d)\s*[*×]\s*(?=\d)/g,'$1 times ').replace(/[*#`]+/g,'').replace(/\\\$/g,'$');
+  return s.replace(/([^.!?:,;\s])[ \t]*\n\s*(?=\S)/g,'$1. ').replace(/\s+/g,' ').replace(/ ([.,!?;:])/g,'$1').trim();
+};
+/* long answers are read up to the end of a sentence, never stopped in the middle of one */
+EV.clipSpeech=function(t,max,more){
+  t=String(t||'');if(t.length<=max)return t;
+  var cut=t.slice(0,max),end=Math.max(cut.lastIndexOf('. '),cut.lastIndexOf('? '),cut.lastIndexOf('! '),cut.lastIndexOf('۔ '),cut.lastIndexOf('। '),cut.lastIndexOf('。'));
+  if(end<max*0.4)end=cut.lastIndexOf(' ');
+  return cut.slice(0,end>0?end+1:max).trim()+(more?' '+more:'');
+};
 /* Safe Markdown → HTML for AI answers */
 EV.md=function(src){
-  var s=esc(src||'');
-  var blocks=[];
-  s=s.replace(/```[a-z]*\n?([\s\S]*?)```/g,function(_,c){blocks.push('<pre>'+c.replace(/\n$/,'')+'</pre>');return '\u0000'+(blocks.length-1)+'\u0000';});
-  var lines=s.split('\n'),out=[],list=null;
-  function close(){if(list){out.push('</'+list+'>');list=null;}}
-  lines.forEach(function(l){
-    var m;
-    if(/^\s*\u0000\d+\u0000\s*$/.test(l)){close();out.push(l.trim());return;}
-    if((m=l.match(/^\s*#{1,6}\s+(.*)$/))){close();out.push('<h4>'+m[1]+'</h4>');return;}
-    if((m=l.match(/^\s*[-*•]\s+(.*)$/))){if(list!=='ul'){close();out.push('<ul>');list='ul';}out.push('<li>'+m[1]+'</li>');return;}
-    if((m=l.match(/^\s*\d+[.)]\s+(.*)$/))){if(list!=='ol'){close();out.push('<ol>');list='ol';}out.push('<li>'+m[1]+'</li>');return;}
-    if(!l.trim()){close();out.push('');return;}
-    close();out.push('<p>'+l+'</p>');
-  });
+  var keep=[];
+  function hold(html){keep.push(html);return '\u0000'+(keep.length-1)+'\u0000';}
+  var s=String(src||'').replace(/\u0000/g,'').replace(/\r\n?/g,'\n');
+  s=s.replace(/```[\w+-]*[ \t]*\n?([\s\S]*?)(```|$)/g,function(_,c){return '\n'+hold('<pre>'+esc(c.replace(/\n$/,''))+'</pre>')+'\n';});
+  s=s.replace(/`([^`\n]+)`/g,function(_,c){return hold('<code>'+esc(c)+'</code>');});
+  s=mathIn(s,function(body,display){return hold('<span class="tex'+(display?' texD':'')+'" dir="ltr">'+texHTML(texNodes(body))+'</span>');});
+  s=esc(s.replace(/\\\$/g,'$'));
+  function inline(t){return t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g,'$1 ($2)')
+    .replace(/\*\*([^\n]+?)\*\*/g,'<b>$1</b>').replace(/(^|[^*\w])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])/g,'$1<i>$2</i>');}
+  var lines=s.split('\n'),out=[],list=null,quote=null,blank=false;
+  function endList(){if(!list)return;
+    out.push('<'+list.tag+(list.start>1?' start="'+list.start+'"':'')+'>'+list.items.map(function(it){return '<li>'+inline(it.t)+(it.sub.length?'<ul>'+it.sub.map(function(x){return '<li>'+inline(x)+'</li>';}).join('')+'</ul>':'')+'</li>';}).join('')+'</'+list.tag+'>');list=null;}
+  function endQuote(){if(quote){out.push('<blockquote>'+inline(quote.join('<br>'))+'</blockquote>');quote=null;}}
+  function close(){endList();endQuote();}
+  var cells=function(l){return l.trim().replace(/^\||\|$/g,'').split('|').map(function(c){return inline(c.trim());});};
+  for(var i=0;i<lines.length;i++){
+    var l=lines[i],m;
+    if(!l.trim()){blank=true;endQuote();continue;}
+    var item=l.match(/^(\s*)(?:([-*•])|(\d{1,3})[.)])\s+(.*)$/);
+    /* a list carries on over a blank line when the next line is another item of it */
+    if(blank){blank=false;if(list&&!(item&&(item[1].length>1||(item[3]?'ol':'ul')===list.tag)))endList();}
+    if(/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)){close();out.push('<hr>');continue;}
+    if(item){
+      endQuote();var tag=item[3]?'ol':'ul';
+      if(list&&item[1].length>1&&list.items.length){list.items[list.items.length-1].sub.push(item[4]);continue;}
+      if(!list||list.tag!==tag){endList();list={tag:tag,start:tag==='ol'?+item[3]:1,items:[]};}
+      list.items.push({t:item[4],sub:[]});continue;}
+    if(l.indexOf('|')>=0&&i+1<lines.length&&/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i+1])&&lines[i+1].indexOf('|')>=0){
+      close();var head=cells(l),rows='';
+      for(i+=2;i<lines.length&&lines[i].indexOf('|')>=0;i++)rows+='<tr>'+cells(lines[i]).map(function(c){return '<td>'+c+'</td>';}).join('')+'</tr>';
+      i--;out.push('<div class="mdTable"><table><thead><tr>'+head.map(function(c){return '<th>'+c+'</th>';}).join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>');continue;}
+    if((m=l.match(/^\s*&gt;\s?(.*)$/))){endList();(quote||(quote=[])).push(m[1]);continue;}
+    if(list&&/^\s{2,}\S/.test(l)){list.items[list.items.length-1].t+='<br>'+l.trim();continue;}
+    close();
+    if(/^\s*\u0000\d+\u0000\s*$/.test(l)&&/^<(pre|span class="tex texD")/.test(keep[+l.replace(/[^\d]/g,'')])){out.push(l.trim());continue;}
+    if((m=l.match(/^\s*#{1,6}\s+(.*)$/))){out.push('<h4>'+inline(m[1])+'</h4>');continue;}
+    out.push('<p>'+inline(l)+'</p>');
+  }
   close();
-  var h=out.join('\n');
-  h=h.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>').replace(/`([^`]+)`/g,'<code>$1</code>');
-  h=h.replace(/\u0000(\d+)\u0000/g,function(_,i){return blocks[+i];});
-  return h;
+  /* code and maths go back in last; maths may itself sit inside a held piece */
+  function back(t){return t.replace(/\u0000(\d+)\u0000/g,function(_,k){return back(keep[+k]);});}
+  return back(out.join('\n'));
 };
 
 /* ---------------- Knovo chat widget (used by the side sheet and the workspace) ---------------- */
@@ -717,18 +842,20 @@ EV.kBubble=function(log,role,html,raw){
 };
 function limitBubble(log,ms,cr){EV.kBubble(log,'sys',(cr&&cr.left>0?'<b>Not enough credits for this.</b> It needs '+cr.need+' and you have '+cr.left+' left.':(cr&&cr.plan&&cr.plan!=='free'?'<b>You have used your plan\'s Knovo credits.</b>':'<b>You have used your free Knovo credits.</b>'))+(ms?' Your credits refill in <b>'+esc(LV.fmtWait(ms))+'</b>.':'')+' Get more with Knovo Plus or a top-up pack. <div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm teal" type="button" data-plans>See plans</button></div>');}
 /* Send one message in a conversation.
-   conv: {turns:[], log:Element, mode?, onDone?}  text: string
+   conv: {turns:[], log:Element, mode?, onBusy?, onDone?}  text: string. A message that was not sent comes back as a
+   promise marked keep, so the page leaves what was typed in the box.
    att: {images:[File], texts:[{name,text}]} from EV.readAttachments, or one photo File */
 EV.kSend=function(conv,text,att){
   if(att&&!att.images&&!att.texts)att={images:[att],texts:[]};
   if(!attCount(att))att=null;
   var img=att&&att.images.length?att.images[0]:null;
   text=String(text||'').trim();if(!text&&!att)return Promise.resolve();
-  if(conv.busy)return Promise.resolve();
-  if(!ST.profile){EV.kBubble(conv.log,'sys','<b>Sign in to use Knovo.</b> Knovo is free for signed-in students. <div class="row" style="justify-content:center;margin-top:8px"><a class="btn sm gold" href="#signin" data-close-sheet>Sign in</a></div>');return Promise.resolve();}
+  var kept=function(){var p=Promise.resolve();p.keep=true;return p;};
+  if(conv.busy){EV.toast('Knovo is still answering. Send this when the answer is here.');return kept();}
+  if(!ST.profile){EV.kBubble(conv.log,'sys','<b>Sign in to use Knovo.</b> Knovo is free for signed-in students. <div class="row" style="justify-content:center;margin-top:8px"><a class="btn sm gold" href="#signin" data-close-sheet>Sign in</a></div>');return kept();}
   /* "open the boss", "take me to my class": go there. No credit is used. */
   if(!att&&conv.mode==='chat'&&EV.voice&&EV.voice.typed&&EV.voice.typed(text)){EV.kBubble(conv.log,'u','',text);EV.kBubble(conv.log,'a',EV.md('Opening it for you.'));return Promise.resolve();}
-  var wait=LV.chatBlockedFor();if(wait){limitBubble(conv.log,wait);return Promise.resolve();}
+  var wait=LV.chatBlockedFor();if(wait){limitBubble(conv.log,wait);return kept();}
   var u=EV.kBubble(conv.log,'u','',text||(att&&att.images.length?'('+att.images.length+' photo'+(att.images.length>1?'s':'')+')':'(files)'));
   if(att){var strip=document.createElement('div');strip.className='attStrip';
     att.images.forEach(function(f){var im=document.createElement('img');im.alt='Your photo';im.src=URL.createObjectURL(f);strip.appendChild(im);});
@@ -736,7 +863,7 @@ EV.kSend=function(conv,text,att){
     u.insertBefore(strip,u.firstChild);}
   var a=EV.kBubble(conv.log,'a','<span class="typing"><i></i><i></i><i></i></span> <span class="small muted">'+(img?'Reading your photo…':att?'Reading your files…':'Thinking…')+'</span>');
   var md=a.querySelector('.md');
-  conv.busy=true;conv.ctl=new AbortController();if(conv.onBusy)conv.onBusy(true);
+  conv.busy=true;conv.err='';conv.ctl=new AbortController();if(conv.onBusy)conv.onBusy(true);
   var prep=Promise.resolve(text);
   if(att){
     var parts=[],N=att.images.length,chainO=Promise.resolve(),pics=[];
@@ -761,37 +888,63 @@ EV.kSend=function(conv,text,att){
     var sendPics=conv.pics;conv.pics=null;
     return EV.knovoAsk(conv.turns,{mode:conv.mode,ctx:conv.ctx,signal:conv.ctl.signal,images:sendPics,onText:function(e){md.innerHTML=EV.md(e.text);conv.log.scrollTop=conv.log.scrollHeight;}});
   }).then(function(r){md.innerHTML=EV.md(r.text);conv.turns.push({role:'assistant',content:r.text});
-    var acts=document.createElement('div');acts.className='acts';
     var asked='';for(var qi=conv.turns.length-2;qi>=0;qi--)if(conv.turns[qi].role==='user'){asked=String(conv.turns[qi].content).split('\n')[0].slice(0,160);break;}
-    acts.innerHTML='<button type="button" data-k="Give me an exam-style answer to that, worth full marks.">Exam answer</button><button type="button" data-k="Test me with one quick question on this.">Test me</button><button type="button" data-kflash>Make flashcards</button><button type="button" data-lesson="'+esc(asked)+'">✨ Live Lesson</button>'+(EV.klangActs?EV.klangActs():'');
-    a.appendChild(acts);
+    EV.kActs(a,r.text,asked);
   }).catch(function(e){
     if(asked)conv.turns.pop();
     if(e&&e.code==='cancelled'){md.innerHTML='<span class="muted small">Stopped.</span>';return;}
     if(e&&e.code==='noText'){md.innerHTML='<p class="muted small">No clear printed text was found in what you sent. Try a sharper, well-lit photo of printed text, or type the question.</p>';return;}
-    if(e&&e.code==='limit'){a.remove();limitBubble(conv.log,e.msLeft||0,e.credits);return;}
+    if(e&&e.code==='limit'){conv.err='You have no Knovo credits left right now.';a.remove();limitBubble(conv.log,e.msLeft||0,e.credits);return;}
     if(e&&e.code==='banned'){EV.banMsg=LV.banText('');ST.profile=null;EV.save();EV.paintProfile();EV.closeSheet&&EV.closeSheet();EV.render();return;}
     if(e&&e.code==='auth'){EV.syncProfile();EV.paintProfile();md.innerHTML='<p class="muted small">Your session has expired. <a href="#signin" data-close-sheet>Sign in again</a> to keep using Knovo.</p>';return;}
-    md.innerHTML='<p class="muted small">'+esc(EV.knovoErr(e))+'</p>';})
+    conv.err=EV.knovoErr(e);
+    md.innerHTML='<p class="muted small">'+esc(conv.err)+'</p><button type="button" class="btn sm teal" data-kretry>Try again</button>';
+    a.kRetry={conv:conv,u:u,text:text,att:att};})
   .then(function(){conv.busy=false;if(conv.onBusy)conv.onBusy(false);if(conv.onDone)conv.onDone();conv.log.scrollTop=conv.log.scrollHeight;});
 };
-/* Turn the last Knovo answer into flashcards saved to the Knovo deck */
-EV.kFlash=function(conv){
-  var last=null;for(var i=conv.turns.length-1;i>=0;i--)if(conv.turns[i].role==='assistant'){last=conv.turns[i].content;break;}
+/* The buttons under an answer. Without asked (an older answer in a saved chat) only Listen, Copy and flashcards. */
+EV.kActs=function(a,text,asked){
+  a.kText=text;
+  var acts=document.createElement('div');acts.className='acts';
+  acts.innerHTML=(asked!=null?'<button type="button" data-k="Give me an exam-style answer to that, worth full marks.">Exam answer</button><button type="button" data-k="Test me with one quick question on this.">Test me</button>':'')+
+    '<button type="button" data-kflash>Make flashcards</button>'+(asked!=null?'<button type="button" data-lesson="'+esc(asked)+'">✨ Live Lesson</button>':'')+
+    ('speechSynthesis' in window?'<button type="button" data-klisten>🔊 Listen</button>':'')+'<button type="button" data-kcopy>Copy</button>'+(asked!=null&&EV.klangActs?EV.klangActs():'');
+  a.appendChild(acts);
+};
+function listen(btn,text){
+  var V=EV.voice;if(!V||!V.readAloud)return;
+  var mine=btn.dataset.on==='1';
+  if(V.state&&V.state()==='speaking'){V.hush();if(mine)return;} /* a second press stops it */
+  V.readAloud(text,EV.klang?EV.klang():'en');
+  if(!V.state||V.state()!=='speaking')return;
+  btn.dataset.on='1';btn.textContent='⏹ Stop';
+  var t=setInterval(function(){if(V.state()==='speaking'&&btn.dataset.on==='1')return;clearInterval(t);btn.dataset.on='';btn.textContent='🔊 Listen';},300);
+}
+function copy(text){
+  var ok=function(){EV.toast('Answer copied.');},no=function(){EV.toast('Copying is not available here. Select the text and copy it.');};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(ok,no);else no();
+}
+/* Turn a Knovo answer (the one the button sits under, else the last) into flashcards saved to the Knovo deck */
+EV.kFlash=function(conv,btn){
+  var bub=btn&&btn.closest('.m'),last=(bub&&bub.kText)||null;
+  if(!last)for(var i=conv.turns.length-1;i>=0;i--)if(conv.turns[i].role==='assistant'){last=conv.turns[i].content;break;}
   if(!last){EV.toast('Ask Knovo something first');return;}
+  if(btn){if(btn.disabled)return;btn.disabled=true;} /* one press, one message */
   var b=EV.kBubble(conv.log,'sys','Making flashcards…');
   var ref=(conv.ctx||EV.ctx()).ref;
   var done=function(cards){
-    cards=(cards||[]).filter(function(c){return c&&c.q&&c.a}).slice(0,6);
+    if(btn)btn.textContent='Flashcards saved ✓';
     cards.forEach(function(c){ST.kdeck.push({q:String(c.q),a:String(c.a),ref:ref,t:Date.now()});});EV.save();
     b.innerHTML='<b>'+cards.length+' flashcards saved</b> to your Knovo deck.<div class="row" style="justify-content:center;margin-top:6px"><a class="btn sm teal" href="#knovo" data-close-sheet>Open the deck</a></div>';
     if(EV.onDeckChange)EV.onDeckChange();
   };
+  var failed=function(msg){b.textContent=msg;if(btn)btn.disabled=false;};
   LV.askKnovo({system:'You turn a tutor explanation into exam flashcards for EduVerse students. Reply with JSON only.',
     contents:[{role:'user',parts:[{text:('Turn this tutor explanation into 3 to 5 exam flashcards. Return ONLY a JSON array of objects with "q" (a short question) and "a" (a short answer). No other text.\n\nExplanation:\n'+last).slice(0,7800)}]}]})
    .then(function(r){var t=String(r.text).replace(/```(?:json)?/gi,''),i=t.indexOf('['),j=t.lastIndexOf(']'),v=[];try{v=JSON.parse(i>=0&&j>i?t.slice(i,j+1):t);}catch(e){}
-     if(!Array.isArray(v))v=(v&&v.cards)||[];if(!v.length){b.textContent='Knovo could not make flashcards from that answer. Try again.';return;}done(v);})
-   .catch(function(e){b.textContent=EV.knovoErr(e);});
+     if(!Array.isArray(v))v=(v&&v.cards)||[];v=v.filter(function(c){return c&&c.q&&c.a;}).slice(0,6);
+     if(!v.length){failed('Knovo could not make flashcards from that answer. Try again.');return;}done(v);})
+   .catch(function(e){failed(EV.knovoErr(e));});
 };
 /* Delegated clicks for Knovo actions anywhere on the page */
 document.addEventListener('click',function(e){
@@ -803,7 +956,12 @@ document.addEventListener('click',function(e){
   t=e.target.closest('[data-ask]');if(t){e.preventDefault();EV.askKnovo(t.dataset.ask,t.dataset.askExtra);return;}
   t=e.target.closest('[data-lesson]');if(t){e.preventDefault();EV.closeSheet();if(EV.openLesson)EV.openLesson(t.dataset.lesson||'');return;}
   t=e.target.closest('[data-k]');if(t){var conv=t.closest('#sheet')?SHEET:(EV.wsConv||SHEET);EV.kSend(conv,t.dataset.k);return;}
-  t=e.target.closest('[data-kflash]');if(t){var conv2=t.closest('#sheet')?SHEET:(EV.wsConv||SHEET);EV.kFlash(conv2);return;}
+  t=e.target.closest('[data-kflash]');if(t){var conv2=t.closest('#sheet')?SHEET:(EV.wsConv||SHEET);EV.kFlash(conv2,t);return;}
+  t=e.target.closest('[data-klisten]');if(t){listen(t,t.closest('.m').kText||'');return;}
+  t=e.target.closest('[data-kcopy]');if(t){copy(t.closest('.m').kText||'');return;}
+  t=e.target.closest('[data-kretry]');if(t){var bad=t.closest('.m'),rt=bad&&bad.kRetry;if(!rt)return;
+    if(rt.conv.busy){EV.toast('Knovo is still answering.');return;}
+    rt.u.remove();bad.remove();EV.kSend(rt.conv,rt.text,rt.att);return;}
 });
 /* Prices: rupees for visitors in Pakistan (browser time zone Asia/Karachi, or Urdu as the language), US dollars elsewhere. */
 EV.inPakistan=function(){try{var tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'';if(tz==='Asia/Karachi')return true;}catch(e){}
@@ -851,7 +1009,7 @@ function sheetInit(){SHEET.log=$('#slog');SHEET.log.innerHTML='';EV.kBubble(SHEE
 EV.openSheet=function(q,extra){
   if(EV.route.name==='knovo'&&EV.wsConv){if(q)EV.kSend(EV.wsConv,q);return;}
   var c=EV.ctx();if(extra)c.extra=extra;
-  if(!SHEET.ctx||SHEET.ctx.label!==c.label){SHEET.turns=[];sheetInit();}
+  if(!SHEET.busy&&(!SHEET.ctx||SHEET.ctx.label!==c.label)){SHEET.turns=[];sheetInit();}
   SHEET.ctx=c;EV.paintCtx();
   var sh=$('#sheet');sh.classList.add('open');$('#scrim').classList.add('on');sh.setAttribute('aria-hidden','false');$('#dock').setAttribute('aria-expanded','true');
   if(q)EV.kSend(SHEET,q);
@@ -866,7 +1024,7 @@ function autoGrow(ta){ta.style.height='auto';ta.style.height=Math.min(160,ta.scr
 EV.autoGrow=autoGrow;
 $('#sq').addEventListener('input',function(){autoGrow(this);});
 $('#sq').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#sform').requestSubmit();}});
-$('#sform').addEventListener('submit',function(e){e.preventDefault();var i=$('#sq');EV.kSend(SHEET,i.value);i.value='';autoGrow(i);});
+$('#sform').addEventListener('submit',function(e){e.preventDefault();var i=$('#sq'),p=EV.kSend(SHEET,i.value);if(!p.keep)i.value='';autoGrow(i);});
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'){EV.closeSheet();$('#plans').hidden=true;EV.closeInfo();}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();EV.openSheet();}
