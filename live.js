@@ -25,7 +25,8 @@ function jsonGet(k,def){try{var v=JSON.parse(lsGet(k)||"null");return v==null?de
 
 /* =============================== sign-in =============================== */
 function stored(){return {access:lsGet("ev_auth_token")||"",refresh:lsGet("ev_auth_refresh")||"",expires:Number(lsGet("ev_auth_expires")||"0")};}
-function jwtExp(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return (Number(p.exp)||0)*1000;}catch(e){return 0;}}
+function jwtBody(t){try{return JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")))||{};}catch(e){return {};}}
+function jwtExp(t){return (Number(jwtBody(t).exp)||0)*1000;}
 function clearAuth(){["ev_auth_token","ev_auth_refresh","ev_auth_expires","ev_auth_user","ev_educator"].forEach(lsDel);OWNER=null;L.voice=null;L.voiceOld=false;}
 function storeSession(d,email){
   if(d.access_token)lsSet("ev_auth_token",d.access_token);
@@ -450,14 +451,50 @@ function replyText(d){
   var parts=(d&&d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[];
   return parts.filter(function(p){return p&&typeof p.text==="string"&&!p.thought;}).map(function(p){return p.text;}).join("").trim();
 }
+/* Knovo sends what a student types, shows or records to an AI service. Before the first time on an account, the
+   student confirms they are 13 or older and, if under 18, that a parent or guardian agrees. The yes is kept on this
+   device and written on the account, so another device does not ask again. Resolves true (go ahead) or false. */
+function askConsent(){return new Promise(function(done){
+  var from=document.activeElement,m=document.createElement("div");
+  m.className="modal";m.id="knovoConsent";m.style.zIndex="100000";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-labelledby","kcT");
+  m.innerHTML='<div class="modalBox infoBox"><h2 id="kcT">Before you use Knovo</h2>'+
+    '<p class="small" style="margin:0">Knovo is an <b>AI</b>, not a person. It can make mistakes, so check important answers with your notes or your teacher.</p>'+
+    '<p class="small" style="margin:0">What you type, photograph or record is sent to AI companies (OpenAI and Cloudflare) so Knovo can answer. Leave out your full name, address, school, phone number and other people\'s private details. <a href="#privacy" target="_blank" rel="noopener">How EduVerse handles your information</a></p>'+
+    '<label class="lbOpt"><input type="checkbox" id="kcOk"><span><b>I am 13 or older</b><small>And if I am under 18, my parent or guardian says I can use Knovo.</small></span></label>'+
+    '<div class="row"><button class="btn gold" type="button" id="kcYes" disabled>Start using Knovo</button><button class="btn ghost" type="button" id="kcNo">Not now</button></div></div>';
+  function close(yes){document.removeEventListener("keydown",key,true);m.remove();if(from&&from.focus)from.focus();done(yes);}
+  function key(e){if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close(false);}}
+  document.body.appendChild(m);document.addEventListener("keydown",key,true);
+  var box=m.querySelector("#kcOk"),go=m.querySelector("#kcYes");
+  box.addEventListener("change",function(){go.disabled=!box.checked;});
+  go.addEventListener("click",function(){if(box.checked)close(true);});
+  m.querySelector("#kcNo").addEventListener("click",function(){close(false);});
+  box.focus();
+});}
+var consentAsking=null;
+L.CONSENT_TEXT="Knovo stays off until you tick the box on its short check. Try again when you are ready.";
+L.knovoConsent=function(){return L.getSession().then(function(s){
+  if(!s)return true; /* not signed in: the sign-in message comes first */
+  var b=jwtBody(s.access_token),key="ev_knovo_ok_"+(b.sub||"");
+  if(lsGet(key)||(b.user_metadata&&b.user_metadata.knovo_ok))return true;
+  if(!consentAsking)consentAsking=askConsent().then(function(yes){
+    consentAsking=null;
+    if(yes){var day=new Date().toISOString().slice(0,10);lsSet(key,day);
+      fetch(SUPA_URL+"/auth/v1/user",{method:"PUT",headers:{apikey:SUPA_KEY,Authorization:"Bearer "+s.access_token,"Content-Type":"application/json"},body:JSON.stringify({data:{knovo_ok:day}})}).catch(function(){});}
+    return yes;
+  });
+  return consentAsking;
+});};
 /* opts: {system, contents:[{role:"user"|"model", parts:[{text}]}], mode?, signal?, timeout?}
-   Resolves {text, usage}. Rejects with e.code: auth | limit (e.msLeft) | voicelimit (e.msLeft, e.missing) | blocked | cancelled | network | server | empty */
+   Resolves {text, usage}. Rejects with e.code: auth | consent | limit (e.msLeft) | voicelimit (e.msLeft, e.missing) | blocked | cancelled | network | server | empty */
 L.askKnovo=function(opts){
   var voiceMode=opts.mode==="voice"; /* a short spoken answer: its own allowance, so an empty credit balance does not stop it */
   var blocked=voiceMode||opts.mode==="audio"?0:L.chatBlockedFor(); /* a recording may still have free time today: the server decides */
   if(blocked)return Promise.reject(kErr("limit",{msLeft:blocked}));
   return L.getSession().then(function(s){
     if(!s)throw kErr("auth");
+    return L.knovoConsent().then(function(yes){if(!yes)throw kErr("consent");return s;});
+  }).then(function(s){
     var ctrl=new AbortController(),timer=setTimeout(function(){ctrl.abort();},opts.timeout||90000);
     if(opts.signal){if(opts.signal.aborted)ctrl.abort();else opts.signal.addEventListener("abort",function(){ctrl.abort();});}
     var payload={mode:opts.mode||"chat",systemInstruction:{parts:[{text:opts.system||""}]},contents:opts.contents};

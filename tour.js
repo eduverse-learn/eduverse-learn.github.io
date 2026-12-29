@@ -136,10 +136,10 @@
   function voiceOK() { return !!(EV.voice && EV.voice.supported && EV.voice.prefs); }
   function voiceOn() { try { return !!EV.voice.prefs().on; } catch (e) { return false; } }
   function voiceAsked() { try { return !!EV.voice.prefs().asked; } catch (e) { return false; } }
-  /* the real card: made by voice.js (pressing the 🎙 button while voice is off draws it), kept out of sight by our CSS */
+  /* the real card: made by voice.js ("Talk to Knovo" while voice is off draws it), kept out of sight by our CSS */
   function voiceCard() {
     var c = document.getElementById("voiceAsk"); if (c) return c;
-    var b = document.getElementById("voiceBtn"); if (b && !voiceOn()) b.click();
+    if (EV.voice && EV.voice.mic && !voiceOn()) EV.voice.mic();
     return document.getElementById("voiceAsk");
   }
   function voiceChoose(yes) {
@@ -155,7 +155,7 @@
 
   /* ---------------- style ---------------- */
   var CSS =
-    "body.evTourOn #voiceAsk,body.evTourOn #voiceFloat{display:none!important}body.evTourOn #toast{z-index:" + (Z + 60) + "}html.evTourLock{overflow:hidden}" +
+    "body.evTourOn #voiceAsk{display:none!important}body.evTourOn #toast{z-index:" + (Z + 60) + "}html.evTourLock{overflow:hidden}" +
     ".evTour{position:fixed;inset:0;z-index:" + Z + ";display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(3,4,5,.9);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:var(--ivory,#eceee8);animation:tourIn .25s ease}" +
     "@keyframes tourIn{from{opacity:0}to{opacity:1}}" +
     ".tourCard{position:relative;display:flex;flex-direction:column;width:min(680px,100%);max-height:min(780px,100%);background:var(--deck,#0b0e12);border:1px solid var(--rim2,rgba(255,255,255,.14));border-radius:22px;box-shadow:0 30px 90px rgba(0,0,0,.7);overflow:hidden}" +
@@ -366,7 +366,7 @@
         (line ? '<p class="tourNote">Your Knovo credits: <b style="color:var(--ivory,#eceee8)">' + esc(line) + "</b>. Reading notes, flashcards, practice questions and mocks never use credits.</p>" : "");
       if (!voiceOK()) return h + '<p class="tourNote">Voice control needs Chrome, Edge or Safari. Everything else works without it.</p>';
       var st = T().voice || "";
-      if (voiceOn()) return h + '<div class="tourVoice"><b>🎙 Voice is on</b><p style="margin:0">Say “Hey Knovo” once, then just keep talking until you say “goodbye”. Or press 🎙 at the top. You can switch it off in ☰ → Profile & settings.</p></div>';
+      if (voiceOn()) return h + '<div class="tourVoice"><b>🎙 Voice is on</b><p style="margin:0">Say “Hey Knovo” once, then just keep talking until you say “goodbye”. Or open <b>Tools</b> (bottom corner) and press <b>Talk to Knovo</b>. You can switch it off in ☰ → Profile & settings.</p></div>';
       return h + '<div class="tourVoice"><b>🎙 Want to use your voice?</b><p>Say “Hey Knovo” once and have a conversation: ask a question, open a page, or say “speak in another language”. Your browser will ask for the microphone. You can switch it off any time in ☰ → Profile & settings.</p>' +
         '<div class="tourRow"><button type="button" class="btn teal" id="evTourVoiceYes">Turn on voice</button><button type="button" class="btn" id="evTourVoiceNo" aria-pressed="' + (st === "no") + '">Not now</button></div>' +
         '<p class="tourNote" id="evTourVoiceMsg" role="status" aria-live="polite" style="margin:10px 0 0">' + (st === "no" ? "No problem. Voice stays off." : "") + "</p></div>";

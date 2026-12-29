@@ -488,7 +488,7 @@ EV.parse=function(){
 EV.views={};
 /* Members only: every page needs a signed-in EduVerse account. Signed-out visitors see the
    sign-in / create-account page, and return to the page they asked for after signing in. */
-EV.OPEN_ROUTES={signin:1};
+EV.OPEN_ROUTES={signin:1,privacy:1};
 EV.render=function(){
   var r=EV.parse();
   if(EV.guestRoute)r=EV.guestRoute(r); /* guest.js: a few pages can be read without an account */
@@ -548,7 +548,7 @@ EV.ctx=function(){
   if(r.name==='subject'){c.ref=r.o.ref;c.label=r.o.s.name+' '+r.o.s.code+' · '+r.tab;}
   else if(r.name==='topic'){var T=EV.DBTOPIC[r.id];c.ref=T.ref;c.topic=T.t;c.label='Mathematics 4024 · '+T.t.name;}
   else if(r.name==='level'){var L=EV.LEVELS.find(function(x){return x.slug===r.lk});c.label=L?L.title:'Subjects';}
-  else c.label={dashboard:'My dashboard',technique:'Exam technique',mistakes:'Mistakes notebook',mock:'Mock exam',papers:'Past papers',store:'Store',ranks:'Ranks',knovo:'Knovo',study:'Study area',subjects:'All subjects',about:'About',ideas:'What to add',signin:'Sign in'}[r.name]||'Home';
+  else c.label={dashboard:'My dashboard',technique:'Exam technique',mistakes:'Mistakes notebook',mock:'Mock exam',papers:'Past papers',store:'Store',ranks:'Ranks',knovo:'Knovo',study:'Study area',subjects:'All subjects',about:'About',privacy:'Privacy',ideas:'What to add',signin:'Sign in'}[r.name]||'Home';
   if(EV.ctxExtra)c.extra=EV.ctxExtra;
   return c;
 };
@@ -607,6 +607,7 @@ EV.knovoErr=function(e){
   if(c==='limit')return 'You have used your Knovo credits. They refill in '+LV.fmtWait(e.msLeft||0)+'. Get more with Knovo Plus or a top-up pack.';
   return {auth:'Please sign in again to keep using Knovo.',
     banned:LV.banText(''),
+    consent:LV.CONSENT_TEXT,
     network:'Knovo could not be reached. Check your internet connection and try again.',
     timeout:'Knovo took too long to answer. Please try again.',
     server:'Knovo is very busy right now. Please try again in a minute.',

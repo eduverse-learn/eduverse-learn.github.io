@@ -370,6 +370,7 @@
     }catch(e){return "";}
   }
   async function liveFetch(body,ms){
+    if(!(await LV.knovoConsent()))return {consent:true};
     var attempt=0;
     while(true){
       var s=await getSession();
@@ -430,6 +431,7 @@
       var res=await liveFetch(req,140000);
       if(!L){clearInterval(tipInt);return;}
       if(res.auth){clearInterval(tipInt);sessionExpired(res);return;}
+      if(res.consent){lastErr="consent";break;}
       if(res.limit){
         clearInterval(tipInt);if(loading)loading.style.display="none";L.state="error";updateControls();setStatus("allowance used");
         sub.innerHTML="<span class='klError'>⏳ "+(res.data&&res.data.credits?"A Live Lesson costs "+res.data.credits.need+" credits and you have "+res.data.credits.left+" left. ":"Your Live Lesson allowance is used for now. ")+(res.msLeft?"Your credits refill in <b>"+fmtWait(res.msLeft)+"</b>.":"Please retry shortly.")+" Get more with Knovo Plus or a top-up pack.</span>";return;
@@ -442,7 +444,7 @@
     if(!lesson){
       if(loading)loading.style.display="none";
       L.state="error";updateControls();setStatus("couldn't start");
-      var owner=ownerUnlimited(),msg=lastErr==="net"?"I couldn't reach the lesson server. Check your internet connection and try again."
+      var owner=ownerUnlimited(),msg=lastErr==="consent"?LV.CONSENT_TEXT:lastErr==="net"?"I couldn't reach the lesson server. Check your internet connection and try again."
         :lastErr==="server"?"Live Lessons are having a server problem right now. Please try again in a little while."
         :"The lesson came back in a form I couldn't read. Please try again.";
       if(owner&&lastErr==="server"&&L.serverDetail)msg+=" <br><small class='klOwnerDetail'>Owner detail: "+esc(L.serverDetail).replace(/ \| /g,"<br>")+"</small>";
@@ -1386,7 +1388,7 @@
       {role:"model",parts:[{text:JSON.stringify({say:"Got it. I'm teaching "+L.title+" and I'm at "+(wasDone?"the end of the lesson":"step "+(L.step+1))+". I'll answer in that context and remember what we discuss.",board:"",action:"wait"})}]}];
     L.chat.forEach(function(m){contents.push({role:m.role,parts:[{text:m.role==="model"?JSON.stringify({say:m.text,board:"",action:"wait"}):m.text}]});});
     contents.push({role:"user",parts:[{text:q}]});
-    /* "lesson_qa" counts against the chat allowance; the updated server also asks Gemini for strict JSON */
+    /* "lesson_qa" counts against the chat allowance; the server also asks the model for strict JSON */
     var out={mode:"lesson_qa",systemInstruction:{parts:[{text:TUTOR_SYS}]},contents:contents};
     if(L.qAttach){out.attach=L.qAttach;L.qAttach=null;} /* a question read from a photo: 1 extra credit */
     if(L.qImages){out.images=L.qImages;L.qImages=null;} /* the photo itself, for the AI to look at */
@@ -1487,7 +1489,10 @@
     if(!L||ask!==L.askSeq)return;
     if(res.auth){sessionExpired(res);return;}
     var say,board=null,action="wait",ok=false;
-    if(res.limit){
+    if(res.consent){
+      say=LV.CONSENT_TEXT;
+      if(inp&&!inp.value)inp.value=q;
+    }else if(res.limit){
       say="You've used your Knovo credits for now"+(res.msLeft?" — they refill in "+fmtWait(res.msLeft):"")+". The lesson itself can keep going, so tap Continue whenever you're ready.";
     }else if(res.error){
       say="Sorry, I couldn't reach my notes just then. Tap Ask to try that question again, or Continue to carry on with the lesson.";

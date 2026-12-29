@@ -1103,7 +1103,7 @@ body.signedOut #nav,body.signedOut #subjPick,body.signedOut #dock,body.signedOut
 @media(max-width:380px){.tabbar a{font-size:.6rem}.brand span{font-size:1rem}}
 
 /* ---------- signed-out page: preview + no duplicate Sign in button ---------- */
-body.onSignin #toolsFab{display:none} /* messages and calculator are for students who are in; on the sign-in form the button covered the fields */
+body.onSignin #toolsFab,body.signedOut #toolsFab{display:none} /* messages and calculator are for students who are in; on the sign-in form the button covered the fields */
 body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only site: a signed-out visitor is always on the sign-in form */
 .signGrid{grid-template-areas:"intro form" "peek form";align-items:start}
 .signIntro{grid-area:intro}.signForm{grid-area:form;align-self:center}.peek{grid-area:peek}
@@ -1176,7 +1176,7 @@ body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only sit
       <a class="brand" href="#home"><img src="assets/eduverse-logo.png" alt=""><span>EduVerse</span></a>
     </div>
     <nav aria-label="Footer">
-      <a href="#about">About</a><a href="#qualifications">Choose qualification</a><a href="#technique">Exam technique</a><a href="#store">Store</a>
+      <a href="#about">About</a><a href="#qualifications">Choose qualification</a><a href="#technique">Exam technique</a><a href="#store">Store</a><a href="#privacy">Privacy</a>
     </nav>
     <span>EduVerse is not affiliated with Cambridge International or Pearson.</span>
   </div>

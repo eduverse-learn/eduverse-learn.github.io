@@ -178,6 +178,7 @@
     function errText(e) {
       var c = e && e.code; if (c === 'auth') return 'Sign in to use the answer checker (it uses your Knovo credits).';
       if (c === 'limit') return 'You have used all your Knovo credits for now. They refill in ' + (L.fmtWait ? L.fmtWait(e.msLeft || 0) : 'a while') + '.';
+      if (c === 'consent') return L.CONSENT_TEXT;
       if (c === 'banned') return 'This account cannot use Knovo.'; if (c === 'timeout') return 'That took too long. Try fewer pages or a clearer photo.';
       if (c === 'network') return 'No connection to the checker. Try again.'; return 'The checker could not finish. Try again in a moment.';
     }

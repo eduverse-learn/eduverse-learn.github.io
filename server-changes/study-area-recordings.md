@@ -73,22 +73,22 @@ The owner and co-owners are not charged.
 2. Each part is shrunk to a 32 kbps MP3 of about 1.2 MB (`vendor/lame.min.js`) and sent to the Knovo
    function with `mode: "audio"`, together with the notes language, the subject the student typed, and
    the headings already written.
-3. The function passes the sound to Gemini with fixed rules (`AUDIO_RULES`): only what was said, tidy
-   headings and points, exam tips marked, English by default, and for a language class the words of that
-   language kept in their own script with their meaning.
+3. The function turns the sound into text with Cloudflare, checks the text with the safety screen, and writes
+   the notes from it with fixed rules (`AUDIO_RULES`): only what was said, tidy headings and points, exam
+   tips marked, English by default, and for a language class the words of that language kept in their own
+   script with their meaning.
 4. The notes of each part are saved on the student's device at once. If credits run out or the student
    stops, what is written is kept and the page says which minute to start from next time.
 
 The recording is not stored anywhere by EduVerse. It goes from the student's browser through the Knovo
-function to Google's Gemini and is gone when the answer comes back.
+function to Cloudflare (or OpenAI) to become text, and is gone when the answer comes back.
 
 ## Which AI model listens
 
-Recordings use the same model list as chat (`DEFAULT_MODELS`, the Flash-Lite models first, which are the
-cheapest). If the notes from real lessons are not good enough, a stronger model can be used for
-recordings only, without touching chat: add a secret named `GEMINI_AUDIO_MODELS` in Supabase →
-Edge Functions → Secrets, for example `gemini-3.8-flash,gemini-3.5-flash-lite`. It costs more per part.
-Cloudflare's backup model is not used for recordings because it cannot listen.
+Cloudflare's `@cf/openai/whisper-large-v3-turbo` turns the sound into text (about $0.0005 a minute; the
+account's free daily allowance covers about 3.5 hours across all students). If it fails, `gpt-4o-mini-transcribe`
+does it, then `whisper-1`. The notes are then written by the same models as chat. To use other spares, add a
+secret named `OPENAI_TRANSCRIBE_MODELS` in Supabase → Edge Functions → Secrets.
 
 ## What changed in the function
 

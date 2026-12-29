@@ -6,7 +6,7 @@
    - The browser's own speech recognition (Chrome, Edge, Safari) turns speech into text. Nothing is recorded or sent by EduVerse.
    - Commands are matched on this device by the rules in run() below; only a spoken question goes to Knovo (as a normal message).
    - It is off until the student turns it on (first-time card, or ☰ menu → Profile & settings), and it only runs while signed in.
-   - Two ways to talk: the 🎙 button in the top bar (one command), or the wake word "Hey Knovo" (listens while the tab is open).
+   - Two ways to talk: "Talk to Knovo" in the Tools button (one command), or the wake word "Hey Knovo" (listens while the tab is open).
    Public: EV.voice.run(text) runs a command as if it had been spoken (also used by the tests). */
 (function () {
   'use strict';
@@ -29,7 +29,6 @@
   /* ---------- look ---------- */
   var css = document.createElement('style');
   css.textContent =
-    '#voiceBtn{width:42px;height:42px;border-radius:50%;border:1px solid var(--rim2);background:var(--deck2);color:var(--ivory);display:grid;place-items:center;cursor:pointer;font-size:17px;flex:none;position:relative}' +
     '#voiceCoach{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10061;width:min(440px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto;padding:18px;border-radius:18px;background:linear-gradient(170deg,#0b1a1c,#05090a);border:1px solid var(--tealline,rgba(47,224,205,.5));box-shadow:0 30px 80px rgba(0,0,0,.8),0 0 0 100vmax rgba(0,0,0,.55);color:var(--ivory,#eceee8)}' +
     '#voiceCoach>b{font-size:1.15rem}#voiceCoach p{margin:8px 0;font-size:.9rem;line-height:1.5;color:var(--dim,#8b939c)}#voiceCoach p.small{font-size:.76rem}#voiceCoach .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}' +
     '.vcHeard{margin-top:10px;min-height:64px;border:1px solid var(--rim2,rgba(255,255,255,.14));border-radius:12px;background:var(--deck2,#12171d);padding:10px 12px;font-size:.95rem;line-height:1.45}.vcHeard .h{display:block;font-size:.72rem;color:var(--dim,#8b939c);text-transform:uppercase;letter-spacing:.08em}.vcHeard b{color:var(--teal,#2fe0cd)}.vcHeard.ok{border-color:var(--ok,#3ecf8e)}.vcHeard.warn{border-color:var(--warn,#f0a429)}' +
@@ -37,12 +36,9 @@
     'body.signedOut #voiceCoach{display:none!important}@media print{#voiceCoach{display:none!important}}' +
     '.voiceMic{width:38px;height:38px;border-radius:50%;border:1px solid var(--rim2,rgba(255,255,255,.14));background:var(--deck2,#12171d);color:var(--ivory,#eceee8);display:inline-grid;place-items:center;cursor:pointer;font-size:16px;flex:none;padding:0;line-height:1}' +
     '.voiceMic.on{border-color:var(--tealline,rgba(47,224,205,.5));color:var(--teal,#2fe0cd)}.voiceMic.live{border-color:var(--gold,#f0b429);color:#1b1300;background:var(--gold,#f0b429);animation:vPulse 1.2s ease-in-out infinite}' +
-    '.voiceMic.float{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:calc(64px + env(safe-area-inset-right,0px));z-index:10057;box-shadow:0 8px 24px rgba(0,0,0,.55)}.voiceMic[hidden]{display:none}body.signedOut .voiceMic{display:none!important}' +
     '@media print{.voiceMic{display:none!important}}' +
-    '#voiceBtn.on{border-color:var(--tealline);color:var(--teal)}' +
-    '#voiceBtn.live{border-color:var(--gold);color:#1b1300;background:var(--gold);animation:vPulse 1.2s ease-in-out infinite}' +
     '@keyframes vPulse{0%,100%{box-shadow:0 0 0 0 rgba(240,180,41,.55)}50%{box-shadow:0 0 0 9px rgba(240,180,41,0)}}' +
-    'body.signedOut #voiceBtn,body.signedOut #voiceAsk{display:none!important}' +
+    'body.signedOut #voiceAsk{display:none!important}' +
     '#voiceBubble{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:10060;width:max-content;max-width:min(560px,calc(100vw - 32px));padding:12px 16px;border-radius:16px;background:rgba(5,12,14,.96);border:1px solid var(--tealline);box-shadow:0 18px 40px rgba(0,0,0,.6);color:var(--ivory);font-size:.95rem;line-height:1.45;display:none}' +
     '#voiceBubble.show{display:block}#voiceBubble .h{color:var(--dim);font-size:.8rem;display:block;margin-bottom:2px}#voiceBubble b{color:var(--teal)}' +
     '#voiceBubble ul{margin:6px 0 0;padding-left:18px;font-size:.88rem}#voiceBubble li{margin:2px 0}' +
@@ -51,7 +47,7 @@
     /* the first-time card is small, and narrow enough to leave the buttons in the other corner free */
     '#voiceAsk{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:10059;width:max-content;max-width:min(270px,calc(100vw - 104px));padding:9px 11px 10px;border-radius:14px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 10px 28px rgba(0,0,0,.55);color:var(--ivory)}' +
     '#voiceAsk b{display:block;font-size:.88rem}#voiceAsk p{margin:0 0 7px;font-size:.78rem;color:var(--dim);line-height:1.35}#voiceAsk .row{display:flex;gap:6px;flex-wrap:wrap}#voiceAsk .btn{min-height:36px;padding:6px 12px;font-size:.8rem}' +
-    '@media(max-width:720px){#voiceAsk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}#voiceBubble{bottom:calc(140px + env(safe-area-inset-bottom,0px))}#voiceBtn{width:38px;height:38px}}' +
+    '@media(max-width:720px){#voiceAsk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}#voiceBubble{bottom:calc(140px + env(safe-area-inset-bottom,0px))}}' +
     '#voiceTalk{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:10058;width:min(330px,calc(100vw - 36px));padding:12px 14px;border-radius:18px;background:linear-gradient(170deg,#081517,#040607);border:1px solid var(--tealline);box-shadow:0 20px 50px rgba(0,0,0,.65);color:var(--ivory);display:none}' +
     '#voiceTalk.show{display:block}#voiceTalk .top{display:flex;align-items:center;gap:8px}#voiceTalk .top b{flex:1;font-size:.95rem}' +
     '#voiceTalk .dot{width:11px;height:11px;border-radius:50%;background:var(--teal);animation:vPulse2 1.3s ease-in-out infinite;flex:none}#voiceTalk.muted .dot{background:var(--bad);animation:none}' +
@@ -66,14 +62,10 @@
     '@media(prefers-reduced-motion:reduce){.vtBars i{animation:none;height:10px}}' +
     '#voiceTalk [data-klang-chip]{margin-top:8px}#voiceTalk .vtNote{margin-top:8px;font-size:.8rem;line-height:1.45;color:var(--warn,#f0a429)}#voiceTalk .last{max-height:30vh;overflow:auto}' +
     'body.signedOut #voiceTalk,body.tqOpen #voiceTalk{display:none!important}' +
-    '@media(max-width:720px){#voiceTalk{bottom:calc(76px + env(safe-area-inset-bottom,0px))}}' +
-    '@media print{#voiceBtn,#voiceBubble,#voiceAsk,#voiceTalk{display:none!important}}';
+    '@media(max-width:720px){#voiceTalk{left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(76px + env(safe-area-inset-bottom,0px));width:min(330px,calc(100vw - 84px))}}' +
+    '@media print{#voiceBubble,#voiceAsk,#voiceTalk{display:none!important}}';
   document.head.appendChild(css);
 
-  var btn = document.createElement('button');
-  btn.id = 'voiceBtn'; btn.type = 'button'; btn.innerHTML = '🎙'; btn.setAttribute('aria-label', 'Voice control');
-  var bell = document.getElementById('bellBtn');
-  if (bell && bell.parentNode) bell.parentNode.insertBefore(btn, bell); else document.body.appendChild(btn);
   var bub = document.createElement('div'); bub.id = 'voiceBubble'; bub.setAttribute('role', 'status'); bub.setAttribute('aria-live', 'polite'); document.body.appendChild(bub);
   var bubT = 0;
   function bubble(html, ms) { bub.innerHTML = html; bub.classList.add('show'); clearTimeout(bubT); if (ms !== 0) bubT = setTimeout(function () { bub.classList.remove('show'); }, ms || 4200); }
@@ -105,20 +97,21 @@
   }
   talk.addEventListener('click', function (e) {
     var b = e.target.closest('[data-vt]'); if (!b) return;
-    if (b.dataset.vt === 'end') { hush(); askSeq++; endCommand(); bubble('Knovo has stopped listening. Press <b>🎙</b> at the top of the screen' + (P.wake ? ', or say <b>“Hey Knovo”</b>,' : '') + ' to talk again.', 7000); return; }
+    if (b.dataset.vt === 'end') { hush(); askSeq++; endCommand(); bubble('Knovo has stopped listening. Press <b>Tools</b>, then <b>Talk to Knovo</b>,' + (P.wake ? ' or say <b>“Hey Knovo”</b>,' : '') + ' to talk again.', 7000); return; }
     if (b.dataset.vt === 'stop') { /* stops what Knovo is doing; when it is only listening, ends the conversation */
       if (speakingNow) { hush(); paintTalk('<b>Okay,</b> I stopped. I am listening.'); return; }
       if (thinking) { askSeq++; thinking = false; paintTalk('<b>Okay,</b> I stopped. Ask me something else.'); return; }
-      endCommand(); bubble('Knovo has stopped listening. Press <b>🎙</b> to talk again.', 5000); return;
+      endCommand(); bubble('Knovo has stopped listening. Press <b>Tools</b>, then <b>Talk to Knovo</b>, to talk again.', 5000); return;
     }
     muted = !muted; if (muted) { stop(); hush(); } else { blocked = false; fails = 0; armIdle(); start(); }
     paintBtn(); paintTalk(muted ? 'The microphone is off. Press Unmute to talk again.' : 'I am listening again.');
   });
   function paintBtn() {
     var tip = !SR ? 'Voice control needs Chrome, Edge or Safari' : !P.on ? 'Turn on voice control' : wantCommand ? 'Listening… press to stop' : (P.wake ? 'Say “Hey Knovo”, or press to talk to Knovo' : 'Press and talk to Knovo');
-    [btn].concat(Array.prototype.slice.call(document.querySelectorAll('.voiceMic'))).forEach(function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll('.voiceMic'), function (b) {
       b.classList.toggle('on', !!P.on && !(wantCommand && !muted)); b.classList.toggle('live', !!wantCommand && !muted); b.title = tip; b.setAttribute('aria-pressed', !!wantCommand);
     });
+    if (window.EVTools && window.EVTools.mic) window.EVTools.mic(!!wantCommand, !!wantCommand && !muted);
   }
   /* Knovo's voice. Only the voices built into the student's own browser or device are used (they are licensed to
      that browser), never a recording or an imitation of a real person or a film character. The default is the most
@@ -1398,6 +1391,7 @@
       if (mine !== askSeq) return;
       thinking = false; paintState();
       if (e && e.code === 'voicelimit') return creditAsk(heard, full, false, L.voice, about);
+      if (e && e.code === 'consent') return done(heard, L.CONSENT_TEXT, L.CONSENT_TEXT);
       if (e && e.code === 'limit') return done(heard, 'You have <b>no Knovo credits left</b> right now' + (e.msLeft && L.fmtWait ? ' (more in ' + L.fmtWait(e.msLeft) + ')' : '') + '.', 'You have no credits left right now.');
       done(heard, e && (e.code === 'auth' || e.code === 'banned') ? 'Please <b>sign in again</b>, then ask me once more.' : '<b>Knovo could not answer just now.</b> ' + (e && e.code === 'network' ? 'Check your internet connection.' : 'Please try again in a minute.') + ' Nothing was used.', 'Sorry, I could not answer just now.');
     });
@@ -1786,7 +1780,7 @@
     rec.onstart = function () { running = true; deaf = -1; wokeIdx = -1; };
     rec.onerror = function (e) {
       var c = e && e.error;
-      if (c === 'not-allowed' || c === 'service-not-allowed') { blocked = true; wantCommand = 0; paintBtn(); paintTalk(); bubble('The microphone is blocked for this site. Allow it in your browser (the 🔒 or camera icon in the address bar), then press 🎙 again.', 9000); }
+      if (c === 'not-allowed' || c === 'service-not-allowed') { blocked = true; wantCommand = 0; paintBtn(); paintTalk(); bubble('The microphone is blocked for this site. Allow it in your browser (the 🔒 or camera icon in the address bar), then try again.', 9000); }
       else if (c === 'audio-capture') { blocked = true; bubble('No microphone was found on this device.', 6000); }
       else if (c === 'language-not-supported' && klang() !== 'en' && me.lang !== accentLang()) {
         noRec[klang()] = 1; var nm = EV.klangInfo(klang()).name;
@@ -1811,7 +1805,7 @@
   }, 2500);
   /* A conversation: starts with "Hey Knovo" or the 🎙 button and stays open (panel with Mute) until the student
      ends it or nothing is said for two minutes. */
-  function armIdle() { clearTimeout(cmdTimer); cmdTimer = setTimeout(function () { if (dict || speakingNow || thinking) { armIdle(); return; } if (wantCommand && !muted) { endCommand(); bubble('Knovo is resting. ' + (P.wake ? 'Say <b>“Hey Knovo”</b>' : 'Press 🎙') + ' when you need it.', 5000); } }, IDLE); }
+  function armIdle() { clearTimeout(cmdTimer); cmdTimer = setTimeout(function () { if (dict || speakingNow || thinking) { armIdle(); return; } if (wantCommand && !muted) { endCommand(); bubble('Knovo is resting. ' + (P.wake ? 'Say <b>“Hey Knovo”</b>' : 'Press Talk to Knovo in Tools') + ' when you need it.', 5000); } }, IDLE); }
   /* quiet: a command follows straight away, so no "Yes" is said first */
   function beginCommand(fromWake, quiet) {
     if (!quiet && tryResume()) return;
@@ -1839,7 +1833,7 @@
     document.body.appendChild(d);
     d.addEventListener('click', function (e) {
       var b = e.target.closest('[data-v]'); if (!b) return;
-      if (b.dataset.v === 'yes') { if (P.wake) { openCoach(); return; } set('on', 1); bubble('Voice control is <b>on</b>. ' + (P.wake ? 'Say <b>“Hey Knovo”</b> and a command, or press 🎙.' : 'Press 🎙 and say a command.') + ' Try: “Hey Knovo, help”.', 9000); if (!P.wake) beginCommand(false); }
+      if (b.dataset.v === 'yes') { if (P.wake) { openCoach(); return; } set('on', 1); bubble('Voice control is <b>on</b>. ' + (P.wake ? 'Say <b>“Hey Knovo”</b> and a command, or use Talk to Knovo in Tools.' : 'Press Talk to Knovo in Tools and say a command.') + ' Try: “Hey Knovo, help”.', 9000); if (!P.wake) beginCommand(false); }
       else { P.asked = 1; keep(); d.remove(); EV.toast('No problem. You can turn voice on later in ☰ → Profile & settings.'); }
     });
   }
@@ -1905,25 +1899,14 @@
     if (wantCommand) { hush(); askSeq++; endCommand(); bub.classList.remove('show'); return; }
     beginCommand(false);
   }
-  btn.addEventListener('click', micClick);
-  /* ---- the microphone is always within reach ----
-     The Study workspace and the paper viewer cover the top bar, so each gets its own 🎙 in its header. Any other
-     screen that covers the top bar gets a small floating one. If the Knovo panel is closed by mistake, one press
-     (or "Hey Knovo") brings it back. */
+  /* ---- where the microphone is ----
+     "Talk to Knovo" sits in the Tools button (tools/tools-button.js). The Study workspace and the paper viewer cover
+     that button, so each gets its own 🎙 in its header. */
   function micButton(id, cls) { var b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'voiceMic' + (cls ? ' ' + cls : ''); b.innerHTML = '🎙'; b.setAttribute('aria-label', 'Voice control: talk to Knovo'); b.addEventListener('click', function (e) { e.stopPropagation(); micClick(); }); return b; }
-  var floatMic = micButton('voiceFloat', 'float'); floatMic.hidden = true; document.body.appendChild(floatMic);
   function placeMics() {
     try {
       var ws = document.getElementById('wsClose'); if (ws && !document.getElementById('wsMic')) ws.parentNode.insertBefore(micButton('wsMic'), ws);
       var pv = document.getElementById('pvX'); if (pv && !document.getElementById('pvMic')) pv.parentNode.insertBefore(micButton('pvMic'), pv);
-      /* is the top-bar microphone hidden behind something that has no microphone of its own? */
-      var show = false;
-      if (SR && ST.profile && !(EV.wsIsOpen && EV.wsIsOpen()) && !document.body.classList.contains('pvOpen')) {
-        var r = btn.getBoundingClientRect();
-        if (!r.width || r.bottom < 0 || r.top > innerHeight) show = true;
-        else { var top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); show = !!top && top !== btn && !btn.contains(top) && !top.closest('#drawer,#drawerScrim,.scrim,.sheet,.modal,#bellDrop,#voiceAsk,#voiceBubble,#voiceTalk,#calcPopup,#klDlg,.kside,.ksScrim'); }
-      }
-      floatMic.hidden = !show;
     } catch (e) { }
     paintBtn();
   }
@@ -1951,7 +1934,7 @@
     if (!SR) return '<div class="dRow"><span>🎙 Voice control<br><span class="small muted">Needs Chrome, Edge or Safari.</span></span><span class="pill">Not available</span></div>';
     var h = row('🎙 Voice control (Hey Knovo)', 'on', 'Speak commands: “take me to the Store”.');
     if (!P.on) return h;
-    h += row('👂 Wake word “Hey Knovo”', 'wake', MOBILE ? 'Phones often stop listening by themselves. Tapping 🎙 once and then talking works best.' : 'Listens while EduVerse is open. Say it “NO-vo”. Off: press 🎙 first.') + '<div class="dRow" style="flex-wrap:nowrap;gap:10px"><span style="flex:1;min-width:0">🎓 Test “Hey Knovo”<br><span class="small muted">See what the microphone hears and teach Knovo your voice' + (P.wakes.length ? ' (' + P.wakes.length + ' learned)' : '') + '.</span></span><button class="btn sm teal" type="button" style="flex:none" data-voicecoach>Test it</button></div>' +
+    h += row('👂 Wake word “Hey Knovo”', 'wake', MOBILE ? 'Phones often stop listening by themselves. Pressing Talk to Knovo (in Tools) once and then talking works best.' : 'Listens while EduVerse is open. Say it “NO-vo”. Off: press Talk to Knovo in Tools first.') + '<div class="dRow" style="flex-wrap:nowrap;gap:10px"><span style="flex:1;min-width:0">🎓 Test “Hey Knovo”<br><span class="small muted">See what the microphone hears and teach Knovo your voice' + (P.wakes.length ? ' (' + P.wakes.length + ' learned)' : '') + '.</span></span><button class="btn sm teal" type="button" style="flex:none" data-voicecoach>Test it</button></div>' +
       '<div class="dRow" style="flex-direction:column;align-items:stretch;gap:8px"><span style="min-width:0">🌍 Your English<br><span class="small muted">Knovo hears you better when it expects your accent.</span></span>' + accentHTML().replace('max-width:230px', 'max-width:none;width:100%') + '</div>' + row('🔊 Knovo speaks its replies', 'speak', '') + row('💳 Ask before using Knovo credits', 'confirm', 'Answers from your EduVerse notes and flashcards are free. Knovo’s AI is only used after you say yes.') + voiceLeftHTML();
     var v = voices(), cur = pickVoice();
     if (P.speak && synth) h += '<div class="dRow" style="align-items:flex-start"><span>🗣 Knovo’s voice<br><span class="small muted">Voices built into your device.</span></span><span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:62%">' +

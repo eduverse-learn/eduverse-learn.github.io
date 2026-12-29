@@ -50,7 +50,9 @@ Do them in this order. Until both are done, Knovo keeps working with the old lim
 - Every paid plan keeps `plan = 'pro'` in `user_limits`, so the topical papers stay included. Revision books and
   teachers' courses are not part of any plan (see `smooth-processor-index.ts`).
 - If the AI fails or refuses to answer, the credits taken for that request are given back.
-- **Safety:** Gemini's filters are switched on (the newest models block nothing by default). A refused question
+- **Safety:** every message and picture is checked by OpenAI's free safety screen before a model sees it, and the
+  tutor rules keep answers suitable for a 13 year old. The website asks each student to confirm they are 13 or
+  over (with a parent or guardian's permission if under 18) before the first use. A refused question
   costs nothing and is not retried on another model.
 
 ---
@@ -241,7 +243,7 @@ create table if not exists public.knovo_usage_log (
   user_id uuid references auth.users(id) on delete set null,
   mode text not null default 'chat',
   model text not null default '',
-  provider text not null default 'gemini' check (provider in ('gemini','grok','cloudflare')),
+  provider text not null default 'openai' check (provider in ('openai','gemini','grok','cloudflare')),
   input_tokens integer not null default 0,
   output_tokens integer not null default 0,
   thinking_tokens integer not null default 0,
@@ -263,9 +265,10 @@ alter table public.knovo_model_prices enable row level security;
 revoke all on public.knovo_model_prices from anon, authenticated;
 insert into public.knovo_model_prices (model, input_per_million, output_per_million) values
   ('*', 0.30, 2.50),                                          -- any model without its own row
-  ('gemini-3.5-flash-lite', 0.30, 2.50),
-  ('gemini-3.1-flash-lite', 0.25, 1.50),                      -- sound input is 0.50
-  ('gemini-3.8-flash', 1.50, 7.50),                           -- 0.75 / 3.75 until 31 December 2026
+  ('gpt-6-luna', 0.10, 0.50),
+  ('gpt-5.4-nano', 0.20, 1.25),
+  ('gpt-5.4-mini', 0.75, 4.50),
+  ('gpt-4o-mini-transcribe', 1.25, 5.00),
   ('@cf/meta/llama-3.3-70b-instruct-fp8-fast', 0.293, 2.253)
 on conflict (model) do nothing;
 
@@ -292,35 +295,36 @@ Run this in the SQL editor any time:
 select * from public.knovo_cost_last_7_days;
 ```
 
+A database set up before Knovo moved to OpenAI needs `server-changes/knovo-openai.sql` run once.
+
 It lists each action (chat, lesson_qa, whiteboard, image) and model with the number of requests, the average
 tokens and the average cost in US dollars.
 
-**About the prices.** The rows above are Google's and Cloudflare's published prices as read in December 2026
-([Google](https://cloud.google.com/vertex-ai/generative-ai/pricing),
+**About the prices.** The rows above are OpenAI's and Cloudflare's published prices as read in December 2026
+([OpenAI](https://developers.openai.com/api/docs/pricing),
 [Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/)). Prices change; to update one:
 
 ```sql
 insert into public.knovo_model_prices (model, input_per_million, output_per_million)
-values ('gemini-3.5-flash-lite', 0.30, 2.50)
+values ('gpt-6-luna', 0.10, 0.50)
 on conflict (model) do update set input_per_million = excluded.input_per_million,
                                   output_per_million = excluded.output_per_million;
 ```
 
-Rough cost of one of each, on `gemini-3.5-flash-lite` (an estimate, not a measurement; the view shows the real
+Rough cost of one of each on `gpt-6-luna` (worked out from the list price, not measured; the view shows the real
 figure once students use it):
 
 | One | About |
 |---|---|
-| Chat message (long history or pictures: up to 3 cents) | 0.25 cent |
-| Short voice answer | 0.1 cent |
-| Raised-hand question | 0.2 cent |
-| Live Lesson | 1.1 to 1.3 cents |
+| Chat message (long history or pictures: under 1 cent) | 0.05 cent |
+| Short voice answer | under 0.02 cent |
+| Raised-hand question | 0.05 cent |
+| Live Lesson | 0.3 cent |
 | Image (Cloudflare) | 0.1 cent |
-| 5 minutes of a recording | 0.7 cent |
+| 5 minutes of a recording | 0.3 cent |
 
-Images are logged with zero tokens (Cloudflare bills them per image, not per token), so the view shows how
-many images were made but not their cost. Grok is not used by the function; the log accepts `provider = 'grok'`
-in case it is added later.
+Images and Cloudflare's transcriptions are logged with zero tokens (they are billed per image and per minute,
+not per token), so the view shows how many there were but not their cost.
 
 ---
 
@@ -329,9 +333,11 @@ in case it is added later.
 Open https://supabase.com/dashboard/project/yazzyldmohngmotiozlj/functions → **Knovo** → **Code**. Select all
 the old code, paste the whole of `server-changes/Knovo-index.ts` over it and press **Deploy updates**.
 
-The models it tries, in order: `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.8-flash`, then
-Cloudflare `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (not for recordings). The secrets `GEMINI_MODELS`,
-`GEMINI_AUDIO_MODELS` and `CF_TEXT_MODEL` change them without editing the code.
+It needs the secret `OPENAI_API_KEY` (Edge Functions → Secrets). The models it tries, in order: `gpt-6-luna`,
+`gpt-5.4-nano`, `gpt-5.4-mini`, then Cloudflare `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (not for recordings).
+Recordings are first turned into text by Cloudflare `@cf/openai/whisper-large-v3-turbo` (`gpt-4o-mini-transcribe`
+and `whisper-1` as spares). The secrets
+`OPENAI_MODELS`, `OPENAI_TRANSCRIBE_MODELS` and `CF_TEXT_MODEL` change them without editing the code.
 
 ### What the function sends back to the website
 

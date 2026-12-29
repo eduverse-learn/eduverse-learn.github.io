@@ -231,6 +231,7 @@ function runPart() {
         if (c === 'limit') { j.waitMs = e.msLeft || 0; return finish('credits'); }
         if (c === 'auth' || c === 'banned') return finish('auth');
         if (c === 'cancelled') return finish('stopped');
+        if (c === 'consent') { EV.toast(L().CONSENT_TEXT); return finish('stopped'); }
         if (++tries <= 2) { j.note = 'Knovo was busy. Trying part ' + k + ' again…'; repaint(); return wait(tries * 4000).then(function () { if (J === j && j.stage === 'working' && !j.stop) return send(); if (J === j) finish('stopped'); }); }
         finish(c === 'network' ? 'network' : 'busy');
       });
@@ -383,7 +384,7 @@ function newNote(form, card) {
       contents: [{ role: 'user', parts: [{ text: 'Subject: ' + (sub || 'not given') + '\nMy rough notes:\n' + text }] }] }).then(function (r) {
       var out = cleanNotes(r.text); if (!out) throw new Error('empty');
       opened(N().create({ title: g('title'), sub: sub, src: 'tidy', text: '# ' + g('title') + '\n' + out })); MODE = 'blank'; card.innerHTML = writeHTML();
-    }, function (e) { fail(e && e.code === 'limit' ? 'You have no Knovo credits left right now. Untick the box to save the text as it is.' : 'Knovo could not tidy it just now. Nothing was lost; try again, or untick the box.'); });
+    }, function (e) { fail(e && e.code === 'consent' ? L().CONSENT_TEXT : e && e.code === 'limit' ? 'You have no Knovo credits left right now. Untick the box to save the text as it is.' : 'Knovo could not tidy it just now. Nothing was lost; try again, or untick the box.'); });
     return;
   }
   var topic = g('topic'); if (!topic) return;
