@@ -253,7 +253,7 @@
     ".duFrBtn{font:inherit;font-size:.78rem;font-weight:700;line-height:1.2;min-height:40px;min-width:44px;padding:4px 12px;border-radius:12px;border:1px solid var(--tealline);background:var(--tealsoft);color:var(--teal);cursor:pointer;text-align:center}" +
     ".duFrBtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.duFrBtn.duFrAcc{border-color:var(--goldline);background:var(--goldsoft);color:var(--gold)}.duFrBtn.duFrOff{border-color:var(--rim2);background:transparent;color:#a9b0b8}.duFrBtn[disabled]{cursor:default}" +
     ".duFrSt{display:inline-block;font-size:.76rem;font-weight:700;line-height:1.25;color:var(--ok);text-align:center}@media(max-width:480px){.duFrBtn{max-width:5.4em;padding:4px 8px}.duFrSt{max-width:5.4em}}" +
-    ".duFrMsg{margin:0;font-size:.8rem;line-height:1.35;color:var(--ok);transition:opacity .7s}.duFrMsg:empty{display:none}.duFrMsg.duBad{color:var(--warn)}.duFrMsg.duOut{opacity:0}@media(prefers-reduced-motion:reduce){.duFrMsg{transition:none}}" +
+    ".duFrMsg{margin:0;font-size:.8rem;line-height:1.35;color:var(--ok);transition:opacity .7s}.duFrMsg:empty{display:none}.duNet{margin:0;font-size:.8rem;line-height:1.35;color:var(--warn)}.duNet:empty{display:none}.duFrMsg.duBad{color:var(--warn)}.duFrMsg.duOut{opacity:0}@media(prefers-reduced-motion:reduce){.duFrMsg{transition:none}}" +
     ".btn.duCapped{border-color:var(--rim2);background:transparent;color:#a9b0b8}.duChT .pfPres{margin-top:2px;font-size:.76rem}" +
     /* the review of a match */
     ".duRevSum{margin:0;font-size:1rem;line-height:1.5;font-weight:600}.duRev .duFast{color:#b9c0c8;font-size:.84rem}.duRev .duSd{color:var(--gold);font-weight:700}.duRev .row{margin-top:2px}" +
@@ -1011,6 +1011,8 @@
       }
     }
     if (net) net.textContent = s && d.err ? "Connection problem. Trying again…" : "";
+    var lost = d.P && document.getElementById("duNet");       /* the running duel covers the page, so it says it itself */
+    if (lost) { var lt = d.err ? "Connection problem. Keep this page open: your answers are sent again." : ""; if (lost.textContent !== lt) lost.textContent = lt; }
     if (d.P) bar();
     if (d.wonBy) { var who = d.wonBy; d.wonBy = ""; EV.ask({ icon: "🏆", title: "You win!", text: who + " left the duel, so the win is yours.", ok: "See the result", no: "" }); }
   }
@@ -1066,7 +1068,7 @@
       var qs = qsOf(s), rnd = isRandom(s);
       if (!qs || qs.length !== s.n) return false;
       var root = document.createElement("div"); root.id = "duRoot"; root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", rnd ? (s.rated ? "Ranked duel" : "Not-ranked duel") : "1v1 duel"); root.tabIndex = -1;
-      root.innerHTML = '<div class="duTop"><div class="duTopIn"><div class="duHead"><b>⚔️ ' + esc(titleOf(s)) + "</b>" + (rnd ? kindPill(!!s.rated) : "") + '<span id="duOpp"></span><button type="button" id="duX">Leave</button></div><div class="duBarRow"><div id="duBar"></div><div id="duFr"></div></div><p class="duFrMsg" id="duFrMsg" role="status" aria-live="polite"></p></div></div>' +
+      root.innerHTML = '<div class="duTop"><div class="duTopIn"><div class="duHead"><b>⚔️ ' + esc(titleOf(s)) + "</b>" + (rnd ? kindPill(!!s.rated) : "") + '<span id="duOpp"></span><button type="button" id="duX">Leave</button></div><div class="duBarRow"><div id="duBar"></div><div id="duFr"></div></div><p class="duFrMsg" id="duFrMsg" role="status" aria-live="polite"></p><p class="duNet" id="duNet" role="status" aria-live="polite"></p></div></div>' +
         '<div class="duMain" id="duMain"></div><div class="duFoot" id="duFoot" hidden></div><p class="sr" id="duLive" role="status" aria-live="polite"></p>';
       var old = document.getElementById("duRoot"); if (old) old.remove();
       document.body.appendChild(root); document.body.classList.add("duOpen");
