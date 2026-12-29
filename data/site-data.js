@@ -22,7 +22,7 @@ boards:[
 subjects:[
 {
 id:"olm4024", board:"cambridge", qual:"O Level", name:"Mathematics", code:"4024", year:"2024–2026", status:"FULL",
-statusNote:"Reference implementation — every chapter, topic, notes, flashcards and questions below are complete original study content.",
+statusNote:"Every chapter of the course, topic by topic: notes, worked examples, formulas, definitions and exam questions, all written by EduVerse.",
 papers:[
  {code:"4024/12", title:"Paper 1", dur:"2 hours", marks:80, weight:"50%", calc:"Allowed (silent, non-graphical)", format:"Compulsory short-answer questions across the whole syllabus"},
  {code:"4024/22", title:"Paper 2", dur:"2 hours", marks:100, weight:"50%", calc:"Allowed (silent, non-graphical)", format:"Compulsory structured questions of increasing length and difficulty"}
@@ -661,6 +661,7 @@ function canonSubjectRef(ref){return (ref&&EV_SUBJECT_ALIASES[ref])||ref;}
     const price=priceById[s.id];
     if(price&&!s.oneTimeLaunch){s.oneTimeLaunch=price[0];s.oneTimeStandard=price[1];}
     s.codes=s.codes||[String(s.code)];
+    if(s.id==='bus7115')s.note='For exams from 2027 Cambridge calls this course Business and gives it new codes: 0264 for IGCSE (first exams March 2027) and 7081 for O Level (first exams June 2027). The EduVerse notes and papers here were written for 0450 / 7115, so check them against the new syllabus.';
   });
 })();
 

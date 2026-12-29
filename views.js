@@ -274,44 +274,29 @@ var TAB={};
 TAB.overview=function(o,b){
   var s=o.s,notes=EV.notesOf(o),acc=EV.accuracy(o.ref),flashN=(s.flash||[]).length,qN=EV.allQuestions(o).length;
   if(o.db)o.db.chapters.forEach(function(c){c.topics.forEach(function(t){flashN+=(t.cards||[]).length;});});
-  var h='<div class="stats">'+
+  var h=(s.note?'<div class="warn" style="margin-bottom:18px">'+esc(s.note)+'</div>':'')+'<div class="stats">'+
     [[s.papers.length,'Exam papers'],[EV.chapN(o),'Notes chapters'],[flashN,'Flashcards'],[qN,'Questions with answers'],[EV.pdfCount(o),'PDF resources'],[acc?acc.pct+'%':'—',acc?'Your accuracy ('+acc.n+')':'Your accuracy']].map(function(x){return '<div class="stat"><b>'+x[0]+'</b><span>'+x[1]+'</span></div>';}).join('')+'</div>';
   h+='<section class="sect" style="padding-top:36px"><span class="eyebrow">Your study path</span><div class="steps4" style="margin-top:14px">'+
     '<a class="step" href="#notes-'+o.slug+'"><small>1 · Learn</small><b>Notes &amp; study book</b><span>'+EV.chapN(o)+' chapters'+(o.res&&o.res.detailed?' + PDF study book':'')+'</span></a>'+
     '<a class="step" href="#cards-'+o.slug+'"><small>2 · Recall</small><b>Flashcards</b><span>'+flashN+' cards with levels</span></a>'+
     '<a class="step" href="#library-'+o.slug+'"><small>3 · Practise</small><b>Practice</b><span>Free topic sets and mocks</span></a>'+
     '<a class="step" href="#mock"><small>4 · Test</small><b>Timed mock</b><span>Real paper timings</span></a></div></section>';
-  h+='<section class="sect" style="padding-top:36px"><div class="twoCol"><div class="stack"><div class="hd"><h3 style="font-size:1.2rem">Syllabus map</h3><span class="small muted">Tick sections as learned in Notes</span></div><div class="sky" id="sky"><div class="skyIn" id="skyIn"></div><div class="skyLegend"><span class="d"><i></i>Learned</span><span class="s"><i></i>Opened</span><span><i></i>Not started</span></div></div></div>'+
+  h+='<section class="sect" style="padding-top:36px"><div class="twoCol"><div class="stack"><div class="hd"><h3 style="font-size:1.2rem">Syllabus map</h3><span class="small muted">Tick sections as learned in Notes</span></div><div class="chapSky" id="sky"></div></div>'+
     '<div class="stack"><h3 style="font-size:1.2rem">Paper pattern</h3>'+s.papers.map(function(p){return '<div class="paper"><span class="pn">'+esc(p.p)+'</span><div><b>'+esc(p.n||'')+'</b><div class="meta">'+[p.t,p.m,p.w].filter(function(x){return x&&x!=='—'}).map(function(x){return '<span class="pill">'+esc(x)+'</span>';}).join('')+'</div><p>'+esc(p.d||'')+'</p></div></div>';}).join('')+'<p class="small muted">Paper patterns follow the latest syllabuses. Confirm against the official syllabus PDF for your exam year.</p></div></div></section>';
   b.innerHTML=h;
-  /* constellation of notes sections */
-  var n=notes.length,pts=[],sky=$('#skyIn');
-  /* Every subject shows the same tidy list. While a big subject's notes are still arriving, nothing old is shown. */
-  if(EV.bigPending(o)){var wb=$('#sky');wb.classList.add('chapSky');wb.innerHTML='<div class="chapWait" id="chapWait"><span class="spin" aria-hidden="true"></span>Opening the chapter list…</div>';return;}
-  if(!(o.papersN&&n>50)){var lb=$('#sky');lb.classList.add('chapSky');
-    lb.innerHTML=n?'<div class="chapList" id="chapList">'+notes.map(function(nt,i){var k=o.ref+'#n'+i,dn=ST.topicsDone.indexOf(k)>=0,sn=ST.notesSeen.indexOf(k)>=0,t=EV.strip(nt.t),m=/^(.{2,28}?)\s+[—–-]\s+(.+)$/.exec(t),lab=nt.g||(m?m[1]:'Section '+(i+1)),name=(nt.g?t:(m?m[2]:t)).replace(/^\d+\.\s*/,'');
+  /* The syllabus map: a tidy list of chapters. While a big subject's notes are still arriving, nothing old is shown. */
+  var n=notes.length,box=$('#sky');
+  if(EV.bigPending(o)){box.innerHTML='<div class="chapWait" id="chapWait"><span class="spin" aria-hidden="true"></span>Opening the chapter list…</div>';return;}
+  if(!(o.papersN&&n>50)){
+    box.innerHTML=n?'<div class="chapList" id="chapList">'+notes.map(function(nt,i){var k=o.ref+'#n'+i,dn=ST.topicsDone.indexOf(k)>=0,sn=ST.notesSeen.indexOf(k)>=0,t=EV.strip(nt.t),m=/^(.{2,28}?)\s+[—–-]\s+(.+)$/.exec(t),lab=nt.g||(m?m[1]:'Section '+(i+1)),name=(nt.g?t:(m?m[2]:t)).replace(/^\d+\.\s*/,'');
       return '<a class="chap'+(dn?' done':'')+'" href="#notes-'+o.slug+'" data-open="'+i+'"><small>'+esc(lab)+'</small><b>'+esc(name)+'</b><span class="chapBar"><i style="width:'+(dn?100:sn?35:0)+'%"></i></span><em>'+(dn?'✓ Learned':sn?'Opened':'Not started')+'</em></a>';}).join('')+'</div>':'<div class="chapWait">Notes for this subject are being prepared.</div>';
-    lb.addEventListener('click',function(e){var la=e.target.closest('[data-open]');if(la)EV.openNote=+la.dataset.open;});
-    return;}
-  {var first={},tot={},done={};notes.forEach(function(nt,i){if(first[nt.gi]==null)first[nt.gi]=i;tot[nt.gi]=(tot[nt.gi]||0)+1;if(ST.topicsDone.indexOf(o.ref+'#n'+i)>=0)done[nt.gi]=(done[nt.gi]||0)+1;});
-    var box=$('#sky');box.classList.add('chapSky');
+  }else{
+    var first={},tot={},done={};notes.forEach(function(nt,i){if(first[nt.gi]==null)first[nt.gi]=i;tot[nt.gi]=(tot[nt.gi]||0)+1;if(ST.topicsDone.indexOf(o.ref+'#n'+i)>=0)done[nt.gi]=(done[nt.gi]||0)+1;});
     box.innerHTML='<div class="chapList" id="chapList">'+o.papersN.map(function(p,pi){var d=done[pi]||0,t=tot[pi]||1;return '<a class="chap'+(d>=t?' done':'')+'" href="#notes-'+o.slug+'" data-open="'+first[pi]+'"><small>'+esc(p.g)+'</small><b>'+esc(p.n)+'</b><span class="chapBar"><i style="width:'+Math.round(100*d/t)+'%"></i></span><em>'+d+' / '+t+'</em></a>';}).join('')+'</div>';
-    box.addEventListener('click',function(e){var ca=e.target.closest('[data-open]');if(ca)EV.openNote=+ca.dataset.open;}); /* tapping a chapter opens that chapter in Notes */
-    return;}
-  /* Two arcs: the first half of the sections runs down the left, the rest down the right.
-     Every section gets its own row, so labels can never sit on top of each other. */
-  var nL=Math.ceil(n/2),nR=n-nL,rows=Math.max(nL,nR,1),skyH=Math.max(400,rows*36+110);
-  $('#sky').style.height=skyH+'px';
-  var top=34/skyH*100,bot=(skyH-70)/skyH*100;
-  for(var i=0;i<n;i++){var L=i<nL,k=L?i:i-nL,m=L?nL:nR,t=m>1?k/(m-1):.5,bulge=Math.sin(Math.PI*t)*7;
-    /* the right-hand rows sit half a step lower than the left, so two labels never meet in the middle */
-    pts.push({x:L?13-bulge:87+bulge,y:top+(bot-top)*(k/rows)+(L?0:(bot-top)/(2*rows)),side:L?'l':'r'});}
-  function arc(a){return a.length>1?'<polyline points="'+a.map(function(p){return p.x.toFixed(1)+','+p.y.toFixed(1)}).join(' ')+'" fill="none" stroke="rgba(240,180,41,.28)" stroke-width=".35"/>':'';}
-  var svg='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+arc(pts.slice(0,nL))+arc(pts.slice(nL))+'</svg>';
-  sky.innerHTML=svg+notes.map(function(nt,i){var k=o.ref+'#n'+i,st=ST.topicsDone.indexOf(k)>=0?'done':ST.notesSeen.indexOf(k)>=0?'seen':'';var p=pts[i];return '<a class="star '+p.side+' '+st+'" href="#notes-'+o.slug+'" data-open="'+i+'" style="--x:'+p.x+'%;--y:'+p.y+'%" title="'+esc(EV.strip(nt.t))+'"><i></i><span>'+esc(EV.strip(nt.t).replace(/^\d+\.\s*/,''))+'</span></a>';}).join('');
-  sky.addEventListener('click',function(e){var a=e.target.closest('[data-open]');if(a)EV.openNote=+a.dataset.open;});
-  var skyB=$('#sky');if(EV.fine&&!EV.reduce){skyB.addEventListener('mousemove',function(e){var r=skyB.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;sky.style.transform='rotateY('+(x*8)+'deg) rotateX('+(-y*6)+'deg)';});skyB.addEventListener('mouseleave',function(){sky.style.transform='';});}
+  }
+  box.addEventListener('click',function(e){var a=e.target.closest('[data-open]');if(a)EV.openNote=+a.dataset.open;}); /* tapping a chapter opens that chapter in Notes */
 };
+
 TAB.notes=function(o,b){
   if(EV.bigPending(o)){b.innerHTML='<div class="empty" id="notesLoading"><b>Opening the notes…</b><span>This subject has a full set of detailed notes. One moment.</span></div>';return;}
   var notes=EV.notesOf(o),askedI=EV.openNote,openI=EV.openNote!=null?EV.openNote:0;EV.openNote=null;
@@ -544,7 +529,7 @@ TAB.tools=function(o,b){
 };
 TAB.topics=function(o,b){
   var m=o.db;
-  var h='<div class="hd"><div><h2 class="h2" style="margin:0;font-size:1.7rem">Mathematics 4024 topic engine</h2><p class="sub" style="margin-top:6px">'+esc(m.statusNote||'')+'</p></div><span class="pill ok">Full reference subject</span></div>';
+  var h='<div class="hd"><div><h2 class="h2" style="margin:0;font-size:1.7rem">Mathematics 4024 topic engine</h2><p class="sub" style="margin-top:6px">'+esc(m.statusNote||'')+'</p></div><span class="pill ok">Full topic guide</span></div>';
   var tot=0,dn=0;m.chapters.forEach(function(c){c.topics.forEach(function(t){tot++;if(ST.topicsDone.indexOf('db:'+t.id)>=0)dn++;});});
   h+='<div class="card" style="margin-top:16px;display:grid;gap:8px"><div class="hd"><b>Overall progress</b><span>'+dn+' / '+tot+' topics complete</span></div><div class="bar"><i style="width:'+Math.round(100*dn/tot)+'%"></i></div></div>';
   h+='<div class="grid g3" style="margin-top:18px">'+m.chapters.map(function(c){return '<div class="card stack" style="gap:8px"><h3>'+esc(c.name)+'</h3>'+c.topics.map(function(t){var d=ST.topicsDone.indexOf('db:'+t.id)>=0;return '<a class="row" href="#topic-'+t.id.toLowerCase().replace(/[^a-z0-9]/g,'')+'" style="text-decoration:none;gap:8px;font-size:.86rem;padding:6px 0;border-top:1px solid var(--rim)"><span style="color:'+(d?'var(--ok)':'var(--faint)')+'">'+(d?'●':'○')+'</span><span class="grow">'+esc(t.name)+'</span><span class="small muted">'+(t.questions||[]).length+' Q</span></a>';}).join('')+'</div>';}).join('')+'</div>';
