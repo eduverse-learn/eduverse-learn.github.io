@@ -671,6 +671,7 @@ footer nav a:hover{color:var(--ivory)}
 .paper{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;padding:16px 18px;border-radius:16px;background:var(--deck);border:1px solid var(--rim)}
 .paper .pn{font-family:var(--display);font-weight:800;font-size:1rem;color:var(--gold);white-space:nowrap}
 .paper .meta{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.paper .meta .pill{white-space:normal}
 .paper p{font-size:.84rem;color:var(--dim)}
 .steps4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .step{padding:16px;border-radius:16px;border:1px solid var(--rim);background:var(--deck);text-decoration:none;display:grid;gap:6px;transition:border-color .2s}
@@ -745,29 +746,11 @@ a.stTile:hover{border-color:var(--goldline);transform:translateY(-2px)}a.stTile:
 @keyframes spOut{0%{transform:scale(1)}40%{transform:scale(1.15) rotate(-6deg)}100%{transform:scale(.3) translateY(-26px);opacity:0;filter:grayscale(1)}}
 @keyframes spNew{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.spWrap,.spCard,.spFlame span{animation:none}.spFlame .spOld{display:none}.spFlame .spNew{opacity:1}}
-.sky.chapSky{height:auto;max-height:440px;overflow:auto;perspective:none;background:var(--deck);padding:10px}
+.chapSky{max-height:440px;overflow:auto;border-radius:var(--r);border:1px solid var(--rim);background:var(--deck);padding:10px}
 .chapList{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:8px}
 .chap{display:grid;gap:3px;padding:10px 12px;border-radius:12px;border:1px solid var(--rim);background:rgba(255,255,255,.02);text-decoration:none;color:var(--ivory);min-width:0}
 .chap:hover{border-color:var(--gold)}.chap small{font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;color:var(--gold);font-weight:700}.chap b{font-size:.84rem;line-height:1.25;overflow-wrap:anywhere}.chap em{font-style:normal;font-size:.7rem;color:var(--dim)}
 .chapBar{display:block;height:5px;border-radius:9px;background:#1a2028;overflow:hidden}.chapBar i{display:block;height:100%;background:var(--gold);border-radius:9px}.chap.done{border-color:rgba(240,180,41,.5)}
-.sky{position:relative;height:400px;border-radius:var(--r);border:1px solid var(--rim);background:radial-gradient(circle at 50% 50%,#0c1726,#040608 75%);overflow:hidden;perspective:900px}
-.skyIn{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .2s ease-out}
-.skyIn svg{position:absolute;inset:0;width:100%;height:100%}
-.star{position:absolute;top:var(--y);border:0;background:transparent;padding:4px;display:flex;align-items:center;gap:8px;max-width:43%;text-decoration:none}
-.star.l{left:var(--x);transform:translate(-10px,-50%)}
-.star.r{right:calc(100% - var(--x));transform:translate(10px,-50%);flex-direction:row-reverse;text-align:right}
-.star:hover span,.star:focus-visible span{text-decoration:underline}
-.star i{display:block;width:12px;height:12px;border-radius:50%;flex:0 0 auto;background:transparent;border:1.5px solid rgba(240,180,41,.6)}
-.star.done i{background:#fff;border-color:#fff;box-shadow:0 0 16px #fff,0 0 34px var(--gold)}
-.star.seen i{background:var(--gold);border-color:var(--gold);box-shadow:0 0 14px var(--gold)}
-.star span{font-size:.68rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.star:hover span{color:var(--ivory)}
-.skyLegend{position:absolute;left:14px;bottom:12px;display:flex;gap:14px;font-size:.64rem;color:var(--dim);flex-wrap:wrap}
-.skyLegend span{display:flex;align-items:center;gap:6px}
-.skyLegend i{width:8px;height:8px;border-radius:50%;border:1px solid var(--gold)}
-.skyLegend .d i{background:#fff;border-color:#fff}
-.skyLegend .s i{background:var(--gold)}
-
 /* notes accordion */
 .note{border:1px solid var(--rim);border-radius:16px;background:var(--deck);overflow:hidden}
 .note>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:16px 18px}
@@ -1115,6 +1098,7 @@ body.signedOut #nav,body.signedOut #subjPick,body.signedOut #dock,body.signedOut
 @media(max-width:380px){.tabbar a{font-size:.6rem}.brand span{font-size:1rem}}
 
 /* ---------- signed-out page: preview + no duplicate Sign in button ---------- */
+body.onSignin #toolsFab{display:none} /* messages and calculator are for students who are in; on the sign-in form the button covered the fields */
 body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only site: a signed-out visitor is always on the sign-in form */
 .signGrid{grid-template-areas:"intro form" "peek form";align-items:start}
 .signIntro{grid-area:intro}.signForm{grid-area:form;align-self:center}.peek{grid-area:peek}
