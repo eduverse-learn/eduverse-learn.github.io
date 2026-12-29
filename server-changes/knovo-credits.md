@@ -335,6 +335,12 @@ comes from Cloudflare's **Workers AI → Use REST API** page). The models: `@cf/
 `@cf/meta/llama-4-scout-17b-16e-instruct`. Recordings are first turned into text by
 `@cf/openai/whisper-large-v3-turbo`. The secret `KNOVO_MODELS` changes the models without editing the code.
 
+**Optional backup (Groq).** When Cloudflare cannot answer a typed chat message, Groq can. It is off until the
+secret `GROQ_API_KEY` exists (from https://console.groq.com/keys; the account holder must be 18 or older). Turn on
+**Zero Data Retention** in Groq's Data Controls first. Pictures, recordings, Live Lessons and voice never go to
+Groq. `GROQ_MODELS` changes its models. In the cost log these answers start with `groq/`; the dollar figure shown
+for them uses the `*` price and is not a real charge on Groq's free plan. To turn the backup off, delete the secret.
+
 ### What the function sends back to the website
 
 Every successful reply carries:

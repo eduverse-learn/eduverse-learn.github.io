@@ -298,7 +298,8 @@ season-end test with the clock set to August 2027 and the gift functions (give, 
 - **Knovo runs on Cloudflare's free allowance, for students under 18 (29 Dec 2026).** The owner cannot pay for an
   AI service, so everything is on Workers AI: 10,000 neurons a day for the whole site at no cost.
   `server-changes/Knovo-index.ts` needs the secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (no database
-  change). Gemma 4 answers (Llama 4 Scout as spare), Llama Guard checks what students type (`BLOCKED_CATEGORIES`),
+  change). With the optional secret `GROQ_API_KEY`, typed chat that Cloudflare cannot answer goes to Groq
+  (`askGroq`, with its own safety check that must say OK). Gemma 4 answers (Llama 4 Scout as spare), Llama Guard checks what students type (`BLOCKED_CATEGORIES`),
   attached pictures get their own check, and recordings are turned into text first (Whisper). When the day's
   allowance is used up the function answers `reason: "DAY_USED"` and the site says when Knovo is back; keep that in
   any new Knovo screen. On the site, `EVLive.knovoConsent()` (`live.js`) asks once per account "13 or older, and a
