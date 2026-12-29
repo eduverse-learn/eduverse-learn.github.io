@@ -192,6 +192,7 @@
     return out;
   }
   function tryJson(str) {
+    str = EV.texJSON(str);
     try { return JSON.parse(str); } catch (e) { }
     var fixed = str.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/,\s*([}\]])/g, "$1").replace(/:\s*True\b/g, ": true").replace(/:\s*False\b/g, ": false").replace(/:\s*None\b/g, ": null");
     try { return JSON.parse(fixed); } catch (e) { }
@@ -199,7 +200,7 @@
   }
   function toBool(v) { return v === true || /^(true|yes|y|1|earned|tick)$/i.test(String(v == null ? "" : v).trim()); }
   function toNum(v) { if (typeof v === "number") return v; var m = /-?\d+(?:\.\d+)?/.exec(String(v == null ? "" : v)); return m ? parseFloat(m[0]) : NaN; }
-  function tidy(s, n) { return String(s == null ? "" : s).replace(/[\u0000-\u001F]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n); }
+  function tidy(s, n) { return EV.readable(String(s == null ? "" : s)).replace(/[\u0000-\u001F]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n); }
   /* -> array of { n, awarded, points:[{earned,comment}], advice } (not yet matched to parts), or null */
   function parseKnovo(text) {
     text = String(text || "").replace(/^\uFEFF/, "").replace(/```[a-zA-Z]*/g, " ");

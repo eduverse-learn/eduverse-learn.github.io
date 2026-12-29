@@ -769,11 +769,18 @@ function mathIn(text,fn){
     return fn(body.trim(),a!=null||b!=null,all);
   });
 }
-EV.readable=function(text){return mathIn(text||'',function(body){return texPlain(texNodes(body));});};
+/* the model sometimes leaves a command outside the $ signs */
+var BARETEX=/\\(?:frac|dfrac|sqrt|times|div|pm|cdot|pi|theta|lambda|alpha|beta|Delta|mu|rho|omega|rightarrow|le|ge|neq|approx|degree|circ)(?![a-zA-Z])/;
+EV.readable=function(text){var s=mathIn(text||'',function(body){return texPlain(texNodes(body));});return BARETEX.test(s)?texPlain(texNodes(s)):s;};
+/* JSON from the AI often carries LaTeX with a single backslash ("\frac", "\pi"), which either breaks the JSON or
+   silently turns into a form feed or a tab: double those before reading it */
+var TEXJSON=/\\\\|\\(?=(?:frac|times|theta|tau|text|textbf|textrm|triangle|tan|therefore|to|rightarrow|rightleftharpoons|Rightarrow|rho|right|beta|bar|binom|begin|because|neq|nu|nabla|forall)(?![a-z]))|\\(?!["\\\/bfnrt]|u[0-9a-fA-F]{4})/g;
+EV.texJSON=function(text){return String(text||'').replace(TEXJSON,function(m){return m.length>1?m:'\\\\';});};
 /* an answer as it should be spoken: no Markdown signs, no code blocks, maths in words */
 EV.sayable=function(text){
   var s=String(text||'').replace(/```[\s\S]*?(```|$)/g,' ');
   s=mathIn(s,function(body){return ' '+sayChars(texWords(texNodes(body)))+' ';});
+  if(BARETEX.test(s))s=sayChars(texWords(texNodes(s)));
   s=s.replace(/^\s*\|?[\s:|-]*-{2,}[\s:|-]*$/gm,' ').replace(/^\s*\|(.*)\|\s*$/gm,function(_,row){return row.split('|').join(', ')+'.';})
     .replace(/\[([^\]\n]+)\]\(https?:[^)\s]+\)/g,'$1').replace(/^\s*(#{1,6}|>)\s*/gm,'').replace(/^\s*[-*•]\s+/gm,'')
     .replace(/(\d)\s*[*×]\s*(?=\d)/g,'$1 times ').replace(/[*#`]+/g,'').replace(/\\\$/g,'$');
@@ -794,6 +801,7 @@ EV.md=function(src){
   s=s.replace(/```[\w+-]*[ \t]*\n?([\s\S]*?)(```|$)/g,function(_,c){return '\n'+hold('<pre>'+esc(c.replace(/\n$/,''))+'</pre>')+'\n';});
   s=s.replace(/`([^`\n]+)`/g,function(_,c){return hold('<code>'+esc(c)+'</code>');});
   s=mathIn(s,function(body,display){return hold('<span class="tex'+(display?' texD':'')+'" dir="ltr">'+texHTML(texNodes(body))+'</span>');});
+  s=s.replace(/\\(times|div|pm|cdot|rightarrow|degree|pi|theta|le|ge|neq|approx)(?![a-zA-Z])/g,function(_,name){return TEXSYM[name];});
   s=esc(s.replace(/\\\$/g,'$'));
   function inline(t){return t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g,'$1 ($2)')
     .replace(/\*\*([^\n]+?)\*\*/g,'<b>$1</b>').replace(/(^|[^*\w])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])/g,'$1<i>$2</i>');}
@@ -863,7 +871,7 @@ EV.kSend=function(conv,text,att){
     u.insertBefore(strip,u.firstChild);}
   var a=EV.kBubble(conv.log,'a','<span class="typing"><i></i><i></i><i></i></span> <span class="small muted">'+(img?'Reading your photo…':att?'Reading your files…':'Thinking…')+'</span>');
   var md=a.querySelector('.md');
-  conv.busy=true;conv.err='';conv.ctl=new AbortController();if(conv.onBusy)conv.onBusy(true);
+  conv.busy=true;conv.err='';conv.answered=false;conv.ctl=new AbortController();if(conv.onBusy)conv.onBusy(true);
   var prep=Promise.resolve(text);
   if(att){
     var parts=[],N=att.images.length,chainO=Promise.resolve(),pics=[];
@@ -887,7 +895,7 @@ EV.kSend=function(conv,text,att){
     conv.turns.push({role:'user',content:content});asked=true;
     var sendPics=conv.pics;conv.pics=null;
     return EV.knovoAsk(conv.turns,{mode:conv.mode,ctx:conv.ctx,signal:conv.ctl.signal,images:sendPics,onText:function(e){md.innerHTML=EV.md(e.text);conv.log.scrollTop=conv.log.scrollHeight;}});
-  }).then(function(r){md.innerHTML=EV.md(r.text);conv.turns.push({role:'assistant',content:r.text});
+  }).then(function(r){md.innerHTML=EV.md(r.text);conv.turns.push({role:'assistant',content:r.text});conv.answered=true;
     var asked='';for(var qi=conv.turns.length-2;qi>=0;qi--)if(conv.turns[qi].role==='user'){asked=String(conv.turns[qi].content).split('\n')[0].slice(0,160);break;}
     EV.kActs(a,r.text,asked);
   }).catch(function(e){
@@ -934,14 +942,14 @@ EV.kFlash=function(conv,btn){
   var ref=(conv.ctx||EV.ctx()).ref;
   var done=function(cards){
     if(btn)btn.textContent='Flashcards saved ✓';
-    cards.forEach(function(c){ST.kdeck.push({q:String(c.q),a:String(c.a),ref:ref,t:Date.now()});});EV.save();
+    cards.forEach(function(c){ST.kdeck.push({q:EV.readable(String(c.q)),a:EV.readable(String(c.a)),ref:ref,t:Date.now()});});EV.save();
     b.innerHTML='<b>'+cards.length+' flashcards saved</b> to your Knovo deck.<div class="row" style="justify-content:center;margin-top:6px"><a class="btn sm teal" href="#knovo" data-close-sheet>Open the deck</a></div>';
     if(EV.onDeckChange)EV.onDeckChange();
   };
   var failed=function(msg){b.textContent=msg;if(btn)btn.disabled=false;};
   LV.askKnovo({system:'You turn a tutor explanation into exam flashcards for EduVerse students. Reply with JSON only.',
     contents:[{role:'user',parts:[{text:('Turn this tutor explanation into 3 to 5 exam flashcards. Return ONLY a JSON array of objects with "q" (a short question) and "a" (a short answer). No other text.\n\nExplanation:\n'+last).slice(0,7800)}]}]})
-   .then(function(r){var t=String(r.text).replace(/```(?:json)?/gi,''),i=t.indexOf('['),j=t.lastIndexOf(']'),v=[];try{v=JSON.parse(i>=0&&j>i?t.slice(i,j+1):t);}catch(e){}
+   .then(function(r){var t=String(r.text).replace(/```(?:json)?/gi,''),i=t.indexOf('['),j=t.lastIndexOf(']'),v=[];try{v=JSON.parse(EV.texJSON(i>=0&&j>i?t.slice(i,j+1):t));}catch(e){}
      if(!Array.isArray(v))v=(v&&v.cards)||[];v=v.filter(function(c){return c&&c.q&&c.a;}).slice(0,6);
      if(!v.length){failed('Knovo could not make flashcards from that answer. Try again.');return;}done(v);})
    .catch(function(e){failed(EV.knovoErr(e));});

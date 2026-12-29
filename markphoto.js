@@ -45,6 +45,7 @@
     return out;
   }
   function tryParse(str) {
+    str = EV.texJSON(str);
     try { return JSON.parse(str); } catch (e) {}
     var fixed = str.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/,\s*([}\]])/g, '$1').replace(/:\s*True\b/g, ': true').replace(/:\s*False\b/g, ': false');
     try { return JSON.parse(fixed); } catch (e) {}
@@ -61,7 +62,7 @@
   }
   function toBool(v) { return v === true || /^(true|yes|y|1)$/i.test(String(v == null ? '' : v).trim()); }
   function num(v) { if (typeof v === 'number') return v; var m = /-?\d+(?:\.\d+)?/.exec(String(v == null ? '' : v)); return m ? parseFloat(m[0]) : NaN; }
-  function clean(s, n) { return String(s == null ? '' : s).replace(/[\u0000-\u001F]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n); }
+  function clean(s, n) { return EV.readable(String(s == null ? '' : s)).replace(/[\u0000-\u001F]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n); }
   /* Checks and tidies Knovo's JSON. total = the marks the student said are available. Returns null if it cannot be trusted. */
   function validate(o, total) {
     if (!o || typeof o !== 'object') return null;
