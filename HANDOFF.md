@@ -122,7 +122,7 @@ are Supabase, Google Fonts, the contact-form service (formsubmit.co) and, for ph
 - **Paid papers are private:** every paid PDF (topical banks, topical past papers, topic tests) has a path that
   starts with `paid/` in `data/site-data.js`. `EV.pdfRow` draws buttons for them and `EV.openPaid` fetches the
   file with the student's session (`EVLive.paidBlob`). The file comes from the **Papers** Supabase edge function
-  (shown as "Paper" in Supabase; its address is `/functions/v1/smooth-processor?path=…`, set in `EVLive.PAPERS_FN`), which checks the account (owner, developer or an active plan, and not banned)
+  (shown as "Paper" in Supabase; its address is `/functions/v1/smooth-processor?path=…`, set in `EVLive.PAPERS_FN`), which checks the account (not banned; the owner and developers, an active plan, or a path the owner gave. A plan does **not** open revision books `StudyNotes_*` or teachers' courses `classroom/`: those are sold one by one)
   and then reads the PDF from a **private GitHub repository** named in its secrets (`PAPERS_REPO`,
   `PAPERS_TOKEN`). If that function is not connected, the private Supabase Storage bucket `paid-papers` is tried
   (read rule: `eduverse_can_read_paid`). **No paid PDF is in this public repository**: the private repository

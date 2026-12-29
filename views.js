@@ -325,7 +325,7 @@ TAB.notes=function(o,b){
   if(prem){var pro=EVLive.isPro();
     h+='<div class="libGroup premBox" id="premNotes" style="margin-top:18px"><h3>⭐ Premium notes <span class="pill">'+prem.length+'</span></h3>'+
       (pro?'':'<p class="premSay">These are for plan holders. Plans are not on sale yet, so nothing can be bought here. Everything above and below stays free.</p>')+
-      prem.map(function(it){return pro||EVLive.canOpenPaid(it.f)?EV.pdfRow(it):EV.pdfLockRow(it);}).join('')+
+      prem.map(function(it){return EVLive.canOpenPaid(it.f)?EV.pdfRow(it):EV.pdfLockRow(it);}).join('')+
       (pro?'':'<div class="row"><button class="btn sm" type="button" data-plans>See the plans</button></div>')+'</div>';}
   /* paper-by-paper subjects have two views: short notes (the key points only) and detailed notes (with diagrams, worked examples and tips) */
   var guest=!!(EV.isGuest&&EV.isGuest()); /* a guest reads and prints the short notes only */
@@ -457,12 +457,14 @@ TAB.classroom=function(o,b){
   var vd=EV.classOf(o);
   if(!vd){b.innerHTML='<h2 class="h2" style="margin:0;font-size:1.7rem">'+esc(o.s.name)+' classroom</h2><p class="sub">Notes and recorded lessons from teachers for '+esc(o.s.name)+' '+esc(o.s.code)+'.</p>'+
     '<div class="empty" style="margin-top:20px"><b>A teacher\'s classroom for this subject is being prepared</b><span>Their notes and recorded lessons will appear here. The EduVerse notes, flashcards and questions are ready now.</span><a class="btn gold sm" href="#notes-'+o.slug+'">Open notes</a></div>';return;}
-  var t=vd.teacher||{},free=vd.free||[],paid=vd.paid||[],pro=EVLive.isPro();
+  var t=vd.teacher||{},free=vd.free||[],paid=vd.paid||[];
+  /* a course opens only for the account it was given to: a plan does not open it */
+  var shut=function(it){return !(EVLive.isOwner()||(it.file&&EVLive.canOpenPaid(it.file)));},anyShut=paid.some(shut),priced=paid.some(function(it){return it.price;});
   var ITEMS=[];
   function row(it,locked){
     var i=ITEMS.push(it)-1,det=it.includes&&it.includes.length?'<button class="btn sm" type="button" data-cdet="'+i+'">Details</button>':'';
     return '<div class="pdf'+(locked?' lock':'')+'"><div class="ico'+(t.photo?' ph':'')+'" aria-hidden="true">'+(t.photo?'<img src="'+esc(t.photo)+'" alt="" loading="lazy">':locked?'🔒':'▶')+'</div><div><b>'+esc(it.t)+'</b><span>'+esc(it.d||'')+'</span></div><div class="acts">'+det+
-      (it.price?'<span class="pill gold">'+esc(it.price)+'</span>':'')+(locked?(it.price?'<span class="pill">Not on sale yet</span>':'<span class="pill gold">Plan holders</span>'):it.file?'<button class="btn sm gold" type="button" data-paid="'+esc(it.file)+'">Open</button><button class="btn sm" type="button" data-paid="'+esc(it.file)+'" data-dl="1">Download</button>':it.url?'<a class="btn sm gold" href="'+esc(it.url)+'" target="_blank" rel="noopener">Open</a>':'<span class="pill">Being added</span>')+'</div></div>';
+      (it.price?'<span class="pill gold">'+esc(it.price)+'</span>':'')+(locked?(it.price?'<span class="pill">Not on sale yet</span>':'<span class="pill gold">Not on sale yet</span>'):it.file?'<button class="btn sm gold" type="button" data-paid="'+esc(it.file)+'">Open</button><button class="btn sm" type="button" data-paid="'+esc(it.file)+'" data-dl="1">Download</button>':it.url?'<a class="btn sm gold" href="'+esc(it.url)+'" target="_blank" rel="noopener">Open</a>':'<span class="pill">Being added</span>')+'</div></div>';
   }
   var h='<h2 class="h2" style="margin:0;font-size:1.7rem">'+esc(o.s.name)+' classroom</h2><p class="sub">Notes and recorded lessons from your teacher for '+esc(o.s.name)+' '+esc(o.s.code)+'.</p>';
   if(t.name)h+='<div class="teach"><img src="'+esc(t.photo||'')+'" alt="'+esc(t.name)+'" width="72" height="72"><div><small>Your teacher</small><b>'+esc(t.name)+'</b><span>'+esc(t.line||'')+'</span></div>'+(t.whatsapp?'<a class="teachWa" href="https://wa.me/'+esc(String(t.whatsapp).replace(/\D/g,''))+'" target="_blank" rel="noopener"><small>For further details</small><b>WhatsApp '+esc(t.whatsapp)+'</b></a>':'')+'</div>';
@@ -473,8 +475,8 @@ TAB.classroom=function(o,b){
       (ws&&ws.days<=7?'':'<button class="btn sm wsBell'+(EV.wsBell(o.ref)?' on':'')+'" type="button" id="wsBell" data-ref="'+esc(o.ref)+'" aria-pressed="'+EV.wsBell(o.ref)+'">'+(EV.wsBell(o.ref)?'🔔 Early notice on ✓':'🔔 Notify me early')+'</button>')+'</div>';}
   if(free.length)h+='<div class="libGroup" style="margin-top:18px"><h3>🎓 Free notes and lessons <span class="pill ok">Free</span></h3>'+free.map(function(it){return row(it,false);}).join('')+'</div>';
   if(paid.length)h+='<div class="libGroup premBox" id="paidClass" style="margin-top:18px"><h3>⭐ Full course: notes and recordings <span class="pill">'+paid.length+'</span></h3>'+
-    (pro?'':'<p class="premSay">'+(paid.some(function(it){return it.price})?'Prices are in US dollars. Nothing is on sale yet, so nothing can be bought here.':'These are paid and sold one by one. They are not on sale yet, so nothing can be bought here.')+'</p>')+
-    paid.map(function(it){return row(it,!pro);}).join('')+(pro||paid.some(function(it){return it.price})?'':'<div class="row"><button class="btn sm" type="button" data-plans>See the plans</button></div>')+'</div>';
+    (!anyShut?'':'<p class="premSay">'+(priced?'Prices are in US dollars. Nothing is on sale yet, so nothing can be bought here.':'These are paid and sold one by one. They are not on sale yet, so nothing can be bought here.')+'</p>')+
+    paid.map(function(it){return row(it,shut(it));}).join('')+'</div>';
   b.innerHTML=h;
   b.addEventListener('click',function(e){var x=e.target.closest('[data-cdet]');if(!x)return;var it=ITEMS[+x.dataset.cdet];
     EV.info(esc(it.t),'<p class="sub" style="margin:0">'+(t.name?'With '+esc(t.name)+'. ':'')+'This course includes:</p><ul class="incl">'+it.includes.map(function(n){return '<li><span aria-hidden="true">'+esc(n.i||'✓')+'</span><div><b>'+esc(n.t)+(n.free?' <span class="pill ok">Free accounts can join</span>':'')+'</b><small>'+esc(n.d||'')+'</small></div></li>';}).join('')+'</ul>'+(it.price?'<p class="inclPrice"><b>'+esc(it.price)+'</b><span>US dollars · not on sale yet</span></p>':''));});

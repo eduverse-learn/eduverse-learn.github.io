@@ -140,8 +140,11 @@ L.paperAccess=function(){return accCache();};
 L.loadPaperAccess=function(){var u=L.user();if(!u||!L.hasSession())return Promise.resolve([]);
   return rpc("eduverse_my_paper_access",{}).then(function(r){var p=(r||[]).map(function(x){return typeof x==="string"?x:(x&&(x.eduverse_my_paper_access||x.path))||"";}).filter(Boolean);
     lsSet("ev_paper_access",JSON.stringify({email:u.email||"",paths:p}));return p;}).catch(function(){return accCache();});};
-/* May this account open this paid file? A plan opens everything; otherwise only what the owner gave. */
-L.canOpenPaid=function(path){if(L.isPro())return true;var rel=String(path||"").replace(/^paid\//,"");
+/* May this account open this paid file? Revision books and teachers' courses are sold one by one: a plan does not
+   open them (same rule in smooth-processor-index.ts). A plan opens the other paid PDFs; the owner opens everything. */
+var SOLD_ALONE=/^(StudyNotes_|classroom\/)/i;
+L.canOpenPaid=function(path){if(L.isOwner())return true;var rel=String(path||"").replace(/^paid\//,"");
+  if(L.isPro()&&!SOLD_ALONE.test(rel))return true;
   return accCache().some(function(a){return a===rel||(a.charAt(a.length-1)==="/"&&rel.indexOf(a)===0);});};
 L.hasPaperAccess=function(){return accCache().length>0;};
 /* Workshops set by partners (teachers), and the subjects this account is a partner for. */
