@@ -147,6 +147,10 @@ function load(first) {
     if (r.squad) { c.squad = r.squad; if (W && W.el.contains(c.node)) W.el.querySelector(".scWinHead b").textContent = r.squad; }
     if (first) { c.msgs = []; c.more = !!r.more; }
     if (seen()) setUnread(0);
+    /* a message that reached the server although its answer was lost: it is here now, so it is not sent again */
+    var box = $(".scForm input"), typed = box.value.replace(/\s+/g, " ").trim(), had = {};
+    c.msgs.forEach(function (m) { had[m.id] = 1; });
+    if (!first && typed && r.messages.some(function (m) { return m.mine && !had[m.id] && m.text === typed; })) { box.value = ""; say(""); }
     merge(r.messages);
     (r.gone || []).forEach(function (g) { c.msgs.forEach(function (m) { if (m.id === g.id && m.gone !== g.by) { m.gone = g.by; m.text = null; changed = true; } }); });
     c.state = "ok"; c.owner = !!r.owner; c.muted = Number(r.muted) || 0; c.blocked = !!r.blocked;
