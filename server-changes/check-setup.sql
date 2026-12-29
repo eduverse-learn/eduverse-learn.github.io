@@ -34,6 +34,7 @@ with f as (
                                           and exists (select 1 from f where name = 'eduverse_duel_state' and src like '%eduverse_duel__gone%')),
   (20, 'owner-leaderboards.sql',          exists (select 1 from f where name = 'eduverse_admin__who' and src like '%handle%')),
   (21, 'gifts-and-friends.sql',           exists (select 1 from f where name = 'eduverse_gifts_take')
-                                          and exists (select 1 from f where name = 'eduverse_duel__new' and src like '%>= 300%' and src like '%''Quiz duel''%'))
+                                          and exists (select 1 from f where name = 'eduverse_duel__new' and src like '%>= 300%' and src like '%''Quiz duel''%')),
+  (22, 'role-guard.sql',                  exists (select 1 from pg_trigger where tgname = 'eduverse_protect_role'))
 )
 select step, file, case when done then '✅ done' else '❌ RUN THIS' end as status from list order by step;
