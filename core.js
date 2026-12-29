@@ -10,7 +10,7 @@ var $$=EV.$$=function(s,r){return Array.prototype.slice.call((r||document).query
 var reduce=EV.reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 EV.fine=window.matchMedia('(pointer: fine)').matches;
 var esc=EV.esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
-EV.strip=function(h){var d=document.createElement('div');d.innerHTML=String(h||'');return d.textContent||'';};
+EV.strip=function(h){return new DOMParser().parseFromString(String(h||''),'text/html').body.textContent||'';}; /* an inert document: nothing in h can run or load */
 
 /* ---------------- Where the site's files live ----------------
    This page is the site's index.html, so PDFs and data are beside it. */
