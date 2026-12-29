@@ -452,9 +452,10 @@ var KCSS=
   '@media(max-width:700px){'+
     '.in.knPage{padding-inline:8px}.kw.kn{padding-block:6px}'+
   '}'+
-  /* the voice panel and the first-time card stay clear of the message box */
-  'body.kChat #voiceTalk,body.kChat #voiceAsk{top:calc(196px + env(safe-area-inset-top,0px));bottom:auto;left:auto;right:calc(18px + env(safe-area-inset-right,0px))}'+
-  '@media(max-width:700px){body.kChat #voiceTalk,body.kChat #voiceAsk{top:calc(66px + env(safe-area-inset-top,0px));left:8px;right:8px;width:auto}}'+
+  /* the voice panel and the voice card (shown here only after a 🎙 press) stay clear of the message box */
+  'body.kChat #voiceAsk{bottom:calc(170px + env(safe-area-inset-bottom,0px))}'+
+  'body.kChat #voiceTalk{top:calc(196px + env(safe-area-inset-top,0px));bottom:auto;left:auto;right:calc(18px + env(safe-area-inset-right,0px))}'+
+  '@media(max-width:700px){body.kChat #voiceTalk{top:calc(66px + env(safe-area-inset-top,0px));left:8px;right:8px;width:auto}}'+
   '@media(max-height:760px){.kHello img{display:none}.kHello{gap:8px}}'+
   '@media(max-height:760px) and (max-width:700px){.kStarts.chips button:nth-child(3){display:none}}';
 var KMIC='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/></svg>';
