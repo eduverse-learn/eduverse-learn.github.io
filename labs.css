@@ -65,7 +65,7 @@
 .lbTable td.t{white-space:normal;min-width:120px}
 .lbTable tr:last-child td{border-bottom:0}
 .lbTable input{background:var(--deck2);border:1px solid var(--rim);border-radius:8px;color:var(--ivory);padding:5px 7px;font:500 .84rem var(--body);width:100%;min-width:70px}
-.lbTable .x{border:0;background:transparent;color:var(--dim);cursor:pointer;font-size:.9rem;padding:2px 6px}
+.lbTable .x{border:0;background:transparent;color:var(--dim);cursor:pointer;font-size:.9rem;min-width:32px;min-height:32px}
 .lbTable .x:hover{color:var(--bad)}
 .lbTable .flag{color:var(--warn)}
 .lbPend{display:grid;gap:8px;padding:10px;border:1px dashed var(--goldline);border-radius:10px}
@@ -76,7 +76,7 @@
 .lbResult{font-size:.9rem;margin:0}
 .lbResult b{font-family:var(--mono);font-weight:600}
 .lbQ{border:1px solid var(--rim);border-radius:10px;padding:9px 12px}
-.lbQ summary{cursor:pointer;font-weight:600;font-size:.9rem}
+.lbQ summary{cursor:pointer;font-weight:600;font-size:.9rem;padding:5px 0}
 .lbQ p{margin:8px 0 0;font-size:.88rem;color:var(--dim);max-width:70ch}
 .lbMethod{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
 .lbMethod h4{font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);margin-bottom:6px;font-family:var(--body)}
