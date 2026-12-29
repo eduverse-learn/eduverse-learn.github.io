@@ -740,13 +740,13 @@
     if (!lastOk(r)) return "";
     if (r.hid) return '<div class="bsOne" id="bsResHidden"><button class="btn sm ghost" type="button" id="bsResShow">\u25B6 Show my last attack</button></div>';          /* hidden, not thrown away */
     var B = bossOf(r.key), R = rules(), of = Number(r.of) || R.q_n, n = r.qs.length, misses = r.qs.filter(function (q) { return q.m === 0; }).length, rights = r.qs.filter(function (q) { return q.m >= 1; }).length;
-    var tag = r.practice ? "Practice: nothing was recorded" : r.lost ? "Not counted" : r.left ? "You left after question " + n : "General questions";
+    var tag = r.practice ? "Practice: nothing was recorded" : r.lost ? "Not confirmed" : r.left ? "You left after question " + n : "General questions";
     var h = '<section class="card stack bsRes bsOne" id="bsRes" tabindex="-1" aria-label="Your attack"><div class="hd"><h3>' + (r.practice ? "Practice run" : "Your attack") + " on " + esc(B.short) + '</h3><span class="pill' + (r.practice ? " teal" : r.lost ? " bad" : " gold") + '">' + esc(tag) + "</span></div>" +
       '<div><div class="bsBig" id="bsResDmg">' + num(r.damage) + '</div><div class="muted small">damage' + (r.killing ? " \u00b7 and the final blow!" : "") + "</div></div>" +
       '<div class="bsNums"><div class="bsNum"><b>' + rights + " / " + n + '</b><span>right answers</span></div><div class="bsNum"><b>\u00d7' + multOf(r.combo, R) + '</b><span>best combo (' + (r.combo || 0) + ' in a row)</span></div><div class="bsNum"><b>' + misses + '</b><span>missed</span></div><div class="bsNum"><b>' + num(Math.max.apply(null, r.qs.map(function (q) { return q.pts || 0; }).concat([0]))) + "</b><span>best single hit</span></div></div>";
     var go = goOf(B);
     h += '<p class="bsTipLine" id="bsResTip"><b>Beat ' + esc(B.short) + ":</b> " + esc(B.tip) + ' <a href="' + esc(go.href) + '">' + esc(go.label) + "</a></p>";
-    if (r.lost) h += '<p style="margin:0" id="bsResLost"><b style="color:var(--bad)">This attack could not be sent, so it was not counted.</b> The number of attacks you have left today is shown above.</p>';
+    if (r.lost) h += '<p style="margin:0" id="bsResLost"><b style="color:var(--bad)">No answer came back for this attack, so it may not have been counted.</b> The number of attacks you have left today is shown above.</p>';
     else if (r.wait) h += '<p class="small muted" style="margin:0">Sending your attack\u2026</p>';
     if (r.left && !r.practice && !r.lost) h += '<p class="small muted" style="margin:0" id="bsResLeft">You left this attack, so it ended there. ' + (n < of ? "The " + plural(of - n, "question", "questions") + " you did not reach counted as missed and " + (of - n === 1 ? "is" : "are") + " not shown. " : "") + "It used one of today\u2019s attacks.</p>";
     if (r.left && r.practice) h += '<p class="small muted" style="margin:0" id="bsResLeft">You left this practice run' + (n < of ? ", so only the " + plural(n, "question", "questions") + " you reached " + (n === 1 ? "is" : "are") + " shown" : "") + ".</p>";
@@ -1081,7 +1081,7 @@
     var hpMax = practice || !st ? PRACTICE_HP : Number(st.boss.hp_max) || 1, hpLeft = practice || !st ? Math.round(PRACTICE_HP * (test && test.hp > 0 && test.hp <= 1 ? test.hp : 1)) : Math.max(0, Number(st.boss.hp_left) || 0);
     F = { practice: !!practice, ref: "general", key: key, month: st ? st.month : L.month, title: "General knowledge", qs: g.qs, R: R, i: 0, k: 0, best: 0, total: 0, marks: [], ms: [], said: [], per: [], seen: 0,
       phase: "", timers: [], hpMax: hpMax, hp0: hpLeft, floor: practice || !st || st.boss.defeated_at ? 0 : Math.min(hpLeft, Math.max(0, Number(st.boss.floor_left) || 0)), down: !practice && !!(st && st.boss.defeated_at),
-      look: practice || !st ? 1 : Number(st.boss.phase) || 1, still: still(), sent: false, sending: false, failed: false, left: false, ask: false, pend: null, runsLeft: st ? Number((st.me || {}).runs_left) || 0 : 0, startedAt: Date.now() };
+      look: practice || !st ? 1 : Number(st.boss.phase) || 1, still: still(), sent: false, sending: false, failed: false, left: false, ask: false, pend: null, runsLeft: st ? Number((st.me || {}).runs_left) || 0 : 0, runs0: st ? Number((st.me || {}).runs) || 0 : 0, dmg0: st ? Number((st.me || {}).damage) || 0 : 0, startedAt: Date.now() };
     openStage();
   }
   function after(ms, fn) { var f = F, id = setTimeout(function () { if (F === f) fn(); }, ms); if (f) f.timers.push(id); return id; }
@@ -1113,7 +1113,7 @@
       var pick = e.target.closest("[data-bs-pick]"); if (pick) { submit(false, +pick.getAttribute("data-bs-pick")); return; }
       if (e.target.closest("#bsX")) { leave(); return; }
       if (e.target.closest("#bsDone")) { done(); return; }
-      if (e.target.closest("#bsRetrySend")) { send(); return; }
+      if (e.target.closest("#bsRetrySend")) { send(true); return; }
       if (e.target.closest("#bsGiveUp")) { closeFight(); if (PG) { PG.html = ""; paint(); } if (signedIn()) refresh(true); return; }
     });
     root.addEventListener("keydown", function (e) {
@@ -1464,10 +1464,17 @@
     live(say[0] + ". " + say[1]);
     f.outroT = after(cineMs(f.key, kind, short) + 5000, over);
   }
-  /* sends one run once. It works with or without the fight on screen, so a student who walks away still has the run counted. */
-  function post(f) {
+  /* sends one run once. It works with or without the fight on screen, so a student who walks away still has the run counted.
+     again = the first try got no answer: the server may still have counted it, so ask before sending it a second time. */
+  function post(f, again) {
     f.sending = true;
-    return rpc("eduverse_boss_hit", { p_ref: "general", p_marks: f.marks.slice(0, f.R.q_n), p_ms: f.ms.slice(0, f.R.q_n) }).then(function (res) {
+    function hit() { return rpc("eduverse_boss_hit", { p_ref: "general", p_marks: f.marks.slice(0, f.R.q_n), p_ms: f.ms.slice(0, f.R.q_n) }); }
+    var ask = !again ? hit() : rpc("eduverse_boss_state").then(function (st) {
+      var me = (st && st.me) || {};
+      if (!(Number(me.runs) > f.runs0 && Number(me.damage) - f.dmg0 === f.rec.damage)) return hit();
+      return { state: st, damage: f.rec.damage, combo: f.rec.combo, killing: !!(st.boss && st.boss.final_me), shield: !!(st.boss && st.boss.shield), applied: f.rec.damage };
+    });
+    return ask.then(function (res) {
       f.sending = false; f.sent = true;
       var r = f.rec; delete r.wait;
       if (res && typeof res === "object") {
@@ -1482,11 +1489,11 @@
       return r;
     }, function (e) { f.sending = false; throw e; });
   }
-  function send() {
+  function send(again) {
     var f = F; if (!f || f.sending) return; f.phase = "send"; f.failed = false;
     $("#bsMain", f.root).innerHTML = '<div class="bsIn"><div class="bsEnd"><h2>The dust settles\u2026</h2><p role="status">Counting your damage.</p></div></div>';
     live("Counting your damage.");
-    post(f).then(function (r) {
+    post(f, again).then(function (r) {
       if (F !== f) return;
       if (r.killing) { f.down = true; hud(); }
       outro(r, r.killing ? "kill" : f.left ? "left" : "hit");
@@ -1526,7 +1533,7 @@
     if (!f.sending) {
       f.left = true; f.rec = record(f); pad(f); f.rec.wait = 1; LAST = f.rec; store().last = f.rec; save();
       post(f).then(function (r) { try { EV.toast("You left the fight. Your attack was counted: " + num(r.damage) + " damage."); } catch (e) { } if (PG) { PG.html = ""; paint(); } },
-        function () { var r = f.rec; delete r.wait; r.lost = 1; if (LAST === r) { store().last = r; save(); } try { EV.toast("You left the fight. Your attack could not be sent, so it was not counted."); } catch (e) { } if (PG) { PG.html = ""; paint(); } });
+        function () { var r = f.rec; delete r.wait; r.lost = 1; if (LAST === r) { store().last = r; save(); } try { EV.toast("You left the fight. No answer came back for your attack. Your attacks left show on the Boss page."); } catch (e) { } if (PG) { PG.html = ""; paint(); } });
     }
     closeFight();
   }
