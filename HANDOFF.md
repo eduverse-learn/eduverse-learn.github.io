@@ -222,6 +222,9 @@ are Supabase, Google Fonts, the contact-form service (formsubmit.co) and, for ph
   duels keep their fair-play limits.
 - **`server-changes/check-setup.sql`** is read-only and lists which SQL files are in the database and which to
   run. When you add an SQL file, add a row for it there.
+- **Account roles:** `server-changes/role-guard.sql` stops a signed-in account changing its own `profiles.role`
+  (the owner tools, sign-up and the SQL editor still can). `server-changes/check-owner-security.sql` is read-only:
+  it shows the rules on `profiles`, the sign-up trigger and the functions that write it.
 - **Contact:** the home page ends with the Contact EduVerse section. It sends through formsubmit.co to
   educationalverse2027@gmail.com, with an email-app fallback.
 
