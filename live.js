@@ -40,17 +40,19 @@ L.clearAuth=clearAuth;
 L.useSession=storeSession; /* a fresh session from a second sign-in step (owner.js, authenticator code) */
 L.hasSession=function(){return !!lsGet("ev_auth_token");};
 L.user=function(){if(!L.hasSession())return null;var u=jsonGet("ev_auth_user",{})||{};return {email:u.email||"",name:u.full_name||"",role:u.user_role||""};};
-var refreshing=null;
+var refreshing=null,refused=false; /* refused: the server said no to the refresh token (not merely unreachable or busy) */
 function refresh(){
   if(refreshing)return refreshing;
   var a=stored();if(!a.refresh)return Promise.resolve(null);
   refreshing=fetch(SUPA_URL+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:a.refresh})})
-    .then(function(r){return r.json().catch(function(){return null;}).then(function(d){if(r.ok&&d&&d.access_token){storeSession(d);return {access_token:d.access_token};}return null;});})
-    .catch(function(){return null;})
+    .then(function(r){refused=r.status===400||r.status===401||r.status===403;
+      return r.json().catch(function(){return null;}).then(function(d){if(r.ok&&d&&d.access_token){storeSession(d);return {access_token:d.access_token};}return null;});})
+    .catch(function(){refused=false;return null;})
     .then(function(v){refreshing=null;return v;});
   return refreshing;
 }
 L.refresh=refresh;
+L.refreshRefused=function(){return refused;}; /* after a failed refresh: was the sign-in refused, or just not reached? */
 /* A fresh, unexpired access token, renewed silently with the stored refresh token. null = signed out. */
 L.getSession=function(){
   var a=stored();if(!a.access)return Promise.resolve(null);
@@ -59,7 +61,7 @@ L.getSession=function(){
     return refresh().then(function(rs){
       if(rs)return rs;
       /* a network failure keeps the student signed in; only a refused refresh signs them out */
-      return navigator.onLine===false?{access_token:a.access}:(clearAuth(),null);
+      return refused?(clearAuth(),null):{access_token:a.access};
     });
   }
   return Promise.resolve({access_token:a.access});
@@ -462,7 +464,8 @@ L.askKnovo=function(opts){
     var H=function(t){return {"Content-Type":"application/json",apikey:SUPA_KEY,Authorization:"Bearer "+t};};
     return fetch(EDGE,{method:"POST",headers:H(s.access_token),body:body,signal:ctrl.signal}).then(function(r){
       if(r.status!==401)return r;
-      return refresh().then(function(rs){return rs?fetch(EDGE,{method:"POST",headers:H(rs.access_token),body:body,signal:ctrl.signal}):r;});
+      return refresh().then(function(rs){if(rs)return fetch(EDGE,{method:"POST",headers:H(rs.access_token),body:body,signal:ctrl.signal});
+        if(!refused)throw new TypeError("sign-in service unreachable");return r;});
     }).then(function(r){
       clearTimeout(timer);
       return r.json().catch(function(){return null;}).then(function(d){

@@ -394,7 +394,6 @@
     if (list.length) h += '<span class="kLc">' + esc('Explain this answer again' + (unl ? '' : ' (' + cost + ' credit, like a normal message)') + ':') + '</span>' + list.map(function (x) {
       return '<button type="button" data-klang-ask="' + x + '"' + (x === 'ur' ? ' lang="ur"' : '') + ' title="' + esc(tip(name(x))) + '" aria-label="' + esc(tip(name(x))) + '">' + esc(x === 'ur' ? 'اردو میں' : x === 'rur' || x === 'en' ? name(x) : native(x)) + '</button>';
     }).join('');
-    if (k !== 'en' && EV.voice && EV.voice.readAloud) h += '<button type="button" data-klang-listen>🔊 Listen</button>';
     return '<span class="kLa">' + h + '</span>';
   }
   EV.klangActs = actsHTML;
@@ -427,24 +426,20 @@
     var spoken = EV.voice && EV.voice.takeSpokenReply ? EV.voice.takeSpokenReply() : false;
     var before = conv && conv.turns ? conv.turns.length : 0;
     var p = baseSend.apply(this, arguments);
-    if (p && p.then) p.then(function () {
+    if (p && p.then && !p.keep) p.then(function () {
+      if (!(spoken || (ST.ksay && lang() !== 'en')) || !EV.voice || !EV.voice.readAloud) return;
       var t = conv && conv.turns ? conv.turns[conv.turns.length - 1] : null;
-      if (t && t.role === 'assistant' && conv.turns.length > before && (spoken || (ST.ksay && lang() !== 'en')) && EV.voice && EV.voice.readAloud) EV.voice.readAloud(plain(EV.md(t.content)), lang());
+      if (t && t.role === 'assistant' && conv.turns.length > before) EV.voice.readAloud(t.content, lang(), 1200);
+      else if (spoken && conv.err) EV.voice.readAloud(conv.err, 'en'); /* asked aloud, so the problem is said aloud too */
     });
     return p;
   };
-  function plain(h) { var d = document.createElement('div'); d.innerHTML = h; return (d.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 1200); }
 
   document.addEventListener('click', function (e) {
     if (e.target.closest('[data-klang-open]')) { e.preventDefault(); openDlg(); return; }
     if (e.target.closest('[data-klang-en]')) { e.preventDefault(); EV.setKlang('en'); try { if (EV.voice && EV.voice.hush) EV.voice.hush(); } catch (x) { } return; }
     var a = e.target.closest('[data-klang-ask]');
     if (a) { e.preventDefault(); askAgain(a, a.dataset.klangAsk); return; }
-    var r = e.target.closest('[data-klang-listen]');
-    if (r && EV.voice && EV.voice.readAloud) {
-      if (EV.voice.state && EV.voice.state() === 'speaking') { EV.voice.hush(); return; } /* a second press stops it */
-      var md = r.closest('.m') && r.closest('.m').querySelector('.md'); if (md) EV.voice.readAloud(plain(md.innerHTML), lang());
-    }
   });
 
   /* the Knovo side panel is part of index.html: add the button and the chip once */

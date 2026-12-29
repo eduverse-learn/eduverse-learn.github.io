@@ -1377,7 +1377,8 @@
     done(heard, (used ? 'Today’s <b>' + v.size + ' free voice answers</b> are used' + wait + '. Ask Knovo in chat? ' : 'Ask Knovo this? ') + 'It uses <b>1 credit</b>' + creditsLeft() + '.' + actions('Ask Knovo', 'No'),
       used ? 'Your free voice answers for today are used. Shall I ask in chat? It uses one credit.' : 'Shall I ask Knovo? It uses one credit.');
   }
-  function speakable(x) { return String(x || '').replace(/```[\s\S]*?```/g, ' ').replace(/\$\$?|\\\(|\\\)|\\\[|\\\]/g, '').replace(/[*#`]+/g, '').replace(/\s+/g, ' ').trim(); }
+  /* an answer as written on the voice panel (EV.sayable in core.js is the same answer as it is spoken) */
+  function shown(x) { return EV.readable(String(x || '').replace(/```[\s\S]*?```/g, ' ')).replace(/^\s*[-*•]\s+/gm, '• ').replace(/[*#`]+/g, '').replace(/\s+/g, ' ').trim(); }
   function voiceAnswer(heard, full, mine, about) {
     var L = LV(), w = ''; try { w = where(); } catch (e) { }
     var lvl = ST.profile && ST.profile.level ? ' Their level: ' + (/^o/i.test(String(ST.profile.level)) ? 'O Level / IGCSE' : 'A Level') + '.' : '';
@@ -1388,9 +1389,9 @@
     L.askKnovo({ mode: 'voice', timeout: 45000, system: (info ? 'Answer only in ' + info.name + ', in short sentences, even where other rules ask for English. ' : '') + 'Spoken question from EduVerse voice control.' + lvl + (w ? ' The student is on this EduVerse page right now: ' + w + '.' : ''), contents: [{ role: 'user', parts: [{ text: q }] }] }).then(function (r) {
       if (mine !== askSeq) return;
       thinking = false;
-      var txt = speakable(r.text), v = r.voice;
+      var txt = shown(r.text), v = r.voice;
       pending = { q: full, at: Date.now(), more: 1 }; lastQA = { q: full, a: txt, at: Date.now() };
-      done(heard, '<span class="h">Knovo · ' + (v ? 'free voice answer · ' + (v.unlimited ? 'not counted for you' : v.left + ' of ' + v.size + ' left today') : '1 credit used') + '</span><span class="vAns" dir="auto">' + esc(txt) + '</span>' + actions('Full answer in chat · 1 credit', 'Thanks'), txt.slice(0, 600), '', k);
+      done(heard, '<span class="h">Knovo · ' + (v ? 'free voice answer · ' + (v.unlimited ? 'not counted for you' : v.left + ' of ' + v.size + ' left today') : '1 credit used') + '</span><span class="vAns" dir="auto">' + esc(txt) + '</span>' + actions('Full answer in chat · 1 credit', 'Thanks'), EV.clipSpeech(EV.sayable(r.text), 600, k === 'en' ? 'The rest is on the screen.' : ''), '', k);
       paintState();
     }, function (e) {
       if (mine !== askSeq) return;
@@ -1971,7 +1972,12 @@
   EV.voice.hush = hush;
   /* for the Knovo page and knovo-lang.js */
   EV.voice.mic = micClick;
-  EV.voice.readAloud = function (text, lang) { if (!synth) { EV.toast('This browser cannot read aloud.'); return; } say(speakable(text), true, false, lang || 'en'); };
+  /* text: an answer as Knovo wrote it (Markdown and maths). max: read no further than this many characters. */
+  EV.voice.readAloud = function (text, lang, max) {
+    if (!synth) { EV.toast('This browser cannot read aloud.'); return; }
+    var t = EV.sayable(text), l = lang || 'en';
+    say(max ? EV.clipSpeech(t, max, l === 'en' ? 'The rest is on the screen.' : '') : t, true, false, l);
+  };
   EV.voice.takeSpokenReply = function () { var x = spokenNext; spokenNext = false; return x; };
   EV.voice.langChanged = function () { noVoiceTold = {}; hush(); syncLang(); paintBtn(); if (wantCommand) paintTalk(); };
   EV.voice.state = function () { return !wantCommand ? (speakingNow ? 'speaking' : thinking ? 'thinking' : 'off') : muted ? 'muted' : speakingNow ? 'speaking' : thinking ? 'thinking' : 'listening'; };

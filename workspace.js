@@ -168,14 +168,14 @@ function showPane(p){
 var conv=null;
 function initKnovoUI(){
   var form=$('#wsAsk',root),ta=$('#wsQ',root);
-  form.addEventListener('submit',function(e){e.preventDefault();var v=ta.value;ta.value='';ask(v);});
+  form.addEventListener('submit',function(e){e.preventDefault();if(ask(ta.value))ta.value='';});
   ta.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();form.requestSubmit();}});
   $('#wsChips',root).addEventListener('click',function(e){var b=e.target.closest('button');if(b)ask(b.dataset.q);});
 }
 function ask(text){
-  if(!conv||!String(text||'').trim())return;
+  if(!conv||!String(text||'').trim())return false;
   $('#wsChips',root).hidden=true;
-  EV.kSend(conv,text);
+  var p=EV.kSend(conv,text);return !(p&&p.keep); /* false: not sent, keep what was typed */
 }
 function resetKnovo(){
   var log=$('#wsLog',root);log.innerHTML='';
