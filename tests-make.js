@@ -11,7 +11,7 @@ var DRAFT_KEY = "ev_test_draft_v1";
 
 var css = document.createElement("style");
 css.textContent =
-  ".tmWrap{display:grid;gap:18px;max-width:820px}.tmWrap h2{margin:0;font-size:1.2rem}" +
+  ".tmWrap{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:820px;overflow-wrap:anywhere}.tmWrap h2{margin:0;font-size:1.2rem}" +
   ".tmKinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:560px){.tmKinds{grid-template-columns:minmax(0,1fr)}}" +
   ".tmKind{display:grid;gap:4px;text-align:left;min-height:84px;padding:14px 16px;border-radius:16px;border:1px solid var(--rim);background:var(--deck);color:var(--ivory);cursor:pointer;font:inherit}.tmKind:hover{border-color:var(--goldline)}.tmKind b{font-size:1.02rem}.tmKind span{font-size:.84rem;color:var(--dim);line-height:1.45}" +
   ".tmCard{border-radius:var(--r);background:var(--deck);border:1px solid var(--rim);padding:18px;display:grid;gap:12px;min-width:0}.tmCard>p{margin:0;color:var(--dim);font-size:.9rem;line-height:1.55}" +
