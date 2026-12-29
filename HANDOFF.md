@@ -295,13 +295,16 @@ season-end test with the clock set to August 2027 and the gift functions (give, 
 - **Live Lesson attachments and credits (29 Nov 2026).** A lesson's start screen takes photos, text files, a zip, and now one PDF (read on the device with pdf.js; scanned pages fall back to the photo reader; more than 20 pages is refused). Extra credits on top of the 10 for a lesson: each photo 1; a PDF 3 (up to 10 pages) or 5 (up to 20). Asking about a photo during a lesson is 1 + 1. The website sends `attach: {images, pdfPages}` and the full text as `attachment`; the Knovo function (v6, `attachInfo`) adds the cost and uses up to 12,000 characters of the text. An older Knovo function ignores both, charges 10, and sees only a 2,900-character excerpt.
 - **The microphone is in Tools (29 Dec 2026).** "Talk to Knovo" is a choice in the bottom-corner Tools button
   (`tools/tools-button.js`); there is no mic in the top bar. The Study workspace and paper viewer keep their own 🎙.
-- **Knovo runs on OpenAI, for students under 18 (29 Dec 2026).** `server-changes/Knovo-index.ts` needs the secret
-  `OPENAI_API_KEY`; `server-changes/knovo-openai.sql` lets the cost log accept it. Every message and picture passes
-  OpenAI's safety screen first (`BLOCKED_CATEGORIES`), recordings are turned into text first (Cloudflare Whisper, OpenAI as spare), requests are sent with
-  `store: false` and a scrambled account id. On the site, `EVLive.knovoConsent()` (`live.js`) asks once per account
-  "13 or older, and a parent agrees if under 18" before anything is sent (chat, voice, Live Lesson, recordings,
-  checker). The privacy page is `V.privacy` (`views2.js`, `#privacy`, open without signing in): keep it true when
-  what the site collects changes. Cloudflare stays the backup brain and makes the pictures.
+- **Knovo runs on Cloudflare's free allowance, for students under 18 (29 Dec 2026).** The owner cannot pay for an
+  AI service, so everything is on Workers AI: 10,000 neurons a day for the whole site at no cost.
+  `server-changes/Knovo-index.ts` needs the secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (no database
+  change). Gemma 4 answers (Llama 4 Scout as spare), Llama Guard checks what students type (`BLOCKED_CATEGORIES`),
+  attached pictures get their own check, and recordings are turned into text first (Whisper). When the day's
+  allowance is used up the function answers `reason: "DAY_USED"` and the site says when Knovo is back; keep that in
+  any new Knovo screen. On the site, `EVLive.knovoConsent()` (`live.js`) asks once per account "13 or older, and a
+  parent agrees if under 18" before anything is sent (chat, voice, Live Lesson, recordings, checker). The privacy
+  page is `V.privacy` (`views2.js`, `#privacy`, open without signing in): keep it true when what the site collects
+  changes. Do not move Knovo to a paid or other provider without the owner's say-so.
 - **Knovo can see pictures (29 Nov 2026).** Photos in chat and in a Live Lesson, and the chosen pages of a lesson's PDF, are shrunk on the device (`EVLive.imageForAI`, longest side 1400 px) and sent as `images: [{mime, data}]`. The Knovo function (v7, `cleanImages`) passes up to 6 of them to the model, which reads diagrams, graphs and handwriting. The words are still read on the device as well, for the backup model and for older servers. For a PDF the student types which pages to use (`EVLive.pageList`, up to 20); credits follow the number of pages chosen.
 - **A Level study books and short notes (29 Nov 2026).** On the six paper-by-paper subjects the Notes tab has a switch: **Short notes** (key points only, the default) and **Detailed notes** (diagrams, worked examples, tips). The detailed notes are also PDFs in `notes/alevel/` (one per paper, one for the whole subject, plus the formula sheet), listed for the site in `data/notes-books.js` so they appear under "Full study book" and in the PDF library. That list and the PDFs are made by a script from the notes files; if the notes change, the PDFs need making again.
 

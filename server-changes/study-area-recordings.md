@@ -81,14 +81,13 @@ The owner and co-owners are not charged.
    stops, what is written is kept and the page says which minute to start from next time.
 
 The recording is not stored anywhere by EduVerse. It goes from the student's browser through the Knovo
-function to Cloudflare (or OpenAI) to become text, and is gone when the answer comes back.
+function to Cloudflare to become text, and is gone when the answer comes back.
 
 ## Which AI model listens
 
-Cloudflare's `@cf/openai/whisper-large-v3-turbo` turns the sound into text (about $0.0005 a minute; the
-account's free daily allowance covers about 3.5 hours across all students). If it fails, `gpt-4o-mini-transcribe`
-does it, then `whisper-1`. The notes are then written by the same models as chat. To use other spares, add a
-secret named `OPENAI_TRANSCRIBE_MODELS` in Supabase → Edge Functions → Secrets.
+Cloudflare's `@cf/openai/whisper-large-v3-turbo` turns the sound into text, and the notes are then written by the
+same models as chat. All of it comes out of Cloudflare's free 10,000 neurons a day, shared by the whole site: that
+is about 28 parts of 5 minutes a day in total, if nothing else used Knovo (an estimate from the list prices).
 
 ## What changed in the function
 

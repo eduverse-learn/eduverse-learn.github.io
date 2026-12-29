@@ -389,6 +389,7 @@
         if(r.status===401||r.status===403)return {auth:true,status:r.status,banned:!!(d&&d.error==="ACCOUNT_SUSPENDED")};
         if(r.status===429)return {limit:true,status:429,msLeft:Number(d&&d.msLeft)||0,data:d};
         if(r.status>=500&&attempt<1&&!(d&&d.error&&d.error.code==="AI_UNAVAILABLE")){attempt++; /* the server already retried every model */await new Promise(function(ok){setTimeout(ok,1200);});continue;}
+        if(d&&d.error&&d.error.reason==="DAY_USED")return {dayUsed:d.error.message}; /* the free help for today is used up */
         if(!r.ok)return {error:(d&&d.error&&(d.error.message||d.error))||("HTTP "+r.status),status:r.status};
         var txt=replyText(d);
         if(!txt){if(attempt<1){attempt++;continue;}return {error:"empty reply"};}
@@ -417,6 +418,7 @@
     var tipInt=setInterval(function(){var t=document.getElementById("klLoadingTip");if(!t)return clearInterval(tipInt);ti=(ti+1)%tips.length;t.textContent=tips[ti];},2600);
     L.state="loading";updateControls();setStatus("preparing your lesson…");
     var lesson=null,lastErr="";
+    var dayText="";
     for(var attempt=0;attempt<2&&L&&!lesson;attempt++){
       if(attempt)setStatus("tidying up the board…");
       /* The deployed server owns the system prompt. Keep the structured lesson contract in user content. */
@@ -432,6 +434,7 @@
       if(!L){clearInterval(tipInt);return;}
       if(res.auth){clearInterval(tipInt);sessionExpired(res);return;}
       if(res.consent){lastErr="consent";break;}
+      if(res.dayUsed){lastErr="day";dayText=res.dayUsed;break;}
       if(res.limit){
         clearInterval(tipInt);if(loading)loading.style.display="none";L.state="error";updateControls();setStatus("allowance used");
         sub.innerHTML="<span class='klError'>⏳ "+(res.data&&res.data.credits?"A Live Lesson costs "+res.data.credits.need+" credits and you have "+res.data.credits.left+" left. ":"Your Live Lesson allowance is used for now. ")+(res.msLeft?"Your credits refill in <b>"+fmtWait(res.msLeft)+"</b>.":"Please retry shortly.")+" Get more with Knovo Plus or a top-up pack.</span>";return;
@@ -444,7 +447,7 @@
     if(!lesson){
       if(loading)loading.style.display="none";
       L.state="error";updateControls();setStatus("couldn't start");
-      var owner=ownerUnlimited(),msg=lastErr==="consent"?LV.CONSENT_TEXT:lastErr==="net"?"I couldn't reach the lesson server. Check your internet connection and try again."
+      var owner=ownerUnlimited(),msg=lastErr==="consent"?LV.CONSENT_TEXT:lastErr==="day"?esc(dayText):lastErr==="net"?"I couldn't reach the lesson server. Check your internet connection and try again."
         :lastErr==="server"?"Live Lessons are having a server problem right now. Please try again in a little while."
         :"The lesson came back in a form I couldn't read. Please try again.";
       if(owner&&lastErr==="server"&&L.serverDetail)msg+=" <br><small class='klOwnerDetail'>Owner detail: "+esc(L.serverDetail).replace(/ \| /g,"<br>")+"</small>";
@@ -1491,6 +1494,9 @@
     var say,board=null,action="wait",ok=false;
     if(res.consent){
       say=LV.CONSENT_TEXT;
+      if(inp&&!inp.value)inp.value=q;
+    }else if(res.dayUsed){
+      say=res.dayUsed;
       if(inp&&!inp.value)inp.value=q;
     }else if(res.limit){
       say="You've used your Knovo credits for now"+(res.msLeft?" — they refill in "+fmtWait(res.msLeft):"")+". The lesson itself can keep going, so tap Continue whenever you're ready.";

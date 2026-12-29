@@ -50,8 +50,8 @@ Do them in this order. Until both are done, Knovo keeps working with the old lim
 - Every paid plan keeps `plan = 'pro'` in `user_limits`, so the topical papers stay included. Revision books and
   teachers' courses are not part of any plan (see `smooth-processor-index.ts`).
 - If the AI fails or refuses to answer, the credits taken for that request are given back.
-- **Safety:** every message and picture is checked by OpenAI's free safety screen before a model sees it, and the
-  tutor rules keep answers suitable for a 13 year old. The website asks each student to confirm they are 13 or
+- **Safety:** what students type is checked by Llama Guard and attached pictures by a second check before the
+  tutor sees them, and the tutor rules keep answers suitable for a 13 year old. The website asks each student to confirm they are 13 or
   over (with a parent or guardian's permission if under 18) before the first use. A refused question
   costs nothing and is not retried on another model.
 
@@ -243,7 +243,7 @@ create table if not exists public.knovo_usage_log (
   user_id uuid references auth.users(id) on delete set null,
   mode text not null default 'chat',
   model text not null default '',
-  provider text not null default 'openai' check (provider in ('openai','gemini','grok','cloudflare')),
+  provider text not null default 'cloudflare' check (provider in ('gemini','grok','cloudflare')),
   input_tokens integer not null default 0,
   output_tokens integer not null default 0,
   thinking_tokens integer not null default 0,
@@ -265,11 +265,8 @@ alter table public.knovo_model_prices enable row level security;
 revoke all on public.knovo_model_prices from anon, authenticated;
 insert into public.knovo_model_prices (model, input_per_million, output_per_million) values
   ('*', 0.30, 2.50),                                          -- any model without its own row
-  ('gpt-6-luna', 0.10, 0.50),
-  ('gpt-5.4-nano', 0.20, 1.25),
-  ('gpt-5.4-mini', 0.75, 4.50),
-  ('gpt-4o-mini-transcribe', 1.25, 5.00),
-  ('@cf/meta/llama-3.3-70b-instruct-fp8-fast', 0.293, 2.253)
+  ('@cf/google/gemma-4-26b-a4b-it', 0.10, 0.30),
+  ('@cf/meta/llama-4-scout-17b-16e-instruct', 0.27, 0.85)
 on conflict (model) do nothing;
 
 /* Average cost per action, last 7 days. Run it in the SQL editor whenever you want to look. */
@@ -295,36 +292,36 @@ Run this in the SQL editor any time:
 select * from public.knovo_cost_last_7_days;
 ```
 
-A database set up before Knovo moved to OpenAI needs `server-changes/knovo-openai.sql` run once.
-
 It lists each action (chat, lesson_qa, whiteboard, image) and model with the number of requests, the average
 tokens and the average cost in US dollars.
 
-**About the prices.** The rows above are OpenAI's and Cloudflare's published prices as read in December 2026
-([OpenAI](https://developers.openai.com/api/docs/pricing),
-[Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/)). Prices change; to update one:
+**About the prices.** These are Cloudflare's published prices as read in December 2026
+([pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)). On the free plan **you pay none of
+it**: the view shows what the same use would cost if you ever moved to the paid plan. A model without a row of its
+own is counted at the `*` price. To add or change one:
 
 ```sql
 insert into public.knovo_model_prices (model, input_per_million, output_per_million)
-values ('gpt-6-luna', 0.10, 0.50)
+values ('@cf/google/gemma-4-26b-a4b-it', 0.10, 0.30)
 on conflict (model) do update set input_per_million = excluded.input_per_million,
                                   output_per_million = excluded.output_per_million;
 ```
 
-Rough cost of one of each on `gpt-6-luna` (worked out from the list price, not measured; the view shows the real
-figure once students use it):
+### How far the free allowance goes
 
-| One | About |
-|---|---|
-| Chat message (long history or pictures: under 1 cent) | 0.05 cent |
-| Short voice answer | under 0.02 cent |
-| Raised-hand question | 0.05 cent |
-| Live Lesson | 0.3 cent |
-| Image (Cloudflare) | 0.1 cent |
-| 5 minutes of a recording | 0.3 cent |
+Cloudflare gives the whole site **10,000 neurons a day** at no cost; they start again at midnight UTC. These are
+estimates worked out from the list prices, not measured:
 
-Images and Cloudflare's transcriptions are logged with zero tokens (they are billed per image and per minute,
-not per token), so the view shows how many there were but not their cost.
+| One | About | So a day holds about |
+|---|---|---|
+| Chat message, safety check included | 50 neurons | 200 |
+| Live Lesson | 200 neurons | 50 |
+| 5 minutes of a recording | 350 neurons | 28 |
+| Image | 100 neurons | 100 |
+
+It is one pool for everyone, so a day of busy use of one kind leaves less for the others. When it is used up,
+students are told when Knovo is back and nothing is taken from their credits. The paid plan ($5 a month, then
+$0.011 per 1,000 neurons above the free 10,000) removes the ceiling.
 
 ---
 
@@ -333,11 +330,10 @@ not per token), so the view shows how many there were but not their cost.
 Open https://supabase.com/dashboard/project/yazzyldmohngmotiozlj/functions → **Knovo** → **Code**. Select all
 the old code, paste the whole of `server-changes/Knovo-index.ts` over it and press **Deploy updates**.
 
-It needs the secret `OPENAI_API_KEY` (Edge Functions → Secrets). The models it tries, in order: `gpt-6-luna`,
-`gpt-5.4-nano`, `gpt-5.4-mini`, then Cloudflare `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (not for recordings).
-Recordings are first turned into text by Cloudflare `@cf/openai/whisper-large-v3-turbo` (`gpt-4o-mini-transcribe`
-and `whisper-1` as spares). The secrets
-`OPENAI_MODELS`, `OPENAI_TRANSCRIBE_MODELS` and `CF_TEXT_MODEL` change them without editing the code.
+It needs the secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (Edge Functions → Secrets; the token
+comes from Cloudflare's **Workers AI → Use REST API** page). The models: `@cf/google/gemma-4-26b-a4b-it`, then
+`@cf/meta/llama-4-scout-17b-16e-instruct`. Recordings are first turned into text by
+`@cf/openai/whisper-large-v3-turbo`. The secret `KNOVO_MODELS` changes the models without editing the code.
 
 ### What the function sends back to the website
 

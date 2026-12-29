@@ -232,6 +232,7 @@ function runPart() {
         if (c === 'auth' || c === 'banned') return finish('auth');
         if (c === 'cancelled') return finish('stopped');
         if (c === 'consent') { EV.toast(L().CONSENT_TEXT); return finish('stopped'); }
+        if (c === 'dayused') { EV.toast(e.detail); return finish('day'); }
         if (++tries <= 2) { j.note = 'Knovo was busy. Trying part ' + k + ' again…'; repaint(); return wait(tries * 4000).then(function () { if (J === j && j.stage === 'working' && !j.stop) return send(); if (J === j) finish('stopped'); }); }
         finish(c === 'network' ? 'network' : 'busy');
       });
@@ -246,7 +247,7 @@ function digest(text) { /* the headings, the stressed lines and the first points
 function finish(why) {
   var j = J; if (j.stage !== 'working') return;
   j.why = why || ''; var all = j.text.join('\n');
-  if (!all) { J = { stage: 'idle', err: why === 'oldserver' ? 'Notes from a recording are still being switched on. Nothing was used. Please try again later.' : why === 'credits' ? 'You do not have enough Knovo credits for a part of this recording (each 5 minutes needs ' + perPart() + ').' + (j.waitMs && L().fmtWait ? ' More in ' + L().fmtWait(j.waitMs) + '.' : '') : why === 'auth' ? 'Please sign in again, then try once more.' : why === 'stopped' ? '' : why === 'encoder' ? 'The recording could not be prepared on this device.' : j.skipped ? 'Knovo could not hear any speech in that recording.' : 'Knovo could not write the notes just now. Nothing was used. Please try again in a minute.' }; return repaint(); }
+  if (!all) { J = { stage: 'idle', err: why === 'oldserver' ? 'Notes from a recording are still being switched on. Nothing was used. Please try again later.' : why === 'credits' ? 'You do not have enough Knovo credits for a part of this recording (each 5 minutes needs ' + perPart() + ').' + (j.waitMs && L().fmtWait ? ' More in ' + L().fmtWait(j.waitMs) + '.' : '') : why === 'auth' ? 'Please sign in again, then try once more.' : why === 'stopped' ? '' : why === 'day' ? 'Knovo has used up today\u2019s free help for all students. Nothing was used. Please try again later.' : why === 'encoder' ? 'The recording could not be prepared on this device.' : j.skipped ? 'Knovo could not hear any speech in that recording.' : 'Knovo could not write the notes just now. Nothing was used. Please try again in a minute.' }; return repaint(); }
   var title = j.title, tail = '', date = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   function save() {
     var t = title || provisionalTitle(j), done = Math.round(((j.parts[Math.max(0, j.i - 1)] || [0, 0])[1] - j.parts[0][0]) / SR / 60);
@@ -268,7 +269,7 @@ function finish(why) {
 }
 
 /* ------------------------------------------------------------------ the recording card ------------------------------------------------------------------ */
-var WHY = { stopped: 'You stopped it here.', credits: 'Your Knovo credits ran out here.', busy: 'Knovo was too busy to carry on.', network: 'The internet connection dropped.', auth: 'Your sign-in ended.', full: 'This device has no room left to save more.', encoder: 'The rest could not be prepared on this device.', oldserver: '' };
+var WHY = { stopped: 'You stopped it here.', credits: 'Your Knovo credits ran out here.', day: 'Knovo\u2019s free help for today ran out here.', busy: 'Knovo was too busy to carry on.', network: 'The internet connection dropped.', auth: 'Your sign-in ended.', full: 'This device has no room left to save more.', encoder: 'The rest could not be prepared on this device.', oldserver: '' };
 function paintRec(box) {
   var j = J, h = '<h2>🎙 Notes from a recording</h2>', ok = !!(info && info.ready), soundOk = canSound();
   if (j.stage === 'idle') {

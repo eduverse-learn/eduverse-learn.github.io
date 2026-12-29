@@ -1392,6 +1392,7 @@
       thinking = false; paintState();
       if (e && e.code === 'voicelimit') return creditAsk(heard, full, false, L.voice, about);
       if (e && e.code === 'consent') return done(heard, L.CONSENT_TEXT, L.CONSENT_TEXT);
+      if (e && e.code === 'dayused') return done(heard, esc(e.detail), e.detail);
       if (e && e.code === 'limit') return done(heard, 'You have <b>no Knovo credits left</b> right now' + (e.msLeft && L.fmtWait ? ' (more in ' + L.fmtWait(e.msLeft) + ')' : '') + '.', 'You have no credits left right now.');
       done(heard, e && (e.code === 'auth' || e.code === 'banned') ? 'Please <b>sign in again</b>, then ask me once more.' : '<b>Knovo could not answer just now.</b> ' + (e && e.code === 'network' ? 'Check your internet connection.' : 'Please try again in a minute.') + ' Nothing was used.', 'Sorry, I could not answer just now.');
     });

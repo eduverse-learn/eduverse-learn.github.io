@@ -608,6 +608,7 @@ EV.knovoErr=function(e){
   return {auth:'Please sign in again to keep using Knovo.',
     banned:LV.banText(''),
     consent:LV.CONSENT_TEXT,
+    dayused:e&&e.detail,
     network:'Knovo could not be reached. Check your internet connection and try again.',
     timeout:'Knovo took too long to answer. Please try again.',
     server:'Knovo is very busy right now. Please try again in a minute.',
