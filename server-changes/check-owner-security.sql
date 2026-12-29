@@ -1,5 +1,6 @@
 -- EduVerse: who can change account roles. It only LOOKS: it changes nothing.
--- Paste into the Supabase SQL Editor, press Run, and keep the result (it holds no emails or passwords).
+-- Paste into the Supabase SQL Editor, press Run, and keep the result. Do not post it publicly: it prints some of your
+-- database functions, and one of them may have an email address written inside it.
 -- 1. The rules on public.profiles (the "role" column decides who is owner or developer).
 select 'policy' as what, policyname::text as name, cmd || ' using ' || coalesce(qual, '-') || ' check ' || coalesce(with_check, '-') as detail
   from pg_policies where schemaname = 'public' and tablename = 'profiles'
