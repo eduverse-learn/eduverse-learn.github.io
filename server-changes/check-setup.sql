@@ -20,7 +20,8 @@ with f as (
   (11, 'owner-console.sql',               exists (select 1 from f where name = 'eduverse_console_ok')),
   (12, 'awards.sql',                      exists (select 1 from f where name = 'eduverse_award__levels')),
   (13, 'invites.sql',                     exists (select 1 from f where name = 'eduverse_invite_claim')),
-  (14, 'labs.sql',                        exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'lab_passes' and column_name = 'subject')),
+  (14, 'labs.sql',                        exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'lab_passes' and column_name = 'subject')
+                                          and exists (select 1 from f where name = 'eduverse_lab_can_make' and src like '%coalesce(v_status%')),
   (15, 'profile.sql',                     exists (select 1 from f where name = 'eduverse_picture_set')),
   (16, 'squad-chat.sql',                  to_regclass('public.squad_msg_reactions') is not null),
   (17, 'arena-limits.sql',                exists (select 1 from f where name = 'eduverse_arena_rest')
