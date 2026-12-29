@@ -151,8 +151,8 @@ are Supabase, Google Fonts, the contact-form service (formsubmit.co) and, for ph
   owner sets in Admin. Server functions: `eduverse_season_board`, `eduverse_my_season_reward`,
   `eduverse_claim_season_reward`.
 - **Knovo credits:** 1 credit = 1 normal message. Costs: message 1 (+1 if very long), Live Lesson question 1,
-  Live Lesson 10, image 3 (`EVLive.CREDIT_COSTS`). **Free** accounts get 20 credits a day
-  (`EVLive.DAILY_CREDITS`), refilled 24 hours after the first use. **Paid plans** have a pool with no daily
+  Live Lesson 10, image 3 (`EVLive.CREDIT_COSTS`). **Free** accounts get 20 credits
+  (`EVLive.DAILY_CREDITS`), refilled 5 hours after the first use. **Paid plans** have a pool with no daily
   limit: Knovo Plus Monthly and Annual 1,500 a month, Exam Season Pass 5,000 for 120 days
   (`EVLive.PLAN_POOL`). **Top-up** credits (300 per pack, valid 12 months) are spent after the daily or plan
   credits. Only the owner is unlimited. The Knovo server does the counting and returns
