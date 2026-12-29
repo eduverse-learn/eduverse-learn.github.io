@@ -14,11 +14,11 @@ confirm each item as ✅/⚠️/❌ against the real code.
 ## What you do (in order)
 1. Run the step 0 queries and save the results.
 2. Run SQL 1 (lock the bucket). Then test that a free account can no longer open a paid paper.
-3. Redeploy `smooth-processor` with the checks from section 2 (or paste me yours).
-4. Run SQL 3 (atomic credits) and make `Knovo` call it.
+3. Redeploy `smooth-processor` (section 2).
+4. Redeploy `Knovo` and run the SQL in section 3.
 5. Run SQL 4 (XP filter) and call it first inside `eduverse_sync_xp`.
 6. Run SQL 5 (username), SQL 6 (RLS fixes from the step 0 findings).
-7. Deploy `eduverse_notify_educator`, add the `RESEND_API_KEY` secret.
+7. Deploy `eduverse_notify_educator` (section 7).
 8. Turn on Auth rate limits and CAPTCHA in the dashboard.
 9. Run the test script at the end.
 
@@ -92,144 +92,24 @@ Policies that use `bucket_id = 'paid-papers'` without quoting the name are caugh
 
 ## 2. What `smooth-processor` must check on every call
 
-Add this at the top of the handler, before any file is fetched. Use the service-role client only after these checks pass.
-
-```ts
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const url = Deno.env.get("SUPABASE_URL")!;
-const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
-const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const OWNER_EMAILS = (Deno.env.get("OWNER_EMAILS") ?? "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
-
-const j = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...cors } });
-
-async function authorize(req: Request, rel: string) {
-  // 1. signed in (the token is verified by Supabase, never decoded by hand)
-  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!token) return { err: j(401, { error: "AUTH_REQUIRED" }) };
-  const asUser = createClient(url, anon, { global: { headers: { Authorization: `Bearer ${token}` } } });
-  const { data: u, error } = await asUser.auth.getUser(token);
-  if (error || !u?.user) return { err: j(401, { error: "AUTH_REQUIRED" }) };
-
-  // 2. path is a plain relative path, nothing else
-  if (!/^[A-Za-z0-9._\-\/ ()%]+\.pdf$/i.test(rel) || rel.includes("..") || rel.startsWith("/"))
-    return { err: j(400, { error: "BAD_PATH" }) };
-
-  // 3. not banned (runs as the user so auth.uid() inside the RPC is the real caller)
-  const st = await asUser.rpc("eduverse_account_state");
-  const row = Array.isArray(st.data) ? st.data[0] : st.data;
-  if (st.error || row?.banned === true) return { err: j(403, { error: "ACCOUNT_SUSPENDED" }) };
-
-  // 4. owner OR active plan OR a path the owner granted
-  const email = (u.user.email ?? "").toLowerCase();
-  if (OWNER_EMAILS.includes(email)) return { ok: true };
-  const plan = await asUser.rpc("eduverse_my_plan");
-  const p = Array.isArray(plan.data) ? plan.data[0] : plan.data;
-  const active = p?.my_plan === "pro" && (!p?.my_pro_until || new Date(p.my_pro_until) > new Date());
-  if (active) return { ok: true };
-  const acc = await asUser.rpc("eduverse_my_paper_access");
-  const paths: string[] = (acc.data ?? []).map((x: any) => typeof x === "string" ? x : x?.eduverse_my_paper_access ?? x?.path).filter(Boolean);
-  if (paths.some(a => a === rel || (a.endsWith("/") && rel.startsWith(a)))) return { ok: true };
-  return { err: j(403, { error: "PLAN_REQUIRED" }) };
-}
-// In the handler:  const a = await authorize(req, rel); if (a.err) return a.err;
-// Only then:        createClient(url, service).storage.from("paid-papers").download(rel)
-// If the file is not found return j(404, { error: "NOT_FOUND" }); on any other error return j(502, { error: "UPSTREAM" }). Never fall back to the user's token.
-```
-
-Set the secret `OWNER_EMAILS` (comma separated) in Supabase → Edge Functions → Secrets. The plan, ban and access answers come from the database, so the
-`ev_plan` / `ev_paper_access` / `ev_educator` values in the browser are only a display cache and decide nothing here.
+The checks are in `server-changes/smooth-processor-index.ts`. Redeploy it whole: Supabase → Edge Functions →
+**Paper** (`smooth-processor`) → Code. A signed-in, unbanned account gets a file when it is the owner,
+co-owner or deputy, or has an active plan, or was given that path (`paper_access`). A plan does not open
+revision books (the `StudyNotes_` folders) or teachers' courses (`classroom/`). File names may not contain `%`.
 
 ---
 
-## 3. Atomic credits for Knovo (CRITICAL)
+## 3. Credits for Knovo (CRITICAL)
 
-Uses the `user_limits` columns from `server-changes/knovo-credits.md`. Call it from the `Knovo` function with the **user's** token (so `auth.uid()` is the caller) before running the model,
-and call `eduverse_refund_credits` if the model fails. The row is locked with `for update`, so two parallel requests cannot both spend the last credit.
+`server-changes/Knovo-index.ts` counts the credits itself, with the service role. No database function is
+needed. An earlier version of this page suggested two that any signed-in student may call, one of which gives
+credits back. If you ever ran that SQL, remove them (safe to run either way):
 
 ```sql
-create or replace function public.eduverse_spend_credits(p_cost integer)
-returns table (ok boolean, code text, ms_left bigint)
-language plpgsql security definer set search_path = public, pg_temp as $$
-declare r public.user_limits%rowtype; v_paid boolean; v_left integer; v_take integer; v_reset timestamptz;
-begin
-  if auth.uid() is null then raise exception 'Sign in required'; end if;
-  if p_cost is null or p_cost < 1 or p_cost > 10 then raise exception 'Bad cost'; end if;
-  if exists (select 1 from public.eduverse_bans b where b.user_id = auth.uid()) then
-    return query select false, 'ACCOUNT_SUSPENDED'::text, 0::bigint; return;     -- adjust table name if yours differs
-  end if;
-
-  insert into public.user_limits (user_id) values (auth.uid()) on conflict (user_id) do nothing;
-  select * into r from public.user_limits where user_id = auth.uid() for update;   -- row lock
-
-  v_paid := r.plan = 'pro' and (r.pro_until is null or r.pro_until > now());
-
-  if v_paid then
-    if r.plan_type <> 'season' and r.pool_resets_at is not null and r.pool_resets_at <= now() then
-      r.pool_credits_left := r.pool_size; r.pool_resets_at := now() + interval '1 month';
-    end if;
-    v_take := least(r.pool_credits_left, p_cost);
-    r.pool_credits_left := r.pool_credits_left - v_take;
-    if v_take < p_cost then
-      if r.topup_credits_left >= p_cost - v_take and (r.topup_expires_at is null or r.topup_expires_at > now()) then
-        r.topup_credits_left := r.topup_credits_left - (p_cost - v_take); v_take := p_cost;
-      end if;
-    end if;
-    if v_take < p_cost then
-      return query select false, 'LIMIT_REACHED'::text, 0::bigint; return;
-    end if;
-  else
-    if now() - r.credits_window_start >= interval '24 hours' then
-      r.credits_used := 0; r.credits_window_start := now();
-    end if;
-    v_left := 20 - r.credits_used;
-    if v_left >= p_cost then
-      r.credits_used := r.credits_used + p_cost;
-    elsif r.topup_credits_left >= p_cost and (r.topup_expires_at is null or r.topup_expires_at > now()) then
-      r.topup_credits_left := r.topup_credits_left - p_cost;
-    else
-      v_reset := r.credits_window_start + interval '24 hours';
-      return query select false, 'LIMIT_REACHED'::text, greatest(0, (extract(epoch from (v_reset - now())) * 1000)::bigint); return;
-    end if;
-  end if;
-
-  update public.user_limits set credits_used = r.credits_used, credits_window_start = r.credits_window_start,
-         pool_credits_left = r.pool_credits_left, pool_resets_at = r.pool_resets_at, topup_credits_left = r.topup_credits_left
-   where user_id = auth.uid();
-  return query select true, 'OK'::text, 0::bigint;
-end $$;
-
-create or replace function public.eduverse_refund_credits(p_cost integer)
-returns void language plpgsql security definer set search_path = public, pg_temp as $$
-begin
-  if auth.uid() is null then raise exception 'Sign in required'; end if;
-  update public.user_limits
-     set credits_used = greatest(0, credits_used - least(p_cost, 10))
-   where user_id = auth.uid() and plan <> 'pro';
-end $$;
-
-revoke execute on function public.eduverse_spend_credits(integer), public.eduverse_refund_credits(integer) from public, anon;
-grant execute on function public.eduverse_spend_credits(integer), public.eduverse_refund_credits(integer) to authenticated;
-
--- Clients must never write these tables directly:
+drop function if exists public.eduverse_refund_credits(integer);
+drop function if exists public.eduverse_spend_credits(integer);
 revoke insert, update, delete on public.user_limits from anon, authenticated;
 ```
-
-In the `Knovo` function, on every request, with the user's token:
-
-```ts
-const { data } = await asUser.rpc("eduverse_spend_credits", { p_cost: cost });
-const r = Array.isArray(data) ? data[0] : data;
-if (!r?.ok) return r?.code === "LIMIT_REACHED"
-  ? j(429, { error: "LIMIT_REACHED", msLeft: Number(r.ms_left) })
-  : j(403, { error: r?.code === "ACCOUNT_SUSPENDED" ? "ACCOUNT_SUSPENDED" : "PLAN_REQUIRED" });
-// ...call the model; if it fails: await asUser.rpc("eduverse_refund_credits", { p_cost: cost });
-```
-
-Features that need Pro (topical papers, live lesson) must check `eduverse_my_plan` the same way as in section 2. Change `eduverse_bans` to your real ban table name.
-The cost must come from a server-side price list, not from the request body.
 
 ---
 
@@ -351,38 +231,9 @@ so I can mark each ✅/⚠️/❌ and write the exact fixes instead of the patte
 
 ## 7. `eduverse_notify_educator` (replaces formsubmit.co)
 
-Create a function named `eduverse_notify_educator`, add secrets `RESEND_API_KEY` and `NOTIFY_TO` (your email). The browser sends no details: the function reads the signed-in
-student's own request from the database. Adjust the table and column names to your teacher request table.
-
-```ts
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, apikey, content-type" };
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const url = Deno.env.get("SUPABASE_URL")!;
-  const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${token}` } } });
-  const { data: u } = await asUser.auth.getUser(token);
-  if (!u?.user) return new Response("{}", { status: 401, headers: cors });
-  const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: t } = await db.from("teacher_requests").select("*").eq("user_id", u.user.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (!t) return new Response("{}", { status: 404, headers: cors });
-  // one email per request
-  if (t.owner_notified) return new Response("{}", { status: 200, headers: cors });
-  const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
-  const html = `<h3>New educator request</h3><p><b>${esc(u.user.email)}</b></p><p>School: ${esc(t.school)}<br>City: ${esc(t.city)}<br>Subjects: ${esc(t.subjects)}<br>School email: ${esc(t.school_email)}<br>Contact: ${esc(t.contact_name)} · ${esc(t.contact)}</p><p>Open your owner site → Educator requests → Approve or Reject.</p>`;
-  const r = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`, "content-type": "application/json" },
-    body: JSON.stringify({ from: "EduVerse <onboarding@resend.dev>", to: [Deno.env.get("NOTIFY_TO")], subject: "New educator request", html }),
-  });
-  if (r.ok) await db.from("teacher_requests").update({ owner_notified: true }).eq("id", t.id);
-  return new Response("{}", { status: r.ok ? 200 : 502, headers: cors });
-});
-```
-
-If your table has no `owner_notified` column: `alter table public.teacher_requests add column if not exists owner_notified boolean not null default false;`
-Replace the table and column names (`teacher_requests`, `school_email`, ...) with the real ones.
+The code is `server-changes/eduverse_notify_educator-index.ts`. Its secrets are `GMAIL_USER`,
+`GMAIL_APP_PASSWORD` and, optionally, `NOTIFY_TO`. Run `server-changes/teacher-notify.sql` once so that one
+request sends one email.
 
 ---
 
@@ -401,7 +252,7 @@ Supabase → Authentication:
    `fetch('https://yazzyldmohngmotiozlj.supabase.co/storage/v1/object/authenticated/paid-papers/<any real file path>',{headers:{apikey:'<publishable key>',Authorization:'Bearer '+(await EVLive.getSession()).access_token}}).then(r=>r.status)`
    Expected: 400/404/403, never 200.
 2. **Fake plan.** Console: `localStorage.ev_plan=JSON.stringify({plan:'pro',email:EVLive.user().email})`, reload, open a paid paper: still refused. Ask Knovo 21 messages: the 21st is refused with 429 and a wait time.
-3. **Parallel spend.** Console: `await Promise.all(Array.from({length:30},()=>EVLive.rpc('eduverse_spend_credits',{p_cost:1})))` (grant yourself execute for the test, or call Knovo 30 times at once): at most 20 succeed in total.
+3. **Parallel spend.** Send 30 Knovo messages at once: at most 20 succeed in total.
 4. **Fake XP.** Console: `EVLive.rpc('eduverse_sync_xp',{events:[{action:'mock',event_key:'x1',correct:true,occurred_at:'2099-01-01T00:00:00Z'},{action:'topic',event_key:'x2',correct:true,occurred_at:new Date().toISOString()},{action:'topic',event_key:'x2',correct:true,occurred_at:new Date().toISOString()}]})`
    Expected: the 2099 event is dropped, `x2` counts once; sending 100 different keys stops at the daily cap.
 5. **Username.** Sign up with `4dm1n` or `0wner`: rejected by the server.
