@@ -501,10 +501,10 @@ function readPick(el, pre, into) {
 function wire(el) {
   if (el.__sqWired) return; el.__sqWired = 1;
   function errText(e) { return e.setup ? "Squads are not ready yet." : (e.message || "Something went wrong"); }
-  /* one action at a time; then the squad is read again. after(r) runs when both are done. */
-  function run(p, okMsg, after) {
+  /* one action at a time (a second tap sends nothing); then the squad is read again. after(r) runs when both are done. */
+  function run(start, okMsg, after) {
     if (STATE.busy) return; STATE.busy = true;
-    p.then(function (r) { STATE.busy = false; STATE.chFresh = true; if (okMsg) EV.toast(okMsg); return load(el, true).then(function () { if (after) after(r); }); },
+    start().then(function (r) { STATE.busy = false; STATE.chFresh = true; if (okMsg) EV.toast(okMsg); return load(el, true).then(function () { if (after) after(r); }); },
       function (e) { STATE.busy = false; EV.toast(errText(e)); if (after) after(null, e); });
   }
   function create(pub) {
@@ -574,7 +574,7 @@ function wire(el) {
     if ((b = t.closest("#sqLeave"))) {
       if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tap again to leave"; setTimeout(function () { if (b.isConnected) { b.textContent = "Leave squad"; delete b.dataset.sure; } }, 4000); return; }
       STATE.man = { key: "", step: "" }; STATE.edit = null; STATE.pub.st = "";
-      run(rpc("eduverse_squad_leave"), "You left the squad."); return;
+      run(function () { return rpc("eduverse_squad_leave"); }, "You left the squad."); return;
     }
     /* ---- the owner's tools ---- */
     if ((b = t.closest("[data-sqman]"))) { var k = keyOk(b.getAttribute("data-sqman")); STATE.man = STATE.man.key === k ? { key: "", step: "" } : { key: k, step: "" }; hallPaint(el); if (STATE.man.key) focusId("sqManPass"); else focusId("sqMan_" + k); return; }
@@ -585,7 +585,7 @@ function wire(el) {
       var mk = STATE.man.key, what = b.getAttribute("data-sqdo"), who = ""; if (!mk || !sq) return;
       sq.members.forEach(function (m) { if (keyOk(m.key) === mk) who = String(m.name || "The member"); });
       STATE.man = { key: "", step: "" };
-      run(rpc(what === "pass" ? "eduverse_squad_pass" : "eduverse_squad_remove", { p_member: mk }), what === "pass" ? "👑 " + who + " is the owner now." : who + " was removed from the squad.", function () { jumpTo("sqSecMine"); });
+      run(function () { return rpc(what === "pass" ? "eduverse_squad_pass" : "eduverse_squad_remove", { p_member: mk }); }, what === "pass" ? "👑 " + who + " is the owner now." : who + " was removed from the squad.", function () { jumpTo("sqSecMine"); });
       return;
     }
     if (t.closest("#sqEdOpen")) { if (!sq) return; STATE.edit = { emblem: emOf(sq.emblem), color: colOf(sq.color), motto: String(sq.motto || "") }; paint(el); focusId("sqEdMotto"); return; }
@@ -600,15 +600,15 @@ function wire(el) {
     }
     if ((b = t.closest("#sqNewCode"))) {
       if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tap again: the old code will stop working"; setTimeout(function () { if (b.isConnected) { b.textContent = "🔁 New invite code"; delete b.dataset.sure; } }, 5000); return; }
-      run(rpc("eduverse_squad_new_code"), "The squad has a new invite code. The old one no longer works.", function () { focusId("sqNewCode"); }); return;
+      run(function () { return rpc("eduverse_squad_new_code"); }, "The squad has a new invite code. The old one no longer works.", function () { focusId("sqNewCode"); }); return;
     }
   });
   el.addEventListener("change", function (e) {
     if (!onPage(el) || !e.target.closest) return; var t = e.target;
-    if (t.closest("#sqGoal")) { run(rpc("eduverse_squad_set_goal", { p_goal: +t.value }), "Weekly goal updated."); return; }
+    if (t.closest("#sqGoal")) { run(function () { return rpc("eduverse_squad_set_goal", { p_goal: +t.value }); }, "Weekly goal updated."); return; }
     if (t.name === "sqVis") {
       var pub = t.value === "public";
-      run(rpc("eduverse_squad_edit", { p_public: pub }), pub ? "🌍 Your squad is public now: anyone can find it and join." : "🔒 Your squad is invite only now.", function (r, er) {
+      run(function () { return rpc("eduverse_squad_edit", { p_public: pub }); }, pub ? "🌍 Your squad is public now: anyone can find it and join." : "🔒 Your squad is invite only now.", function (r, er) {
         if (er) paint(el);                                   /* the choice goes back to what the server has */
         var inp = el.querySelector('input[name="sqVis"]:checked'); if (inp) try { inp.focus({ preventScroll: true }); } catch (x) { }
       });

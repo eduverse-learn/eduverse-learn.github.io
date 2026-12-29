@@ -405,18 +405,27 @@ function getTeacher(id) {
   if (teacherBodies[id]) return Promise.resolve(teacherBodies[id]);
   return rpc('eduverse_lab_get', { p_id: id }).then(function (r) { if (Array.isArray(r)) r = r[0]; if (!r) throw new Error('missing'); return r; });
 }
+/* A teacher-made or shared experiment comes from someone else (a link, or the database): keep only the fields the form
+   writes, as plain text. Anything else, above all "theory" (which is shown as HTML for EduVerse's own labs), is dropped. */
+function cleanBody(b) {
+  b = b && typeof b === 'object' ? b : {};
+  function s(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
+  function list(v, max) { return Array.isArray(v) ? v.slice(0, max).map(function (x) { return s(x, 600); }) : []; }
+  return { aim: s(b.aim, 600), apparatus: list(b.apparatus, 30), safety: list(b.safety, 30), method: list(b.method, 30), columns: list(b.columns, 8), base: s(b.base, 60), video: s(b.video, 200),
+    questions: Array.isArray(b.questions) ? b.questions.slice(0, 12).map(function (q) { return { q: s(q && q.q, 300), a: s(q && q.a, 600) }; }) : [] };
+}
 function runTeacher(el, id) {
   el.innerHTML = '<div class="in page"><div class="empty"><b>Opening the experiment…</b></div></div>';
   getTeacher(id).then(function (t) {
     if (!el.isConnected || EV.route.name !== 'lab') return;
-    var s = subj(t.subject), lv = t.level === 'a' ? 'a' : 'o', b = t.body || {};
+    var s = subj(t.subject), lv = t.level === 'a' ? 'a' : 'o', b = cleanBody(t.body);
     if (!s) throw new Error('missing');
     if (false) { el.innerHTML = '<div class="in page lbPage"><div class="lbTop"><h1>' + esc(t.title) + '</h1><p class="sub">By ' + esc(t.teacher || 'an EduVerse educator') + '</p></div>' + lockHTML('A teacher-made experiment') + '</div>'; return; }
     if (b.base && cat(b.base)) { runLab(el, b.base, cat(b.base).lv.indexOf(lv) >= 0 ? lv : cat(b.base).lv[0], t); return; }
     var course = s.name + ' ' + s.codes[lv], db = null;
     var F = frame(el, { crumbs: [['Labs', '#lab'], [s.name, '#lab-' + s.k], [LEVELS[lv], '#lab-' + s.k + '-' + lv], [t.title]], title: t.title, sub: 'By ' + (t.teacher || 'an EduVerse educator'), key: 't:' + id, subject: s.k, level: lv, course: course, pills: '<span class="pill teal">' + esc(course) + '</span>', method: methodHTML(b), onReset: function () { if (db) db.reset(); } });
-    db = L.dataBench(F.main, 't:' + id, { columns: b.columns && b.columns.length >= 2 ? b.columns.slice(0, 8) : null, gx: b.gx, gy: b.gy, fit: b.fit });
-    if (b.questions && b.questions.length) { var q = document.createElement('div'); q.className = 'lbBox'; q.style.marginTop = '14px'; q.innerHTML = '<h3><span>Questions from your teacher</span></h3>' + b.questions.map(function (x) { return '<details class="lbQ"><summary>' + esc(x.q) + '</summary><p>' + esc(x.a) + '</p></details>'; }).join(''); F.main.appendChild(q); }
+    db = L.dataBench(F.main, 't:' + id, { columns: b.columns.length >= 2 ? b.columns : null });
+    if (b.questions.length) { var q = document.createElement('div'); q.className = 'lbBox'; q.style.marginTop = '14px'; q.innerHTML = '<h3><span>Questions from your teacher</span></h3>' + b.questions.map(function (x) { return '<details class="lbQ"><summary>' + esc(x.q) + '</summary><p>' + esc(x.a) + '</p></details>'; }).join(''); F.main.appendChild(q); }
     if (b.video && /^https:\/\//.test(b.video)) { var v = document.createElement('p'); v.style.marginTop = '12px'; v.innerHTML = '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(b.video) + '">▶ Watch your teacher’s video</a>'; F.main.appendChild(v); }
     EV.cleanup = function () { db.destroy(); freeDocs(); };
   }).catch(function () { el.innerHTML = '<div class="in page"><div class="empty"><b>That experiment could not be opened</b><span>It may have been removed, or you may be offline.</span><a class="btn gold sm" href="#lab">All labs</a></div></div>'; });

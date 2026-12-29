@@ -6,10 +6,24 @@
 (function () {
   var N = window.EVN = {};
   window.EV_PAPER_NOTES = window.EV_PAPER_NOTES || {};
-  N.add = function (ref, papers) { window.EV_PAPER_NOTES[ref] = papers; };
+  /* Pictures share one page, so their arrow heads need their own names: two with the same id would both point at the
+     first, and an arrow head inside a closed section does not draw at all. */
+  var pic = 0;
+  function ownIds(papers) {
+    papers.forEach(function (g) { (g.s || []).forEach(function (x) {
+      if (String(x.b).indexOf('url(#') < 0) return;
+      x.b = x.b.replace(/<svg[\s\S]*?<\/svg>/g, function (svg) {
+        var ids = (svg.match(/\sid="[^"]+"/g) || []).map(function (m) { return m.slice(5, -1); }), tail = '-p' + (++pic);
+        ids.forEach(function (id) { svg = svg.split('id="' + id + '"').join('id="' + id + tail + '"').split('url(#' + id + ')').join('url(#' + id + tail + ')'); });
+        return svg;
+      });
+    }); });
+    return papers;
+  }
+  N.add = function (ref, papers) { window.EV_PAPER_NOTES[ref] = ownIds(papers); };
   /* big subjects are written in numbered part files; the parts are joined in order and replace any earlier notes */
   var PARTS = {};
-  N.part = function (ref, i, papers) { var p = PARTS[ref] = PARTS[ref] || []; p[i] = papers; window.EV_PAPER_NOTES[ref] = [].concat.apply([], p.filter(Boolean)); };
+  N.part = function (ref, i, papers) { var p = PARTS[ref] = PARTS[ref] || []; p[i] = ownIds(papers); window.EV_PAPER_NOTES[ref] = [].concat.apply([], p.filter(Boolean)); };
   /* a stacked fraction */
   N.f = function (a, b) { return '<span class="frc"><i>' + a + '</i><i>' + b + '</i></span>'; };
   /* drawing pieces: c = "" (white line), "g" (gold), "d" (dim), "b" (blue); add " dash" for a dashed line */

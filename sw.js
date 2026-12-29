@@ -2,12 +2,22 @@
    Strategy: ALWAYS try the network first, so students see updates at once; the saved copy is only
    used when they are offline. Pictures and fonts are served from the saved copy and refreshed in the
    background. PDFs and anything on another website (Supabase, fonts, Knovo) are never touched. */
-const CACHE = "eduverse-v252";
+const CACHE = "eduverse-v255";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/favicon-32.png",
                "assets/eduverse-logo.png", "assets/knovo-logo-sm.png"];
 
+/* The scripts and styles index.html asks for are saved too, so the site opens offline after one visit
+   (on a first visit they load before this worker is in charge, so it would not see them otherwise).
+   The list is read from the page itself: there is nothing to keep up to date here. */
+async function saveApp() {
+  const c = await caches.open(CACHE);
+  await c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })));
+  const html = await (await c.match("index.html")).text();
+  const files = Array.from(html.matchAll(/<(?:script src|link rel="stylesheet" href)="(?!https?:)([^"]+)"/g), (m) => m[1]);
+  await Promise.all(files.map((u) => c.add(new Request(u, { cache: "no-cache" })).catch(() => {})));
+}
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).catch(() => {}).then(() => self.skipWaiting()));
+  e.waitUntil(saveApp().catch(() => {}).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {

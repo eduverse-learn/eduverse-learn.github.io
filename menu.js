@@ -57,6 +57,12 @@ function navHTML(){
   '<div class="nmCat" data-cat="more"><h3 class="nmCatH"><button type="button" class="nmCatB" data-dcat="more" aria-expanded="'+!!DOPEN.more+'" aria-controls="dCat-more"><span class="ic" aria-hidden="true">＋</span><span class="t">More</span><span class="chev" aria-hidden="true"></span></button></h3><ul class="nmList" role="list" id="dCat-more"'+(DOPEN.more?'':' hidden')+'>'+moreItems()+'</ul></div>'+
   '</nav>'+quals;
 }
+/* "Install the app": Chrome and Edge tell us when they can install the site; an iPhone or iPad has no such signal, so it gets the two taps to do */
+var installer=null;
+window.addEventListener('beforeinstallprompt',function(e){installer=e;EV.paintDrawer();});
+window.addEventListener('appinstalled',function(){installer=null;EV.paintDrawer();});
+var IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function canInstall(){return !(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)&&!!(installer||IOS);}
 EV.renderDrawer=function(){
   var p=ST.profile,favs=ST.favs.map(function(r){return EV.BYREF[r]}).filter(Boolean),rec=ST.recent.map(function(r){return EV.BYREF[r]}).filter(function(o){return o&&favs.indexOf(o)<0}).slice(0,4);
   var h='<div class="nmHead"><h2 class="nmTitle" id="dTitle">Menu</h2><button class="dClose" type="button" data-dclose aria-label="Close menu">✕</button></div>'+
@@ -65,6 +71,7 @@ EV.renderDrawer=function(){
   '<a class="btn gold" href="#profile" data-dclose id="dProfile">⚙️ Profile &amp; settings</a>'+
   (p&&(EVLive.partnerSubjects().length||EVLive.isOwner())?'<a class="btn" href="#partner" data-dclose id="dPartner">🤝 Partner area</a>':'')+
   (p&&EVLive.isEducator()?'<a class="pill gold" href="#educator" data-dclose id="dEdu" style="width:max-content;text-decoration:none">🎓 Verified Educator</a>':'')+
+  (canInstall()?'<button class="btn" type="button" id="dInstall">📲 Install the app</button>':'')+
   (p?'':'<a class="btn gold sm" href="#signin" data-dclose>✦ Sign in / Join free</a>')+'</section>'+
   '<section class="dSec"><h4>✦ Knovo AI</h4><a class="btn teal" href="#knovo" data-dclose>Open Knovo workspace</a><button class="btn" type="button" data-lesson="" data-dclose>✨ Start a Live Lesson</button></section>'+
   '<section class="dSec"><h4>❤️ Liked subjects</h4>'+(favs.length?'<div class="dList">'+favs.map(function(o){return '<div class="dItem"><a href="#overview-'+o.slug+'" data-dclose><span>'+o.s.icon+'</span><span class="grow">'+esc(o.s.name)+' <span class="code muted">'+esc(o.s.code)+'</span></span></a><button type="button" data-unfav="'+o.ref+'" aria-label="Remove '+esc(o.s.name)+' from liked subjects">✕</button></div>';}).join('')+'</div>':'<p class="dEmpty">Tap ♡ on any subject and it will be pinned here.</p>')+
@@ -77,6 +84,10 @@ EV.renderDrawer=function(){
   '<p class="dFoot">EDUVERSE · Study Platform</p>';
   var d=$('#drawer'),keep=d.scrollTop;d.innerHTML=h;d.scrollTop=keep;
   var o=$('#dOut');if(o)o.addEventListener('click',function(){EV.closeDrawer();EV.signOut();});
+  var ins=$('#dInstall');if(ins)ins.addEventListener('click',function(){
+    EV.closeDrawer();
+    if(installer){installer.prompt();installer=null;}
+    else EV.toast('To install: tap the Share button, then “Add to Home Screen”.');});
 };
 function drawerOpen(){var d=$('#drawer');return !!(d&&d.classList.contains('open'));}
 function expand(on){$('#menuBtn').setAttribute('aria-expanded',on?'true':'false');var t=$('#tabMore');if(t)t.setAttribute('aria-expanded',on?'true':'false');}
@@ -133,7 +144,6 @@ EV.buildNotifs=function(){
   if(sN>0)list.push({id:'streak_'+t,ic:'🔥',t:sN+'-day streak! '+Math.max(0,ST.goal-tq)+' more question'+(ST.goal-tq===1?'':'s')+' to reach today\'s goal.',d:'Today',go:'#dashboard'});
   var open=ST.mistakes.filter(function(m){return !m.resolved}).length;
   if(open)list.push({id:'mist_'+t+'_'+open,ic:'✎',t:open+' mistake'+(open>1?'s':'')+' waiting in your notebook. Retry them to resolve.',d:'Today',go:'#mistakes'});
-  list.push({id:'new_look',ic:'🪐',t:'New look: the black 3D EduVerse design is in testing. Every subject, note and PDF is inside.',d:'Announcement'});
   list.push({id:'edx_launch',ic:'🧭',t:'New: 9 Pearson Edexcel IAL subjects: Maths, Further Maths, Physics, Chemistry, Biology, Economics, Business, Accounting and English Language.',d:'Announcement',go:'#level-aleveledx'});
   list.push({id:'ai_buddy',ic:'✦',t:'Knovo has its own workspace: chat, mark your answers, scan a question and start Live Lessons. The floating button gives quick answers on any page.',d:'Announcement',go:'#knovo'});
   if(ST.favs.length)list.push({id:'favs_'+ST.favs.length,ic:'❤️',t:'You have '+ST.favs.length+' liked subject'+(ST.favs.length>1?'s':'')+' pinned in the ☰ menu.',d:'Account',menu:true});

@@ -51,7 +51,7 @@
     return !open;
   }
   function tidy(v, max) {
-    var s = String(v == null ? "" : v)
+    var s = EV.readable(String(v == null ? "" : v))
       .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u2028\u2029\uFEFF]+/g, " ")
       .replace(/<br\s*\/?>/gi, " ")
       .replace(/<\s*(\/?)\s*(sup|sub)\s*>/gi, function (m, c, t) { return "<" + c + t.toLowerCase() + ">"; })
@@ -89,6 +89,7 @@
     return -1;
   }
   function loose(str) {
+    str = EV.texJSON(str); /* LaTeX sent with a single backslash would turn into a tab or break the JSON */
     var t1 = str.replace(/,\s*([}\]])/g, "$1"),
       t2 = t1.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/:\s*True\b/g, ": true").replace(/:\s*False\b/g, ": false").replace(/:\s*None\b/g, ": null"),
       t3 = t2.replace(/\\(?!["\\\/bfnrtu])/g, "\\\\"), tries = [str, t1, t2, t3];

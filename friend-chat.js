@@ -112,19 +112,25 @@ function merge(msgs) {
 }
 function load(first) {
   var v = V, h = v.handle; if (!h) return Promise.resolve();
-  var last = v.msgs.length ? v.msgs[v.msgs.length - 1].id : 0;
+  /* the newest message, when it is mine and not read yet, is asked for again, so "Seen" can appear */
+  var tail = v.msgs[v.msgs.length - 1], last = tail ? tail.id - (tail.mine && !tail.seen && !tail.gone ? 1 : 0) : 0;
   return rpc("eduverse_dm", { p_handle: h, p_after: first ? 0 : last, p_before: 0, p_seen: !document.hidden }).then(function (r) {
     if (!alive(v) || v.handle !== h) return;
     return prepare(r.messages).then(function () {
       if (!alive(v) || v.handle !== h) return;
-      var changed = first || r.messages.length > 0 || r.blocked !== v.blocked;
+      var had = {}; v.msgs.forEach(function (m) { had[m.id] = m.seen; });
+      var fresh = r.messages.filter(function (m) { return had[m.id] === undefined; });
+      var changed = first || fresh.length > 0 || r.blocked !== v.blocked || r.messages.some(function (m) { return had[m.id] !== m.seen; });
       if (first) { v.msgs = []; v.more = !!r.more; }
       merge(r.messages);
+      /* a message that reached the server although its answer was lost: it is here now, so it is not sent again */
+      var box = $("#fcInp"), typed = box.value.replace(/\s+/g, " ").trim();
+      if (!first && typed && fresh.some(function (m) { return m.mine && m.text === typed; })) { box.value = ""; say(""); }
       (r.gone || []).forEach(function (g) { v.msgs.forEach(function (m) { if (m.id === g.id && m.gone !== g.by) { m.gone = g.by; m.text = m.ref = null; changed = true; } }); });
       v.name = r.name; $(".fcHead b").textContent = r.name; v.blocked = !!r.blocked;
-      v.quiet = r.messages.length ? 0 : v.quiet + 1;
+      v.quiet = fresh.length ? 0 : v.quiet + 1;
       if (changed) paint(first);
-      if (!document.hidden && r.messages.some(function (m) { return !m.mine; })) check();
+      if (!document.hidden && fresh.some(function (m) { return !m.mine; })) check();
     });
   }, function (e) {
     if (!alive(v) || v.handle !== h) return;

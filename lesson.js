@@ -155,7 +155,7 @@
     L=null;
     var m=document.getElementById("knovoLiveModal");if(m)m.remove();
     document.removeEventListener("visibilitychange",liveVisibility);
-    if(msg&&window.toast)toast(msg);
+    if(msg)toast(msg);
   }
   window.knovoCloseLive=closeLive;
   window.knovoLiveActive=function(){return !!L&&/^(teaching|paused|answering|waiting|loading)$/.test(L.state);}; /* used by backnav.js: ask before the phone Back button ends a lesson that is running */
@@ -252,13 +252,13 @@
     /* the same from the ask bar: before the lesson it adds to the start screen, during it asks about the photo */
     $("klQAtt").onclick=function(){if(L&&L.state==="setup"){$("klAttIn").click();return;}$("klQAttIn").click();};
     $("klQAttIn").onchange=function(){var inp=this,f=inp.files&&inp.files[0];inp.value="";if(!f||!L)return;
-      if(f.size>10*1024*1024){if(window.toast)toast("That photo is larger than 10 MB.");return;}
-      if(!L.steps.length){if(window.toast)toast("One moment — Knovo is still preparing the board.");return;}
-      if(!LV||!LV.ocr){if(window.toast)toast("The photo reader is not available. Type your question instead.");return;}
+      if(f.size>10*1024*1024){toast("That photo is larger than 10 MB.");return;}
+      if(!L.steps.length){toast("One moment — Knovo is still preparing the board.");return;}
+      if(!LV||!LV.ocr){toast("The photo reader is not available. Type your question instead.");return;}
       setStatus("reading your photo…");
       var pic=null,see=LV.imageForAI?LV.imageForAI(f).then(function(im){pic=im;},function(){}):Promise.resolve();
       see.then(function(){return LV.ocr(f).then(function(t){return String(t||"").replace(/\s+/g," ").trim();},function(){return "";});}).then(function(t){if(!L)return;
-        if(t.length<3&&!pic){if(window.toast)toast("Knovo could not read that photo. Try a clearer photo, or type the question.");setStatus("ready");return;}
+        if(t.length<3&&!pic){toast("Knovo could not read that photo. Try a clearer photo, or type the question.");setStatus("ready");return;}
         var typed=String($("klQ").value||"").replace(/\s+/g," ").trim();$("klQ").value="";
         L.qAttach={images:1};L.qImages=pic?[pic]:null;
         askQuestion((typed?typed+" ":"Please explain this question from my photo. ")+(t.length>=3?"Text read from my photo (the scanner can misread a few characters): "+t:"(Look at the attached picture.)"),true);});};
@@ -344,7 +344,7 @@
     readAtt().then(function(txt){if(!L)return;
         if(!txt&&!(L.attImages&&L.attImages.length)&&!typed){back("Knovo could not read that photo. Try a clearer photo, or type the question as well.");return;}
         L.attText=txt;L.attSend={images:L.att.images.length,pdfPages:pdfPages().length};var v=document.getElementById("klAttView");if(v)v.hidden=!txt&&!L.att.images.length;loadLesson();},
-      function(){if(!L)return;if(typed){L.attText="";L.attSend=null;L.attImages=[];if(window.toast)toast("The photo could not be read, so the lesson uses what you typed.");loadLesson();}
+      function(){if(!L)return;if(typed){L.attText="";L.attSend=null;L.attImages=[];toast("The photo could not be read, so the lesson uses what you typed.");loadLesson();}
         else back("The photo reader could not load. Check your internet, or type the question.");});
   }
   function newTopic(){
@@ -370,6 +370,7 @@
     }catch(e){return "";}
   }
   async function liveFetch(body,ms){
+    if(!(await LV.knovoConsent()))return {consent:true};
     var attempt=0;
     while(true){
       var s=await getSession();
@@ -381,12 +382,14 @@
         if(r.status===401){
           var rs=await refreshStoredSession();
           if(rs)r=await fetch(EDGE,{method:"POST",headers:H(rs.access_token),body:JSON.stringify(body),signal:ctrl?ctrl.signal:undefined});
+          else if(!LV.refreshRefused()){clearTimeout(timer);return {error:"network",network:true};}
         }
         clearTimeout(timer);
         var d=null;try{d=await r.json();}catch(e){}
-        if(r.status===401||r.status===403)return {auth:true,status:r.status};
+        if(r.status===401||r.status===403)return {auth:true,status:r.status,banned:!!(d&&d.error==="ACCOUNT_SUSPENDED")};
         if(r.status===429)return {limit:true,status:429,msLeft:Number(d&&d.msLeft)||0,data:d};
         if(r.status>=500&&attempt<1&&!(d&&d.error&&d.error.code==="AI_UNAVAILABLE")){attempt++; /* the server already retried every model */await new Promise(function(ok){setTimeout(ok,1200);});continue;}
+        if(d&&d.error&&d.error.reason==="DAY_USED")return {dayUsed:d.error.message}; /* the free help for today is used up */
         if(!r.ok)return {error:(d&&d.error&&(d.error.message||d.error))||("HTTP "+r.status),status:r.status};
         var txt=replyText(d);
         if(!txt){if(attempt<1){attempt++;continue;}return {error:"empty reply"};}
@@ -400,9 +403,11 @@
       }
     }
   }
-  function sessionExpired(){
-    closeLive();clearAuth();openSignin();
-    if(window.toast)toast("Your session has expired — please sign in again to keep learning.");
+  function sessionExpired(res){
+    closeLive();clearAuth();
+    if(res&&res.banned){EV.ST.profile=null;EV.save();EV.banMsg=LV.banText("");openSignin();toast("This account has been suspended.");return;}
+    openSignin();
+    toast("Your session has expired — please sign in again to keep learning.");
   }
 
   async function loadLesson(){
@@ -413,6 +418,7 @@
     var tipInt=setInterval(function(){var t=document.getElementById("klLoadingTip");if(!t)return clearInterval(tipInt);ti=(ti+1)%tips.length;t.textContent=tips[ti];},2600);
     L.state="loading";updateControls();setStatus("preparing your lesson…");
     var lesson=null,lastErr="";
+    var dayText="";
     for(var attempt=0;attempt<2&&L&&!lesson;attempt++){
       if(attempt)setStatus("tidying up the board…");
       /* The deployed server owns the system prompt. Keep the structured lesson contract in user content. */
@@ -426,7 +432,9 @@
       if(L.attSend&&(L.attSend.images||L.attSend.pdfPages))req.attach=L.attSend;
       var res=await liveFetch(req,140000);
       if(!L){clearInterval(tipInt);return;}
-      if(res.auth){clearInterval(tipInt);sessionExpired();return;}
+      if(res.auth){clearInterval(tipInt);sessionExpired(res);return;}
+      if(res.consent){lastErr="consent";break;}
+      if(res.dayUsed){lastErr="day";dayText=res.dayUsed;break;}
       if(res.limit){
         clearInterval(tipInt);if(loading)loading.style.display="none";L.state="error";updateControls();setStatus("allowance used");
         sub.innerHTML="<span class='klError'>⏳ "+(res.data&&res.data.credits?"A Live Lesson costs "+res.data.credits.need+" credits and you have "+res.data.credits.left+" left. ":"Your Live Lesson allowance is used for now. ")+(res.msLeft?"Your credits refill in <b>"+fmtWait(res.msLeft)+"</b>.":"Please retry shortly.")+" Get more with Knovo Plus or a top-up pack.</span>";return;
@@ -439,7 +447,7 @@
     if(!lesson){
       if(loading)loading.style.display="none";
       L.state="error";updateControls();setStatus("couldn't start");
-      var owner=ownerUnlimited(),msg=lastErr==="net"?"I couldn't reach the lesson server. Check your internet connection and try again."
+      var owner=ownerUnlimited(),msg=lastErr==="consent"?LV.CONSENT_TEXT:lastErr==="day"?esc(dayText):lastErr==="net"?"I couldn't reach the lesson server. Check your internet connection and try again."
         :lastErr==="server"?"Live Lessons are having a server problem right now. Please try again in a little while."
         :"The lesson came back in a form I couldn't read. Please try again.";
       if(owner&&lastErr==="server"&&L.serverDetail)msg+=" <br><small class='klOwnerDetail'>Owner detail: "+esc(L.serverDetail).replace(/ \| /g,"<br>")+"</small>";
@@ -544,6 +552,7 @@
   }
   function parseLesson(txt){
     var t=String(txt||"").replace(/^﻿/,"").replace(/```(?:json|JSON)?/g,"").trim();
+    if(window.EV&&EV.texJSON)t=EV.texJSON(t);
     var a=t.indexOf("{");if(a<0)throw new Error("no JSON");
     t=t.slice(a);
     var j=null,truncated=false;
@@ -554,8 +563,8 @@
     var steps=raw.map(function(s){
       if(!s||typeof s!=="object")return null;
       var board=normBoard(s.board||s.layout||s.table);
-      var st={title:String(s.title||s.heading||"").replace(/\s+/g," ").trim().slice(0,70),
-              voice:String(s.voice||s.say||s.narration||s.text||"").replace(/\s+/g," ").trim(),
+      var st={title:klRead(s.title||s.heading||"").replace(/\s+/g," ").trim().slice(0,70),
+              voice:spokenForm(s.voice||s.say||s.narration||s.text||""),
               svgElements:board?renderBoard(board):sanitizeSVG(String(s.svgElements||s.svg||""))};
       if(board){st.__ordered=true;st.__meta={key:boardKey(board),rows:rowsSig(board)};}
       return st;
@@ -784,7 +793,8 @@
      placing loose text. Kinds: table (financial statements, data tables),
      working (line-by-line calculation), points (key points), flow (cause → effect). */
   var KL_NS="http://www.w3.org/2000/svg",KL_X=64,KL_W=672,KL_TOP=34;
-  function klCell(c){return String(c==null?"":c).replace(/\s+/g," ").trim().slice(0,70);}
+  function klRead(c){var s=String(c==null?"":c);return window.EV&&EV.readable?EV.readable(s).replace(/\*\*|`/g,""):s;} /* maths in plain symbols for the board */
+  function klCell(c){return klRead(c).replace(/\s+/g," ").trim().slice(0,70);}
   function normBoard(b){
     if(!b||typeof b!=="object"||Array.isArray(b))return null;
     var kind=String(b.kind||b.type||"").toLowerCase(),title=klCell(b.title||b.heading).slice(0,80);
@@ -848,7 +858,7 @@
       return {kind:"table",title:title,columns:cols,n:n,rows:rows,numeric:numeric};
     }
     var list=b.lines||b.items||b.points||b.steps||[];
-    var items=(Array.isArray(list)?list:[]).map(function(x){return String(x==null?"":x).replace(/\s+/g," ").trim().slice(0,150);}).filter(Boolean).slice(0,10);
+    var items=(Array.isArray(list)?list:[]).map(function(x){return klRead(x).replace(/\s+/g," ").trim().slice(0,150);}).filter(Boolean).slice(0,10);
     if(!items.length)return null;
     if(/^(working|equation|calculation|calc|solution|formula|proof)$/.test(kind))return {kind:"working",title:title,items:items};
     if(/^(flow|process|chain|cycle|sequence|flowchart)$/.test(kind))return {kind:"flow",title:title,items:items.slice(0,6)};
@@ -1381,18 +1391,20 @@
       {role:"model",parts:[{text:JSON.stringify({say:"Got it. I'm teaching "+L.title+" and I'm at "+(wasDone?"the end of the lesson":"step "+(L.step+1))+". I'll answer in that context and remember what we discuss.",board:"",action:"wait"})}]}];
     L.chat.forEach(function(m){contents.push({role:m.role,parts:[{text:m.role==="model"?JSON.stringify({say:m.text,board:"",action:"wait"}):m.text}]});});
     contents.push({role:"user",parts:[{text:q}]});
-    /* "lesson_qa" counts against the chat allowance; the updated server also asks Gemini for strict JSON */
+    /* "lesson_qa" counts against the chat allowance; the server also asks the model for strict JSON */
     var out={mode:"lesson_qa",systemInstruction:{parts:[{text:TUTOR_SYS}]},contents:contents};
     if(L.qAttach){out.attach=L.qAttach;L.qAttach=null;} /* a question read from a photo: 1 extra credit */
     if(L.qImages){out.images=L.qImages;L.qImages=null;} /* the photo itself, for the AI to look at */
     return out;
   }
+  /* narration as it is read out and captioned: maths in words, no Markdown signs */
+  function spokenForm(s){return window.EV&&EV.sayable?EV.sayable(s):String(s||"").replace(/\s+/g," ").trim();}
   function cleanSay(s){
-    return String(s||"").replace(/```[\s\S]*?```/g," ").replace(/\*\*|__|`/g,"").replace(/^#{1,6}\s+/gm,"")
-      .replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm,"").replace(/\s+/g," ").trim().slice(0,900);
+    var t=spokenForm(String(s||"").replace(/__/g,"").replace(/^\s*\d+[.)]\s+/gm,""));
+    return window.EV&&EV.clipSpeech?EV.clipSpeech(t,900):t.slice(0,900);
   }
   function parseAnswer(txt){
-    var t=String(txt||"").replace(/```(?:json|JSON)?/g,"").trim(),o=null,a=t.indexOf("{"),b=t.lastIndexOf("}");
+    var raw=String(txt||"").replace(/```(?:json|JSON)?/g,"").trim(),t=window.EV&&EV.texJSON&&raw.charAt(0)==="{"?EV.texJSON(raw):raw,o=null,a=t.indexOf("{"),b=t.lastIndexOf("}");
     if(a>=0&&b>a){try{o=JSON.parse(t.slice(a,b+1));}catch(e){try{o=JSON.parse(repairJSON(t.slice(a)).text);}catch(e2){o=null;}}}
     var say="";
     if(o&&typeof o==="object")say=String(o.say||o.answer||o.reply||o.text||"");
@@ -1458,7 +1470,7 @@
     var q=String(override!=null?override:(inp?inp.value:"")).replace(/\s+/g," ").trim().slice(0,fromPhoto?1500:500); /* a question read from a photo may be longer */
     if(!q)return;
     if(L.state==="setup"){var ti=document.getElementById("klTopicIn");if(ti)ti.value=q;if(inp)inp.value="";beginFromStart();return;}
-    if(!L.steps.length){if(window.toast)toast(L.state==="error"?"The lesson didn't start — tap ↻ Try again first.":"One moment — Knovo is still preparing the board.");return;}
+    if(!L.steps.length){toast(L.state==="error"?"The lesson didn't start — tap ↻ Try again first.":"One moment — Knovo is still preparing the board.");return;}
     if(inp)inp.value="";
     var st=L.state;
     /* quick spoken-style commands are handled instantly, no server round trip */
@@ -1478,9 +1490,15 @@
     var sub=document.getElementById("klSub");if(sub)sub.innerHTML="<b>Knovo:</b> ✋ Good question — give me a second…";
     var res=await liveFetch(buildAskBody(tagged,wasDone),75000);
     if(!L||ask!==L.askSeq)return;
-    if(res.auth){sessionExpired();return;}
+    if(res.auth){sessionExpired(res);return;}
     var say,board=null,action="wait",ok=false;
-    if(res.limit){
+    if(res.consent){
+      say=LV.CONSENT_TEXT;
+      if(inp&&!inp.value)inp.value=q;
+    }else if(res.dayUsed){
+      say=res.dayUsed;
+      if(inp&&!inp.value)inp.value=q;
+    }else if(res.limit){
       say="You've used your Knovo credits for now"+(res.msLeft?" — they refill in "+fmtWait(res.msLeft):"")+". The lesson itself can keep going, so tap Continue whenever you're ready.";
     }else if(res.error){
       say="Sorry, I couldn't reach my notes just then. Tap Ask to try that question again, or Continue to carry on with the lesson.";
@@ -1516,7 +1534,7 @@
   function micAsk(){
     if(!L)return;
     var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!SR){if(window.toast)toast("Voice input isn't supported in this browser — type your question instead.");return;}
+    if(!SR){toast("Voice input isn't supported in this browser — type your question instead.");return;}
     if(L.rec){try{L.rec.stop();}catch(e){}return;} /* second tap = done talking */
     var wasTeaching=L.state==="teaching";
     if(wasTeaching)pauseLesson("listening…");else KV.pause();
@@ -1526,8 +1544,8 @@
     L.rec=rec;if(btn)btn.classList.add("on");setStatus("listening — ask your question");
     rec.onresult=function(e){var interim="";for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)fin+=e.results[i][0].transcript;else interim+=e.results[i][0].transcript;}if(inp)inp.value=(fin+" "+interim).trim();heard=true;};
     rec.onerror=function(ev){
-      if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){if(window.toast)toast("Microphone access is blocked — allow it in your browser, or type your question.");}
-      else if(ev.error!=="aborted"&&ev.error!=="no-speech"){if(window.toast)toast("Couldn't hear that — try again or type your question.");}
+      if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){toast("Microphone access is blocked — allow it in your browser, or type your question.");}
+      else if(ev.error!=="aborted"&&ev.error!=="no-speech"){toast("Couldn't hear that — try again or type your question.");}
     };
     var free=function(){if(window.EV&&EV.micBusy==="lesson"){EV.micBusy=false;if(EV.voice&&EV.voice.refresh)EV.voice.refresh();}};
     rec.onend=function(){
@@ -1564,7 +1582,7 @@
       KV.prefs.gender=x.getAttribute("data-g")==="m"?"m":"f";KV.prefs.voice="";KV.save();paintG();fill();
       if(L&&L.state!=="teaching"&&L.state!=="answering")KV.play(KV.prefs.gender==="m"?"Hello, I'm Knovo. I'll teach in this voice.":"Hi, I'm Knovo. I'll teach in this voice.",{});
       else setStatus((KV.prefs.gender==="m"?"male":"female")+" voice from the next sentence");
-      if(KV.supported&&!KV.genderMatched()&&window.toast)toast("This device has no separate "+(KV.prefs.gender==="m"?"male":"female")+" voice, so Knovo's voice is made "+(KV.prefs.gender==="m"?"deeper":"lighter")+" instead.");
+      if(KV.supported&&!KV.genderMatched())toast("This device has no separate "+(KV.prefs.gender==="m"?"male":"female")+" voice, so Knovo's voice is made "+(KV.prefs.gender==="m"?"deeper":"lighter")+" instead.");
     };});}
     rate.oninput=function(){KV.prefs.rate=Number(rate.value)||1;rv.textContent=KV.prefs.rate.toFixed(2)+"×";KV.save();};
     mute.onchange=function(){KV.prefs.muted=mute.checked;KV.save();};

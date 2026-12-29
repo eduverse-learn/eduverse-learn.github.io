@@ -7,8 +7,8 @@ Neither is in this repository, so these steps are done by hand in Supabase.
 Do them in this order. Until both are done, Knovo keeps working with the old limits.
 
 > **Short voice answers** ("Hey Knovo, what is ...?") have their own daily allowance, apart from these credits.
-> Its two steps are in `server-changes/voice-allowance.md`. `server-changes/Knovo-index.ts` is always the
-> newest function code; the copy further down this page is the older one from when credits were added.
+> Its two steps are in `server-changes/voice-allowance.md`. The function code is
+> `server-changes/Knovo-index.ts`.
 >
 > **Notes from a recording** (Study area): the first hour each day is free for every account, then
 > 3 credits for every 5 minutes. Its two steps are in `server-changes/study-area-recordings.md`.
@@ -25,7 +25,7 @@ Do them in this order. Until both are done, Knovo keeps working with the old lim
 
 | Plan | Credits |
 |---|---|
-| Knovo Free | 20 a day, refills 24 hours after the first use |
+| Knovo Free | 20, refilled 5 hours after the first one is used (so more than once a day) |
 | Knovo Plus Monthly | 1,500 a month, no daily limit |
 | Exam Season Pass | 5,000 in total, usable for 120 days, no refill |
 | Knovo Plus Annual | 1,500 a month, refilled each month for 12 months |
@@ -37,16 +37,23 @@ Do them in this order. Until both are done, Knovo keeps working with the old lim
 | Raised-hand question in a Live Lesson | 1 |
 | Live Lesson | 10 |
 | Image | 3 |
+| Photo attached to a lesson | 1 each |
+| PDF attached to a lesson | 3 (up to 10 pages) or 5 (up to 20), its page pictures included |
 
 - **Image price:** the Knovo function generates images with Cloudflare `@cf/black-forest-labs/flux-1-schnell`,
   the small fast model, so an image costs 3 credits.
 - **Spending order:** a paid student uses plan credits first, then top-up credits. A free student uses the
-  20 daily credits first, then top-up credits.
+  20 free credits first, then top-up credits.
 - **Only the owner is unlimited.** Developers (co-owners) are also not charged, because the function treats
   them like the owner; change `isOwner` in the function if you want them charged.
 - **Gifted Pro** (and season winners given Pro) get the Knovo Plus Monthly allowance until `pro_until`.
-- Every paid plan keeps `plan = 'pro'` in `user_limits`, so the topical papers stay included.
-- If the AI fails to answer, the credits taken for that request are given back.
+- Every paid plan keeps `plan = 'pro'` in `user_limits`, so the topical papers stay included. Revision books and
+  teachers' courses are not part of any plan (see `smooth-processor-index.ts`).
+- If the AI fails or refuses to answer, the credits taken for that request are given back.
+- **Safety:** what students type is checked by Llama Guard and attached pictures by a second check before the
+  tutor sees them, and the tutor rules keep answers suitable for a 13 year old. The website asks each student to confirm they are 13 or
+  over (with a parent or guardian's permission if under 18) before the first use. A refused question
+  costs nothing and is not retried on another model.
 
 ---
 
@@ -112,12 +119,12 @@ begin
   end if;
   v_paid := r.plan = 'pro' and (r.pro_until is null or r.pro_until > now());
   v_type := case when r.plan_type in ('monthly','season','annual') then r.plan_type else 'monthly' end;
-  v_fresh := now() - r.credits_window_start >= interval '24 hours';
+  v_fresh := now() - r.credits_window_start >= interval '5 hours';
   return query select
     case when v_paid then v_type else 'free' end,
     case when v_fresh then 20 else greatest(0, 20 - r.credits_used) end,
     20,
-    case when v_fresh then null else r.credits_window_start + interval '24 hours' end,
+    case when v_fresh then null else r.credits_window_start + interval '5 hours' end,
     case when not v_paid then null
          when r.pool_size = 0 then case v_type when 'season' then 5000 else 1500 end
          when v_type <> 'season' and (r.pool_resets_at is null or r.pool_resets_at <= now()) then r.pool_size
@@ -236,7 +243,7 @@ create table if not exists public.knovo_usage_log (
   user_id uuid references auth.users(id) on delete set null,
   mode text not null default 'chat',
   model text not null default '',
-  provider text not null default 'gemini' check (provider in ('gemini','grok','cloudflare')),
+  provider text not null default 'cloudflare' check (provider in ('gemini','grok','cloudflare')),
   input_tokens integer not null default 0,
   output_tokens integer not null default 0,
   thinking_tokens integer not null default 0,
@@ -257,8 +264,9 @@ create table if not exists public.knovo_model_prices (
 alter table public.knovo_model_prices enable row level security;
 revoke all on public.knovo_model_prices from anon, authenticated;
 insert into public.knovo_model_prices (model, input_per_million, output_per_million) values
-  ('*', 0.30, 2.50),
-  ('gemini-2.5-flash', 0.30, 2.50)
+  ('*', 0.30, 2.50),                                          -- any model without its own row
+  ('@cf/google/gemma-4-26b-a4b-it', 0.10, 0.30),
+  ('@cf/meta/llama-4-scout-17b-16e-instruct', 0.27, 0.85)
 on conflict (model) do nothing;
 
 /* Average cost per action, last 7 days. Run it in the SQL editor whenever you want to look. */
@@ -287,235 +295,60 @@ select * from public.knovo_cost_last_7_days;
 It lists each action (chat, lesson_qa, whiteboard, image) and model with the number of requests, the average
 tokens and the average cost in US dollars.
 
-**About the prices.** You asked for Gemini 2.5 Flash prices ($0.30 input and $2.50 output per 1M tokens, with
-thinking counted as output). The Knovo function does **not** use Gemini 2.5 Flash. It tries, in order,
-`gemini-3.5-flash-lite`, `gemini-3.8-flash` and `gemini-3.1-flash-lite`, and falls back to Cloudflare
-`@cf/meta/llama-3.3-70b-instruct-fp8-fast`. The current prices of those models were not confirmed when this
-file was written, so the view uses the Gemini 2.5 Flash prices as a stand-in for every model (the `*` row).
-That makes the result an estimate, most likely too high for the "lite" models. To make it exact, look up the
-price of each model on Google's and Cloudflare's pricing pages and add a row for it:
+**About the prices.** These are Cloudflare's published prices as read in December 2026
+([pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)). On the free plan **you pay none of
+it**: the view shows what the same use would cost if you ever moved to the paid plan. A model without a row of its
+own is counted at the `*` price. To add or change one:
 
 ```sql
 insert into public.knovo_model_prices (model, input_per_million, output_per_million)
-values ('gemini-3.5-flash-lite', 0.00, 0.00)   -- put the real prices here
+values ('@cf/google/gemma-4-26b-a4b-it', 0.10, 0.30)
 on conflict (model) do update set input_per_million = excluded.input_per_million,
                                   output_per_million = excluded.output_per_million;
 ```
 
-Images are logged with zero tokens (Cloudflare bills them per image, not per token), so the view shows how
-many images were made but not their cost. Grok is not used by the function; the log accepts `provider = 'grok'`
-in case it is added later.
+### How far the free allowance goes
+
+Cloudflare gives the whole site **10,000 neurons a day** at no cost; they start again at midnight UTC. These are
+estimates worked out from the list prices, not measured:
+
+| One | About | So a day holds about |
+|---|---|---|
+| Chat message, safety check included | 50 neurons | 200 |
+| Live Lesson | 200 neurons | 50 |
+| 5 minutes of a recording | 350 neurons | 28 |
+| Image | 100 neurons | 100 |
+
+It is one pool for everyone, so a day of busy use of one kind leaves less for the others. When it is used up,
+students are told when Knovo is back and nothing is taken from their credits. The paid plan ($5 a month, then
+$0.011 per 1,000 neurons above the free 10,000) removes the ceiling.
 
 ---
 
 ## Step 2. Knovo edge function
 
-Open https://supabase.com/dashboard/project/yazzyldmohngmotiozlj/functions → **Knovo** → **Code**.
+Open https://supabase.com/dashboard/project/yazzyldmohngmotiozlj/functions → **Knovo** → **Code**. Select all
+the old code, paste the whole of `server-changes/Knovo-index.ts` over it and press **Deploy updates**.
 
-The owner has the complete new file (`Knovo-plans-index.ts`, sent privately, not kept in this public
-repository). The easy way is: select all the old code, paste that whole file over it, press **Deploy updates**.
+It needs the secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (Edge Functions → Secrets; the token
+comes from Cloudflare's **Workers AI → Use REST API** page). The models: `@cf/google/gemma-4-26b-a4b-it`, then
+`@cf/meta/llama-4-scout-17b-16e-instruct`. Recordings are first turned into text by
+`@cf/openai/whisper-large-v3-turbo`. The secret `KNOVO_MODELS` changes the models without editing the code.
 
-The parts that changed are listed here so the change can also be made by hand.
-
-### 2a. Constants (replace the old CREDITS block near the top)
-
-```ts
-/* ---- CREDITS (1 credit = 1 normal Knovo message) ----
-   Free:   FREE_DAILY_CREDITS a day (refills 24 hours after the first use), then top-up credits.
-   Paid:   a pool of plan credits (no daily cap), then top-up credits.
-           monthly / annual: POOL.monthly credits, refilled every month while the plan is active.
-           season: POOL.season credits in total, usable until the plan ends (120 days), no refill.
-   Owner:  never charged. Nobody else is unlimited. */
-const FREE_DAILY_CREDITS = 20;
-const CREDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
-const POOL: Record<string, number> = { monthly: 1500, annual: 1500, season: 5000 };
-const CREDIT_COST: Record<string, number> = {
-  chat: 1,         // one message (also: mark my answer, flashcards, a scanned question)
-  lesson_qa: 1,    // one raised-hand question during a Live Lesson
-  whiteboard: 10,  // one full Live Lesson
-  image: 3,        // one generated image (Cloudflare flux-1-schnell)
-};
-const LONG_MESSAGE_CHARS = 4000;                // a very long message (pasted files, zips) costs 1 extra
-```
-
-### 2b. Balances taken by this request, and giving them back (replace the old `refund`)
-
-```ts
-    let credits: Record<string, unknown> | null = null;
-    /* what this request took from each bucket, so a failed AI call can give it all back */
-    let took = { daily: 0, pool: 0, topup: 0 };
-    /* Give the allowance back when the AI call fails, so students never lose a lesson to a server error. */
-    let charged: string | null = null;
-    async function refund() {
-      if (took.daily + took.pool + took.topup > 0) {
-        const back = took; took = { daily: 0, pool: 0, topup: 0 };
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const { data: row } = await supabaseAdmin.from("user_limits")
-            .select("credits_used,pool_credits_left,topup_credits_left").eq("user_id", user.id).single();
-          if (!row) break;
-          const { data: done } = await supabaseAdmin.from("user_limits").update({
-            credits_used: Math.max(0, Number(row.credits_used ?? 0) - back.daily),
-            pool_credits_left: Number(row.pool_credits_left ?? 0) + back.pool,
-            topup_credits_left: Number(row.topup_credits_left ?? 0) + back.topup,
-          }).eq("user_id", user.id).eq("credits_used", row.credits_used).eq("pool_credits_left", row.pool_credits_left)
-            .eq("topup_credits_left", row.topup_credits_left).select("user_id");
-          if (done && done.length) break;
-        }
-        return;
-      }
-      if (!charged) return;
-      const col = charged; charged = null;
-      const { data: row } = await supabaseAdmin.from("user_limits").select(col).eq("user_id", user.id).single();
-      const c = Number(row?.[col] ?? 0);
-      if (c > 0) await supabaseAdmin.from("user_limits").update({ [col]: c - 1 }).eq("user_id", user.id).eq(col, c);
-    }
-```
-
-### 2c. Cost logging (add before `let remaining`)
-
-```ts
-    /* Cost log: what each request used, so the owner can see the real cost per action.
-       Works for Gemini (usageMetadata) and Cloudflare (usage). If Grok is added later, pass
-       { promptTokenCount: usage.prompt_tokens, candidatesTokenCount: usage.completion_tokens,
-         thoughtsTokenCount: usage.completion_tokens_details?.reasoning_tokens } and provider "grok". */
-    async function logCost(model: string, provider: string, u: any) {
-      try {
-        await supabaseAdmin.from("knovo_usage_log").insert({
-          user_id: user.id, mode, model, provider,
-          input_tokens: Number(u?.promptTokenCount ?? 0),
-          output_tokens: Number(u?.candidatesTokenCount ?? 0),
-          thinking_tokens: Number(u?.thoughtsTokenCount ?? 0),
-        });
-      } catch (_) { /* never let logging break an answer */ }
-    }
-```
-
-Call it after a successful answer and after a successful image:
-
-```ts
-await logCost(usedModel, usedProvider, data?.usageMetadata);                       // text answers
-await logCost("@cf/black-forest-labs/flux-1-schnell", "cloudflare", null);         // images
-```
-
-`usedProvider` is `"gemini"` by default and is set to `"cloudflare"` when the backup model answered. For the
-Cloudflare backup, the reply's `result.usage.prompt_tokens` and `completion_tokens` are copied into
-`usageMetadata` so the same call logs them.
-
-### 2d. Taking credits in the right order (replace the old `takeCredits`)
-
-```ts
-    /* Take `cost` credits in the right order. Returns ok:false with the wait when there are not enough.
-       Returns null when the credit columns do not exist yet (then the old limits are used). */
-    async function takeCredits(cost: number): Promise<{ ok: boolean; msLeft: number; info: Record<string, unknown> } | null> {
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const { data: row, error } = await supabaseAdmin.from("user_limits")
-          .select("plan,pro_until,plan_type,pool_credits_left,pool_size,pool_resets_at,topup_credits_left,topup_expires_at,credits_used,credits_window_start")
-          .eq("user_id", user.id).single();
-        if (error || !row) return null;
-        const now = Date.now();
-        const iso = (ms: number) => new Date(ms).toISOString();
-        const paid = row.plan === "pro" && (!row.pro_until || new Date(row.pro_until).getTime() > now);
-        const topupOk = Number(row.topup_credits_left ?? 0) > 0 && (!row.topup_expires_at || new Date(row.topup_expires_at).getTime() > now);
-        const topup = topupOk ? Number(row.topup_credits_left) : 0;
-        const upd: Record<string, unknown> = { updated_at: iso(now) };
-        let take = { daily: 0, pool: 0, topup: 0 };
-        let info: Record<string, unknown>;
-        let have = 0, msLeft = 0;
-
-        if (paid) {
-          /* gifted Pro and old Pro accounts have no plan_type yet: they get the monthly allowance */
-          const type = ["monthly", "season", "annual"].includes(row.plan_type) ? row.plan_type : "monthly";
-          let pool = Number(row.pool_credits_left ?? 0);
-          let size = Number(row.pool_size ?? 0);
-          let resets = row.pool_resets_at ? new Date(row.pool_resets_at).getTime() : 0;
-          if (!size) { size = POOL[type]; pool = size; upd.pool_size = size; upd.plan_type = type; if (type !== "season") resets = 0; }
-          if (type !== "season" && resets <= now) {            // a new month: refill
-            pool = size; const d = new Date(now); d.setMonth(d.getMonth() + 1); resets = d.getTime();
-            upd.pool_resets_at = iso(resets);
-          }
-          have = pool + topup;
-          const end = row.pro_until ? new Date(row.pro_until).getTime() : 0;
-          msLeft = type === "season" ? Math.max(0, end - now) : Math.max(0, resets - now);
-          take.pool = Math.min(pool, cost); take.topup = cost - take.pool;
-          upd.pool_credits_left = pool - take.pool;
-          info = { plan: type, left: pool - take.pool, poolLeft: pool - take.pool, poolSize: size,
-                   poolResetsAt: type === "season" ? (end ? iso(end) : null) : iso(resets), daily: FREE_DAILY_CREDITS };
-        } else {
-          let used = Number(row.credits_used ?? 0);
-          let start = new Date(row.credits_window_start ?? 0).getTime();
-          if (now - start >= CREDIT_WINDOW_MS) { used = 0; start = now; upd.credits_window_start = iso(now); }
-          const daily = Math.max(0, FREE_DAILY_CREDITS - used);
-          have = daily + topup;
-          msLeft = Math.max(0, CREDIT_WINDOW_MS - (now - start));
-          take.daily = Math.min(daily, cost); take.topup = cost - take.daily;
-          upd.credits_used = used + take.daily;
-          info = { plan: "free", left: daily - take.daily, daily: FREE_DAILY_CREDITS, poolLeft: null, poolSize: null, poolResetsAt: null };
-        }
-        if (have < cost) return { ok: false, msLeft, info: { ...info, left: have, need: cost, topupLeft: topup } };
-        if (take.topup > 0) upd.topup_credits_left = topup - take.topup;
-        info.topupLeft = topup - take.topup; info.cost = cost; info.resetMs = msLeft;
-
-        /* only save if nobody else changed the balances in the meantime (two tabs, two devices) */
-        let q = supabaseAdmin.from("user_limits").update(upd).eq("user_id", user.id)
-          .eq("credits_used", row.credits_used).eq("pool_credits_left", row.pool_credits_left).eq("topup_credits_left", row.topup_credits_left);
-        const { data: saved } = await q.select("user_id");
-        if (saved && saved.length) { took = take; return { ok: true, msLeft, info }; }
-      }
-      return { ok: false, msLeft: 60000, info: { left: 0, need: cost, daily: FREE_DAILY_CREDITS, plan: "free", topupLeft: 0 } };
-    }
-```
-
-### 2e. Charging each request (replace the old `if (!isOwner) { ... }` block)
-
-```ts
-    if (!isOwner) {
-      const { data: lim } = await supabaseAdmin
-        .from("user_limits").select("plan").eq("user_id", user.id).single();
-      if (lim?.plan === "pro") userPlan = "pro";
-
-      {
-        const lastTurn = Array.isArray(contents) && contents.length ? String(contents[contents.length - 1]?.parts?.[0]?.text ?? "") : "";
-        const cost = (CREDIT_COST[mode] ?? 1) + (mode === "chat" && lastTurn.length > LONG_MESSAGE_CHARS ? 1 : 0);
-        const c = await takeCredits(cost);
-        if (c) {
-          if (!c.ok) return json({ error: "LIMIT_REACHED", mode, msLeft: c.msLeft, credits: c.info }, 429);
-          credits = c.info;
-          userPlan = String(c.info.plan) === "free" ? "free" : "pro";
-          remaining = Number(c.info.left ?? 0) + Number(c.info.topupLeft ?? 0);
-        } else if (userPlan === "pro") {
-          /* credit columns missing: old behaviour (Pro not counted) until the database step is done */
-        } else
-        if (mode === "whiteboard") {
-          const r = await consume("whiteboard_count", "whiteboard_window_start", WB_LIMIT, WB_WINDOW_MS);
-          if (r.n === -1) return json({ error: "LIMIT_REACHED", mode: "whiteboard", msLeft: r.msLeft }, 429);
-          remaining = WB_LIMIT - r.n; charged = "whiteboard_count";
-        } else if (mode === "image") {
-          const r = await consume("image_count", "image_window_start", IMAGE_LIMIT, IMAGE_WINDOW_MS);
-          if (r.n === -1) return json({ error: "LIMIT_REACHED", mode: "image", msLeft: r.msLeft }, 429);
-          remaining = IMAGE_LIMIT - r.n; charged = "image_count";
-        } else {
-          const r = await consume("chat_count", "chat_window_start", CHAT_LIMIT, CHAT_WINDOW_MS);
-          if (r.n === -1) return json({ error: "LIMIT_REACHED", mode: "chat", msLeft: r.msLeft }, 429);
-          remaining = CHAT_LIMIT - r.n; charged = "chat_count";
-        }
-      }
-    }
-```
-
-### 2f. What the function sends back to the website
+### What the function sends back to the website
 
 Every successful reply carries:
 
 ```ts
 usage: {
   plan: "free" | "pro" | "owner",
-  remaining,              // plan or daily credits left + top-up credits, or "unlimited" for the owner
+  remaining,              // plan or free credits left + top-up credits, or "unlimited" for the owner
   credits: {
     plan,                 // "free" | "monthly" | "season" | "annual"
-    left,                 // daily credits left (free) or pool credits left (paid)
+    left,                 // free credits left, or pool credits left (paid)
     daily,                // 20
     cost,                 // what this request cost
-    resetMs,              // milliseconds until the daily refill, the monthly refill, or the pass ending
+    resetMs,              // milliseconds until the free refill, the monthly refill, or the pass ending
     poolLeft, poolSize,   // paid plans only (null for free)
     poolResetsAt,         // next monthly refill, or the end date of a Season Pass
     topupLeft
@@ -530,15 +363,16 @@ When there are not enough credits it answers with HTTP 429:
 { error: "LIMIT_REACHED", mode, msLeft, credits: { plan, left, need, daily, topupLeft, poolSize, poolResetsAt } }
 ```
 
-Here `left` is everything the student could still spend (own credits plus top-up).
+Here `left` is everything the student could still spend (own credits plus top-up). When the balance is being
+changed by many requests at once it may answer 503 `TEMPORARILY_UNAVAILABLE`; nothing is taken.
 
 ---
 
 ## Step 3. Check it
 
 1. Sign in on the website with a normal student account (not the owner account).
-2. Open Knovo. Above the message box it should say **20 credits a day**.
-3. Send one message. It should change to **19 / 20 credits today**.
+2. Open Knovo. Above the message box it should say **20 credits per 5 hours**.
+3. Send one message. It should change to **19 / 20 credits**.
 4. In the private owner site, give that account a Monthly plan. After the next message it should show
    **1,499 / 1,500 credits this month, refills on …**.
 5. Give it a top-up. The line should end with **+ 300 top-up credits**.
@@ -547,4 +381,3 @@ Here `left` is everything the student could still spend (own credits plus top-up
 
 - **Payments.** Nothing can be bought. A plan or a top-up reaches a student only when the owner gives it.
 - **Automatic renewal.** Monthly and Annual plans end on `pro_until`; nothing charges or extends them.
-- **Exact model prices** for the cost view (see above).

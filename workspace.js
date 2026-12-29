@@ -168,14 +168,14 @@ function showPane(p){
 var conv=null;
 function initKnovoUI(){
   var form=$('#wsAsk',root),ta=$('#wsQ',root);
-  form.addEventListener('submit',function(e){e.preventDefault();var v=ta.value;ta.value='';ask(v);});
+  form.addEventListener('submit',function(e){e.preventDefault();if(ask(ta.value))ta.value='';});
   ta.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();form.requestSubmit();}});
   $('#wsChips',root).addEventListener('click',function(e){var b=e.target.closest('button');if(b)ask(b.dataset.q);});
 }
 function ask(text){
-  if(!conv||!String(text||'').trim())return;
+  if(!conv||!String(text||'').trim())return false;
   $('#wsChips',root).hidden=true;
-  EV.kSend(conv,text);
+  var p=EV.kSend(conv,text);return !(p&&p.keep); /* false: not sent, keep what was typed */
 }
 function resetKnovo(){
   var log=$('#wsLog',root);log.innerHTML='';
@@ -693,7 +693,7 @@ EV.wsTypist={
     if(!this.ready()||!LV||!LV.askKnovo)return Promise.reject(new Error('not ready'));
     var self=this,sys='You write short, accurate exam revision notes for Cambridge and Pearson Edexcel students. Reply with the notes only, in exactly this plain format: the first line starts with "# " and is the title; each section heading is on its own line starting with "## "; every point is on its own line starting with "- " and is one short sentence of at most 18 words. Use 2 to 4 sections and 10 to 16 points in total. No bold, no tables, no introduction, no closing line.';
     return LV.askKnovo({system:sys,contents:[{role:'user',parts:[{text:('Subject or paper the student has open: '+S.title+'\nWrite revision notes on: '+topic).slice(0,900)}]}]}).then(function(r){
-      var bl=tyFromText(r&&r.text,{}),n=0;
+      var bl=tyFromText(EV.readable(r&&r.text||''),{}),n=0;
       /* a sheet that already has a title gets these as a new section, not a second title */
       var has=TY.b.some(function(b){return b.k==='title';});
       bl.forEach(function(b){if(TY.b.length>=TYMAX)return;if(b.k==='title'&&has)b.k='h';TY.b.push(b);n++;});

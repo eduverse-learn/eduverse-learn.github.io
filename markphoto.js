@@ -9,7 +9,7 @@
   var ST = EV.ST, esc = EV.esc, $ = EV.$;
   var MAX_PHOTOS = 3, MAX_SIDE = 1600, QUALITY = 0.82, MAX_B64 = 1500000;
 
-  var S = { src: 'card', ref: '', card: null, q: '', marks: 2, scheme: '', files: [], busy: false, ctl: null, note: '', err: '', errHTML: '', result: null, host: null, conv: null };
+  var S = { src: 'card', ref: '', card: null, q: '', marks: 2, ownMarks: 4, scheme: '', files: [], busy: false, ctl: null, note: '', err: '', errHTML: '', result: null, host: null, conv: null };
 
   /* ---------------- the instructions Knovo gets for this job ---------------- */
   var MARK_RULES =
@@ -45,6 +45,7 @@
     return out;
   }
   function tryParse(str) {
+    str = EV.texJSON(str);
     try { return JSON.parse(str); } catch (e) {}
     var fixed = str.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/,\s*([}\]])/g, '$1').replace(/:\s*True\b/g, ': true').replace(/:\s*False\b/g, ': false');
     try { return JSON.parse(fixed); } catch (e) {}
@@ -61,7 +62,7 @@
   }
   function toBool(v) { return v === true || /^(true|yes|y|1)$/i.test(String(v == null ? '' : v).trim()); }
   function num(v) { if (typeof v === 'number') return v; var m = /-?\d+(?:\.\d+)?/.exec(String(v == null ? '' : v)); return m ? parseFloat(m[0]) : NaN; }
-  function clean(s, n) { return String(s == null ? '' : s).replace(/[\u0000-\u001F]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n); }
+  function clean(s, n) { return EV.readable(String(s == null ? '' : s)).replace(/[\u0000-\u001F]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n); }
   /* Checks and tidies Knovo's JSON. total = the marks the student said are available. Returns null if it cannot be trusted. */
   function validate(o, total) {
     if (!o || typeof o !== 'object') return null;
@@ -192,7 +193,7 @@
       h += '<div><label for="mpMk">Marks available</label><select id="mpMk"' + d + '>' + marksOptions(S.marks) + '</select></div>';
     } else {
       h += '<label for="mpTq">Question</label><textarea id="mpTq" rows="3" maxlength="1500" placeholder="Type or paste the question"' + d + '>' + esc(S.q) + '</textarea>';
-      h += '<div class="mpRow"><div><label for="mpMk">Marks available</label><select id="mpMk"' + d + '>' + marksOptions(S.marks) + '</select></div><div><label for="mpSub">Subject (helps Knovo)</label><select id="mpSub"' + d + '>' + subjOptions(S.ref, true) + '</select></div></div>';
+      h += '<div class="mpRow"><div><label for="mpMk">Marks available</label><select id="mpMk"' + d + '>' + marksOptions(S.ownMarks) + '</select></div><div><label for="mpSub">Subject (helps Knovo)</label><select id="mpSub"' + d + '>' + subjOptions(S.ref, true) + '</select></div></div>';
       h += '<label for="mpTs">Mark scheme (optional)</label><textarea id="mpTs" rows="3" maxlength="2500" placeholder="Paste the mark scheme if you have it. If not, Knovo uses the syllabus."' + d + '>' + esc(S.scheme) + '</textarea>';
     }
     h += '</section>';
@@ -254,12 +255,14 @@
     });
   }
   function nextCard() { S.card = pickCard(S.ref, S.card && S.card.key); S.marks = defMarks(S.card); }
+  /* a flashcard's marks come from its answer; the student's own question keeps what the student chose */
+  function total() { return S.src === 'card' ? S.marks : S.ownMarks; }
   function prompt() {
     var o = S.ref ? EV.BYREF[S.ref] : null, card = S.src === 'card';
     var q = card ? S.card.q : S.q, scheme = card ? S.card.a : S.scheme;
     var t = 'Please mark my handwritten answer (in the attached photo' + (S.files.length > 1 ? 's, in order' : '') + ').\n';
     if (o) t += 'Subject: ' + o.s.name + ' ' + o.s.code + ' (' + o.s.board + ').\n';
-    t += 'Question: ' + q.slice(0, 1500) + '\nMarks available: ' + S.marks + '\n';
+    t += 'Question: ' + q.slice(0, 1500) + '\nMarks available: ' + total() + '\n';
     t += scheme ? (card ? 'Model answer (use it as the mark scheme):\n' : 'Mark scheme:\n') + scheme.slice(0, 2500) + '\n' : 'No mark scheme was given: mark it the way a careful examiner would for this syllabus.\n';
     return t + 'Reply with the JSON object only.';
   }
@@ -287,7 +290,7 @@
     if (!S.files.length) { S.err = 'Add at least one photo of your handwritten answer first.'; return draw(); }
     var wait = LV.chatBlockedFor();
     if (wait) { S.err = EV.knovoErr({ code: 'limit', msLeft: wait }); S.errHTML = esc(S.err) + ' <button class="btn sm teal" type="button" data-plans>See plans</button>'; return draw(); }
-    var snap = { src: S.src, ref: S.ref, q: card ? S.card.q : S.q.trim(), model: card ? S.card.a : S.scheme.trim(), key: card ? S.card.key : '', total: S.marks };
+    var snap = { src: S.src, ref: S.ref, q: card ? S.card.q : S.q.trim(), model: card ? S.card.a : S.scheme.trim(), key: card ? S.card.key : '', total: total() };
     S.busy = true; S.ctl = new AbortController(); draw();
     var imgs = S.files.map(function (f) { return { mime: f.mime, data: f.data }; });
     EV.knovoAsk([{ role: 'user', content: prompt() }], { mode: 'markjson', ctx: { label: 'Marking handwriting', ref: null, topic: null, extra: '', lang: EV.klang ? EV.klang() : 'en' }, signal: S.ctl.signal, images: imgs })
@@ -337,7 +340,7 @@
   function onChange(e) {
     var t = e.target;
     if (t.id === 'mpSub') { S.ref = t.value; if (S.src === 'card') { nextCard(); draw(); } return; }
-    if (t.id === 'mpMk') { S.marks = +t.value || 1; var c = S.host.querySelector('#mpCost'); if (c) c.innerHTML = costHTML(); return; }
+    if (t.id === 'mpMk') { S[S.src === 'card' ? 'marks' : 'ownMarks'] = +t.value || 1; var c = S.host.querySelector('#mpCost'); if (c) c.innerHTML = costHTML(); return; }
     if (t.id === 'mpCam' || t.id === 'mpGal') { var fl = t.files; addFiles(fl); try { t.value = ''; } catch (x) {} }
   }
   function onInput(e) { var t = e.target; if (t.id === 'mpTq') S.q = t.value; else if (t.id === 'mpTs') S.scheme = t.value; }

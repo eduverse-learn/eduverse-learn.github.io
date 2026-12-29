@@ -91,7 +91,7 @@ begin
     select coalesce(to_jsonb(t) ->> 'status', to_jsonb(t) -> 'eduverse_teacher_status' ->> 'status') into v_status
       from public.eduverse_teacher_status() t limit 1;
   exception when others then v_status := null; end;
-  return v_status = 'approved';
+  return coalesce(v_status = 'approved', false);   -- no request at all is "no", never empty
 end $$;
 revoke all on function public.eduverse_lab_can_make() from public, anon;
 grant execute on function public.eduverse_lab_can_make() to authenticated;
@@ -103,7 +103,7 @@ declare v_id uuid; v_title text := left(btrim(regexp_replace(coalesce(p_title, '
 begin
   if auth.uid() is null then raise exception 'Sign in required'; end if;
   if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
-  if not public.eduverse_lab_can_make() then raise exception 'Only verified educators can publish experiments.'; end if;
+  if public.eduverse_lab_can_make() is not true then raise exception 'Only verified educators can publish experiments.'; end if;
   if char_length(v_title) < 3 then raise exception 'Give the experiment a title.'; end if;
   if p_body is null or jsonb_typeof(p_body) <> 'object' or octet_length(p_body::text) > 24000 then raise exception 'The experiment is too long. Shorten the text and try again.'; end if;
   if p_id is null then

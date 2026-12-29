@@ -122,7 +122,7 @@ are Supabase, Google Fonts, the contact-form service (formsubmit.co) and, for ph
 - **Paid papers are private:** every paid PDF (topical banks, topical past papers, topic tests) has a path that
   starts with `paid/` in `data/site-data.js`. `EV.pdfRow` draws buttons for them and `EV.openPaid` fetches the
   file with the student's session (`EVLive.paidBlob`). The file comes from the **Papers** Supabase edge function
-  (shown as "Paper" in Supabase; its address is `/functions/v1/smooth-processor?path=…`, set in `EVLive.PAPERS_FN`), which checks the account (owner, developer or an active plan, and not banned)
+  (shown as "Paper" in Supabase; its address is `/functions/v1/smooth-processor?path=…`, set in `EVLive.PAPERS_FN`), which checks the account (not banned; the owner and developers, an active plan, or a path the owner gave. A plan does **not** open revision books `StudyNotes_*` or teachers' courses `classroom/`: those are sold one by one)
   and then reads the PDF from a **private GitHub repository** named in its secrets (`PAPERS_REPO`,
   `PAPERS_TOKEN`). If that function is not connected, the private Supabase Storage bucket `paid-papers` is tried
   (read rule: `eduverse_can_read_paid`). **No paid PDF is in this public repository**: the private repository
@@ -151,8 +151,8 @@ are Supabase, Google Fonts, the contact-form service (formsubmit.co) and, for ph
   owner sets in Admin. Server functions: `eduverse_season_board`, `eduverse_my_season_reward`,
   `eduverse_claim_season_reward`.
 - **Knovo credits:** 1 credit = 1 normal message. Costs: message 1 (+1 if very long), Live Lesson question 1,
-  Live Lesson 10, image 3 (`EVLive.CREDIT_COSTS`). **Free** accounts get 20 credits a day
-  (`EVLive.DAILY_CREDITS`), refilled 24 hours after the first use. **Paid plans** have a pool with no daily
+  Live Lesson 10, image 3 (`EVLive.CREDIT_COSTS`). **Free** accounts get 20 credits
+  (`EVLive.DAILY_CREDITS`), refilled 5 hours after the first use. **Paid plans** have a pool with no daily
   limit: Knovo Plus Monthly and Annual 1,500 a month, Exam Season Pass 5,000 for 120 days
   (`EVLive.PLAN_POOL`). **Top-up** credits (300 per pack, valid 12 months) are spent after the daily or plan
   credits. Only the owner is unlimited. The Knovo server does the counting and returns
@@ -222,6 +222,9 @@ are Supabase, Google Fonts, the contact-form service (formsubmit.co) and, for ph
   duels keep their fair-play limits.
 - **`server-changes/check-setup.sql`** is read-only and lists which SQL files are in the database and which to
   run. When you add an SQL file, add a row for it there.
+- **Account roles:** `server-changes/role-guard.sql` stops a signed-in account changing its own `profiles.role`
+  (the owner tools, sign-up and the SQL editor still can). `server-changes/check-owner-security.sql` is read-only:
+  it shows the rules on `profiles`, the sign-up trigger and the functions that write it.
 - **Contact:** the home page ends with the Contact EduVerse section. It sends through formsubmit.co to
   educationalverse2027@gmail.com, with an email-app fallback.
 
@@ -290,7 +293,19 @@ season-end test with the clock set to August 2027 and the gift functions (give, 
 - **Printing and formula sheets (29 Nov 2026).** Every subject's Notes tab has "Print these notes" (and "Print this paper" on paper-by-paper notes). `EV.printSheet()` builds a white print-only page; the styles are under `@media print` in `index.html`. Formula sheets live in `data/formulas.js` (`EV_FORMULAS[<subject ref>]`), show as their own block on the Notes tab, and print separately.
 - **Partner area (29 Nov 2026).** The owner names a partner for a subject on the owner site (table `partners`). That partner sees "Partner area" in the ☰ menu (`#partner`, `V.partner`) and sets their workshop's date, time and time zone (table `workshops`, `eduverse_partner_set_workshop`). Every signed-in account reads coming workshops (`eduverse_workshops`), shown in the reader's own local time on the Classroom page and in the bell from 7 days before. A workshop set this way takes priority over one typed into `data/extra.js`. Needs `Partners-and-workshops.sql`.
 - **Live Lesson attachments and credits (29 Nov 2026).** A lesson's start screen takes photos, text files, a zip, and now one PDF (read on the device with pdf.js; scanned pages fall back to the photo reader; more than 20 pages is refused). Extra credits on top of the 10 for a lesson: each photo 1; a PDF 3 (up to 10 pages) or 5 (up to 20). Asking about a photo during a lesson is 1 + 1. The website sends `attach: {images, pdfPages}` and the full text as `attachment`; the Knovo function (v6, `attachInfo`) adds the cost and uses up to 12,000 characters of the text. An older Knovo function ignores both, charges 10, and sees only a 2,900-character excerpt.
-- **Knovo can see pictures (29 Nov 2026).** Photos in chat and in a Live Lesson, and the chosen pages of a lesson's PDF, are shrunk on the device (`EVLive.imageForAI`, longest side 1400 px) and sent as `images: [{mime, data}]`. The Knovo function (v7, `cleanImages`) passes up to 6 of them to Gemini, which reads diagrams, graphs and handwriting. The words are still read on the device as well, for the backup model and for older servers. For a PDF the student types which pages to use (`EVLive.pageList`, up to 20); credits follow the number of pages chosen.
+- **The microphone is in Tools (29 Dec 2026).** "Talk to Knovo" is a choice in the bottom-corner Tools button
+  (`tools/tools-button.js`); there is no mic in the top bar. The Study workspace and paper viewer keep their own 🎙.
+- **Knovo runs on Cloudflare's free allowance, for students under 18 (29 Dec 2026).** The owner cannot pay for an
+  AI service, so everything is on Workers AI: 10,000 neurons a day for the whole site at no cost.
+  `server-changes/Knovo-index.ts` needs the secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (no database
+  change). Gemma 4 answers (Llama 4 Scout as spare), Llama Guard checks what students type (`BLOCKED_CATEGORIES`),
+  attached pictures get their own check, and recordings are turned into text first (Whisper). When the day's
+  allowance is used up the function answers `reason: "DAY_USED"` and the site says when Knovo is back; keep that in
+  any new Knovo screen. On the site, `EVLive.knovoConsent()` (`live.js`) asks once per account "13 or older, and a
+  parent agrees if under 18" before anything is sent (chat, voice, Live Lesson, recordings, checker). The privacy
+  page is `V.privacy` (`views2.js`, `#privacy`, open without signing in): keep it true when what the site collects
+  changes. Do not move Knovo to a paid or other provider without the owner's say-so.
+- **Knovo can see pictures (29 Nov 2026).** Photos in chat and in a Live Lesson, and the chosen pages of a lesson's PDF, are shrunk on the device (`EVLive.imageForAI`, longest side 1400 px) and sent as `images: [{mime, data}]`. The Knovo function (v7, `cleanImages`) passes up to 6 of them to the model, which reads diagrams, graphs and handwriting. The words are still read on the device as well, for the backup model and for older servers. For a PDF the student types which pages to use (`EVLive.pageList`, up to 20); credits follow the number of pages chosen.
 - **A Level study books and short notes (29 Nov 2026).** On the six paper-by-paper subjects the Notes tab has a switch: **Short notes** (key points only, the default) and **Detailed notes** (diagrams, worked examples, tips). The detailed notes are also PDFs in `notes/alevel/` (one per paper, one for the whole subject, plus the formula sheet), listed for the site in `data/notes-books.js` so they appear under "Full study book" and in the PDF library. That list and the PDFs are made by a script from the notes files; if the notes change, the PDFs need making again.
 
 ## 29 Nov 2026 (evening): home page, classroom bell, owner categories, more Edexcel Maths

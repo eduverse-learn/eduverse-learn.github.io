@@ -21,7 +21,7 @@ var LEVELS = ["O Level", "IGCSE", "A Level", "Edexcel IAL", "Other"];
 function rpc(name, body) {
   return LV.rpc(name, body || {}).catch(function (e) {
     var missing = e.status === 404 || e.code === "PGRST202" || /could not find|schema cache/i.test(e.message || "");
-    var x = new Error(missing ? "setup" : (e.message || "Something went wrong")); x.setup = missing; throw x;
+    var x = new Error(missing ? "setup" : (e.message || "Something went wrong")); x.setup = missing; x.status = e.status; throw x;
   });
 }
 /* who may make and run classes: a verified educator, or the site owner or a co-owner (the server checks the same) */
@@ -129,6 +129,23 @@ function join(code, done) {
 }
 
 /* ------------------------------------------------------------------ doing an assignment */
+/* A finished score stays on this device (for this account only) until the server has it, so a lost connection does not lose the work. */
+function me() { return (LV.user() || {}).email || ""; }
+function waiting(id) { var w = (EV.ST.clsWaiting || {})[id]; return w && w.u === me() ? w : null; }
+function drop(id) { if (EV.ST.clsWaiting && EV.ST.clsWaiting[id]) { delete EV.ST.clsWaiting[id]; EV.save(); } }
+function handIn(id, cls, after) {
+  var w = waiting(id); if (!w) { if (after) after(); return; }
+  var to = cls && cls.teacher || "your teacher";
+  rpc("eduverse_class_submit", { p_assignment: id, p_score: w.score, p_total: w.total, p_secs: w.secs }).then(function (res) {
+    drop(id); forgetDash(); EV.toast("✓ Handed in to " + to + "." + (res && res.late ? " It is marked late." : "")); if (after) after();
+  }, function (e) {
+    var had = /already handed/i.test(e.message);                /* it arrived; only the answer was lost */
+    if (had || (!e.setup && e.status === 400)) drop(id);
+    forgetDash();
+    EV.toast(had ? "✓ Handed in to " + to + "." : e.setup ? "Classes are not ready yet." : e.status === 400 ? e.message : e.message + " Your score is kept: press “Hand it in” on your class page.");
+    if (after) after();
+  });
+}
 function doAssignment(a, cls, after) {
   if (!EV.tests || !EV.tests.play) { EV.toast("My tests is not available yet. Please try again soon."); return; }
   if (!a || !a.test_key) { EV.toast("This test cannot be opened right now. Ask your teacher."); return; }
@@ -137,11 +154,8 @@ function doAssignment(a, cls, after) {
     if (sent) return; sent = true;
     r = r || {};
     if (!(Number(r.total) >= 1)) { EV.toast("That test had no marked questions, so nothing was handed in."); return; }
-    rpc("eduverse_class_submit", { p_assignment: a.id, p_score: Number(r.score) || 0, p_total: Math.round(Number(r.total)), p_secs: Math.max(0, Math.round(Number(r.secs) || 0)) }).then(function (res) {
-      forgetDash();
-      EV.toast(res && res.late ? "✓ Handed in to " + (cls && cls.teacher || "your teacher") + ". It is marked late." : "✓ Handed in to " + (cls && cls.teacher || "your teacher") + ".");
-      if (after) after();
-    }, function (e) { forgetDash(); EV.toast(e.setup ? "Classes are not ready yet." : e.message); if (after) after(); });
+    (EV.ST.clsWaiting = EV.ST.clsWaiting || {})[a.id] = { u: me(), score: Number(r.score) || 0, total: Math.round(Number(r.total)), secs: Math.max(0, Math.round(Number(r.secs) || 0)) };
+    EV.save(); handIn(a.id, cls, after);
   } });
 }
 
@@ -494,7 +508,8 @@ function loadLearn(el) {
     function (e) { if (q !== S.seq) return; S.mine = null; S.err = e.setup ? "setup" : e.message; paintLearn(el); });
 }
 function status(a) {
-  var m = a.mine, over = a.due_at && new Date(a.due_at).getTime() < Date.now();
+  var m = a.mine, over = a.due_at && new Date(a.due_at).getTime() < Date.now(), w = !m && !a.closed && waiting(a.id);
+  if (w) return { cls: "", pill: '<span class="pill bad">Not sent yet</span>', text: "Your score of " + num(w.score) + " / " + Number(w.total) + " has not reached your teacher yet." };
   if (m) return { cls: "done", pill: m.late ? '<span class="pill bad">Handed in late</span>' : '<span class="pill ok">Done</span>', text: "You scored <b>" + num(m.score) + " / " + m.total + "</b> (" + Math.round(pct(m.score, m.total)) + "%) in " + mmss(m.secs) };
   if (a.closed) return { cls: "", pill: '<span class="pill">Closed</span>', text: "Your teacher closed this one" };
   if (over) return { cls: "", pill: '<span class="pill bad">Overdue</span>', text: "It was due " + esc(when(a.due_at)) + ". You can still do it and it will be marked late." };
@@ -504,7 +519,7 @@ function asRow(a) {
   var st = status(a);
   return '<div class="clsAs ' + st.cls + '"><div><b>' + esc(a.title) + "</b> " + st.pill + ' <span class="pill">' + esc(kindName(a.kind)) + "</span>" +
     '<div class="small muted">' + st.text + "</div>" + (a.note ? '<p class="small clsNote">' + esc(a.note) + "</p>" : "") + "</div>" +
-    (!a.mine && !a.closed ? '<button class="btn gold sm" type="button" data-do="' + esc(a.id) + '">Do it now</button>' : "") + "</div>";
+    (!a.mine && !a.closed ? '<button class="btn gold sm" type="button" data-do="' + esc(a.id) + '">' + (waiting(a.id) ? "Hand it in" : "Do it now") + "</button>" : "") + "</div>";
 }
 function asList(c) {
   var open = (c.assignments || []).filter(function (a) { return !a.mine && !a.closed; }).sort(function (x, y) { return (x.due_at ? new Date(x.due_at).getTime() : 9e15) - (y.due_at ? new Date(y.due_at).getTime() : 9e15); }), rest = (c.assignments || []).filter(function (a) { return a.mine || a.closed; });
@@ -612,7 +627,9 @@ function wire(el) {
     if (t.closest("#clsJoinGo")) { join(($("#clsJoinCode", el) || {}).value, function () { loadLearn(el); }); return; }
     if ((b = t.closest("[data-do]"))) {
       var cls, as; (S.mine || []).forEach(function (c) { (c.assignments || []).forEach(function (a) { if (a.id === b.dataset["do"]) { cls = c; as = a; } }); });
-      doAssignment(as, cls, function () { if (!live(el) || S.mode !== "learn") return; if (S.sel) loadStudentClass(el); else loadLearn(el); }); return;
+      var again = function () { if (!live(el) || S.mode !== "learn") return; if (S.sel) loadStudentClass(el); else loadLearn(el); };
+      if (waiting(b.dataset["do"])) { b.disabled = true; handIn(b.dataset["do"], cls, again); } else doAssignment(as, cls, again);
+      return;
     }
     if ((b = t.closest("[data-leave]"))) {
       armed(b, "Tap again to leave", function () {
@@ -689,7 +706,7 @@ function dashBody() {
     if (nt.next) {
       var a = nt.next.a, over = a.due_at && new Date(a.due_at).getTime() < Date.now();
       h += '<div class="clsAs"><div><span class="small muted">Next up' + (nt.count > 1 ? " · " + nt.count + " to do" : "") + "</span><div><b>" + esc(a.title) + '</b></div><div class="small ' + (over ? "" : "muted") + '"' + (over ? ' style="color:var(--bad)"' : "") + ">" + (a.due_at ? (over ? "Overdue, it was due " : "Due ") + esc(when(a.due_at)) : "No due date") + "</div></div>" +
-        '<button class="btn gold sm" type="button" data-cdo="' + esc(a.id) + '">Do it now</button></div>';
+        '<button class="btn gold sm" type="button" data-cdo="' + esc(a.id) + '">' + (waiting(a.id) ? "Hand it in" : "Do it now") + "</button></div>";
     } else h += '<p style="margin:0">✅ You are all caught up. Nothing is waiting for you.</p>';
   }
   h += '<div class="clsJoin"><label class="field" for="clsDJoin">Join a class<input id="clsDJoin" maxlength="6" placeholder="ABC123" autocomplete="off"></label><button class="btn teal sm" type="button" id="clsDJoinGo">Join</button></div>' +
@@ -720,7 +737,7 @@ V.dashboard = function (el) {
     var box = el.querySelector("#clsDash");
     box.addEventListener("click", function (e) {
       var b = e.target.closest("[data-cdo]");
-      if (b) { var cls, as; (DASH.mine || []).forEach(function (c) { (c.assignments || []).forEach(function (a) { if (a.id === b.dataset.cdo) { cls = c; as = a; } }); }); doAssignment(as, cls, function () { if (box.isConnected) dashLoad(el, true); }); return; }
+      if (b) { var cls, as; (DASH.mine || []).forEach(function (c) { (c.assignments || []).forEach(function (a) { if (a.id === b.dataset.cdo) { cls = c; as = a; } }); }); var again = function () { if (box.isConnected) dashLoad(el, true); }; if (waiting(b.dataset.cdo)) { b.disabled = true; handIn(b.dataset.cdo, cls, again); } else doAssignment(as, cls, again); return; }
       if (e.target.closest("#clsDJoinGo")) { join(($("#clsDJoin", box) || {}).value, function () { dashLoad(el, true); }); }
     });
     box.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "clsDJoin") { e.preventDefault(); join(e.target.value, function () { dashLoad(el, true); }); } });

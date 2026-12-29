@@ -180,7 +180,7 @@ function stopLive(discard) { if (!REC) return; REC.discard = !!discard; try { RE
 
 function langLine(j) { return j.lang === 'same' ? 'the same language the teacher speaks in the recording' : j.lang === 'other' && j.langOther ? j.langOther : 'English'; }
 function langName(j) { return j.lang === 'same' ? 'the language of the recording' : j.lang === 'other' && j.langOther ? j.langOther : 'English'; }
-function cleanNotes(t) { return String(t || '').replace(/\r/g, '').replace(/^```[a-z]*\n?|```$/gm, '').replace(/\*\*/g, '').split('\n').map(function (x) { return x.replace(/\s+$/, ''); }).filter(function (x) { return x.trim() && !/^#\s/.test(x.trim()); }).join('\n').trim(); }
+function cleanNotes(t) { return EV.readable(String(t || '')).replace(/\r/g, '').replace(/^```[a-z]*\n?|```$/gm, '').replace(/\*\*/g, '').split('\n').map(function (x) { return x.replace(/\s+$/, ''); }).filter(function (x) { return x.trim() && !/^#\s/.test(x.trim()); }).join('\n').trim(); }
 function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
 function startJob(f) {
   var j = J; if (j.stage !== 'ready' || !j.pcm) return;
@@ -231,6 +231,8 @@ function runPart() {
         if (c === 'limit') { j.waitMs = e.msLeft || 0; return finish('credits'); }
         if (c === 'auth' || c === 'banned') return finish('auth');
         if (c === 'cancelled') return finish('stopped');
+        if (c === 'consent') { EV.toast(L().CONSENT_TEXT); return finish('stopped'); }
+        if (c === 'dayused') { EV.toast(e.detail); return finish('day'); }
         if (++tries <= 2) { j.note = 'Knovo was busy. Trying part ' + k + ' again…'; repaint(); return wait(tries * 4000).then(function () { if (J === j && j.stage === 'working' && !j.stop) return send(); if (J === j) finish('stopped'); }); }
         finish(c === 'network' ? 'network' : 'busy');
       });
@@ -245,7 +247,7 @@ function digest(text) { /* the headings, the stressed lines and the first points
 function finish(why) {
   var j = J; if (j.stage !== 'working') return;
   j.why = why || ''; var all = j.text.join('\n');
-  if (!all) { J = { stage: 'idle', err: why === 'oldserver' ? 'Notes from a recording are still being switched on. Nothing was used. Please try again later.' : why === 'credits' ? 'You do not have enough Knovo credits for a part of this recording (each 5 minutes needs ' + perPart() + ').' + (j.waitMs && L().fmtWait ? ' More in ' + L().fmtWait(j.waitMs) + '.' : '') : why === 'auth' ? 'Please sign in again, then try once more.' : why === 'stopped' ? '' : why === 'encoder' ? 'The recording could not be prepared on this device.' : j.skipped ? 'Knovo could not hear any speech in that recording.' : 'Knovo could not write the notes just now. Nothing was used. Please try again in a minute.' }; return repaint(); }
+  if (!all) { J = { stage: 'idle', err: why === 'oldserver' ? 'Notes from a recording are still being switched on. Nothing was used. Please try again later.' : why === 'credits' ? 'You do not have enough Knovo credits for a part of this recording (each 5 minutes needs ' + perPart() + ').' + (j.waitMs && L().fmtWait ? ' More in ' + L().fmtWait(j.waitMs) + '.' : '') : why === 'auth' ? 'Please sign in again, then try once more.' : why === 'stopped' ? '' : why === 'day' ? 'Knovo has used up today\u2019s free help for all students. Nothing was used. Please try again later.' : why === 'encoder' ? 'The recording could not be prepared on this device.' : j.skipped ? 'Knovo could not hear any speech in that recording.' : 'Knovo could not write the notes just now. Nothing was used. Please try again in a minute.' }; return repaint(); }
   var title = j.title, tail = '', date = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   function save() {
     var t = title || provisionalTitle(j), done = Math.round(((j.parts[Math.max(0, j.i - 1)] || [0, 0])[1] - j.parts[0][0]) / SR / 60);
@@ -260,14 +262,14 @@ function finish(why) {
   L().askKnovo({ timeout: 90000, system: 'You are finishing a set of study notes that were written from a lesson recording. Reply with exactly this and nothing else. Line 1: "# " and a short title for the notes, at most 8 words, no quotation marks. Then a line "## Summary" followed by 4 to 7 lines starting "- " with the most important points. Then a line "## Check yourself" followed by 5 lines numbered "1. " to "5. ", each a short question that these notes answer. Use only what is in the notes. Write in ' + langLine(j) + '. If the notes teach a language, keep its words in their own script.',
     contents: [{ role: 'user', parts: [{ text: 'Subject, in the student\'s own words: ' + (j.sub || 'not given') + '\nThe notes:\n' + digest(all) }] }] }).then(function (r) {
     if (J !== j) return; j.used += 1;
-    var lines = String(r.text || '').replace(/\*\*/g, '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean), m = /^#\s+(.+)/.exec(lines[0] || '');
+    var lines = EV.readable(r.text || '').replace(/\*\*/g, '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean), m = /^#\s+(.+)/.exec(lines[0] || '');
     if (m) { if (!title) title = m[1].replace(/^["“]|["”]$/g, '').slice(0, 80); lines.shift(); }
     tail = lines.filter(function (x) { return /^(##|-|\d+[.)])\s/.test(x); }).join('\n'); save();
   }, function () { if (J === j) save(); });
 }
 
 /* ------------------------------------------------------------------ the recording card ------------------------------------------------------------------ */
-var WHY = { stopped: 'You stopped it here.', credits: 'Your Knovo credits ran out here.', busy: 'Knovo was too busy to carry on.', network: 'The internet connection dropped.', auth: 'Your sign-in ended.', full: 'This device has no room left to save more.', encoder: 'The rest could not be prepared on this device.', oldserver: '' };
+var WHY = { stopped: 'You stopped it here.', credits: 'Your Knovo credits ran out here.', day: 'Knovo\u2019s free help for today ran out here.', busy: 'Knovo was too busy to carry on.', network: 'The internet connection dropped.', auth: 'Your sign-in ended.', full: 'This device has no room left to save more.', encoder: 'The rest could not be prepared on this device.', oldserver: '' };
 function paintRec(box) {
   var j = J, h = '<h2>🎙 Notes from a recording</h2>', ok = !!(info && info.ready), soundOk = canSound();
   if (j.stage === 'idle') {
@@ -383,7 +385,7 @@ function newNote(form, card) {
       contents: [{ role: 'user', parts: [{ text: 'Subject: ' + (sub || 'not given') + '\nMy rough notes:\n' + text }] }] }).then(function (r) {
       var out = cleanNotes(r.text); if (!out) throw new Error('empty');
       opened(N().create({ title: g('title'), sub: sub, src: 'tidy', text: '# ' + g('title') + '\n' + out })); MODE = 'blank'; card.innerHTML = writeHTML();
-    }, function (e) { fail(e && e.code === 'limit' ? 'You have no Knovo credits left right now. Untick the box to save the text as it is.' : 'Knovo could not tidy it just now. Nothing was lost; try again, or untick the box.'); });
+    }, function (e) { fail(e && e.code === 'consent' ? L().CONSENT_TEXT : e && e.code === 'limit' ? 'You have no Knovo credits left right now. Untick the box to save the text as it is.' : 'Knovo could not tidy it just now. Nothing was lost; try again, or untick the box.'); });
     return;
   }
   var topic = g('topic'); if (!topic) return;

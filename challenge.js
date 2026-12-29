@@ -34,6 +34,18 @@
     return { picks: pick, deck: cs.length };
   }
 
+  /* A finished score stays on the device until the server has it, so a lost connection does not lose the student's one go.
+     Resolves '' when it is on the leaderboard; rejects with the reason (final: true when trying again cannot help). */
+  function handIn() {
+    var w = ST.chWaiting; if (!w || w.u !== (LV.user() || {}).email) return Promise.resolve('');
+    function clear() { if (ST.chWaiting && ST.chWaiting.id === w.id) { delete ST.chWaiting; if (EV.save) EV.save(); } }
+    return LV.rpc('eduverse_challenge_submit', { p_id: w.id, p_score: w.score, p_total: w.total, p_secs: w.secs }).then(function () { clear(); return ''; }, function (e) {
+      if (/already took/i.test(e.message || '')) { clear(); return ''; }        /* it arrived; only the answer was lost */
+      var missing = e.status === 404 || e.code === 'PGRST202' || /could not find|schema cache/i.test(e.message || '');
+      var x = new Error(missing ? 'Squad challenges are not ready yet.' : e.message); x.final = !missing && e.status === 400; if (x.final) clear(); throw x;
+    });
+  }
+
   /* ----------------------------- the squad page card ----------------------------- */
   function mount(box) {
     if (!box) return;
@@ -54,10 +66,12 @@
     if (CH.err) { box.innerHTML = h + '<p class="small" style="color:var(--bad)">' + esc(CH.err) + '</p><button class="btn sm" type="button" id="chRetry">Try again</button></div>'; wire(box); return; }
     if (c) {
       var me = (c.scores || []).filter(function (s) { return s.is_me; })[0], taken = !!me || (ST.chTaken && ST.chTaken[c.id]);
+      var waiting = c.active && !me && ST.chWaiting && ST.chWaiting.id === c.id && ST.chWaiting.u === (LV.user() || {}).email ? ST.chWaiting : null;
       h += '<p style="margin:0"><b>' + esc(c.title) + '</b> <span class="small muted">· ' + (c.picks || []).length + ' questions · ' + (c.scores || []).length + ' of ' + c.members + ' have answered</span></p>';
       if (c.scores && c.scores.length) h += '<div class="chBoard">' + c.scores.map(function (s, i) { return '<div class="sqMem' + (s.is_me ? ' me' : '') + '"><span class="sqRank">' + rank(i) + '</span><div><b>' + esc(s.name) + (s.is_me ? ' (you)' : '') + '</b><div class="small muted">' + mmss(s.secs) + '</div></div><b>' + s.score + ' / ' + s.total + '</b></div>'; }).join('') + '</div>';
       else h += '<p class="small muted" style="margin:0">Nobody has answered yet. Be the first.</p>';
       if (c.active && !taken) h += '<div class="row"><button class="btn gold" type="button" id="chTake">Take the challenge</button></div><p class="small muted" style="margin:0">Type your answers. Knovo checks the key words, so write the important facts. You get one go.</p>';
+      else if (waiting) h += '<p class="small" id="chWaitMsg" style="margin:0">Your score of ' + Number(waiting.score) + ' / ' + Number(waiting.total) + ' has not reached your squad yet.</p><div class="row"><button class="btn gold" type="button" id="chSend">Hand it in</button></div>';
       else if (c.active) h += '<p class="small muted" style="margin:0">You have answered. This leaderboard updates as your friends finish.</p>';
       else h += '<p class="small muted" style="margin:0">This challenge has finished.' + (c.scores && c.scores[0] ? ' 🏆 <b>' + esc(c.scores[0].name) + '</b> won with ' + c.scores[0].score + ' / ' + c.scores[0].total + '.' : '') + '</p>';
       if (!c.active) h += newForm();
@@ -79,6 +93,11 @@
       var t = e.target;
       if (t.closest('#chRetry')) { mount(box); return; }
       if (t.closest('#chTake')) { play(box); return; }
+      if (t.closest('#chSend')) {
+        var btn = t.closest('#chSend'); btn.disabled = true;
+        handIn().then(function () { EV.toast('Your score is on the squad leaderboard.'); load(box); }, function (er) { EV.toast(er.message); if (er.final) load(box); else btn.disabled = false; });
+        return;
+      }
       if (t.closest('#chStart')) {
         if (CH.busy) return; var o = EV.BYREF[$('#chRef', box).value]; if (!o) return;
         CH.n = +$('#chN', box).value; CH.hours = +$('#chH', box).value; CH.ref = o.ref;
@@ -127,8 +146,9 @@
       var sc = 0; P.res.forEach(function (r) { sc += r.v === 'good' ? 1 : r.v === 'part' ? 0.5 : 0; });
       var secs = Math.round((Date.now() - P.t0) / 1000), total = P.qs.length;
       document.getElementById('chIn').innerHTML = '<div class="chCard"><h2 style="margin:0">Your score</h2><div class="chBig">' + sc + ' / ' + total + '</div><p class="small muted" id="chSub">Time ' + mmss(secs) + '. Handing it in…</p><div class="chRev">' + P.res.map(function (r) { return '<div class="' + (r.v === 'good' ? 'g' : r.v === 'part' ? 'p' : 'm') + '"><b>' + esc(r.q.q) + '</b><br><span style="opacity:.8">You: ' + esc(r.said || '(no answer)') + '</span><br>Answer: ' + esc(r.q.a) + '</div>'; }).join('') + '</div><button class="go" type="button" id="chDone" disabled>Back to my squad</button></div>';
-      ST.chTaken = ST.chTaken || {}; ST.chTaken[c.id] = 1; EV.save && EV.save();
-      rpc('eduverse_challenge_submit', { p_id: c.id, p_score: sc, p_total: total, p_secs: secs }).then(function () { var s = document.getElementById('chSub'); if (s) s.textContent = 'Time ' + mmss(secs) + '. Your score is on the squad leaderboard.'; }, function (er) { var s = document.getElementById('chSub'); if (s) s.textContent = 'Time ' + mmss(secs) + '. ' + (er.setup ? 'Squad challenges are not ready yet.' : er.message); })
+      ST.chTaken = ST.chTaken || {}; ST.chTaken[c.id] = 1; ST.chWaiting = { u: (LV.user() || {}).email, id: c.id, score: sc, total: total, secs: secs }; if (EV.save) EV.save();
+      function note(text) { var s = document.getElementById('chSub'); if (s) s.textContent = 'Time ' + mmss(secs) + '. ' + text; }
+      handIn().then(function () { note('Your score is on the squad leaderboard.'); }, function (er) { note(er.final ? er.message : er.message + ' Your score is kept: hand it in from your squad page.'); })
         .then(function () { var d = document.getElementById('chDone'); if (d) { d.disabled = false; d.onclick = leave; } });
     }
   }

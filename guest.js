@@ -31,7 +31,7 @@
   css.textContent =
     "#guestBar{display:none}body.guest #guestBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:1180px;margin:10px auto 0;padding:10px 14px;border:1px solid var(--goldline);border-radius:16px;background:var(--deck2)}" +
     "#guestBar .gbT{flex:1 1 220px;font-size:.9rem;color:var(--dim)}#guestBar .gbT b{color:var(--ivory)}#guestBar .btn{min-height:40px}" +
-    "body.guest #toolsFab,body.guest .teachWa,body.guest #voiceBtn,body.guest #voiceAsk,body.guest #eduChip{display:none!important}" +
+    "body.guest #toolsFab,body.guest .teachWa,body.guest #voiceAsk,body.guest #eduChip{display:none!important}" +
     "#guestAsk{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:18px;background:rgba(3,5,10,.72)}" +
     "#guestAsk .gaBox{width:min(420px,100%);border:1px solid var(--goldline);border-radius:18px;background:var(--deck);padding:22px;display:grid;gap:12px;text-align:center}" +
     "#guestAsk h2{margin:0;font-size:1.35rem}#guestAsk p{margin:0;color:var(--dim)}#guestAsk .btn{min-height:44px;justify-content:center}" +

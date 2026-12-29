@@ -25,7 +25,8 @@ function jsonGet(k,def){try{var v=JSON.parse(lsGet(k)||"null");return v==null?de
 
 /* =============================== sign-in =============================== */
 function stored(){return {access:lsGet("ev_auth_token")||"",refresh:lsGet("ev_auth_refresh")||"",expires:Number(lsGet("ev_auth_expires")||"0")};}
-function jwtExp(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return (Number(p.exp)||0)*1000;}catch(e){return 0;}}
+function jwtBody(t){try{return JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")))||{};}catch(e){return {};}}
+function jwtExp(t){return (Number(jwtBody(t).exp)||0)*1000;}
 function clearAuth(){["ev_auth_token","ev_auth_refresh","ev_auth_expires","ev_auth_user","ev_educator"].forEach(lsDel);OWNER=null;L.voice=null;L.voiceOld=false;}
 function storeSession(d,email){
   if(d.access_token)lsSet("ev_auth_token",d.access_token);
@@ -40,17 +41,19 @@ L.clearAuth=clearAuth;
 L.useSession=storeSession; /* a fresh session from a second sign-in step (owner.js, authenticator code) */
 L.hasSession=function(){return !!lsGet("ev_auth_token");};
 L.user=function(){if(!L.hasSession())return null;var u=jsonGet("ev_auth_user",{})||{};return {email:u.email||"",name:u.full_name||"",role:u.user_role||""};};
-var refreshing=null;
+var refreshing=null,refused=false; /* refused: the server said no to the refresh token (not merely unreachable or busy) */
 function refresh(){
   if(refreshing)return refreshing;
   var a=stored();if(!a.refresh)return Promise.resolve(null);
   refreshing=fetch(SUPA_URL+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:a.refresh})})
-    .then(function(r){return r.json().catch(function(){return null;}).then(function(d){if(r.ok&&d&&d.access_token){storeSession(d);return {access_token:d.access_token};}return null;});})
-    .catch(function(){return null;})
+    .then(function(r){refused=r.status===400||r.status===401||r.status===403;
+      return r.json().catch(function(){return null;}).then(function(d){if(r.ok&&d&&d.access_token){storeSession(d);return {access_token:d.access_token};}return null;});})
+    .catch(function(){refused=false;return null;})
     .then(function(v){refreshing=null;return v;});
   return refreshing;
 }
 L.refresh=refresh;
+L.refreshRefused=function(){return refused;}; /* after a failed refresh: was the sign-in refused, or just not reached? */
 /* A fresh, unexpired access token, renewed silently with the stored refresh token. null = signed out. */
 L.getSession=function(){
   var a=stored();if(!a.access)return Promise.resolve(null);
@@ -59,7 +62,7 @@ L.getSession=function(){
     return refresh().then(function(rs){
       if(rs)return rs;
       /* a network failure keeps the student signed in; only a refused refresh signs them out */
-      return navigator.onLine===false?{access_token:a.access}:(clearAuth(),null);
+      return refused?(clearAuth(),null):{access_token:a.access};
     });
   }
   return Promise.resolve({access_token:a.access});
@@ -138,8 +141,11 @@ L.paperAccess=function(){return accCache();};
 L.loadPaperAccess=function(){var u=L.user();if(!u||!L.hasSession())return Promise.resolve([]);
   return rpc("eduverse_my_paper_access",{}).then(function(r){var p=(r||[]).map(function(x){return typeof x==="string"?x:(x&&(x.eduverse_my_paper_access||x.path))||"";}).filter(Boolean);
     lsSet("ev_paper_access",JSON.stringify({email:u.email||"",paths:p}));return p;}).catch(function(){return accCache();});};
-/* May this account open this paid file? A plan opens everything; otherwise only what the owner gave. */
-L.canOpenPaid=function(path){if(L.isPro())return true;var rel=String(path||"").replace(/^paid\//,"");
+/* May this account open this paid file? Revision books and teachers' courses are sold one by one: a plan does not
+   open them (same rule in smooth-processor-index.ts). A plan opens the other paid PDFs; the owner opens everything. */
+var SOLD_ALONE=/^(StudyNotes_|classroom\/)/i;
+L.canOpenPaid=function(path){if(L.isOwner())return true;var rel=String(path||"").replace(/^paid\//,"");
+  if(L.isPro()&&!SOLD_ALONE.test(rel))return true;
   return accCache().some(function(a){return a===rel||(a.charAt(a.length-1)==="/"&&rel.indexOf(a)===0);});};
 L.hasPaperAccess=function(){return accCache().length>0;};
 /* Workshops set by partners (teachers), and the subjects this account is a partner for. */
@@ -293,7 +299,7 @@ function rpc(name,body){
   return L.getSession().then(function(s){
     if(!s){var e=new Error("Your session has expired. Please sign in again.");e.status=401;throw e;}
     return fetch(SUPA_URL+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:SUPA_KEY,Authorization:"Bearer "+s.access_token,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(body||{})})
-      .catch(function(){var e=new Error("Could not connect to the leaderboard.");e.status=0;throw e;})
+      .catch(function(){var e=new Error("Could not connect. Check your internet and try again.");e.status=0;throw e;})
       .then(function(r){return r.json().catch(function(){return null;}).then(function(d){
         if(!r.ok){var e=new Error(d&&(d.message||d.error||d.hint)||("Request failed ("+r.status+")"));e.status=r.status;e.code=d&&d.code;throw e;}
         return d;});});
@@ -445,14 +451,50 @@ function replyText(d){
   var parts=(d&&d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[];
   return parts.filter(function(p){return p&&typeof p.text==="string"&&!p.thought;}).map(function(p){return p.text;}).join("").trim();
 }
+/* Knovo sends what a student types, shows or records to an AI service. Before the first time on an account, the
+   student confirms they are 13 or older and, if under 18, that a parent or guardian agrees. The yes is kept on this
+   device and written on the account, so another device does not ask again. Resolves true (go ahead) or false. */
+function askConsent(){return new Promise(function(done){
+  var from=document.activeElement,m=document.createElement("div");
+  m.className="modal";m.id="knovoConsent";m.style.zIndex="100000";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-labelledby","kcT");
+  m.innerHTML='<div class="modalBox infoBox"><h2 id="kcT">Before you use Knovo</h2>'+
+    '<p class="small" style="margin:0">Knovo is an <b>AI</b>, not a person. It can make mistakes, so check important answers with your notes or your teacher.</p>'+
+    '<p class="small" style="margin:0">What you type, photograph or record is sent to the AI service Knovo runs on (Cloudflare) so it can answer. Leave out your full name, address, school, phone number and other people\'s private details. <a href="#privacy" target="_blank" rel="noopener">How EduVerse handles your information</a></p>'+
+    '<label class="lbOpt"><input type="checkbox" id="kcOk"><span><b>I am 13 or older</b><small>And if I am under 18, my parent or guardian says I can use Knovo.</small></span></label>'+
+    '<div class="row"><button class="btn gold" type="button" id="kcYes" disabled>Start using Knovo</button><button class="btn ghost" type="button" id="kcNo">Not now</button></div></div>';
+  function close(yes){document.removeEventListener("keydown",key,true);m.remove();if(from&&from.focus)from.focus();done(yes);}
+  function key(e){if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close(false);}}
+  document.body.appendChild(m);document.addEventListener("keydown",key,true);
+  var box=m.querySelector("#kcOk"),go=m.querySelector("#kcYes");
+  box.addEventListener("change",function(){go.disabled=!box.checked;});
+  go.addEventListener("click",function(){if(box.checked)close(true);});
+  m.querySelector("#kcNo").addEventListener("click",function(){close(false);});
+  box.focus();
+});}
+var consentAsking=null;
+L.CONSENT_TEXT="Knovo stays off until you tick the box on its short check. Try again when you are ready.";
+L.knovoConsent=function(){return L.getSession().then(function(s){
+  if(!s)return true; /* not signed in: the sign-in message comes first */
+  var b=jwtBody(s.access_token),key="ev_knovo_ok_"+(b.sub||"");
+  if(lsGet(key)||(b.user_metadata&&b.user_metadata.knovo_ok))return true;
+  if(!consentAsking)consentAsking=askConsent().then(function(yes){
+    consentAsking=null;
+    if(yes){var day=new Date().toISOString().slice(0,10);lsSet(key,day);
+      fetch(SUPA_URL+"/auth/v1/user",{method:"PUT",headers:{apikey:SUPA_KEY,Authorization:"Bearer "+s.access_token,"Content-Type":"application/json"},body:JSON.stringify({data:{knovo_ok:day}})}).catch(function(){});}
+    return yes;
+  });
+  return consentAsking;
+});};
 /* opts: {system, contents:[{role:"user"|"model", parts:[{text}]}], mode?, signal?, timeout?}
-   Resolves {text, usage}. Rejects with e.code: auth | limit (e.msLeft) | voicelimit (e.msLeft, e.missing) | blocked | cancelled | network | server | empty */
+   Resolves {text, usage}. Rejects with e.code: auth | consent | limit (e.msLeft) | voicelimit (e.msLeft, e.missing) | blocked | cancelled | network | server | empty */
 L.askKnovo=function(opts){
   var voiceMode=opts.mode==="voice"; /* a short spoken answer: its own allowance, so an empty credit balance does not stop it */
   var blocked=voiceMode||opts.mode==="audio"?0:L.chatBlockedFor(); /* a recording may still have free time today: the server decides */
   if(blocked)return Promise.reject(kErr("limit",{msLeft:blocked}));
   return L.getSession().then(function(s){
     if(!s)throw kErr("auth");
+    return L.knovoConsent().then(function(yes){if(!yes)throw kErr("consent");return s;});
+  }).then(function(s){
     var ctrl=new AbortController(),timer=setTimeout(function(){ctrl.abort();},opts.timeout||90000);
     if(opts.signal){if(opts.signal.aborted)ctrl.abort();else opts.signal.addEventListener("abort",function(){ctrl.abort();});}
     var payload={mode:opts.mode||"chat",systemInstruction:{parts:[{text:opts.system||""}]},contents:opts.contents};
@@ -462,7 +504,8 @@ L.askKnovo=function(opts){
     var H=function(t){return {"Content-Type":"application/json",apikey:SUPA_KEY,Authorization:"Bearer "+t};};
     return fetch(EDGE,{method:"POST",headers:H(s.access_token),body:body,signal:ctrl.signal}).then(function(r){
       if(r.status!==401)return r;
-      return refresh().then(function(rs){return rs?fetch(EDGE,{method:"POST",headers:H(rs.access_token),body:body,signal:ctrl.signal}):r;});
+      return refresh().then(function(rs){if(rs)return fetch(EDGE,{method:"POST",headers:H(rs.access_token),body:body,signal:ctrl.signal});
+        if(!refused)throw new TypeError("sign-in service unreachable");return r;});
     }).then(function(r){
       clearTimeout(timer);
       return r.json().catch(function(){return null;}).then(function(d){
@@ -477,6 +520,7 @@ L.askKnovo=function(opts){
             L.lastUsage={plan:paid?"pro":"free",remaining:cr.left,credits:{plan:cr.plan||"free",left:own,daily:cr.daily||L.DAILY_CREDITS,cost:0,resetMs:ms,poolLeft:paid?own:null,poolSize:paid?(cr.poolSize||null):null,poolResetsAt:cr.poolResetsAt||null,topupLeft:top}};
             if(cr.left<1)setChatBlocked(ms);}else setChatBlocked(ms);
           throw kErr("limit",{msLeft:ms,credits:cr});}
+        if(d&&d.error&&d.error.reason==="DAY_USED")throw kErr("dayused",{detail:d.error.message}); /* the free help for today is used up */
         if(!r.ok)throw kErr("server",{detail:(d&&d.error&&(d.error.message||d.error))||("HTTP "+r.status)});
         var uv=d&&d.usage&&d.usage.voice;
         if(voiceMode&&uv){L.voice={left:Math.max(0,Number(uv.left)||0),size:Number(uv.size)||0,resetAt:Date.now()+(Number(uv.resetMs)||0),unlimited:!!uv.unlimited};}
