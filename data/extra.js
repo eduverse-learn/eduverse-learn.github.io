@@ -71,7 +71,7 @@ window.EV_EXTRA={
   },
   {
    "q": "Do the notes match the newest syllabus?",
-   "a": "Paper patterns and notes follow the latest published Cambridge syllabuses. Always confirm against the official syllabus PDF for your exact exam year — a reminder is shown on every subject page."
+   "a": "Paper patterns were checked against the Cambridge syllabuses and Pearson specifications for 2027 exams. The notes are written by EduVerse, so always confirm against the official syllabus PDF for your exact exam year."
   },
   {
    "q": "Can I use EduVerse on my phone?",
