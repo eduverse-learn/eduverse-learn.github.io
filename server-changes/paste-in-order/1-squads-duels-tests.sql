@@ -171,14 +171,21 @@ revoke all on public.squad_challenges, public.squad_challenge_scores from anon, 
 -- Start a challenge for your squad. One challenge can run at a time.
 create or replace function public.eduverse_challenge_create(p_ref text, p_picks jsonb, p_deck integer, p_title text, p_hours integer)
 returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_sid uuid; v_id uuid; v_n integer; v_title text := left(btrim(regexp_replace(coalesce(p_title,''), '[[:cntrl:]]', ' ', 'g')), 80);
+declare v_sid uuid; v_id uuid; v_n integer; v_why text; v_title text := left(btrim(regexp_replace(coalesce(p_title,''), '[[:cntrl:]]', ' ', 'g')), 80);
         v_ref text := left(btrim(coalesce(p_ref,'')), 60);
 begin
   if auth.uid() is null then raise exception 'Sign in required'; end if;
   if exists (select 1 from public.account_bans b where b.user_id = auth.uid()) then raise exception 'This account is suspended'; end if;
   select squad_id into v_sid from public.squad_members where user_id = auth.uid();
   if v_sid is null then raise exception 'Join or create a squad first.'; end if;
-  if char_length(v_ref) < 1 or char_length(v_title) < 1 then raise exception 'Choose a subject.'; end if;
+  if v_ref !~ '^[a-z0-9][a-z0-9/_-]{0,59}$' or char_length(v_title) < 1 then raise exception 'Choose a subject.'; end if;
+  -- the title comes from the browser and other students read it: one that breaks the chat or word rule is replaced
+  if to_regprocedure('public.eduverse_chat__why(text)') is not null then
+    execute 'select public.eduverse_chat__why($1)' into v_why using v_title;
+  elsif to_regprocedure('public.eduverse_text_why(text)') is not null then
+    execute 'select public.eduverse_text_why($1)' into v_why using v_title;
+  end if;
+  if v_why is not null then v_title := 'Squad challenge'; end if;
   if p_picks is null or jsonb_typeof(p_picks) <> 'array' then raise exception 'The questions were not valid.'; end if;
   v_n := jsonb_array_length(p_picks);
   if v_n < 5 or v_n > 12 then raise exception 'A challenge has 5 to 12 questions.'; end if;
@@ -325,9 +332,16 @@ create or replace function public.eduverse_duel__new(p_ref text, p_picks jsonb, 
 returns text language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_ref text := btrim(coalesce(p_ref, ''));
         v_title text := left(btrim(regexp_replace(regexp_replace(coalesce(p_title, ''), '[^A-Za-z0-9 &(),.''/+:-]', ' ', 'g'), '\s+', ' ', 'g')), 80);
-        v_n integer; v_code text; v_id uuid; i integer := 0;
+        v_n integer; v_code text; v_id uuid; i integer := 0; v_why text;
 begin
   if v_ref !~ '^[a-z0-9][a-z0-9/_-]{0,59}$' or char_length(v_title) < 1 then raise exception 'Choose a subject.'; end if;
+  -- the title comes from the browser and other students read it: one that breaks the chat or word rule is replaced
+  if to_regprocedure('public.eduverse_chat__why(text)') is not null then
+    execute 'select public.eduverse_chat__why($1)' into v_why using v_title;
+  elsif to_regprocedure('public.eduverse_text_why(text)') is not null then
+    execute 'select public.eduverse_text_why($1)' into v_why using v_title;
+  end if;
+  if v_why is not null then v_title := 'Quiz duel'; end if;
   if p_picks is null or jsonb_typeof(p_picks) <> 'array' then raise exception 'The questions were not valid.'; end if;
   v_n := jsonb_array_length(p_picks);
   if v_n not in (5, 7, 10) then raise exception 'A duel has 5, 7 or 10 questions.'; end if;
@@ -1136,9 +1150,11 @@ begin
 end $$;
 
 -- ---------- 7. Who may call what ----------
+-- helpers: only the functions below use them (Supabase gives every new function to signed-in users, so say so here too)
 revoke all on function public.eduverse_text_why(text), public.eduverse_text_ok(text), public.eduverse_test_chk(text, text),
   public.eduverse_test_line(text, integer), public.eduverse_test_block(text, integer), public.eduverse_test_is_site_owner(),
-  public.eduverse_test_first_name(uuid), public.eduverse_test_save(jsonb), public.eduverse_test_delete(uuid),
+  public.eduverse_test_first_name(uuid) from public, anon, authenticated;
+revoke all on function public.eduverse_test_save(jsonb), public.eduverse_test_delete(uuid),
   public.eduverse_test_set_visibility(uuid, text), public.eduverse_test_new_token(uuid), public.eduverse_test_get(text),
   public.eduverse_my_tests(), public.eduverse_test_list_public(text, text, text, text, text, integer),
   public.eduverse_test_play(text, numeric, integer, integer), public.eduverse_test_report(text, text, text),

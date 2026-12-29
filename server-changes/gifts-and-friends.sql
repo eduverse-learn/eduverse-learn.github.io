@@ -123,9 +123,16 @@ create or replace function public.eduverse_duel__new(p_ref text, p_picks jsonb, 
 returns text language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_ref text := btrim(coalesce(p_ref, ''));
         v_title text := left(btrim(regexp_replace(regexp_replace(coalesce(p_title, ''), '[^A-Za-z0-9 &(),.''/+:-]', ' ', 'g'), '\s+', ' ', 'g')), 80);
-        v_n integer; v_code text; v_id uuid; i integer := 0;
+        v_n integer; v_code text; v_id uuid; i integer := 0; v_why text;
 begin
   if v_ref !~ '^[a-z0-9][a-z0-9/_-]{0,59}$' or char_length(v_title) < 1 then raise exception 'Choose a subject.'; end if;
+  -- the title comes from the browser and other students read it: one that breaks the chat or word rule is replaced
+  if to_regprocedure('public.eduverse_chat__why(text)') is not null then
+    execute 'select public.eduverse_chat__why($1)' into v_why using v_title;
+  elsif to_regprocedure('public.eduverse_text_why(text)') is not null then
+    execute 'select public.eduverse_text_why($1)' into v_why using v_title;
+  end if;
+  if v_why is not null then v_title := 'Quiz duel'; end if;
   if p_picks is null or jsonb_typeof(p_picks) <> 'array' then raise exception 'The questions were not valid.'; end if;
   v_n := jsonb_array_length(p_picks);
   if v_n not in (5, 7, 10) then raise exception 'A duel has 5, 7 or 10 questions.'; end if;

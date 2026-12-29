@@ -284,9 +284,10 @@ begin
   if v_color is not null and not ((c -> 'colors') ? v_color) then raise exception 'Choose a colour from the list.'; end if;
   if not public.eduverse_squad__text_ok(v_motto) then
     raise exception 'That motto is not allowed. Use plain, kind words, with no names of apps, links or phone numbers.'; end if;
+  -- every squad's name is seen by all students (leaderboard, Study hall, Boss), so invite-only names follow the rule too
+  if not public.eduverse_squad__text_ok(v_name) then
+    raise exception 'That squad name is not allowed. Use letters and numbers, with no names of apps, links or phone numbers.'; end if;
   if coalesce(p_public, false) then
-    if not public.eduverse_squad__text_ok(v_name) then
-      raise exception 'That name cannot be used for a public squad. Use letters and numbers only, or make the squad invite only.'; end if;
     if exists (select 1 from public.squads q where q.is_public and lower(q.name) = lower(v_name)) then
       raise exception 'A public squad already has that name. Choose another name.'; end if;
   end if;
@@ -416,7 +417,9 @@ declare wk timestamptz := public.eduverse_squad__week();
 begin
   if auth.uid() is null then raise exception 'Sign in required'; end if;
   return query
-    select s.name,
+    select case when public.eduverse_squad__text_ok(s.name)
+                  or exists (select 1 from public.squad_members m where m.squad_id = s.id and m.user_id = auth.uid())
+                then s.name else 'Private squad' end,
            (select count(*)::integer from public.squad_members m where m.squad_id = s.id),
            coalesce((select sum(x.xp) from public.xp_entries x join public.squad_members m on m.user_id = x.user_id
                       where m.squad_id = s.id and x.awarded_at >= wk), 0)::bigint as wxp
@@ -621,7 +624,8 @@ begin
                       where m.squad_id = s.id and x.awarded_at >= wk), 0)::bigint as wxp
       from public.squads s),
   r as (select t.*, row_number() over (order by t.wxp desc, t.name, t.id) as pos from t)
-  select coalesce(jsonb_agg(jsonb_build_object('pos', r.pos, 'name', r.name,
+  select coalesce(jsonb_agg(jsonb_build_object('pos', r.pos,
+           'name', case when r.id = v_sid or public.eduverse_squad__text_ok(r.name) then r.name else 'Private squad' end,
            'emblem', public.eduverse_squad__pick(r.id, r.emblem, 'emblems'), 'color', public.eduverse_squad__pick(r.id, r.emblem_color, 'colors'),
            'members', r.members, 'weekly_xp', r.wxp, 'is_public', r.pub, 'mine', r.id = v_sid) order by r.pos), '[]'::jsonb)
     into v_top from r where r.pos <= 20;

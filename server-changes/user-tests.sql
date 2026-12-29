@@ -552,9 +552,11 @@ begin
 end $$;
 
 -- ---------- 7. Who may call what ----------
+-- helpers: only the functions below use them (Supabase gives every new function to signed-in users, so say so here too)
 revoke all on function public.eduverse_text_why(text), public.eduverse_text_ok(text), public.eduverse_test_chk(text, text),
   public.eduverse_test_line(text, integer), public.eduverse_test_block(text, integer), public.eduverse_test_is_site_owner(),
-  public.eduverse_test_first_name(uuid), public.eduverse_test_save(jsonb), public.eduverse_test_delete(uuid),
+  public.eduverse_test_first_name(uuid) from public, anon, authenticated;
+revoke all on function public.eduverse_test_save(jsonb), public.eduverse_test_delete(uuid),
   public.eduverse_test_set_visibility(uuid, text), public.eduverse_test_new_token(uuid), public.eduverse_test_get(text),
   public.eduverse_my_tests(), public.eduverse_test_list_public(text, text, text, text, text, integer),
   public.eduverse_test_play(text, numeric, integer, integer), public.eduverse_test_report(text, text, text),
