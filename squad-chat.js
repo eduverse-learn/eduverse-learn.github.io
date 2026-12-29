@@ -108,6 +108,7 @@ function paint(stick) {
   var l = $(".scList"), down = stick || atEnd(), was = l.scrollTop, h = "", box = $(".scReplying");
   if (C.state === "setup") h = '<p class="scNone">Squad chat is almost ready. Please check back soon.</p>';
   else if (C.state === "load") h = '<p class="scNone">Loading…</p>';
+  else if (C.state === "out") h = '<p class="scNone">You are not in this squad any more.</p>';
   else if (C.state === "error" && !C.msgs.length) h = '<p class="scNone">Could not load the chat.<br><button type="button" class="btn sm" data-sc="retry">Try again</button></p>';
   else if (!C.msgs.length) h = '<p class="scNone">No messages yet. Say hello to your squad 👋</p>';
   else h = (C.more ? '<button type="button" class="btn sm scOlder" data-sc="older">Show older</button>' : "") + C.msgs.map(msgHTML).join("");
@@ -117,7 +118,7 @@ function paint(stick) {
   if (window.EVFrames) window.EVFrames.paint();
   box.hidden = !C.reply;
   if (C.reply) box.querySelector("span").textContent = "Replying to " + C.reply.name + ": " + C.reply.text;
-  var form = $(".scForm"), off = C.blocked || C.state === "setup";
+  var form = $(".scForm"), off = C.blocked || C.state === "setup" || C.state === "out";
   form.querySelector("input").disabled = off; form.querySelector("button").disabled = off || C.sending;
   $("#scMuted").innerHTML = C.blocked ? '<span class="bad">EduVerse turned chat off for your account.</span>' : C.muted ? "You muted " + C.muted + (C.muted === 1 ? " person" : " people") + ' · <button type="button" class="lnk" data-sc="unmute">Unmute all</button>' : "";
 }
@@ -139,7 +140,7 @@ function load(first) {
   var last = c.msgs.length ? c.msgs[c.msgs.length - 1].id : 0;
   return rpc("eduverse_squad_chat", { p_after: first ? 0 : last, p_before: 0, p_seen: seen() }).then(function (r) {
     if (C !== c) return;
-    if (!r) { c.state = "error"; c.msgs = []; paint(); return; }
+    if (!r) { if (c.state !== "out") { c.state = "out"; c.msgs = []; c.reply = null; c.reacts = {}; setUnread(0); paint(); } c.quiet = 99; return; }
     var reacts = JSON.stringify(r.reactions || {}), down = atEnd();
     var changed = first || c.state !== "ok" || r.messages.length > 0 || r.owner !== c.owner || r.muted !== c.muted || r.blocked !== c.blocked || reacts !== JSON.stringify(c.reacts);
     c.reacts = r.reactions || {};
@@ -239,7 +240,7 @@ function mount(box, squad) {
   if (!box || !LV.hasSession()) return;
   if (W && W.tab === "friends") W.back = box;          /* the window is busy with friends: the chat goes to the page */
   else if (W) { W.back = box; if (C && (C.squad === squad || !C.squad) && C.who === who()) return; close(); }
-  if (!C || C.who !== who() || (C.squad && C.squad !== squad)) { start(box, squad); return; }
+  if (!C || C.who !== who() || C.state === "out" || (C.squad && C.squad !== squad)) { start(box, squad); return; }
   C.squad = squad; place(box); tick();
 }
 /* the Messages window */
@@ -280,7 +281,7 @@ function tab(k, opt) {
   Array.prototype.forEach.call(el.querySelectorAll('[role="tab"]'), function (b) { b.setAttribute("aria-selected", String(b.getAttribute("data-scw") === k)); });
   el.querySelector(".scWinHead b").textContent = "Messages";
   if (k === "friends") { if (EV.friendChat) EV.friendChat.mount(body, opt.handle, opt.beam); else note("Friend messages could not be loaded. Reload the page."); return; }
-  if (C && C.who !== who()) forget();
+  if (C && (C.who !== who() || C.state === "out")) forget();
   if (C && C.state === "ok") { el.querySelector(".scWinHead b").textContent = C.squad || "Messages"; place(body); load(true).then(function () { if (C && W) tick(); }); return; }
   note("Loading…");
   function here() { return W && W.el === el && W.seq === seq; }
