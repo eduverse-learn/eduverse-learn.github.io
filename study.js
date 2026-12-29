@@ -180,7 +180,7 @@ function stopLive(discard) { if (!REC) return; REC.discard = !!discard; try { RE
 
 function langLine(j) { return j.lang === 'same' ? 'the same language the teacher speaks in the recording' : j.lang === 'other' && j.langOther ? j.langOther : 'English'; }
 function langName(j) { return j.lang === 'same' ? 'the language of the recording' : j.lang === 'other' && j.langOther ? j.langOther : 'English'; }
-function cleanNotes(t) { return String(t || '').replace(/\r/g, '').replace(/^```[a-z]*\n?|```$/gm, '').replace(/\*\*/g, '').split('\n').map(function (x) { return x.replace(/\s+$/, ''); }).filter(function (x) { return x.trim() && !/^#\s/.test(x.trim()); }).join('\n').trim(); }
+function cleanNotes(t) { return EV.readable(String(t || '')).replace(/\r/g, '').replace(/^```[a-z]*\n?|```$/gm, '').replace(/\*\*/g, '').split('\n').map(function (x) { return x.replace(/\s+$/, ''); }).filter(function (x) { return x.trim() && !/^#\s/.test(x.trim()); }).join('\n').trim(); }
 function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
 function startJob(f) {
   var j = J; if (j.stage !== 'ready' || !j.pcm) return;
@@ -260,7 +260,7 @@ function finish(why) {
   L().askKnovo({ timeout: 90000, system: 'You are finishing a set of study notes that were written from a lesson recording. Reply with exactly this and nothing else. Line 1: "# " and a short title for the notes, at most 8 words, no quotation marks. Then a line "## Summary" followed by 4 to 7 lines starting "- " with the most important points. Then a line "## Check yourself" followed by 5 lines numbered "1. " to "5. ", each a short question that these notes answer. Use only what is in the notes. Write in ' + langLine(j) + '. If the notes teach a language, keep its words in their own script.',
     contents: [{ role: 'user', parts: [{ text: 'Subject, in the student\'s own words: ' + (j.sub || 'not given') + '\nThe notes:\n' + digest(all) }] }] }).then(function (r) {
     if (J !== j) return; j.used += 1;
-    var lines = String(r.text || '').replace(/\*\*/g, '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean), m = /^#\s+(.+)/.exec(lines[0] || '');
+    var lines = EV.readable(r.text || '').replace(/\*\*/g, '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean), m = /^#\s+(.+)/.exec(lines[0] || '');
     if (m) { if (!title) title = m[1].replace(/^["“]|["”]$/g, '').slice(0, 80); lines.shift(); }
     tail = lines.filter(function (x) { return /^(##|-|\d+[.)])\s/.test(x); }).join('\n'); save();
   }, function () { if (J === j) save(); });

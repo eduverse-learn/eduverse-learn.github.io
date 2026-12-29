@@ -771,7 +771,8 @@ function mathIn(text,fn){
 }
 /* the model sometimes leaves a command outside the $ signs */
 var BARETEX=/\\(?:frac|dfrac|sqrt|times|div|pm|cdot|pi|theta|lambda|alpha|beta|Delta|mu|rho|omega|rightarrow|le|ge|neq|approx|degree|circ)(?![a-zA-Z])/;
-EV.readable=function(text){var s=mathIn(text||'',function(body){return texPlain(texNodes(body));});return BARETEX.test(s)?texPlain(texNodes(s)):s;};
+EV.readable=function(text){var s=mathIn(text||'',function(body){return texPlain(texNodes(body));});/* bare LaTeX (no $ around it) is converted line by line, so braces on other lines are left as written */
+  return BARETEX.test(s)?s.split('\n').map(function(l){return BARETEX.test(l)?texPlain(texNodes(l)):l;}).join('\n'):s;};
 /* JSON from the AI often carries LaTeX with a single backslash ("\frac", "\pi"), which either breaks the JSON or
    silently turns into a form feed or a tab: double those before reading it */
 var TEXJSON=/\\\\|\\(?=(?:frac|times|theta|tau|text|textbf|textrm|triangle|tan|therefore|to|rightarrow|rightleftharpoons|Rightarrow|rho|right|beta|bar|binom|begin|because|neq|nu|nabla|forall)(?![a-z]))|\\(?!["\\\/bfnrt]|u[0-9a-fA-F]{4})/g;
