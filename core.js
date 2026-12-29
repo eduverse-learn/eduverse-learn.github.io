@@ -770,7 +770,7 @@ function mathIn(text,fn){
   });
 }
 /* the model sometimes leaves a command outside the $ signs */
-var BARETEX=/\\(?:frac|dfrac|sqrt|times|div|pm|cdot|pi|theta|lambda|alpha|beta|Delta|mu|rho|omega|rightarrow|le|ge|neq|approx|degree|circ)(?![a-zA-Z])/;
+var BARETEX=/\\(?:frac|dfrac|sqrt|times|div|pm|cdot|pi|theta|lambda|alpha|beta|Delta|mu|rho|omega|rightarrow|le|ge|neq|approx|degree|circ|(?:text|textbf|mathrm|mathbf|vec|overline)(?=\{))(?![a-zA-Z])/;
 EV.readable=function(text){var s=mathIn(text||'',function(body){return texPlain(texNodes(body));});/* bare LaTeX (no $ around it) is converted line by line, so braces on other lines are left as written */
   return BARETEX.test(s)?s.split('\n').map(function(l){return BARETEX.test(l)?texPlain(texNodes(l)):l;}).join('\n'):s;};
 /* JSON from the AI often carries LaTeX with a single backslash ("\frac", "\pi"), which either breaks the JSON or
