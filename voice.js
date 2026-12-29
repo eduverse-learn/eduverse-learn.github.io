@@ -1115,7 +1115,7 @@
     if (!m || !ST.profile) return false;
     var what = m[1], words = what.split(' ').length;
     if (words > 6 || /^(how|why|what|that|if|example|examples|answer|working)\b/.test(what)) return false;
-    var known = PLACES.some(function (p) { return p[0].test(t); }) || /\b(labs?|mocks?|experiments?|revision (books?|notes|guide))\b/.test(what) || (words <= 5 && findSubject(t));
+    var known = PLACES.some(function (p) { return p[0].test(t); }) || /\b(labs?|mocks?|experiments?|profile|settings|revision (books?|notes|guide))\b/.test(what) || (words <= 5 && findSubject(t));
     return known ? run(raw) !== false : false;
   }
   function run(raw, viaWake, conv) {
