@@ -133,7 +133,6 @@ EV.buildNotifs=function(){
   if(sN>0)list.push({id:'streak_'+t,ic:'🔥',t:sN+'-day streak! '+Math.max(0,ST.goal-tq)+' more question'+(ST.goal-tq===1?'':'s')+' to reach today\'s goal.',d:'Today',go:'#dashboard'});
   var open=ST.mistakes.filter(function(m){return !m.resolved}).length;
   if(open)list.push({id:'mist_'+t+'_'+open,ic:'✎',t:open+' mistake'+(open>1?'s':'')+' waiting in your notebook. Retry them to resolve.',d:'Today',go:'#mistakes'});
-  list.push({id:'new_look',ic:'🪐',t:'New look: the black 3D EduVerse design is in testing. Every subject, note and PDF is inside.',d:'Announcement'});
   list.push({id:'edx_launch',ic:'🧭',t:'New: 9 Pearson Edexcel IAL subjects: Maths, Further Maths, Physics, Chemistry, Biology, Economics, Business, Accounting and English Language.',d:'Announcement',go:'#level-aleveledx'});
   list.push({id:'ai_buddy',ic:'✦',t:'Knovo has its own workspace: chat, mark your answers, scan a question and start Live Lessons. The floating button gives quick answers on any page.',d:'Announcement',go:'#knovo'});
   if(ST.favs.length)list.push({id:'favs_'+ST.favs.length,ic:'❤️',t:'You have '+ST.favs.length+' liked subject'+(ST.favs.length>1?'s':'')+' pinned in the ☰ menu.',d:'Account',menu:true});

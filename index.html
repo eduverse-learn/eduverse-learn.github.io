@@ -1304,7 +1304,9 @@ body.onSignin #signBtn,body.signedOut #signBtn{display:none} /* members-only sit
 <script src="gifts.js"></script>
 <script>
 /* If the visitor arrived from an EduVerse email (confirm email / reset password), sign them in first. */
-EVLive.adoptLink().catch(function(){return null;}).then(function(r){
+/* A file that failed to arrive (weak connection, or offline before anything was saved) would leave the spinner turning for ever. */
+if(!window.EVLive||!window.EV||!EV.views||!EV.views.signin){document.getElementById("view").innerHTML='<div class="in page"><div class="card stack" style="max-width:520px;margin:30px auto;text-align:center;justify-items:center"><h2 class="h2" style="margin:0">EduVerse did not load fully</h2><p class="muted">Check your internet connection, then try again.</p><button class="btn gold" type="button" onclick="location.reload()">Try again</button></div></div>';}
+else EVLive.adoptLink().catch(function(){return null;}).then(function(r){
   if(r&&!r.ok)EV.banMsg=r.error;
   if(r&&r.ok)EV.syncProfile();
   EV.boot(); /* every script above has loaded: build the page */

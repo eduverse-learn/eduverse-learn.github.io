@@ -1,6 +1,6 @@
 /* EduVerse Labs: virtual practicals. Uses the design tokens from index.html. */
 .lbCrumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.8rem;color:var(--dim)}
-.lbCrumbs a{color:var(--dim);text-decoration:none}.lbCrumbs a:hover{color:var(--ivory)}
+.lbCrumbs a{color:var(--dim);text-decoration:none;display:inline-block;padding:7px 2px}.lbCrumbs a:hover{color:var(--ivory)}
 .lbTiles{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-top:8px}
 .lbTile{display:grid;gap:8px;padding:20px;border-radius:var(--r);border:1px solid var(--rim);background:var(--deck);text-decoration:none;color:inherit;transition:border-color .2s,transform .2s;text-align:left;font:inherit;cursor:pointer}
 .lbTile:hover{border-color:var(--goldline);transform:translateY(-2px)}
@@ -45,7 +45,7 @@
 .lbControls{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
 .lbCtl{display:grid;gap:5px;min-width:0;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
 .lbCtl output{color:var(--ivory);font-family:var(--mono);text-transform:none;letter-spacing:0}
-.lbCtl input[type=range]{width:100%;accent-color:var(--gold)}
+.lbCtl input[type=range]{width:100%;min-height:36px;accent-color:var(--gold)}
 .lbCtl select,.lbIn{background:var(--deck2);border:1px solid var(--rim);border-radius:10px;color:var(--ivory);padding:8px 10px;font:500 .88rem var(--body);width:100%;text-transform:none;letter-spacing:0}
 .lbCheck{display:flex;gap:8px;align-items:center;font-size:.84rem;color:var(--ivory);text-transform:none;letter-spacing:0;font-weight:500}
 .lbActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -65,7 +65,7 @@
 .lbTable td.t{white-space:normal;min-width:120px}
 .lbTable tr:last-child td{border-bottom:0}
 .lbTable input{background:var(--deck2);border:1px solid var(--rim);border-radius:8px;color:var(--ivory);padding:5px 7px;font:500 .84rem var(--body);width:100%;min-width:70px}
-.lbTable .x{border:0;background:transparent;color:var(--dim);cursor:pointer;font-size:.9rem;padding:2px 6px}
+.lbTable .x{border:0;background:transparent;color:var(--dim);cursor:pointer;font-size:.9rem;min-width:32px;min-height:32px}
 .lbTable .x:hover{color:var(--bad)}
 .lbTable .flag{color:var(--warn)}
 .lbPend{display:grid;gap:8px;padding:10px;border:1px dashed var(--goldline);border-radius:10px}
@@ -76,7 +76,7 @@
 .lbResult{font-size:.9rem;margin:0}
 .lbResult b{font-family:var(--mono);font-weight:600}
 .lbQ{border:1px solid var(--rim);border-radius:10px;padding:9px 12px}
-.lbQ summary{cursor:pointer;font-weight:600;font-size:.9rem}
+.lbQ summary{cursor:pointer;font-weight:600;font-size:.9rem;padding:5px 0}
 .lbQ p{margin:8px 0 0;font-size:.88rem;color:var(--dim);max-width:70ch}
 .lbMethod{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
 .lbMethod h4{font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);margin-bottom:6px;font-family:var(--body)}
