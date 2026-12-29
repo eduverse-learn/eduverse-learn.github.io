@@ -293,7 +293,7 @@ function rpc(name,body){
   return L.getSession().then(function(s){
     if(!s){var e=new Error("Your session has expired. Please sign in again.");e.status=401;throw e;}
     return fetch(SUPA_URL+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:SUPA_KEY,Authorization:"Bearer "+s.access_token,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(body||{})})
-      .catch(function(){var e=new Error("Could not connect to the leaderboard.");e.status=0;throw e;})
+      .catch(function(){var e=new Error("Could not connect. Check your internet and try again.");e.status=0;throw e;})
       .then(function(r){return r.json().catch(function(){return null;}).then(function(d){
         if(!r.ok){var e=new Error(d&&(d.message||d.error||d.hint)||("Request failed ("+r.status+")"));e.status=r.status;e.code=d&&d.code;throw e;}
         return d;});});

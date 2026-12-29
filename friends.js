@@ -238,10 +238,10 @@
     }, function () { });
   }
   function errText(e) { return e && e.setup ? "Friends are almost ready. The database step has not been finished yet." : ((e && e.message) || "Something went wrong"); }
-  /* one server action at a time; then the list is read again */
-  function act(p, okMsg) {
+  /* one server action at a time (a second tap sends nothing); then the list is read again */
+  function act(start, okMsg) {
     if (PAGE.busy) return Promise.resolve(null); PAGE.busy = true;
-    return p.then(function (r) {
+    return start().then(function (r) {
       PAGE.busy = false; var m = typeof okMsg === "function" ? okMsg(r) : okMsg; if (m) say(m, false);
       return fetchFriends(true).then(function () { paint(); return r; }, function () { paint(); return r; });
     }, function (e) { PAGE.busy = false; say(errText(e), true); return null; });
@@ -250,7 +250,7 @@
     var code = cleanHandle(raw), me = F.data && F.data.me;
     if (code.length !== 8) { say("An EduVerse ID has 8 letters and numbers. Check it and try again.", true); return; }
     if (me && code === me.handle) { say("That is your own code. Type your friend's code.", true); return; }
-    act(rpc("eduverse_friend_request", { p_handle: code }), function (r) {
+    act(function () { return rpc("eduverse_friend_request", { p_handle: code }); }, function (r) {
       var inp = $("#frAdd", PAGE.el); if (inp) inp.value = "";
       PAGE.card = "";
       return r && r.state === "friend" ? "🤝 You are now friends!" : "Request sent. Your friend will see it on their Friends page.";
@@ -275,12 +275,12 @@
     if (a === "profile") { openProfile(hd); return; }
     if (a === "message") { message(hd); return; }
     if (a === "challenge") { challenge(hd); return; }
-    if (a === "accept") { act(rpc("eduverse_friend_respond", { p_handle: hd, p_accept: true }), "🤝 You are now friends!"); return; }
-    if (a === "decline") { act(rpc("eduverse_friend_respond", { p_handle: hd, p_accept: false }), "Request declined."); return; }
-    if (a === "cancel") { act(rpc("eduverse_friend_remove", { p_handle: hd }), "Request cancelled."); return; }
+    if (a === "accept") { act(function () { return rpc("eduverse_friend_respond", { p_handle: hd, p_accept: true }); }, "🤝 You are now friends!"); return; }
+    if (a === "decline") { act(function () { return rpc("eduverse_friend_respond", { p_handle: hd, p_accept: false }); }, "Request declined."); return; }
+    if (a === "cancel") { act(function () { return rpc("eduverse_friend_remove", { p_handle: hd }); }, "Request cancelled."); return; }
     if (a === "remove") {
       if (!b.dataset.sure) { b.dataset.sure = "1"; var was = b.textContent; b.textContent = "Tap again to remove"; setTimeout(function () { if (b.isConnected) { b.textContent = was; delete b.dataset.sure; } }, 4000); return; }
-      act(rpc("eduverse_friend_remove", { p_handle: hd }), "Removed from your friends.");
+      act(function () { return rpc("eduverse_friend_remove", { p_handle: hd }); }, "Removed from your friends.");
     }
   }
   V.friends = function (el) {
@@ -424,9 +424,9 @@
   }
   function pfSay(t, bad) { if (!PF) { if (t) EV.toast(t); return; } PF.note = t || ""; PF.bad = !!bad; var m = $("#pfMsg", PF.root); if (m) { m.textContent = PF.note; m.className = "frMsg" + (PF.note ? (bad ? " frBad" : " frOk") : ""); } }
   /* a friendship action from the profile: the card is read again afterwards, and the Friends page too if it is open */
-  function pfDo(p, promise, okMsg) {
+  function pfDo(p, start, okMsg) {
     if (p.busy) return; p.busy = true; pfSay("");
-    promise.then(function (r) {
+    start().then(function (r) {
       p.busy = false; F.at = 0;
       if (onPage()) loadPage(true); else fetchFriends(true).catch(function () { });
       if (PF !== p) return;
@@ -443,13 +443,13 @@
     if (a === "go") { closeProfile(true); return; }
     if (a === "message") { closeProfile(true); message(hd); return; }
     if (a === "copy" && c) { copyText(linkOf(c.handle), "Link copied. Send it to your friend."); return; }
-    if (a === "add") { pfDo(p, rpc("eduverse_friend_request", { p_handle: hd }), function (r) { return r && r.state === "friend" ? "🤝 You are now friends!" : "Request sent."; }); return; }
-    if (a === "accept") { pfDo(p, rpc("eduverse_friend_respond", { p_handle: hd, p_accept: true }), "🤝 You are now friends!"); return; }
-    if (a === "decline") { pfDo(p, rpc("eduverse_friend_respond", { p_handle: hd, p_accept: false }), "Request declined."); return; }
-    if (a === "cancel") { pfDo(p, rpc("eduverse_friend_remove", { p_handle: hd }), "Request cancelled."); return; }
+    if (a === "add") { pfDo(p, function () { return rpc("eduverse_friend_request", { p_handle: hd }); }, function (r) { return r && r.state === "friend" ? "🤝 You are now friends!" : "Request sent."; }); return; }
+    if (a === "accept") { pfDo(p, function () { return rpc("eduverse_friend_respond", { p_handle: hd, p_accept: true }); }, "🤝 You are now friends!"); return; }
+    if (a === "decline") { pfDo(p, function () { return rpc("eduverse_friend_respond", { p_handle: hd, p_accept: false }); }, "Request declined."); return; }
+    if (a === "cancel") { pfDo(p, function () { return rpc("eduverse_friend_remove", { p_handle: hd }); }, "Request cancelled."); return; }
     if (a === "remove") {
       if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tap again to remove"; setTimeout(function () { if (b.isConnected) { b.textContent = "Remove friend"; delete b.dataset.sure; } }, 4000); return; }
-      pfDo(p, rpc("eduverse_friend_remove", { p_handle: hd }), "Removed from your friends."); return;
+      pfDo(p, function () { return rpc("eduverse_friend_remove", { p_handle: hd }); }, "Removed from your friends."); return;
     }
     if (a === "challenge") {
       if (!canDuel()) { noDuel(); return; }
