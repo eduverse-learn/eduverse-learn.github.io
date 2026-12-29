@@ -46,7 +46,14 @@ create or replace function public.eduverse_name__guard()
 returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_old text := btrim(coalesce(old.raw_user_meta_data ->> 'full_name', '')); v_new text := btrim(coalesce(new.raw_user_meta_data ->> 'full_name', ''));
 begin
-  if v_old = v_new or v_old = '' then return new; end if;
+  if v_old = v_new then return new; end if;
+  if v_old = '' then   -- the first name of an account that had none: the same word rule, but no 7 day wait
+    if public.eduverse_name__why(v_new) is not null then
+      new.raw_user_meta_data := (new.raw_user_meta_data - 'full_name' - 'name')
+        || case when old.raw_user_meta_data ? 'name' then jsonb_build_object('name', old.raw_user_meta_data -> 'name') else '{}'::jsonb end;
+    end if;
+    return new;
+  end if;
   if exists (select 1 from public.name_changes c where c.user_id = new.id and c.changed_at > now() - interval '7 days')
      or public.eduverse_name__why(v_new) is not null then
     new.raw_user_meta_data := new.raw_user_meta_data || jsonb_build_object('full_name', v_old)
