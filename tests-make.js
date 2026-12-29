@@ -136,7 +136,7 @@ function firstObject(s) {
 }
 function parseKnovo(text) {
   var s = String(text || "").replace(/^\uFEFF/, "").replace(/```[a-zA-Z]*\s*/g, "").replace(/```/g, "");
-  var obj = firstObject(s); if (!obj) throw new Error("Knovo did not send a test in the form I expected. Please try again.");
+  var obj = firstObject(EV.texJSON(s)); if (!obj) throw new Error("Knovo did not send a test in the form I expected. Please try again.");
   var tries = [obj,
     obj.replace(/,\s*([}\]])/g, "$1"),
     obj.replace(/\/\/[^\n"]*$/gm, "").replace(/,\s*([}\]])/g, "$1").replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'")];
@@ -146,12 +146,12 @@ function parseKnovo(text) {
   throw new Error("Knovo's answer was not readable. Please try again.");
 }
 function cut(s, n) {
-  s = String(s == null ? "" : s).replace(/\s+/g, " ").trim(); if (s.length <= n) return s;
+  s = EV.readable(String(s == null ? "" : s)).replace(/\s+/g, " ").trim(); if (s.length <= n) return s;
   var c = s.slice(0, n), sp = c.lastIndexOf(" "); return (sp > n * 0.6 ? c.slice(0, sp) : c).replace(/[ ,;:\-]+$/, "");
 }
 function cutBlock(s, n) {
   if (Array.isArray(s)) s = s.map(function (x) { return "- " + String(x).replace(/^\s*[-•*]\s+/, ""); }).join("\n");
-  s = String(s == null ? "" : s).replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  s = EV.readable(String(s == null ? "" : s)).replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
   return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, "");
 }
 function pickKey(o, names) { for (var i = 0; i < names.length; i++) if (o && o[names[i]] != null && o[names[i]] !== "") return o[names[i]]; return undefined; }

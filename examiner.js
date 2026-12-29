@@ -645,12 +645,12 @@
   }
   function parseKnovo(text, q) {
     var t = String(text || ""), a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a < 0 || b <= a) return null;
-    var o; try { o = JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
+    var o; try { o = JSON.parse(EV.texJSON(t.slice(a, b + 1))); } catch (e) { return null; }
     if (!o || typeof o !== "object") return null;
-    var pts = Array.isArray(o.points) && o.points.length === q.m ? o.points.map(function (x) { return { earned: !!(x && (x.earned === true || x.earned === "true")), comment: String((x && x.comment) || "").replace(/\s+/g, " ").trim().slice(0, 240) }; }) : null;
+    var pts = Array.isArray(o.points) && o.points.length === q.m ? o.points.map(function (x) { return { earned: !!(x && (x.earned === true || x.earned === "true")), comment: EV.readable(String((x && x.comment) || "")).replace(/\s+/g, " ").trim().slice(0, 240) }; }) : null;
     var aw = pts ? pts.filter(function (x) { return x.earned; }).length : Number(o.awarded);
     if (!isFinite(aw) || aw < 0 || aw > q.m || Math.floor(aw) !== aw) return null;
-    return { awarded: aw, points: pts, advice: String(o.advice || "").replace(/\s+/g, " ").trim().slice(0, 260) };
+    return { awarded: aw, points: pts, advice: EV.readable(String(o.advice || "")).replace(/\s+/g, " ").trim().slice(0, 260) };
   }
   function bindOwnResult(el, p, q, O) {
     var K = O.kn;
