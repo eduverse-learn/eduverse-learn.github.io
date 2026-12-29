@@ -41,6 +41,7 @@ down by 1 (the summary); the recording itself came out of the free hour.
 | Every 5 minutes of recording after that (one "part") | 3 |
 | Title, summary and five check-yourself questions at the end (optional) | 1 |
 | A part with nothing to hear (silence) | 0 |
+| A part refused by the safety filter | 0 |
 | A part the AI failed on | 0 (given back) |
 | "Let Knovo tidy my text" or "Knovo writes them" | 1 (an ordinary message) |
 
@@ -92,7 +93,8 @@ Cloudflare's backup model is not used for recordings because it cannot listen.
 ## What changed in the function
 
 - A new mode, `audio`, next to `chat`, `lesson_qa`, `whiteboard`, `image` and `voice`.
-- `cleanAudio()` checks the sound (type, size) and works out the cost from its size.
+- `cleanAudio()` checks the sound (MP3 only, type and size) and works out the cost from its real length: each
+  started 350 seconds is one part, so the website's longest last part (5 min 45 s) is one.
 - A check the website makes first (`probe: true`) answers `{ audio: { ready: true, ... } }` and charges
   nothing; an older copy of the function cannot answer it, which is how the page knows to wait.
 - `takeAudioFree()` counts the free time in two columns of `user_limits` (`audio_count`,
