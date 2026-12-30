@@ -459,7 +459,7 @@ function askConsent(){return new Promise(function(done){
   m.className="modal";m.id="knovoConsent";m.style.zIndex="100000";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-labelledby","kcT");
   m.innerHTML='<div class="modalBox infoBox"><h2 id="kcT">Before you use Knovo</h2>'+
     '<p class="small" style="margin:0">Knovo is an <b>AI</b>, not a person. It can make mistakes, so check important answers with your notes or your teacher.</p>'+
-    '<p class="small" style="margin:0">What you type, photograph or record is sent to the AI services Knovo runs on (Cloudflare, with Groq as a backup for typed questions) so it can answer. Leave out your full name, address, school, phone number and other people\'s private details. <a href="#privacy" target="_blank" rel="noopener">How EduVerse handles your information</a></p>'+
+    '<p class="small" style="margin:0">What you type, photograph or record is sent to the AI service Knovo runs on (Cloudflare) so it can answer. Leave out your full name, address, school, phone number and other people\'s private details. <a href="#privacy" target="_blank" rel="noopener">How EduVerse handles your information</a></p>'+
     '<label class="lbOpt"><input type="checkbox" id="kcOk"><span><b>I am 13 or older</b><small>And if I am under 18, my parent or guardian says I can use Knovo.</small></span></label>'+
     '<div class="row"><button class="btn gold" type="button" id="kcYes" disabled>Start using Knovo</button><button class="btn ghost" type="button" id="kcNo">Not now</button></div></div>';
   function close(yes){document.removeEventListener("keydown",key,true);m.remove();if(from&&from.focus)from.focus();done(yes);}
